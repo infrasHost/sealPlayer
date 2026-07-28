@@ -1,0 +1,787 @@
+/// Series detail keeps overview and season episodes on the same route. Opening
+/// a season replaces the overview with a vertical episode list; Back restores
+/// the overview before leaving the page.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../app/app_state.dart';
+import '../app/server_profile.dart';
+import '../emby/emby_client.dart';
+import '../emby/models/base_item.dart';
+import '../l10n/app_localizations.dart';
+import 'detail_screen.dart';
+import 'formatters.dart';
+import 'theme.dart';
+import 'widgets/adaptive_horizontal_scroller.dart';
+import 'widgets/media_image.dart';
+import 'widgets/poster_card.dart';
+
+class SeriesScreen extends StatefulWidget {
+  const SeriesScreen({super.key, required this.series, this.serverId});
+
+  final BaseItem series;
+  final String? serverId;
+
+  @override
+  State<SeriesScreen> createState() => _SeriesScreenState();
+}
+
+class _SeriesScreenState extends State<SeriesScreen> {
+  late final String _serverId;
+  late final ServerSession _session;
+  late final EmbyClient _client;
+  late BaseItem _series = widget.series;
+  List<BaseItem> _seasons = const [];
+  BaseItem? _nextUp;
+  BaseItem? _selectedSeason;
+  final Map<String, List<BaseItem>> _episodeCache = {};
+  List<BaseItem> _episodes = const [];
+  bool _loading = true;
+  bool _loadingEpisodes = false;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final app = context.read<AppState>();
+    _serverId = widget.serverId ?? app.activeServerId ?? '';
+    _session = app.sessionFor(_serverId)!;
+    _client = _session.client!;
+    _load();
+  }
+
+  Future<void> _load() async {
+    BaseItem full = _series;
+    Object? error;
+    try {
+      full = await _client.getItem(widget.series.id);
+    } catch (caught) {
+      error = caught;
+    }
+    List<BaseItem> seasons = const [];
+    try {
+      seasons = (await _client.getSeasons(widget.series.id)).items;
+    } catch (caught) {
+      error ??= caught;
+    }
+    BaseItem? nextUp;
+    try {
+      final result =
+          await _client.getNextUp(seriesId: widget.series.id, limit: 1);
+      nextUp = result.items.firstOrNull;
+    } catch (_) {
+      // Optional.
+    }
+    if (!mounted) return;
+    setState(() {
+      _series = full;
+      _seasons = seasons;
+      _nextUp = nextUp;
+      _loading = false;
+      _error = error;
+    });
+  }
+
+  Future<void> _openSeason(BaseItem season) async {
+    setState(() {
+      _selectedSeason = season;
+      _loadingEpisodes = true;
+      _episodes = _episodeCache[season.id] ?? const [];
+    });
+    if (_episodeCache.containsKey(season.id)) {
+      setState(() => _loadingEpisodes = false);
+      return;
+    }
+    try {
+      final episodes = (await _client.getEpisodes(
+        widget.series.id,
+        seasonId: season.id,
+      ))
+          .items;
+      _episodeCache[season.id] = episodes;
+      if (!mounted || _selectedSeason?.id != season.id) return;
+      setState(() {
+        _episodes = episodes;
+        _loadingEpisodes = false;
+      });
+    } catch (error) {
+      if (!mounted || _selectedSeason?.id != season.id) return;
+      setState(() {
+        _error = error;
+        _loadingEpisodes = false;
+      });
+    }
+  }
+
+  void _backToOverview() => setState(() {
+        _selectedSeason = null;
+        _episodes = const [];
+      });
+
+  void _openEpisode(BaseItem episode) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DetailScreen(item: episode, serverId: _serverId),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: _selectedSeason == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectedSeason != null) _backToOverview();
+      },
+      child: Scaffold(
+        body: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              key: const ValueKey('series-overlap-sliver'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SeriesHeader(
+                    series: _series,
+                    client: _client,
+                    overviewSelected: _selectedSeason == null,
+                    onBack: _selectedSeason == null
+                        ? () => Navigator.maybePop(context)
+                        : _backToOverview,
+                  ),
+                  if (_loading) const LinearProgressIndicator(),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: _selectedSeason == null
+                        ? _Overview(
+                            key: const ValueKey('overview'),
+                            series: _series,
+                            client: _client,
+                            nextUp: _nextUp,
+                            seasons: _seasons,
+                            error: _error,
+                            onOpenSeason: _openSeason,
+                            onOpenEpisode: _openEpisode,
+                          )
+                        : _SeasonEpisodes(
+                            key: ValueKey(_selectedSeason!.id),
+                            season: _selectedSeason!,
+                            episodes: _episodes,
+                            client: _client,
+                            loading: _loadingEpisodes,
+                            error: _error,
+                            onBack: _backToOverview,
+                            onOpenEpisode: _openEpisode,
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SeriesHeader extends StatelessWidget {
+  const _SeriesHeader({
+    required this.series,
+    required this.client,
+    required this.overviewSelected,
+    required this.onBack,
+  });
+
+  final BaseItem series;
+  final EmbyClient client;
+  final bool overviewSelected;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        key: const ValueKey('series-hero'),
+        height: 330,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _SeriesHero(series: series, client: client),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: kToolbarHeight,
+              child: AppBar(
+                forceMaterialTransparency: true,
+                backgroundColor: Colors.transparent,
+                foregroundColor: SealColors.textPrimary,
+                surfaceTintColor: Colors.transparent,
+                shadowColor: Colors.transparent,
+                elevation: 0,
+                scrolledUnderElevation: 0,
+                leading: IconButton(
+                  tooltip: overviewSelected
+                      ? AppLocalizations.of(context).back
+                      : AppLocalizations.of(context).backToOverview,
+                  onPressed: onBack,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _SeriesHero extends StatelessWidget {
+  const _SeriesHero({required this.series, required this.client});
+  final BaseItem series;
+  final EmbyClient client;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+        fit: StackFit.expand,
+        children: [
+          MediaImage(
+            url: client.backdropUrl(series, maxWidth: 1600),
+            headers: client.imageHeaders,
+            alignment: Alignment.topCenter,
+            icon: Icons.live_tv_outlined,
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0x40171717),
+                  Color(0x00171717),
+                  SealColors.background
+                ],
+                stops: [0, .45, 1],
+              ),
+            ),
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [Color(0xB8171717), Colors.transparent],
+                stops: [0, .58],
+              ),
+            ),
+          ),
+        ],
+      );
+}
+
+class _Overview extends StatelessWidget {
+  const _Overview({
+    super.key,
+    required this.series,
+    required this.client,
+    required this.nextUp,
+    required this.seasons,
+    required this.error,
+    required this.onOpenSeason,
+    required this.onOpenEpisode,
+  });
+
+  final BaseItem series;
+  final EmbyClient client;
+  final BaseItem? nextUp;
+  final List<BaseItem> seasons;
+  final Object? error;
+  final ValueChanged<BaseItem> onOpenSeason;
+  final ValueChanged<BaseItem> onOpenEpisode;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Transform.translate(
+      offset: const Offset(0, -64),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(34, 0, 34, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                SizedBox(
+                  key: const ValueKey('series-poster'),
+                  width: 176,
+                  height: 264,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(SealRadius.poster),
+                    child: MediaImage(
+                      url: client.primaryImageUrl(series, maxHeight: 620),
+                      headers: client.imageHeaders,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 26),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          series.name,
+                          style: const TextStyle(
+                            fontSize: 34,
+                            height: 1.08,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _SeriesMeta(series: series),
+                        if (series.genres.isNotEmpty) ...[
+                          const SizedBox(height: 11),
+                          Wrap(
+                            spacing: 7,
+                            children: [
+                              for (final genre in series.genres)
+                                Chip(label: Text(genre)),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (error != null) ...[
+              const SizedBox(height: 18),
+              Text(
+                error.toString(),
+                style: const TextStyle(color: SealColors.warning, fontSize: 12),
+              ),
+            ],
+            if (nextUp != null) ...[
+              const SizedBox(height: 28),
+              _SectionTitle(l10n.continueSeries),
+              const SizedBox(height: 12),
+              _NextUpCard(
+                episode: nextUp!,
+                client: client,
+                onTap: () => onOpenEpisode(nextUp!),
+              ),
+            ],
+            if (series.overview?.isNotEmpty == true) ...[
+              const SizedBox(height: 28),
+              _SectionTitle(l10n.overview),
+              const SizedBox(height: 9),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 980),
+                child: Text(
+                  series.overview!,
+                  style: const TextStyle(
+                    color: SealColors.textSecondary,
+                    fontSize: 14,
+                    height: 1.65,
+                  ),
+                ),
+              ),
+            ],
+            if (seasons.isNotEmpty) ...[
+              const SizedBox(height: 30),
+              _SectionTitle(l10n.seasons),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 15,
+                runSpacing: 20,
+                children: [
+                  for (final season in seasons)
+                    _SeasonCard(
+                      season: season,
+                      client: client,
+                      onTap: () => onOpenSeason(season),
+                    ),
+                ],
+              ),
+            ],
+            if (series.people.isNotEmpty) ...[
+              const SizedBox(height: 30),
+              _SectionTitle(l10n.cast),
+              const SizedBox(height: 12),
+              _SeriesPeople(
+                  people: series.people.take(24).toList(), client: client),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SeasonEpisodes extends StatelessWidget {
+  const _SeasonEpisodes({
+    super.key,
+    required this.season,
+    required this.episodes,
+    required this.client,
+    required this.loading,
+    required this.error,
+    required this.onBack,
+    required this.onOpenEpisode,
+  });
+
+  final BaseItem season;
+  final List<BaseItem> episodes;
+  final EmbyClient client;
+  final bool loading;
+  final Object? error;
+  final VoidCallback onBack;
+  final ValueChanged<BaseItem> onOpenEpisode;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(34, 22, 34, 50),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextButton.icon(
+            onPressed: onBack,
+            icon: const Icon(Icons.arrow_back_rounded),
+            label: Text(l10n.backToOverview),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            season.name,
+            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            l10n.episodeCount(episodes.length),
+            style:
+                const TextStyle(color: SealColors.textSecondary, fontSize: 12),
+          ),
+          if (loading) ...[
+            const SizedBox(height: 20),
+            const LinearProgressIndicator(),
+          ],
+          if (error != null && episodes.isEmpty && !loading) ...[
+            const SizedBox(height: 22),
+            Text(error.toString(),
+                style: const TextStyle(color: SealColors.warning)),
+          ] else if (episodes.isEmpty && !loading) ...[
+            const SizedBox(height: 70),
+            Center(
+              child: Text(
+                l10n.noEpisodes,
+                style: const TextStyle(color: SealColors.textSecondary),
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 16),
+            for (final episode in episodes)
+              _EpisodeRow(
+                episode: episode,
+                client: client,
+                onTap: () => onOpenEpisode(episode),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SeasonCard extends StatelessWidget {
+  const _SeasonCard(
+      {required this.season, required this.client, required this.onTap});
+  final BaseItem season;
+  final EmbyClient client;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 146,
+        child: PosterCard(item: season, client: client, onTap: onTap),
+      );
+}
+
+class _NextUpCard extends StatelessWidget {
+  const _NextUpCard(
+      {required this.episode, required this.client, required this.onTap});
+  final BaseItem episode;
+  final EmbyClient client;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(SealRadius.card),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 760),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: SealColors.surface,
+            border: Border.all(color: SealColors.divider),
+            borderRadius: BorderRadius.circular(SealRadius.card),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 190,
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(SealRadius.card),
+                    child: MediaImage(
+                      url: client.primaryImageUrl(episode, maxWidth: 420),
+                      headers: client.imageHeaders,
+                      icon: Icons.smart_display_outlined,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      episode.displayTitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w600),
+                    ),
+                    if (episode.overview?.isNotEmpty == true) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        episode.overview!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: SealColors.textSecondary,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              const CircleAvatar(
+                backgroundColor: SealColors.accent,
+                foregroundColor: Colors.black,
+                child: Icon(Icons.play_arrow_rounded),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _EpisodeRow extends StatelessWidget {
+  const _EpisodeRow(
+      {required this.episode, required this.client, required this.onTap});
+  final BaseItem episode;
+  final EmbyClient client;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final progress = episode.userData?.playedPercentage;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(SealRadius.card),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(
+          color: SealColors.surface,
+          border: Border.all(color: SealColors.divider),
+          borderRadius: BorderRadius.circular(SealRadius.card),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 190,
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(SealRadius.card),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      MediaImage(
+                        url: client.primaryImageUrl(episode, maxWidth: 420),
+                        headers: client.imageHeaders,
+                        icon: Icons.smart_display_outlined,
+                      ),
+                      if (progress != null && progress > 0 && progress < 100)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: LinearProgressIndicator(
+                            value: progress / 100,
+                            minHeight: 3,
+                            backgroundColor: Colors.black45,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    episode.indexNumber == null
+                        ? episode.name
+                        : '${episode.indexNumber}. ${episode.name}',
+                    style: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                  if (episode.runTimeTicks != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      formatRuntime(l10n, episode.runTimeTicks!),
+                      style: const TextStyle(
+                          color: SealColors.textFaint, fontSize: 11),
+                    ),
+                  ],
+                  if (episode.overview?.isNotEmpty == true) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      episode.overview!,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: SealColors.textSecondary,
+                        fontSize: 12,
+                        height: 1.42,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Icon(Icons.chevron_right_rounded,
+                color: SealColors.textFaint),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SeriesMeta extends StatelessWidget {
+  const _SeriesMeta({required this.series});
+  final BaseItem series;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final parts = [
+      if (series.productionYear != null) '${series.productionYear}',
+      if (series.officialRating != null) series.officialRating!,
+      if (series.childCount != null) l10n.seasonCount(series.childCount!),
+    ];
+    return Wrap(
+      spacing: 12,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (series.communityRating != null)
+          RatingBadge(rating: series.communityRating!),
+        Text(
+          parts.join(' · '),
+          style: const TextStyle(color: SealColors.textSecondary, fontSize: 13),
+        ),
+      ],
+    );
+  }
+}
+
+class _SeriesPeople extends StatelessWidget {
+  const _SeriesPeople({required this.people, required this.client});
+  final List<Person> people;
+  final EmbyClient client;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 135,
+        child: AdaptiveHorizontalScroller(
+          builder: (context, controller) => ListView.separated(
+            controller: controller,
+            scrollDirection: Axis.horizontal,
+            itemCount: people.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 16),
+            itemBuilder: (context, index) {
+              final person = people[index];
+              return SizedBox(
+                width: 82,
+                child: Column(
+                  children: [
+                    ClipOval(
+                      child: SizedBox.square(
+                        dimension: 70,
+                        child: MediaImage(
+                          url: person.hasPrimaryImage
+                              ? client.imageUrl(
+                                  person.id,
+                                  'Primary',
+                                  tag: person.primaryImageTag,
+                                  maxHeight: 170,
+                                )
+                              : null,
+                          headers: client.imageHeaders,
+                          icon: Icons.person_outline,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      person.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    if (person.role?.isNotEmpty == true)
+                      Text(
+                        person.role!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: SealColors.textFaint, fontSize: 10),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+        text,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+      );
+}
+
+extension<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
+}

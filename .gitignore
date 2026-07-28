@@ -1,0 +1,47 @@
+# Flutter / Dart
+app/.dart_tool/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/build/
+app/.packages
+app/windows/flutter/ephemeral/
+
+# C++ / CMake / Qt
+player/build/
+player/out/
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exp
+*.lib.recipe
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+
+# libmpv binaries (fetched separately, see player/third_party/mpv/README.md)
+player/third_party/mpv/lib/
+player/third_party/mpv/bin/
+player/third_party/mpv/include/
+player/third_party/mpv/*.dll
+player/third_party/mpv/*.lib
+player/third_party/mpv/*.a
+
+# Packaging output / local logs
+dist/
+*.log
+
+# IDE
+.vs/
+.vscode/
+.idea/
+.claude/
+*.user
+
+# OS
+Thumbs.db
+Desktop.ini
+
+# Local reference projects (never commit)
+Emby.SDK/
+sampleplayer/

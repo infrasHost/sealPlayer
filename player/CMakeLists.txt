@@ -1,0 +1,232 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(sealPlayerPlayer LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+
+# ---------------------------------------------------------------------------
+# Dependencies
+# ---------------------------------------------------------------------------
+# Qt6 — point CMAKE_PREFIX_PATH at your Qt install, e.g.
+#   -DCMAKE_PREFIX_PATH="C:/Qt/6.9.1/msvc2022_64"
+# Widgets + PrintSupport are not used by our own code; they are runtime
+# dependencies of the vendored FluentUI plugin (fluentuiplugin.dll imports
+# Qt6Widgets). windeployqt only analyses our exe, not the FluentUI module we
+# stage by hand, so it never pulls these — we find them here and copy their
+# DLLs explicitly in a POST_BUILD step below.
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Qml Network Widgets PrintSupport LinguistTools Test)
+
+qt_standard_project_setup(REQUIRES 6.5)
+
+# OpenSSL — for AES-256-CBC decryption of the startup payload.
+# Qt ships its own; if not found, set OPENSSL_ROOT_DIR.
+find_package(OpenSSL REQUIRED)
+
+# QWindowKit — frameless-window support (custom title bar). Vendored + built
+# under third_party/qwindowkit/install (see that dir; built with the Quick
+# component). Provides QWindowKit::Core and QWindowKit::Quick.
+set(QWK_INSTALL "${CMAKE_CURRENT_SOURCE_DIR}/third_party/qwindowkit/install")
+list(PREPEND CMAKE_PREFIX_PATH "${QWK_INSTALL}")
+find_package(QWindowKit COMPONENTS Quick REQUIRED)
+
+# FluentUI — Fluent-design QML component set. Vendored + built under
+# third_party/fluentui/install/FluentUI (a QML module: qmldir + fluentuiplugin
+# .dll + Controls/). It is loaded at runtime via the QML import path, not linked
+# — we only need to stage its module tree next to the executable.
+set(FLUENTUI_MODULE_DIR
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fluentui/install/FluentUI")
+
+# libmpv — vendored under third_party/mpv (see third_party/mpv/README.md).
+set(MPV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpv")
+find_path(MPV_INCLUDE_DIR
+    NAMES mpv/client.h
+    PATHS "${MPV_DIR}/include"
+    NO_DEFAULT_PATH)
+find_library(MPV_LIBRARY
+    NAMES mpv libmpv mpv.dll.a libmpv.dll.a
+    PATHS "${MPV_DIR}/lib" "${MPV_DIR}"
+    NO_DEFAULT_PATH)
+
+if(NOT MPV_INCLUDE_DIR OR NOT MPV_LIBRARY)
+    message(FATAL_ERROR
+        "libmpv not found under ${MPV_DIR}. "
+        "See player/third_party/mpv/README.md for how to fetch the shinchiro dev package.")
+endif()
+
+# ---------------------------------------------------------------------------
+# Target
+# ---------------------------------------------------------------------------
+qt_add_executable(sealPlayer-player
+    src/main.cpp
+    src/startup_data.cpp
+    src/startup_data.h
+    src/payload_cipher.cpp
+    src/payload_cipher.h
+    src/mpv_player.cpp
+    src/mpv_player.h
+    src/emby_stream.cpp
+    src/emby_stream.h
+    src/track_controller.cpp
+    src/track_controller.h
+    src/playback_session.cpp
+    src/playback_session.h
+    src/playback_contract.cpp
+    src/playback_contract.h
+)
+
+qt_add_qml_module(sealPlayer-player
+    URI SealPlayer
+    VERSION 1.0
+    QML_FILES
+        qml/Main.qml
+        qml/ControlBar.qml
+        qml/TopBar.qml
+        qml/SettingsPanel.qml
+        qml/BusyOverlay.qml
+        qml/IconButton.qml
+)
+
+qt_add_lrelease(
+    TS_FILES
+        i18n/sealplayer_en_US.ts
+        i18n/sealplayer_zh_CN.ts
+    QM_FILES_OUTPUT_VARIABLE SEALPLAYER_QM_FILES)
+
+foreach(_qm ${SEALPLAYER_QM_FILES})
+    add_custom_command(TARGET sealPlayer-player POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            "$<TARGET_FILE_DIR:sealPlayer-player>/i18n"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${_qm}" "$<TARGET_FILE_DIR:sealPlayer-player>/i18n/"
+        COMMENT "Staging SealPlayer Qt translations")
+endforeach()
+
+target_include_directories(sealPlayer-player PRIVATE
+    "${MPV_INCLUDE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src")
+
+target_link_libraries(sealPlayer-player PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Quick
+    Qt6::Qml
+    Qt6::Network
+    OpenSSL::Crypto
+    QWindowKit::Quick
+    "${MPV_LIBRARY}")
+
+# Copy the reporter script and libmpv runtime next to the exe.
+add_custom_command(TARGET sealPlayer-player POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+        "$<TARGET_FILE_DIR:sealPlayer-player>/scripts"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/reporter.lua"
+        "$<TARGET_FILE_DIR:sealPlayer-player>/scripts/reporter.lua"
+    COMMENT "Copying reporter.lua next to the player executable")
+
+# libmpv-2.dll must sit beside the exe at runtime.
+file(GLOB MPV_RUNTIME_DLLS "${MPV_DIR}/*.dll" "${MPV_DIR}/bin/*.dll")
+foreach(_dll ${MPV_RUNTIME_DLLS})
+    add_custom_command(TARGET sealPlayer-player POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${_dll}" "$<TARGET_FILE_DIR:sealPlayer-player>/")
+endforeach()
+
+# OpenSSL runtime DLLs (libcrypto) must sit beside the exe: payload decryption
+# links OpenSSL::Crypto. OpenSSL_ROOT_DIR/bin holds the DLLs (e.g. Qt's
+# C:/Qt/Tools/OpenSSLv3/Win_x64/bin/libcrypto-3-x64.dll).
+get_filename_component(_openssl_lib_dir "${OPENSSL_CRYPTO_LIBRARY}" DIRECTORY)
+file(GLOB OPENSSL_RUNTIME_DLLS
+    "${_openssl_lib_dir}/../bin/libcrypto*.dll"
+    "${_openssl_lib_dir}/../bin/libssl*.dll")
+foreach(_dll ${OPENSSL_RUNTIME_DLLS})
+    add_custom_command(TARGET sealPlayer-player POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${_dll}" "$<TARGET_FILE_DIR:sealPlayer-player>/")
+endforeach()
+
+# QWindowKit runtime DLLs (QWKCore, QWKQuick) must sit beside the exe.
+file(GLOB QWK_RUNTIME_DLLS "${QWK_INSTALL}/bin/*.dll")
+foreach(_dll ${QWK_RUNTIME_DLLS})
+    add_custom_command(TARGET sealPlayer-player POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${_dll}" "$<TARGET_FILE_DIR:sealPlayer-player>/")
+endforeach()
+
+# FluentUI QML module: stage the whole module tree under <exe>/qml/FluentUI so
+# the QML engine finds it via the default import path (applicationDirPath/qml).
+# The module ships fluentuiplugin.dll + qmldir + Controls/Font/Image/JS/i18n.
+add_custom_command(TARGET sealPlayer-player POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${FLUENTUI_MODULE_DIR}"
+        "$<TARGET_FILE_DIR:sealPlayer-player>/qml/FluentUI"
+    COMMENT "Staging FluentUI QML module next to the player executable")
+
+# FluentUI imports the unversioned `QtQuick.Controls` module. windeployqt only
+# sees our first-party QML at scan time (the vendored FluentUI tree is staged
+# afterwards), so it deploys the Basic style submodule but can miss the root
+# plugin and qmldir. Stage those three root files explicitly.
+get_filename_component(QT6_PREFIX_FROM_CMAKE "${Qt6_DIR}/../../.." ABSOLUTE)
+set(QT_QUICK_CONTROLS_ROOT
+    "${QT6_PREFIX_FROM_CMAKE}/qml/QtQuick/Controls")
+foreach(_controls_file qmldir plugins.qmltypes qtquickcontrols2plugin.dll)
+    add_custom_command(TARGET sealPlayer-player POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            "$<TARGET_FILE_DIR:sealPlayer-player>/qml/QtQuick/Controls"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${QT_QUICK_CONTROLS_ROOT}/${_controls_file}"
+            "$<TARGET_FILE_DIR:sealPlayer-player>/qml/QtQuick/Controls/"
+        COMMENT "Staging QtQuick.Controls root plugin for FluentUI")
+endforeach()
+
+# FluentUI plugin runtime deps (Widgets, PrintSupport) that windeployqt cannot
+# discover — copy the imported targets' DLLs next to the exe.
+foreach(_qtdll Qt6::Widgets Qt6::PrintSupport)
+    add_custom_command(TARGET sealPlayer-player POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:${_qtdll}>" "$<TARGET_FILE_DIR:sealPlayer-player>/")
+endforeach()
+
+# ---------------------------------------------------------------------------
+# Native contract tests
+# ---------------------------------------------------------------------------
+include(CTest)
+if(BUILD_TESTING)
+    qt_add_executable(sealPlayer-player-tests
+        tests/playback_contract_test.cpp
+        src/startup_data.cpp
+        src/startup_data.h
+        src/payload_cipher.cpp
+        src/payload_cipher.h
+        src/emby_stream.cpp
+        src/emby_stream.h
+        src/playback_contract.cpp
+        src/playback_contract.h
+    )
+    target_include_directories(sealPlayer-player-tests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(sealPlayer-player-tests PRIVATE
+        Qt6::Core
+        Qt6::Test
+        OpenSSL::Crypto)
+
+    foreach(_qtdll Qt6::Core Qt6::Test)
+        add_custom_command(TARGET sealPlayer-player-tests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:${_qtdll}>"
+                "$<TARGET_FILE_DIR:sealPlayer-player-tests>/")
+    endforeach()
+    foreach(_dll ${OPENSSL_RUNTIME_DLLS})
+        add_custom_command(TARGET sealPlayer-player-tests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${_dll}" "$<TARGET_FILE_DIR:sealPlayer-player-tests>/")
+    endforeach()
+
+    add_test(NAME sealPlayer-player-contract
+        COMMAND $<TARGET_FILE:sealPlayer-player-tests>)
+    set_tests_properties(sealPlayer-player-contract PROPERTIES
+        WORKING_DIRECTORY "$<TARGET_FILE_DIR:sealPlayer-player-tests>")
+endif()

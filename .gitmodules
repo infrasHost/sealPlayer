@@ -1,0 +1,8 @@
+[submodule "player/third_party/fluentui"]
+	path = player/third_party/fluentui
+	url = https://github.com/zhuzichu520/FluentUI.git
+	ignore = dirty
+[submodule "player/third_party/qwindowkit"]
+	path = player/third_party/qwindowkit
+	url = https://github.com/stdware/qwindowkit.git
+	ignore = dirty

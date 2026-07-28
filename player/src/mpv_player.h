@@ -1,0 +1,151 @@
+#pragma once
+
+#include <QObject>
+#include <QJsonObject>
+#include <QQuickFramebufferObject>
+#include <QString>
+#include <QVariant>
+
+#include <QtQml/qqmlregistration.h>
+
+struct mpv_handle;
+struct mpv_render_context;
+
+namespace seal {
+
+/// libmpv wrapper exposed to QML as a QQuickFramebufferObject item.
+///
+/// Rendering: we create the mpv core (`mpv_create` / `mpv_initialize`) and,
+/// once the QtQuick scene-graph GL context is available, a
+/// `mpv_render_context` bound to that context. mpv renders into the FBO backing
+/// this item (see MpvRenderer in the .cpp).
+///
+/// Control surface (properties / invokables) is consumed by qml/ControlBar.qml
+/// and qml/TrackMenu.qml. Playback events for the shell are emitted by the
+/// injected reporter.lua over stdout, NOT from here — this class only drives
+/// local playback + UI state.
+class MpvPlayer : public QQuickFramebufferObject {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
+    Q_PROPERTY(double position READ position NOTIFY positionChanged)
+    Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
+    Q_PROPERTY(double speed READ speed NOTIFY speedChanged)
+    Q_PROPERTY(int volume READ volume WRITE setVolume NOTIFY volumeChanged)
+    Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY mutedChanged)
+    // True from loadFile() until the first frame is decoded (initial spinner).
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+    // True while mpv has stalled waiting for the network cache to refill.
+    Q_PROPERTY(bool buffering READ buffering NOTIFY bufferingChanged)
+
+public:
+    explicit MpvPlayer(QQuickItem* parent = nullptr);
+    ~MpvPlayer() override;
+
+    // QQuickFramebufferObject
+    Renderer* createRenderer() const override;
+
+    // --- configuration (called from main before first frame) ---------------
+
+    /// Apply the "professional default" option set (hwdec, gpu-next, cache…).
+    /// Call once after construction, before loading a file.
+    void applyDefaultOptions();
+
+    /// Apply the structured playbackOptions contract. Protected render,
+    /// authentication, script and event options are ignored defensively.
+    void applyPlaybackOptions(const QJsonObject& options);
+
+    /// Inject the reporter.lua script (stdout event stream). [scriptPath] is an
+    /// absolute path next to the executable.
+    void loadReporterScript(const QString& scriptPath);
+
+    /// Set an HTTP header field string for network streams, e.g.
+    /// "X-Emby-Token: <token>". Applied via the `http-header-fields` option.
+    void setHttpHeaderFields(const QString& headerFields);
+
+    // --- playback control ---------------------------------------------------
+
+    Q_INVOKABLE void loadFile(const QString& url, double startSeconds = 0.0);
+    Q_INVOKABLE void togglePause();
+    Q_INVOKABLE void setPaused(bool paused);
+    Q_INVOKABLE void seekAbsolute(double seconds);
+    Q_INVOKABLE void seekRelative(double deltaSeconds);
+    Q_INVOKABLE void setSpeed(double speed);
+
+    /// Select audio / subtitle track by mpv id. For Emby streams the mpv track
+    /// id usually equals (stream index + 1); the TrackController maps Emby
+    /// stream indices to mpv ids. -1 / "no" disables.
+    Q_INVOKABLE void setAudioTrack(int mpvId);
+    Q_INVOKABLE void setSubtitleTrack(int mpvId);
+    Q_INVOKABLE void setSecondarySubtitleTrack(int mpvId);
+
+    /// Add an external subtitle file/URL and select it.
+    Q_INVOKABLE void addSubtitle(const QString& url, const QString& title,
+                                 const QString& lang);
+    Q_INVOKABLE void addSecondarySubtitle(const QString& url,
+                                          const QString& title,
+                                          const QString& lang,
+                                          int expectedMpvId);
+
+    // --- subtitle appearance ------------------------------------------------
+
+    Q_INVOKABLE void setSubtitleFontSize(int size);
+    Q_INVOKABLE void setSubtitleDelay(double seconds);
+
+    // --- property getters ---------------------------------------------------
+
+    double duration() const { return m_duration; }
+    double position() const { return m_position; }
+    bool paused() const { return m_paused; }
+    double speed() const { return m_speed; }
+    int volume() const { return m_volume; }
+    bool muted() const { return m_muted; }
+    bool loading() const { return m_loading; }
+    bool buffering() const { return m_buffering; }
+
+    void setVolume(int volume);
+    void setMuted(bool muted);
+
+    // Internals used by the renderer.
+    mpv_handle* handle() const { return m_mpv; }
+    void setRenderContext(mpv_render_context* ctx) { m_renderCtx = ctx; }
+    mpv_render_context* renderContext() const { return m_renderCtx; }
+
+signals:
+    void durationChanged();
+    void positionChanged();
+    void pausedChanged();
+    void speedChanged();
+    void volumeChanged();
+    void mutedChanged();
+    void loadingChanged();
+    void bufferingChanged();
+    void fileLoaded();
+    void endReached();
+
+private slots:
+    /// Drains the mpv event queue on the Qt thread.
+    void onMpvEvents();
+
+private:
+    static void onMpvWakeup(void* ctx);
+    void handleMpvEvent(void* event); // void* = mpv_event*
+    void command(const QVariant& args);
+    void setOption(const QString& name, const QVariant& value);
+    void setProperty(const QString& name, const QVariant& value);
+    void observeProperties();
+
+    mpv_handle* m_mpv = nullptr;
+    mpv_render_context* m_renderCtx = nullptr;
+
+    double m_duration = 0.0;
+    double m_position = 0.0;
+    bool m_paused = false;
+    double m_speed = 1.0;
+    int m_volume = 100;
+    bool m_muted = false;
+    bool m_loading = false;
+    bool m_buffering = false;
+};
+
+} // namespace seal

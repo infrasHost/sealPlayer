@@ -1,0 +1,154 @@
+#include "mpv_player.h"
+#include "playback_session.h"
+#include "startup_data.h"
+#include "track_controller.h"
+
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlError>
+#include <QQuickWindow>
+
+#include <QCommandLineParser>
+#include <QCoreApplication>
+#include <QDir>
+#include <QTextStream>
+#include <QLocale>
+#include <QTranslator>
+
+#include <QWKQuick/qwkquickglobal.h>
+
+using namespace seal;
+
+namespace {
+
+// Print a fatal reason to stderr and return a non-zero exit code.
+int fail(const QString& reason) {
+    QTextStream(stderr) << "sealPlayer-player: " << reason << '\n';
+    return 2;
+}
+
+// Absolute path to the reporter.lua copied next to the executable at build time.
+QString reporterScriptPath() {
+    return QDir(QCoreApplication::applicationDirPath())
+        .filePath(QStringLiteral("scripts/reporter.lua"));
+}
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+    // The mpv render API uses OpenGL; request it before the app is created.
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    // The deployment intentionally ships Qt Quick Controls' Basic style. Pin
+    // it explicitly so Windows does not auto-select QtQuick.Controls.Windows
+    // and turn an optional native style module into a package dependency.
+    qputenv("QT_QUICK_CONTROLS_STYLE", QByteArrayLiteral("Basic"));
+    // QWindowKit's frameless effects (and a clean rounded window) need an alpha
+    // channel on the surface.
+    QQuickWindow::setDefaultAlphaBuffer(true);
+
+    QGuiApplication app(argc, argv);
+    QCoreApplication::setApplicationName(QStringLiteral("sealPlayer-player"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.0.0"));
+
+    // --- parse CLI ----------------------------------------------------------
+    QCommandLineParser parser;
+    parser.setApplicationDescription(
+        QStringLiteral("sealPlayer external libmpv player process"));
+    QCommandLineOption playbackDataOpt(
+        QStringLiteral("playbackData"),
+        QStringLiteral("Path to the encrypted startup payload file."),
+        QStringLiteral("file"));
+    QCommandLineOption deviceIdOpt(
+        QStringLiteral("deviceId"),
+        QStringLiteral("Stable device id (HKDF salt for decryption)."),
+        QStringLiteral("id"));
+    parser.addOption(playbackDataOpt);
+    parser.addOption(deviceIdOpt);
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.process(app);
+
+    const QString payloadFile = parser.value(playbackDataOpt);
+    const QString deviceId = parser.value(deviceIdOpt);
+    if (payloadFile.isEmpty()) {
+        return fail(QStringLiteral("--playbackData is required."));
+    }
+    if (deviceId.isEmpty()) {
+        return fail(QStringLiteral("--deviceId is required."));
+    }
+
+    // --- decrypt + validate the startup payload -----------------------------
+    StartupData startup;
+    try {
+        startup = loadStartupDataFromFile(payloadFile, deviceId);
+    } catch (const std::exception& e) {
+        return fail(QString::fromUtf8(e.what()));
+    }
+
+    QTranslator translator;
+    QString requestedLanguage =
+        startup.playbackOptions.value(QStringLiteral("language")).toString();
+    if (requestedLanguage.isEmpty() ||
+        requestedLanguage == QLatin1String("system")) {
+        requestedLanguage = QLocale::system().name();
+    }
+    const QString translationName = requestedLanguage.startsWith(
+                                        QStringLiteral("zh"),
+                                        Qt::CaseInsensitive)
+                                        ? QStringLiteral("sealplayer_zh_CN.qm")
+                                        : QStringLiteral("sealplayer_en_US.qm");
+    const QString translationPath =
+        QDir(QCoreApplication::applicationDirPath())
+            .filePath(QStringLiteral("i18n/%1").arg(translationName));
+    if (translator.load(translationPath)) {
+        app.installTranslator(&translator);
+    }
+
+    // --- build the playback session (resolves the stream URL) ---------------
+    auto* session = new PlaybackSession(startup, reporterScriptPath(), &app);
+    if (!session->isValid()) {
+        return fail(session->errorMessage());
+    }
+
+    // --- QML engine ---------------------------------------------------------
+    // MpvPlayer is a QQuickFramebufferObject and must be instantiated inside
+    // the QML scene graph to render, so Main.qml creates it and calls
+    // session.attachPlayer(player) from Component.onCompleted.
+    QQmlApplicationEngine engine;
+    QObject::connect(
+        &engine, &QQmlEngine::warnings, &app,
+        [](const QList<QQmlError>& warnings) {
+            QTextStream stream(stderr);
+            for (const QQmlError& warning : warnings) {
+                stream << "sealPlayer-player QML: " << warning.toString()
+                       << '\n';
+            }
+            stream.flush();
+        });
+
+    // FluentUI and the Qt deployment modules are staged under <app>/qml.
+    // Add that directory explicitly; adding only <app> makes the engine look
+    // for <app>/FluentUI and fails once the player is moved into a package.
+    const QString appDir = QCoreApplication::applicationDirPath();
+    engine.addImportPath(QDir(appDir).filePath(QStringLiteral("qml")));
+    engine.addImportPath(appDir);
+
+    // Register QWindowKit's QML types (WindowAgent) under the QWindowKit URI so
+    // Main.qml can drive the frameless window.
+    QWK::registerTypes(&engine);
+
+    engine.rootContext()->setContextProperty(QStringLiteral("session"),
+                                             session);
+
+    const QUrl qmlUrl(QStringLiteral("qrc:/qt/qml/SealPlayer/qml/Main.qml"));
+    QObject::connect(
+        &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
+        []() { QCoreApplication::exit(3); }, Qt::QueuedConnection);
+    engine.load(qmlUrl);
+    if (engine.rootObjects().isEmpty()) {
+        return fail(QStringLiteral("failed to load QML root."));
+    }
+
+    return app.exec();
+}

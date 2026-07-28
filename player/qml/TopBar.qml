@@ -1,0 +1,136 @@
+import QtQuick
+import QtQuick.Window
+import QtQuick.Layouts
+import QWindowKit
+import FluentUI
+
+// Top overlay bar: a back button on the left, the media title in the centre, and
+// the Windows caption buttons (minimize / maximize / close) on the right. The
+// whole strip doubles as the draggable title bar: it registers itself with the
+// QWindowKit agent passed in from Main.qml, and the interactive children opt
+// back out of the drag region via setHitTestVisible / setSystemButton.
+Item {
+    id: root
+
+    // The QWindowKit WindowAgent (already set up on the window by Main.qml).
+    property var windowAgent
+    // Title shown in the centre.
+    property string mediaTitle: ""
+
+    // Emitted when the user presses the leftmost back button. Main.qml maps this
+    // to "stop playback and quit".
+    signal backRequested()
+
+    implicitHeight: 48
+
+    // Register this bar as the draggable title region and carve out the buttons.
+    // Called by Main.qml *after* windowAgent.setup(window) — QWindowKit requires
+    // setup() first, and a child's Component.onCompleted runs before the parent's,
+    // so we cannot do this in our own onCompleted.
+    function registerWithAgent() {
+        if (!windowAgent)
+            return
+        windowAgent.setTitleBar(root)
+        windowAgent.setSystemButton(WindowAgent.Minimize, minButton)
+        windowAgent.setSystemButton(WindowAgent.Maximize, maxButton)
+        windowAgent.setSystemButton(WindowAgent.Close, closeButton)
+        windowAgent.setHitTestVisible(backButton, true)
+    }
+
+    // Gradient scrim so white text/icons stay legible over bright video.
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.55) }
+            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.0) }
+        }
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 8
+        spacing: 4
+
+        IconButton {
+            id: backButton
+            iconSource: FluentIcons.ChromeBack
+            tip: qsTr("返回")
+            Layout.alignment: Qt.AlignVCenter
+            onClicked: root.backRequested()
+        }
+
+        FluText {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignVCenter
+            text: root.mediaTitle
+            color: Qt.rgba(1, 1, 1, 0.95)
+            font: FluTextStyle.BodyStrong
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+        }
+
+        // Windows caption buttons. Height matches the bar; hover colors follow
+        // the platform convention (red close).
+        Row {
+            Layout.fillHeight: true
+            Layout.alignment: Qt.AlignTop | Qt.AlignRight
+
+            CaptionButton {
+                id: minButton
+                iconSource: FluentIcons.ChromeMinimize
+                onClicked: root.Window.window.showMinimized()
+            }
+            CaptionButton {
+                id: maxButton
+                iconSource: root.Window.window
+                    && root.Window.window.visibility === Window.Maximized
+                    ? FluentIcons.ChromeRestore : FluentIcons.ChromeMaximize
+                onClicked: {
+                    var w = root.Window.window
+                    if (w.visibility === Window.Maximized)
+                        w.showNormal()
+                    else
+                        w.showMaximized()
+                }
+            }
+            CaptionButton {
+                id: closeButton
+                iconSource: FluentIcons.ChromeClose
+                hoverColor: Qt.rgba(0xe8 / 255, 0x11 / 255, 0x23 / 255, 1)
+                pressColor: Qt.rgba(0xe8 / 255, 0x11 / 255, 0x23 / 255, 0.85)
+                onClicked: root.backRequested()
+            }
+        }
+    }
+
+    // A flat 46x48 caption button sized like the native Windows chrome. Kept
+    // inline so the title-bar file stays self-contained.
+    component CaptionButton: Item {
+        id: cap
+        property int iconSource: 0
+        property color hoverColor: Qt.rgba(1, 1, 1, 0.14)
+        property color pressColor: Qt.rgba(1, 1, 1, 0.22)
+        signal clicked()
+
+        width: 46
+        height: 48
+
+        Rectangle {
+            anchors.fill: parent
+            color: mouse.pressed ? cap.pressColor
+                 : (mouse.containsMouse ? cap.hoverColor : "transparent")
+        }
+        FluIcon {
+            anchors.centerIn: parent
+            iconSource: cap.iconSource
+            iconSize: 12
+            iconColor: Qt.rgba(1, 1, 1, 0.95)
+        }
+        MouseArea {
+            id: mouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: cap.clicked()
+        }
+    }
+}

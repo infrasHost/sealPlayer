@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Build a complete, distributable sealPlayer into dist/.
+#
+# Layout produced:
+#   dist/
+#   ├─ sealplayer.exe            # Flutter shell (release)
+#   ├─ flutter_windows.dll, *.dll, data/   # shell runtime
+#   └─ player/                   # Qt/libmpv player subprocess + its runtime
+#      ├─ sealPlayer-player.exe
+#      ├─ libmpv-2.dll, libcrypto-3-x64.dll, Qt6*.dll, platforms/, ...
+#      └─ scripts/reporter.lua
+#
+# The shell locates the player at player/sealPlayer-player.exe next to its own
+# exe (see AppState._resolvePlayerPath). Run this whole script in ONE shell
+# invocation — this machine drops freshly-created files between separate calls.
+set -euo pipefail
+
+ROOT="/d/Git/sealPlayer"
+FLUTTER="/c/flutter/bin/flutter"
+CMAKE="/c/Program Files/Microsoft Visual Studio/2022/Enterprise/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"
+QT_DIR="C:/Qt/6.9.3/msvc2022_64"
+OPENSSL_DIR="C:/Qt/Tools/OpenSSLv3/Win_x64"
+WINDEPLOYQT="/c/Qt/6.9.3/msvc2022_64/bin/windeployqt.exe"
+DIST="$ROOT/dist"
+
+VERSION_LINE=$(grep -E '^version:[[:space:]]*[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+[[:space:]]*$' \
+  "$ROOT/app/pubspec.yaml" | head -n 1)
+if [ -z "$VERSION_LINE" ]; then
+  echo "FATAL: app/pubspec.yaml version must use MAJOR.MINOR.PATCH+BUILD"
+  exit 1
+fi
+VERSION=${VERSION_LINE#version: }
+GIT_COMMIT=$(git -C "$ROOT" rev-parse --short=8 HEAD 2>/dev/null || printf 'unknown')
+if [ -n "$(git -C "$ROOT" status --porcelain)" ] && [ "$GIT_COMMIT" != "unknown" ]; then
+  GIT_COMMIT="${GIT_COMMIT}-dirty"
+fi
+
+echo "=========================================="
+echo " sealPlayer packaging -> $DIST"
+echo " version: v$VERSION · $GIT_COMMIT"
+echo "=========================================="
+
+# --- 1. Build and test the Qt/libmpv player (Release) ---------------------
+echo "=== [1/5] Configure + build player ==="
+"$CMAKE" -S "$ROOT/player" -B "$ROOT/player/build" \
+  -G "Visual Studio 17 2022" -A x64 \
+  -DCMAKE_PREFIX_PATH="$QT_DIR" \
+  -DOPENSSL_ROOT_DIR="$OPENSSL_DIR" \
+  -DBUILD_TESTING=ON
+"$CMAKE" --build "$ROOT/player/build" --config Release \
+  --target sealPlayer-player sealPlayer-player-tests -j 4
+"$CMAKE" --build "$ROOT/player/build" --config Release \
+  --target RUN_TESTS
+
+PLAYER_OUT="$ROOT/player/build/Release"
+test -f "$PLAYER_OUT/sealPlayer-player.exe" || { echo "FATAL: player exe not built"; exit 1; }
+
+# --- 2. Stage Qt runtime for the player -----------------------------------
+echo "=== [2/5] windeployqt for player ==="
+"$WINDEPLOYQT" --release --qmldir "$ROOT/player/qml" \
+  "$PLAYER_OUT/sealPlayer-player.exe"
+
+# --- 3. Build the Flutter shell (release) ---------------------------------
+echo "=== [3/5] Build Flutter shell (release) ==="
+cd "$ROOT/app"
+"$FLUTTER" build windows --release \
+  --dart-define="SEALPLAYER_GIT_COMMIT=$GIT_COMMIT"
+SHELL_OUT="$ROOT/app/build/windows/x64/runner/Release"
+test -f "$SHELL_OUT/sealplayer.exe" || { echo "FATAL: shell exe not built"; exit 1; }
+
+# --- 4. Assemble dist/ ----------------------------------------------------
+echo "=== [4/5] Assemble dist/ ==="
+rm -rf "$DIST"
+mkdir -p "$DIST"
+# Shell + its runtime.
+cp -r "$SHELL_OUT"/. "$DIST/"
+# The Flutter CMake install step already copied the deployed player under
+# SHELL_OUT/player. Keep this fallback for older generated build directories.
+if [ ! -f "$DIST/player/sealPlayer-player.exe" ]; then
+  mkdir -p "$DIST/player"
+  cp -r "$PLAYER_OUT"/. "$DIST/player/"
+fi
+# Drop debug artifacts we don't ship.
+find "$DIST" -name '*.pdb' -delete 2>/dev/null || true
+find "$DIST" -name '*.exp' -delete 2>/dev/null || true
+find "$DIST" -name '*.lib' -delete 2>/dev/null || true
+
+# --- 5. Verify the distributable layout -----------------------------------
+echo "=== [5/5] Verify dist/ ==="
+check() { if [ -e "$DIST/$1" ]; then echo "OK   $1"; else echo "MISS $1"; MISSING=1; fi; }
+MISSING=0
+check "sealplayer.exe"
+check "flutter_windows.dll"
+check "data/flutter_assets"
+check "player/sealPlayer-player.exe"
+check "player/libmpv-2.dll"
+check "player/libcrypto-3-x64.dll"
+check "player/Qt6Core.dll"
+check "player/Qt6Quick.dll"
+check "player/platforms/qwindows.dll"
+check "player/scripts/reporter.lua"
+check "player/i18n/sealplayer_en_US.qm"
+check "player/i18n/sealplayer_zh_CN.qm"
+# Frameless-window + Fluent UI runtime (staged by the player's CMake POST_BUILD,
+# NOT by windeployqt — it can't see the vendored FluentUI plugin's deps).
+check "player/QWKCore.dll"
+check "player/QWKQuick.dll"
+check "player/Qt6Widgets.dll"
+check "player/qml/FluentUI/fluentuiplugin.dll"
+echo "------------------------------------------"
+if [ "$MISSING" = "0" ]; then
+  echo "PACKAGE OK -> $DIST"
+  du -sh "$DIST" 2>/dev/null | awk '{print "dist size: "$1}'
+else
+  echo "PACKAGE INCOMPLETE — see MISS lines above"
+  exit 1
+fi

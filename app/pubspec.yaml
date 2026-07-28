@@ -1,0 +1,53 @@
+name: sealplayer
+description: SealPlayer — Emby client shell (Flutter) that drives an external Qt/libmpv player process.
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  # HTTP client — interceptors make it easy to inject X-Emby-Authorization / X-Emby-Token.
+  dio: ^5.7.0
+  # Stable per-device id for the auth header DeviceId field.
+  flutter_udid: ^3.0.0
+  # AES-256-CBC + HKDF for the encrypted startup payload (symmetric with the C++ side).
+  pointycastle: ^3.9.1
+  # base64 / utf8 helpers live in dart:convert (no dep needed).
+  path_provider: ^2.1.4
+  path: ^1.9.0
+  # Simple ChangeNotifier-based state propagation for the UI.
+  provider: ^6.1.2
+  # Multi-server profile metadata, preferences and response caches.
+  hive_ce: ^2.19.3
+  hive_ce_flutter: ^2.3.4
+  # Tokens are stored with Windows Credential Manager / DPAPI.
+  flutter_secure_storage: ^10.3.1
+  # Persistent artwork caching for poster/backdrop-heavy screens.
+  cached_network_image: ^3.4.1
+  flutter_cache_manager: ^3.4.2
+  # Native desktop chrome, close-to-tray and external provider links.
+  window_manager: ^0.5.2
+  tray_manager: ^0.5.3
+  url_launcher: ^6.3.2
+  file_picker: ^11.0.2
+  intl: ^0.20.2
+  package_info_plus: ^9.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  generate: true
+  uses-material-design: true
+  assets:
+    # The reporter script is injected into the player process at launch.
+    - ../player/scripts/reporter.lua
+    - windows/runner/resources/app_icon.ico
