@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../app/app_preferences.dart';
 import '../app/app_state.dart';
 import '../app/server_profile.dart';
 import '../emby/emby_client.dart';
@@ -52,17 +53,21 @@ class _HomeScreenState extends State<HomeScreen> {
     final app = context.read<AppState>();
     final session = app.activeSession!;
     final serverId = session.profile.id;
+    // Daily recommendations (reference: 每日推荐): a random pick of unplayed
+    // titles, cached per calendar day so the set holds until tomorrow.
+    final today = DateTime.now();
+    final day = '${today.year}-${today.month}-${today.day}';
     final results = await Future.wait([
       app.loadServerItems(
         serverId,
-        cacheNamespace: 'home|hero',
+        cacheNamespace: 'home|recommend|$day',
+        refreshInBackground: false,
         loader: (client) => client.getItems(
           recursive: true,
           includeItemTypes: const ['Movie', 'Series'],
           isPlayed: false,
-          limit: 30,
-          sortBy: 'DateCreated',
-          sortOrder: 'Descending',
+          limit: 40,
+          sortBy: 'Random',
         ),
       ),
       app.loadServerItems(
@@ -105,13 +110,18 @@ class _HomeScreenState extends State<HomeScreen> {
       for (var i = 0; i < views.length; i++)
         views[i].id: latestResults[i].items,
     };
-    final hero = heroResult.items
-        .where((item) => item.item.hasBackdrop)
-        .take(5)
-        .toList();
+    // Ratings / genres the user filtered out never make the rail.
+    final filter = recommendFilterEntries(app.preferences.recommendFilter);
+    bool allowed(ScopedMediaItem scoped) =>
+        scoped.item.hasBackdrop &&
+        !matchesRecommendFilter(
+          filter,
+          officialRating: scoped.item.officialRating,
+          genres: scoped.item.genres,
+        );
+    final hero = heroResult.items.where(allowed).take(5).toList();
     if (hero.length < 5) {
-      for (final fallback
-          in resumeResult.items.where((item) => item.item.hasBackdrop)) {
+      for (final fallback in resumeResult.items.where(allowed)) {
         if (hero.any((item) => item.key == fallback.key)) continue;
         hero.add(fallback);
         if (hero.length == 5) break;
@@ -230,7 +240,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Center(
                     child: Text(
                       l10n.noContent,
-                      style: const TextStyle(color: SealColors.textSecondary),
+                      style: TextStyle(color: context.seal.textSecondary),
                     ),
                   ),
                 ),
@@ -344,13 +354,13 @@ class _HomeHeroState extends State<_HomeHero> {
                       ),
                     ),
                   ),
-                  const DecoratedBox(
+                  DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Colors.transparent, SealColors.background],
-                        stops: [.68, 1],
+                        colors: [Colors.transparent, context.seal.background],
+                        stops: const [.68, 1],
                       ),
                     ),
                   ),
@@ -378,8 +388,8 @@ class _HomeHeroState extends State<_HomeHero> {
                             const SizedBox(height: 13),
                             Text(
                               _heroMeta(item),
-                              style: const TextStyle(
-                                color: SealColors.textSecondary,
+                              style: TextStyle(
+                                color: context.seal.textSecondary,
                                 fontSize: 13,
                               ),
                             ),
@@ -389,8 +399,8 @@ class _HomeHeroState extends State<_HomeHero> {
                                 item.overview!,
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: SealColors.textSecondary,
+                                style: TextStyle(
+                                  color: context.seal.textSecondary,
                                   height: 1.55,
                                   fontSize: 13,
                                 ),
@@ -406,11 +416,11 @@ class _HomeHeroState extends State<_HomeHero> {
                                           ? () => _play(scoped)
                                           : null,
                                   icon: _launching
-                                      ? const SizedBox.square(
+                                      ? SizedBox.square(
                                           dimension: 16,
                                           child: CircularProgressIndicator(
                                             strokeWidth: 2,
-                                            color: Colors.black,
+                                            color: context.seal.onAccent,
                                           ),
                                         )
                                       : const Icon(Icons.play_arrow_rounded),
@@ -579,13 +589,13 @@ class _HomeError extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.cloud_off_outlined,
-              size: 48, color: SealColors.textFaint),
+          Icon(Icons.cloud_off_outlined,
+              size: 48, color: context.seal.textFaint),
           const SizedBox(height: 14),
           Text(
             '${l10n.loadingFailed}: $error',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: SealColors.textSecondary),
+            style: TextStyle(color: context.seal.textSecondary),
           ),
           const SizedBox(height: 14),
           FilledButton(onPressed: onRetry, child: Text(l10n.retry)),

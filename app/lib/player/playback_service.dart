@@ -9,8 +9,10 @@ import '../emby/emby_auth.dart';
 import '../emby/emby_client.dart';
 import '../emby/models/base_item.dart';
 import '../emby/models/device_profile.dart';
+import '../emby/models/enums.dart';
 import '../emby/models/media_source_info.dart';
 import '../emby/models/playback_info.dart';
+import 'external_player.dart';
 import 'player_events.dart';
 import 'player_launcher.dart';
 import 'playback_reporter.dart';
@@ -25,6 +27,23 @@ class PlaybackResult {
   bool get ok => exitCode == 0 && error == null;
 }
 
+/// Describes a finished playback of one item.
+class PlaybackFinishInfo {
+  const PlaybackFinishInfo({
+    required this.itemId,
+    required this.watchedFraction,
+    this.item,
+  });
+
+  final String itemId;
+
+  /// How much of the item was played, 0..1.
+  final double watchedFraction;
+
+  /// The item the shell prepared, when it is the one that finished.
+  final BaseItem? item;
+}
+
 class PlaybackService {
   PlaybackService({
     required EmbyClient client,
@@ -32,10 +51,22 @@ class PlaybackService {
     this.preferences,
     this.networkPreferences,
     this.language,
+    this.accentColor,
+    this.logDirectory,
+    this.fontsDirectory,
+    this.mpvConfigPath,
+    this.cacheDirectory,
+    this.serverRoutes,
+    this.activeRouteId,
+    this.externalPreferences,
+    ExternalPlayerLauncher? externalLauncher,
+    SystemProxy systemProxy = const SystemProxy(),
     this.beforeLaunch,
     this.afterExit,
   })  : _client = client,
-        _launcher = launcher;
+        _launcher = launcher,
+        _externalLauncher = externalLauncher ?? ExternalPlayerLauncher(),
+        _systemProxy = systemProxy;
 
   final EmbyClient _client;
   final PlayerLauncher _launcher;
@@ -44,20 +75,73 @@ class PlaybackService {
   final PlayerPreferences Function()? preferences;
   final NetworkPreferences Function()? networkPreferences;
   final String Function()? language;
+
+  /// Shell accent colour as `#AARRGGBB`, so the player's chrome matches.
+  final String Function()? accentColor;
+
+  /// Folder the player writes mpv logs into when `mpvLogEnabled` is set.
+  final Future<String?> Function()? logDirectory;
+
+  /// Folder with user-imported subtitle fonts (mpv `sub-fonts-dir`).
+  final Future<String?> Function()? fontsDirectory;
+
+  /// Path of the user's own mpv.conf, injected as a whole file
+  /// (reference: 自定义 mpv.conf). Empty when there is none.
+  final Future<String?> Function()? mpvConfigPath;
+
+  /// Folder the player writes its on-disk video cache into
+  /// (mpv `demuxer-cache-dir`).
+  final Future<String?> Function()? cacheDirectory;
+
+  /// Server routes as `[{id, name, url}]` (main first) and the id of the one
+  /// this service's client uses, so the player can offer switching.
+  final List<Map<String, dynamic>> Function()? serverRoutes;
+  final String Function()? activeRouteId;
+
+  /// External mpv configuration (path, proxy switch).
+  final ExternalPlayerPreferences Function()? externalPreferences;
+  final ExternalPlayerLauncher _externalLauncher;
+  final SystemProxy _systemProxy;
   final Future<void> Function()? beforeLaunch;
   final Future<void> Function()? afterExit;
 
   PlayerProcess? _current;
   PlaybackReporter? _reporter;
 
+  /// The item the shell prepared and the id of the item that is playing
+  /// (the player may switch to another episode on its own).
+  BaseItem? _preparedItem;
+  String? _playingItemId;
+
   bool get isPlaying => _current != null;
   void Function(Object error)? onReportError;
   void Function(PlayerEvent event)? onPlayerEvent;
+
+  /// The user changed player-side settings (subtitle appearance) during
+  /// playback; the shell persists them into [PlayerPreferences].
+  void Function(Map<String, dynamic> settings)? onSettingsChanged;
+
+  /// The player switched to another server route (`route-changed`).
+  void Function(String routeId, String url)? onRouteChanged;
+
+  /// The player window was moved / resized; the shell remembers it.
+  void Function(PlayerWindowGeometry geometry)? onWindowChanged;
+
+  /// Called when an item was played to (or near) its end so the shell can
+  /// mirror the watched state to Trakt (reference: addTraktHistory).
+  ///
+  /// [PlaybackFinishInfo.item] is the item the shell prepared; when the
+  /// player switched to another item on its own only the id is known and the
+  /// shell looks the item up.
+  Future<void> Function(PlaybackFinishInfo info)? onPlaybackFinished;
 
   PlayerPreferences get _prefs =>
       preferences?.call() ?? const PlayerPreferences();
 
   Future<PreparedPlayback> prepare(BaseItem item) async {
+    if (item.type == 'TvChannel') {
+      return _prepareLiveChannel(item);
+    }
     if (item.mediaSources.isNotEmpty) {
       return PreparedPlayback(item: item, mediaSources: item.mediaSources);
     }
@@ -77,6 +161,49 @@ class PlaybackService {
       throw StateError('no playable media sources for ${item.name}');
     }
     return PreparedPlayback(item: item, mediaSources: response.mediaSources);
+  }
+
+  /// A live-TV channel: Emby opens a live stream for it and returns a media
+  /// source whose `DirectStreamUrl` is the direct tuner / IPTV link
+  /// (reference: 电视直播直链播放).
+  Future<PreparedPlayback> _prepareLiveChannel(BaseItem item) async {
+    try {
+      final response = await _client.getPlaybackInfo(
+        item.id,
+        PlaybackInfoRequest(
+          userId: _client.credentials.userId,
+          deviceProfile: DeviceProfile.libmpvDefault(),
+          enableDirectPlay: true,
+          enableDirectStream: true,
+          enableTranscoding: true,
+          // This request is the playback request: the server opens the live
+          // stream for the channel and hands out a play session.
+          isPlayback: true,
+          autoOpenLiveStream: true,
+        ),
+      );
+      if (response.mediaSources.isNotEmpty) {
+        return PreparedPlayback(
+          item: item,
+          mediaSources: response.mediaSources,
+          playSessionId: response.playSessionId,
+        );
+      }
+    } catch (error) {
+      onReportError?.call(error);
+    }
+    // The server did not open a live stream: fall back to its channel route.
+    return PreparedPlayback(
+      item: item,
+      mediaSources: [
+        MediaSourceInfo(
+          id: item.id,
+          container: 'ts',
+          supportsDirectPlay: false,
+          supportsDirectStream: true,
+        ),
+      ],
+    );
   }
 
   Future<PlaybackResult> play(
@@ -116,31 +243,31 @@ class PlaybackService {
     final creds = _client.credentials;
     final resumeTicks =
         startTicks ?? prepared.item.userData?.playbackPositionTicks ?? 0;
-    final info = await _client.getPlaybackInfo(
-      prepared.item.id,
-      PlaybackInfoRequest(
-        userId: creds.userId,
-        deviceProfile: DeviceProfile.libmpvDefault(),
-        startTimeTicks: resumeTicks > 0 ? resumeTicks : null,
-        audioStreamIndex: selection.audioStreamIndex,
-        subtitleStreamIndex: selection.subtitleStreamIndex,
-        mediaSourceId: selection.mediaSourceId,
-      ),
+    final (info, source) = await _resolvePlayback(
+      prepared,
+      selection: selection,
+      resumeTicks: resumeTicks,
     );
-    if (info.mediaSources.isEmpty) {
-      throw StateError('no playable media sources for ${prepared.item.name}');
-    }
-    final source = info.mediaSources.firstWhere(
-      (candidate) => candidate.id == selection.mediaSourceId,
-      orElse: () => info.mediaSources.first,
-    );
+    final episodes = await _siblingEpisodes(prepared.item);
+    final logDir = await logDirectory?.call();
+    final fontsDir = await fontsDirectory?.call();
+    final mpvConfigFile = await mpvConfigPath?.call();
+    final cacheDir = await cacheDirectory?.call();
+    _preparedItem = prepared.item;
+    _playingItemId = prepared.item.id;
     final payload = _buildPayload(
       creds: creds,
       item: prepared.item,
       source: source,
+      allSources: info.mediaSources,
       playSessionId: info.playSessionId,
       startTicks: resumeTicks,
       selection: selection,
+      episodes: episodes,
+      logDir: logDir,
+      fontsDir: fontsDir,
+      mpvConfigFile: mpvConfigFile,
+      cacheDirectory: cacheDir,
     );
 
     await beforeLaunch?.call();
@@ -153,8 +280,7 @@ class PlaybackService {
     }
     _current = process;
 
-    final reporter = PlaybackReporter(
-      client: _client,
+    _reporter = _makeReporter(
       itemId: prepared.item.id,
       mediaSourceId: source.id,
       playSessionId: info.playSessionId ?? '',
@@ -164,28 +290,221 @@ class PlaybackService {
           selection.audioStreamIndex ?? source.defaultAudioStreamIndex,
       subtitleStreamIndex:
           selection.subtitleStreamIndex ?? source.defaultSubtitleStreamIndex,
-    )..onError = onReportError;
-    final events = parsePlayerEvents(process.stdoutLines).map((event) {
-      onPlayerEvent?.call(event);
-      return event;
+    );
+    return _runSession(
+      process,
+      events: parsePlayerEvents(process.stdoutLines),
+      exitCode: process.exitCode,
+    );
+  }
+
+  /// Play through a user-installed mpv instead of the built-in player
+  /// (reference: 使用外部 mpv 播放). Emby sees the same session lifecycle:
+  /// PlaybackInfo → start / progress / stopped reports, driven by the same
+  /// reporter.lua injected with `--script=`.
+  Future<PlaybackResult> playExternal(
+    PreparedPlayback prepared, {
+    required PlaybackSelection selection,
+    ExternalPlayerKind kind = ExternalPlayerKind.mpv,
+    int? startTicks,
+  }) async {
+    if (_current != null) {
+      throw StateError('a playback session is already running');
+    }
+    final external =
+        externalPreferences?.call() ?? const ExternalPlayerPreferences();
+    final resumeTicks =
+        startTicks ?? prepared.item.userData?.playbackPositionTicks ?? 0;
+    final (info, source) = await _resolvePlayback(
+      prepared,
+      selection: selection,
+      resumeTicks: resumeTicks,
+    );
+    final item = prepared.item;
+    final url = _streamUrl(
+      item.id,
+      source,
+      info.playSessionId,
+      liveChannel: item.type == 'TvChannel',
+    );
+    _preparedItem = item;
+    _playingItemId = item.id;
+    final plan = planExternalTracks(source, selection);
+    final externalSubtitle = plan.externalSubtitle;
+    final script = await _externalLauncher.ensureReporterScript();
+    // The app-level proxy wins; otherwise forward the system proxy when the
+    // user asked for it.
+    final appProxy = networkPreferences?.call().httpProxy.trim() ?? '';
+    final proxy = appProxy.isNotEmpty
+        ? appProxy
+        : external.mpvUseSystemProxy
+            ? await _systemProxy.resolve()
+            : null;
+    final arguments = buildMpvArguments(
+      url: url,
+      title: item.displayTitle,
+      startSeconds: resumeTicks / 10000000.0,
+      audioId: plan.audioId,
+      subtitleId: plan.subtitleId,
+      subtitleFiles: [
+        if (externalSubtitle != null)
+          _client.buildSubtitleUrl(item.id, source.id, externalSubtitle),
+      ],
+      proxy: proxy,
+      scriptPath: script.path,
+    );
+
+    await beforeLaunch?.call();
+    PlayerProcess process;
+    try {
+      process = await _externalLauncher.launch(ExternalLaunchSpec(
+        kind: kind,
+        executable: ExternalPlayerLauncher.resolveExecutable(
+          kind,
+          external.mpvPath,
+        ),
+        arguments: arguments,
+        tempFiles: [script],
+      ));
+    } catch (_) {
+      await afterExit?.call();
+      rethrow;
+    }
+    _current = process;
+    _reporter = _makeReporter(
+      itemId: item.id,
+      mediaSourceId: source.id,
+      playSessionId: info.playSessionId ?? '',
+      playMethod: source.preferredPlayMethod,
+      runTimeTicks: source.runTimeTicks ?? item.runTimeTicks,
+      audioStreamIndex:
+          selection.audioStreamIndex ?? source.defaultAudioStreamIndex,
+      subtitleStreamIndex:
+          selection.subtitleStreamIndex ?? source.defaultSubtitleStreamIndex,
+    );
+    return _runSession(
+      process,
+      events: parsePlayerEvents(process.stdoutLines),
+      exitCode: process.exitCode,
+    );
+  }
+
+  /// PlaybackInfo for the chosen version, returning the response and the
+  /// selected source (falling back to the first one).
+  Future<(PlaybackInfoResponse, MediaSourceInfo)> _resolvePlayback(
+    PreparedPlayback prepared, {
+    required PlaybackSelection selection,
+    required int resumeTicks,
+  }) async {
+    final creds = _client.credentials;
+    // A live channel already has its stream open; asking again would make
+    // the server open a second one.
+    final info = prepared.item.type == 'TvChannel'
+        ? PlaybackInfoResponse(
+            mediaSources: prepared.mediaSources,
+            playSessionId: prepared.playSessionId,
+          )
+        : await _client.getPlaybackInfo(
+            prepared.item.id,
+            PlaybackInfoRequest(
+              userId: creds.userId,
+              deviceProfile: DeviceProfile.libmpvDefault(),
+              startTimeTicks: resumeTicks > 0 ? resumeTicks : null,
+              audioStreamIndex: selection.audioStreamIndex,
+              subtitleStreamIndex: selection.subtitleStreamIndex,
+              mediaSourceId: selection.mediaSourceId,
+            ),
+          );
+    if (info.mediaSources.isEmpty) {
+      throw StateError('no playable media sources for ${prepared.item.name}');
+    }
+    final source = info.mediaSources.firstWhere(
+      (candidate) => candidate.id == selection.mediaSourceId,
+      orElse: () => info.mediaSources.first,
+    );
+    return (info, source);
+  }
+
+  /// Same URL choice as the player's EmbyStream::buildPlaybackUrl: transcode
+  /// only when neither direct option exists, else direct stream / play.
+  String _streamUrl(
+    String itemId,
+    MediaSourceInfo source,
+    String? playSessionId, {
+    bool liveChannel = false,
+  }) {
+    if (!source.supportsDirectPlay && !source.supportsDirectStream) {
+      final transcoding = _client.buildTranscodingUrl(source);
+      if (transcoding != null) return transcoding;
+    }
+    if (liveChannel) {
+      // The direct link of a channel is only used when the user asked for it.
+      if (_prefs.tvChannelDirectLinkPlay) {
+        final direct = source.directStreamUrl;
+        if (direct != null && direct.isNotEmpty) {
+          return _client.buildStreamUrl(
+            itemId,
+            source,
+            staticStream: false,
+            playSessionId: playSessionId,
+          );
+        }
+      }
+      return _client.buildLiveChannelStreamUrl(
+        itemId,
+        source,
+        playSessionId: playSessionId,
+      );
+    }
+    return _client.buildStreamUrl(
+      itemId,
+      source,
+      staticStream: source.supportsDirectPlay,
+      playSessionId: playSessionId,
+      preferDirectLink: _prefs.strmDirectLinkPlay,
+    );
+  }
+
+  /// Pump [events] into the reporter until [exitCode] completes, then close
+  /// the Emby session and restore the shell.
+  Future<PlaybackResult> _runSession(
+    PlayerProcess process, {
+    required Stream<PlayerEvent> events,
+    required Future<int> exitCode,
+  }) async {
+    // Events are dispatched sequentially so an item-changed swap completes
+    // before the following events reach the new reporter.
+    final done = Completer<void>();
+    final eventSub = events.listen(
+      null,
+      onDone: () => done.complete(),
+      onError: (_) {},
+    );
+    eventSub.onData((event) {
+      eventSub.pause();
+      _dispatch(event).whenComplete(eventSub.resume);
     });
-    reporter.bind(events);
-    _reporter = reporter;
 
     final stderrBuf = <String>[];
     final stderrSub = process.stderrLines.listen(stderrBuf.add);
     Object? error;
     int code;
     try {
-      code = await process.exitCode;
+      code = await exitCode;
     } catch (e) {
       error = e;
       code = -1;
     }
+    await done.future.timeout(const Duration(seconds: 2), onTimeout: () {});
+    await eventSub.cancel();
     await stderrSub.cancel();
-    await reporter.stop(failed: code != 0);
-    await reporter.dispose();
+    final reporter = _reporter;
     _reporter = null;
+    if (reporter != null) {
+      await reporter.stop(failed: code != 0);
+      await reporter.dispose();
+      await _notifyFinished(reporter);
+    }
     _current = null;
     await afterExit?.call();
     return PlaybackResult(
@@ -193,6 +512,121 @@ class PlaybackService {
       error: error,
       stderr: stderrBuf.join('\n').trim(),
     );
+  }
+
+  PlaybackReporter _makeReporter({
+    required String itemId,
+    required String mediaSourceId,
+    required String playSessionId,
+    required PlayMethod playMethod,
+    int? runTimeTicks,
+    int? audioStreamIndex,
+    int? subtitleStreamIndex,
+  }) =>
+      PlaybackReporter(
+        client: _client,
+        itemId: itemId,
+        mediaSourceId: mediaSourceId,
+        playSessionId: playSessionId,
+        playMethod: playMethod,
+        runTimeTicks: runTimeTicks,
+        audioStreamIndex: audioStreamIndex,
+        subtitleStreamIndex: subtitleStreamIndex,
+      )..onError = onReportError;
+
+  Future<void> _dispatch(PlayerEvent event) async {
+    onPlayerEvent?.call(event);
+    if (event.kind == PlayerEventKind.itemChanged) {
+      await _switchReporter(event);
+      return;
+    }
+    if (event.kind == PlayerEventKind.settingsChanged) {
+      final settings = event.changedSettings;
+      if (settings.isNotEmpty) onSettingsChanged?.call(settings);
+      return;
+    }
+    if (event.kind == PlayerEventKind.windowChanged) {
+      final geometry = PlayerWindowGeometry.fromJson(event.raw);
+      if (geometry.isValid) onWindowChanged?.call(geometry);
+      return;
+    }
+    if (event.kind == PlayerEventKind.routeChanged) {
+      onRouteChanged?.call(event.routeId ?? '', event.routeUrl ?? '');
+      return;
+    }
+    await _reporter?.handle(event);
+  }
+
+  /// The player switched to another item (next episode / other version). Close
+  /// the Emby session of the previous item and open one for the new item.
+  Future<void> _switchReporter(PlayerEvent event) async {
+    final itemId = event.itemId;
+    if (itemId == null || itemId.isEmpty) return;
+    final previous = _reporter;
+    if (previous != null) {
+      await previous.stop(failed: false);
+      await previous.dispose();
+      // The previous item is done; the player is moving on to the next one.
+      await _notifyFinished(previous);
+    }
+    PlayMethod method;
+    try {
+      method = PlayMethod.fromWire(event.playMethod ?? '');
+    } catch (_) {
+      method = PlayMethod.directStream;
+    }
+    _reporter = _makeReporter(
+      itemId: itemId,
+      mediaSourceId: event.mediaSourceId ?? '',
+      playSessionId: event.playSessionId ?? '',
+      playMethod: method,
+      runTimeTicks: event.runTimeTicks,
+      audioStreamIndex: event.audioStreamIndex,
+      subtitleStreamIndex: event.subtitleStreamIndex,
+    );
+    _playingItemId = itemId;
+  }
+
+  /// Tell the shell how much of the item was watched so it can mirror the
+  /// watched state to Trakt (reference: addTraktHistory).
+  Future<void> _notifyFinished(PlaybackReporter reporter) async {
+    final callback = onPlaybackFinished;
+    if (callback == null) return;
+    final itemId = _playingItemId ?? reporter.itemId;
+    if (itemId.isEmpty) return;
+    final runTimeTicks = reporter.runTimeTicks;
+    final seconds =
+        runTimeTicks == null ? null : runTimeTicks / 10000000.0;
+    final fraction = seconds == null || seconds <= 0
+        ? 0.0
+        : (reporter.positionSeconds / seconds).clamp(0.0, 1.0).toDouble();
+    final prepared = _preparedItem;
+    try {
+      await callback(PlaybackFinishInfo(
+        itemId: itemId,
+        watchedFraction: fraction,
+        item: prepared != null && prepared.id == itemId ? prepared : null,
+      ));
+    } catch (error) {
+      onReportError?.call(error);
+    }
+  }
+
+  /// Episodes of the same season as [item], so the player can offer a playlist
+  /// and auto-advance. Best effort: a failure just yields no playlist.
+  Future<List<Map<String, dynamic>>> _siblingEpisodes(BaseItem item) async {
+    final seriesId = item.seriesId;
+    if (item.type != 'Episode' || seriesId == null || seriesId.isEmpty) {
+      return const [];
+    }
+    try {
+      final result =
+          await _client.getEpisodes(seriesId, seasonId: item.seasonId);
+      return result.items.map((e) => e.toJson()).toList();
+    } catch (error) {
+      onReportError?.call(error);
+      return const [];
+    }
   }
 
   void stop() {
@@ -204,9 +638,15 @@ class PlaybackService {
     required EmbyCredentials creds,
     required BaseItem item,
     required MediaSourceInfo source,
+    required List<MediaSourceInfo> allSources,
     required String? playSessionId,
     required int startTicks,
     required PlaybackSelection selection,
+    List<Map<String, dynamic>> episodes = const [],
+    String? logDir,
+    String? fontsDir,
+    String? mpvConfigFile,
+    String? cacheDirectory,
   }) {
     final player = _prefs;
     final introStart = _markerSeconds(item, 'introstart');
@@ -217,22 +657,37 @@ class PlaybackService {
         embyUserId: creds.userId,
         accessToken: creds.token,
         deviceId: creds.deviceId,
+        deviceProfile: DeviceProfile.libmpvDefault().toJson(),
+        serverRoutes: serverRoutes?.call() ?? const [],
+        selectedRouteId: activeRouteId?.call() ?? '',
       ),
       playbackData: PlaybackData(
         itemId: item.id,
         mediaSourceId: source.id,
-        mediaSources: [source],
+        // All versions, so the player can offer in-player version switching;
+        // MediaSourceId marks the chosen one.
+        mediaSources: allSources,
         playSessionId: playSessionId,
         startPositionTicks: startTicks,
         primaryImageItemId: item.hasPrimaryImage ? item.id : null,
         title: item.displayTitle,
+        item: item.toJson(),
+        episodes: episodes,
       ),
       playbackOptions: {
         ...player.toPlayerJson(),
         'httpProxy': networkPreferences?.call().httpProxy ?? '',
         'ignoreCertificateErrors':
             networkPreferences?.call().ignoreCertificateErrors ?? false,
+        'http2': networkPreferences?.call().http2Enabled ?? true,
+        if (cacheDirectory != null && cacheDirectory.isNotEmpty)
+          'diskCacheDirectory': cacheDirectory,
         'language': language?.call() ?? 'system',
+        if (accentColor != null) 'accentColor': accentColor!.call(),
+        if (logDir != null && logDir.isNotEmpty) 'logDir': logDir,
+        if (fontsDir != null && fontsDir.isNotEmpty) 'subFontsDir': fontsDir,
+        if (mpvConfigFile != null && mpvConfigFile.isNotEmpty)
+          'mpvConfig': mpvConfigFile,
         'initialAudioStreamIndex': selection.audioStreamIndex,
         'initialSubtitleStreamIndex': selection.subtitleStreamIndex,
         'initialSecondarySubtitleStreamIndex':
@@ -240,6 +695,8 @@ class PlaybackService {
         'introStartSeconds': introStart,
         'introEndSeconds': introEnd,
         'autoSkipIntro': player.skipIntro,
+        'introSkipMode': player.introSkipMode.name,
+        'preferredVersions': player.preferredVersions,
       },
     );
   }

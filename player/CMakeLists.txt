@@ -59,6 +59,11 @@ endif()
 # ---------------------------------------------------------------------------
 # Target
 # ---------------------------------------------------------------------------
+# Sources (and the tests' UTF-8 literals) are UTF-8 without a BOM.
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
 qt_add_executable(sealPlayer-player
     src/main.cpp
     src/startup_data.cpp
@@ -75,6 +80,24 @@ qt_add_executable(sealPlayer-player
     src/playback_session.h
     src/playback_contract.cpp
     src/playback_contract.h
+    src/playlist_model.cpp
+    src/playlist_model.h
+    src/emby_api.cpp
+    src/emby_api.h
+    src/subtitle_style_controller.cpp
+    src/subtitle_style_controller.h
+    src/skip_controller.cpp
+    src/skip_controller.h
+    src/online_subtitle_contract.cpp
+    src/online_subtitle_contract.h
+    src/online_subtitle_manager.cpp
+    src/online_subtitle_manager.h
+    src/danmaku_contract.cpp
+    src/danmaku_contract.h
+    src/danmaku_manager.cpp
+    src/danmaku_manager.h
+    src/render_contract.cpp
+    src/render_contract.h
 )
 
 qt_add_qml_module(sealPlayer-player
@@ -87,6 +110,18 @@ qt_add_qml_module(sealPlayer-player
         qml/SettingsPanel.qml
         qml/BusyOverlay.qml
         qml/IconButton.qml
+        qml/PlaylistPanel.qml
+        qml/SeekBar.qml
+        qml/ContextMenu.qml
+        qml/ShortcutGuide.qml
+        qml/SubtitleStylePanel.qml
+        qml/SkipButton.qml
+        qml/SkipSettingsPanel.qml
+        qml/OnlineSubtitlePanel.qml
+        qml/DanmakuOverlay.qml
+        qml/DanmakuItem.qml
+        qml/DanmakuPanel.qml
+        qml/DanmakuSearchPanel.qml
 )
 
 qt_add_lrelease(
@@ -94,6 +129,8 @@ qt_add_lrelease(
         i18n/sealplayer_en_US.ts
         i18n/sealplayer_zh_CN.ts
     QM_FILES_OUTPUT_VARIABLE SEALPLAYER_QM_FILES)
+# Building only the player target must still refresh the .qm files.
+add_dependencies(sealPlayer-player sealPlayerPlayer_lrelease)
 
 foreach(_qm ${SEALPLAYER_QM_FILES})
     add_custom_command(TARGET sealPlayer-player POST_BUILD
@@ -205,6 +242,14 @@ if(BUILD_TESTING)
         src/emby_stream.h
         src/playback_contract.cpp
         src/playback_contract.h
+        src/playlist_model.cpp
+        src/playlist_model.h
+        src/online_subtitle_contract.cpp
+        src/online_subtitle_contract.h
+        src/danmaku_contract.cpp
+        src/danmaku_contract.h
+        src/render_contract.cpp
+        src/render_contract.h
     )
     target_include_directories(sealPlayer-player-tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -229,4 +274,27 @@ if(BUILD_TESTING)
         COMMAND $<TARGET_FILE:sealPlayer-player-tests>)
     set_tests_properties(sealPlayer-player-contract PROPERTIES
         WORKING_DIRECTORY "$<TARGET_FILE_DIR:sealPlayer-player-tests>")
+
+    # The user mpv.conf (reference: 自定义 mpv.conf) is injected into a real
+    # mpv core, so this suite links libmpv and drives the core directly.
+    qt_add_executable(sealPlayer-player-mpv-tests
+        tests/mpv_config_include_test.cpp
+    )
+    target_include_directories(sealPlayer-player-mpv-tests PRIVATE
+        "${MPV_INCLUDE_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(sealPlayer-player-mpv-tests PRIVATE
+        Qt6::Core
+        Qt6::Test
+        "${MPV_LIBRARY}")
+    foreach(_dll ${MPV_RUNTIME_DLLS})
+        add_custom_command(TARGET sealPlayer-player-mpv-tests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${_dll}" "$<TARGET_FILE_DIR:sealPlayer-player-mpv-tests>/")
+    endforeach()
+
+    add_test(NAME sealPlayer-player-mpv-config
+        COMMAND $<TARGET_FILE:sealPlayer-player-mpv-tests>)
+    set_tests_properties(sealPlayer-player-mpv-config PROPERTIES
+        WORKING_DIRECTORY "$<TARGET_FILE_DIR:sealPlayer-player-mpv-tests>")
 endif()

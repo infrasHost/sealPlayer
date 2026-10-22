@@ -77,5 +77,22 @@ void main() {
       expect(secondary?.kind, PlayerEventKind.secondarySubtitleTrack);
       expect(secondary?.embyIndex, 5);
     });
+
+    test('parses an item-changed event', () {
+      final e = PlayerEvent.tryParse(
+        'HILLS_MPV_EVENT:{"event":"item-changed","item_id":"ep2",'
+        '"media_source_id":"src2","play_session_id":"ps2",'
+        '"play_method":"DirectStream","run_time_ticks":12000000000,'
+        '"audio_index":1,"subtitle_index":-1}',
+      );
+      expect(e!.kind, PlayerEventKind.itemChanged);
+      expect(e.itemId, 'ep2');
+      expect(e.mediaSourceId, 'src2');
+      expect(e.playSessionId, 'ps2');
+      expect(e.playMethod, 'DirectStream');
+      expect(e.runTimeTicks, 12000000000);
+      expect(e.audioStreamIndex, 1);
+      expect(e.subtitleStreamIndex, -1);
+    });
   });
 }

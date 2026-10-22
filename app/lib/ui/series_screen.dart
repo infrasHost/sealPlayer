@@ -215,7 +215,7 @@ class _SeriesHeader extends StatelessWidget {
               child: AppBar(
                 forceMaterialTransparency: true,
                 backgroundColor: Colors.transparent,
-                foregroundColor: SealColors.textPrimary,
+                foregroundColor: context.seal.textPrimary,
                 surfaceTintColor: Colors.transparent,
                 shadowColor: Colors.transparent,
                 elevation: 0,
@@ -249,17 +249,17 @@ class _SeriesHero extends StatelessWidget {
             alignment: Alignment.topCenter,
             icon: Icons.live_tv_outlined,
           ),
-          const DecoratedBox(
+          DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Color(0x40171717),
-                  Color(0x00171717),
-                  SealColors.background
+                  const Color(0x40171717),
+                  const Color(0x00171717),
+                  context.seal.background
                 ],
-                stops: [0, .45, 1],
+                stops: const [0, .45, 1],
               ),
             ),
           ),
@@ -359,7 +359,7 @@ class _Overview extends StatelessWidget {
               const SizedBox(height: 18),
               Text(
                 error.toString(),
-                style: const TextStyle(color: SealColors.warning, fontSize: 12),
+                style: TextStyle(color: context.seal.warning, fontSize: 12),
               ),
             ],
             if (nextUp != null) ...[
@@ -380,8 +380,8 @@ class _Overview extends StatelessWidget {
                 constraints: const BoxConstraints(maxWidth: 980),
                 child: Text(
                   series.overview!,
-                  style: const TextStyle(
-                    color: SealColors.textSecondary,
+                  style: TextStyle(
+                    color: context.seal.textSecondary,
                     fontSize: 14,
                     height: 1.65,
                   ),
@@ -419,7 +419,7 @@ class _Overview extends StatelessWidget {
   }
 }
 
-class _SeasonEpisodes extends StatelessWidget {
+class _SeasonEpisodes extends StatefulWidget {
   const _SeasonEpisodes({
     super.key,
     required this.season,
@@ -440,6 +440,45 @@ class _SeasonEpisodes extends StatelessWidget {
   final ValueChanged<BaseItem> onOpenEpisode;
 
   @override
+  State<_SeasonEpisodes> createState() => _SeasonEpisodesState();
+}
+
+class _SeasonEpisodesState extends State<_SeasonEpisodes> {
+  final _rowKeys = <String, GlobalKey>{};
+  String? _highlightedId;
+
+  BaseItem get season => widget.season;
+  List<BaseItem> get episodes => widget.episodes;
+  EmbyClient get client => widget.client;
+  bool get loading => widget.loading;
+  Object? get error => widget.error;
+
+  /// "Jump to episode": ask for a number, scroll to it and flag the row.
+  Future<void> _jumpToEpisode() async {
+    final l10n = AppLocalizations.of(context);
+    final number = await showDialog<int>(
+      context: context,
+      builder: (_) => const _JumpToEpisodeDialog(),
+    );
+    if (number == null || !mounted) return;
+    final target = episodes.where((e) => e.indexNumber == number).firstOrNull;
+    if (target == null) {
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(l10n.episodeNotFound(number))));
+      return;
+    }
+    setState(() => _highlightedId = target.id);
+    final key = _rowKeys[target.id];
+    if (key?.currentContext != null) {
+      await Scrollable.ensureVisible(
+        key!.currentContext!,
+        alignment: 0.2,
+        duration: const Duration(milliseconds: 300),
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Padding(
@@ -447,10 +486,22 @@ class _SeasonEpisodes extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextButton.icon(
-            onPressed: onBack,
-            icon: const Icon(Icons.arrow_back_rounded),
-            label: Text(l10n.backToOverview),
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: widget.onBack,
+                icon: const Icon(Icons.arrow_back_rounded),
+                label: Text(l10n.backToOverview),
+              ),
+              const Spacer(),
+              if (episodes.isNotEmpty)
+                TextButton.icon(
+                  key: const ValueKey('jump-episode'),
+                  onPressed: _jumpToEpisode,
+                  icon: const Icon(Icons.tag_rounded, size: 18),
+                  label: Text(l10n.jumpToEpisode),
+                ),
+            ],
           ),
           const SizedBox(height: 8),
           Text(
@@ -460,8 +511,7 @@ class _SeasonEpisodes extends StatelessWidget {
           const SizedBox(height: 5),
           Text(
             l10n.episodeCount(episodes.length),
-            style:
-                const TextStyle(color: SealColors.textSecondary, fontSize: 12),
+            style: TextStyle(color: context.seal.textSecondary, fontSize: 12),
           ),
           if (loading) ...[
             const SizedBox(height: 20),
@@ -470,22 +520,24 @@ class _SeasonEpisodes extends StatelessWidget {
           if (error != null && episodes.isEmpty && !loading) ...[
             const SizedBox(height: 22),
             Text(error.toString(),
-                style: const TextStyle(color: SealColors.warning)),
+                style: TextStyle(color: context.seal.warning)),
           ] else if (episodes.isEmpty && !loading) ...[
             const SizedBox(height: 70),
             Center(
               child: Text(
                 l10n.noEpisodes,
-                style: const TextStyle(color: SealColors.textSecondary),
+                style: TextStyle(color: context.seal.textSecondary),
               ),
             ),
           ] else ...[
             const SizedBox(height: 16),
             for (final episode in episodes)
               _EpisodeRow(
+                key: _rowKeys.putIfAbsent(episode.id, GlobalKey.new),
                 episode: episode,
                 client: client,
-                onTap: () => onOpenEpisode(episode),
+                highlighted: episode.id == _highlightedId,
+                onTap: () => widget.onOpenEpisode(episode),
               ),
           ],
         ],
@@ -523,8 +575,8 @@ class _NextUpCard extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 760),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: SealColors.surface,
-            border: Border.all(color: SealColors.divider),
+            color: context.seal.surface,
+            border: Border.all(color: context.seal.divider),
             borderRadius: BorderRadius.circular(SealRadius.card),
           ),
           child: Row(
@@ -561,8 +613,8 @@ class _NextUpCard extends StatelessWidget {
                         episode.overview!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: SealColors.textSecondary,
+                        style: TextStyle(
+                          color: context.seal.textSecondary,
                           fontSize: 12,
                           height: 1.4,
                         ),
@@ -572,10 +624,10 @@ class _NextUpCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              const CircleAvatar(
-                backgroundColor: SealColors.accent,
-                foregroundColor: Colors.black,
-                child: Icon(Icons.play_arrow_rounded),
+              CircleAvatar(
+                backgroundColor: context.seal.accent,
+                foregroundColor: context.seal.onAccent,
+                child: const Icon(Icons.play_arrow_rounded),
               ),
             ],
           ),
@@ -584,11 +636,19 @@ class _NextUpCard extends StatelessWidget {
 }
 
 class _EpisodeRow extends StatelessWidget {
-  const _EpisodeRow(
-      {required this.episode, required this.client, required this.onTap});
+  const _EpisodeRow({
+    super.key,
+    required this.episode,
+    required this.client,
+    required this.onTap,
+    this.highlighted = false,
+  });
   final BaseItem episode;
   final EmbyClient client;
   final VoidCallback onTap;
+
+  /// Accent outline after "jump to episode" lands on this row.
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -601,8 +661,13 @@ class _EpisodeRow extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(11),
         decoration: BoxDecoration(
-          color: SealColors.surface,
-          border: Border.all(color: SealColors.divider),
+          color: highlighted ? context.seal.surfaceHigh : context.seal.surface,
+          border: Border.all(
+            color: highlighted
+                ? Theme.of(context).colorScheme.primary
+                : context.seal.divider,
+            width: highlighted ? 2 : 1,
+          ),
           borderRadius: BorderRadius.circular(SealRadius.card),
         ),
         child: Row(
@@ -654,8 +719,8 @@ class _EpisodeRow extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       formatRuntime(l10n, episode.runTimeTicks!),
-                      style: const TextStyle(
-                          color: SealColors.textFaint, fontSize: 11),
+                      style: TextStyle(
+                          color: context.seal.textFaint, fontSize: 11),
                     ),
                   ],
                   if (episode.overview?.isNotEmpty == true) ...[
@@ -664,8 +729,8 @@ class _EpisodeRow extends StatelessWidget {
                       episode.overview!,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: SealColors.textSecondary,
+                      style: TextStyle(
+                        color: context.seal.textSecondary,
                         fontSize: 12,
                         height: 1.42,
                       ),
@@ -675,8 +740,7 @@ class _EpisodeRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            const Icon(Icons.chevron_right_rounded,
-                color: SealColors.textFaint),
+            Icon(Icons.chevron_right_rounded, color: context.seal.textFaint),
           ],
         ),
       ),
@@ -704,7 +768,7 @@ class _SeriesMeta extends StatelessWidget {
           RatingBadge(rating: series.communityRating!),
         Text(
           parts.join(' · '),
-          style: const TextStyle(color: SealColors.textSecondary, fontSize: 13),
+          style: TextStyle(color: context.seal.textSecondary, fontSize: 13),
         ),
       ],
     );
@@ -759,8 +823,8 @@ class _SeriesPeople extends StatelessWidget {
                         person.role!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: SealColors.textFaint, fontSize: 10),
+                        style: TextStyle(
+                            color: context.seal.textFaint, fontSize: 10),
                       ),
                   ],
                 ),
@@ -784,4 +848,52 @@ class _SectionTitle extends StatelessWidget {
 
 extension<T> on Iterable<T> {
   T? get firstOrNull => isEmpty ? null : first;
+}
+
+/// Number prompt for "jump to episode"; pops with the parsed episode number.
+class _JumpToEpisodeDialog extends StatefulWidget {
+  const _JumpToEpisodeDialog();
+
+  @override
+  State<_JumpToEpisodeDialog> createState() => _JumpToEpisodeDialogState();
+}
+
+class _JumpToEpisodeDialogState extends State<_JumpToEpisodeDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() =>
+      Navigator.pop(context, int.tryParse(_controller.text.trim()));
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.jumpToEpisode),
+      content: TextField(
+        key: const ValueKey('jump-episode-input'),
+        controller: _controller,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(hintText: l10n.jumpToEpisodeHint),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('jump-episode-go'),
+          onPressed: _submit,
+          child: Text(l10n.jump),
+        ),
+      ],
+    );
+  }
 }

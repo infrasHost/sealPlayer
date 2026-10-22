@@ -16,6 +16,7 @@ class UserItemData {
     this.isFavorite = false,
     this.unplayedItemCount,
     this.playCount = 0,
+    this.lastPlayedDate,
   });
 
   final double? playedPercentage;
@@ -24,6 +25,7 @@ class UserItemData {
   final bool isFavorite;
   final int? unplayedItemCount;
   final int playCount;
+  final DateTime? lastPlayedDate;
 
   factory UserItemData.fromJson(Map<String, dynamic> json) => UserItemData(
         playedPercentage: (json['PlayedPercentage'] as num?)?.toDouble(),
@@ -33,6 +35,9 @@ class UserItemData {
         isFavorite: json['IsFavorite'] as bool? ?? false,
         unplayedItemCount: (json['UnplayedItemCount'] as num?)?.toInt(),
         playCount: (json['PlayCount'] as num?)?.toInt() ?? 0,
+        lastPlayedDate: json['LastPlayedDate'] is String
+            ? DateTime.tryParse(json['LastPlayedDate'] as String)
+            : null,
       );
 
   Map<String, dynamic> toJson() => {
@@ -42,6 +47,8 @@ class UserItemData {
         'IsFavorite': isFavorite,
         if (unplayedItemCount != null) 'UnplayedItemCount': unplayedItemCount,
         'PlayCount': playCount,
+        if (lastPlayedDate != null)
+          'LastPlayedDate': lastPlayedDate!.toIso8601String(),
       };
 }
 
@@ -113,6 +120,16 @@ class Person {
 
   bool get hasPrimaryImage => primaryImageTag != null;
 
+  /// The person as a browsable item (`Type: Person`), so the generic list
+  /// screen can show everything they appear in.
+  BaseItem toBaseItem() => BaseItem(
+        id: id,
+        name: name,
+        type: 'Person',
+        imageTags:
+            primaryImageTag == null ? const {} : {'Primary': primaryImageTag!},
+      );
+
   factory Person.fromJson(Map<String, dynamic> json) => Person(
         id: (json['Id'] as String?) ?? '',
         name: (json['Name'] as String?) ?? '',
@@ -156,6 +173,7 @@ class BaseItem {
     this.premiereDate,
     this.genres = const [],
     this.studios = const [],
+    this.studioIds = const [],
     this.people = const [],
     this.childCount,
     this.primaryImageAspectRatio,
@@ -215,6 +233,9 @@ class BaseItem {
   final DateTime? premiereDate;
   final List<String> genres;
   final List<String> studios;
+
+  /// Ids matching [studios] by position (empty for entries without an Id).
+  final List<String> studioIds;
   final List<Person> people;
 
   /// Number of children (episodes in a season, seasons in a series, ...).
@@ -302,6 +323,11 @@ class BaseItem {
           .map((e) => (e['Name'] as String?) ?? '')
           .where((s) => s.isNotEmpty)
           .toList(),
+      studioIds: (json['Studios'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .where((e) => ((e['Name'] as String?) ?? '').isNotEmpty)
+          .map((e) => e['Id']?.toString() ?? '')
+          .toList(),
       people: (json['People'] as List<dynamic>? ?? [])
           .whereType<Map<String, dynamic>>()
           .map((e) => Person.fromJson(e))
@@ -368,7 +394,14 @@ class BaseItem {
         if (premiereDate != null)
           'PremiereDate': premiereDate!.toIso8601String(),
         'Genres': genres,
-        'Studios': studios.map((name) => {'Name': name}).toList(),
+        'Studios': [
+          for (var i = 0; i < studios.length; i++)
+            {
+              'Name': studios[i],
+              if (i < studioIds.length && studioIds[i].isNotEmpty)
+                'Id': studioIds[i],
+            },
+        ],
         'People': people.map((e) => e.toJson()).toList(),
         if (childCount != null) 'ChildCount': childCount,
         if (primaryImageAspectRatio != null)

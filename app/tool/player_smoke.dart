@@ -8,14 +8,18 @@ import 'package:sealplayer/player/player_launcher.dart';
 import 'package:sealplayer/player/startup_payload.dart';
 
 Future<void> main(List<String> args) async {
-  if (args.length != 2) {
+  if (args.length < 2) {
     stderr.writeln(
       'Usage: dart run tool/player_smoke.dart '
-      '<sealPlayer-player.exe> <media.mp4>',
+      '<sealPlayer-player.exe> <media.mp4> [disk] [strm]',
     );
     exitCode = 64;
     return;
   }
+  // "disk": write the demuxer cache to disk (mpv cache-on-disk).
+  // "strm": play the clip through a direct link of a .strm source.
+  final diskCache = args.contains('disk');
+  final strm = args.contains('strm');
 
   final player = File(args[0]).absolute;
   final media = File(args[1]).absolute;
@@ -30,6 +34,7 @@ Future<void> main(List<String> args) async {
     return;
   }
 
+  final cacheDir = await Directory.systemTemp.createTemp('sealplayer_smoke_');
   final mediaBytes = await media.readAsBytes();
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   final mediaUrl = Uri(
@@ -55,7 +60,9 @@ Future<void> main(List<String> args) async {
     process = await PlayerLauncher(executablePath: player.path).launch(
       StartupPayload(
         playerConfig: PlayerConfig(
-          embyServerUrl: '${mediaUrl.scheme}://${mediaUrl.authority}',
+          // A different endpoint than the clip server: the Emby token must
+          // not travel to it.
+          embyServerUrl: '${mediaUrl.scheme}://${mediaUrl.host}:8096',
           embyUserId: 'smoke-user',
           accessToken: 'smoke-token',
           deviceId: 'sealplayer-package-smoke',
@@ -67,20 +74,28 @@ Future<void> main(List<String> args) async {
             MediaSourceInfo(
               id: 'smoke-source',
               name: 'Local smoke source',
-              container: 'mp4',
-              supportsDirectPlay: true,
+              container: strm ? 'strm' : 'mp4',
+              path: strm ? '/media/smoke.strm' : '/media/smoke.mp4',
+              supportsDirectPlay: !strm,
+              supportsDirectStream: true,
               directStreamUrl: mediaUrl.toString(),
             ),
           ],
           title: 'SealPlayer package smoke test',
         ),
-        playbackOptions: const {
+        playbackOptions: {
           'hardwareDecode': 'no',
           'rendererPreset': 'compatibility',
           'cacheMegabytes': 16,
           'cacheSeconds': 5,
           'startFullscreen': false,
           'language': 'en_US',
+          if (diskCache) ...{
+            'diskCacheEnabled': true,
+            'diskCacheMegabytes': 64,
+            'diskCacheDirectory': cacheDir.path,
+          },
+          if (strm) 'strmDirectLinkPlay': true,
         },
       ),
     );
@@ -135,13 +150,25 @@ Future<void> main(List<String> args) async {
     await stderrSubscription?.cancel();
     await serverSubscription.cancel();
     await server.close(force: true);
+    if (diskCache) {
+      final files = cacheDir
+          .listSync(recursive: true)
+          .whereType<File>()
+          .map((f) => '${f.path} (${f.lengthSync()} bytes)')
+          .toList();
+      stdout.writeln('CACHE_FILES: ${files.join(', ')}');
+      await cacheDir.delete(recursive: true);
+    } else {
+      await cacheDir.delete(recursive: true);
+    }
   }
 }
 
 Future<void> _serveMedia(HttpRequest request, List<int> bytes) async {
   stdout.writeln(
     'HTTP ${request.method} ${request.uri.path} '
-    'range=${request.headers.value(HttpHeaders.rangeHeader) ?? '-'}',
+    'range=${request.headers.value(HttpHeaders.rangeHeader) ?? '-'} '
+    'token=${request.headers.value('x-emby-token') ?? '-'}',
   );
   if (request.uri.path != '/smoke.mp4') {
     request.response.statusCode = HttpStatus.notFound;

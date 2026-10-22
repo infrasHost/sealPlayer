@@ -74,21 +74,21 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.play_circle_fill,
-                    color: SealColors.accent, size: 56),
+                Icon(Icons.play_circle_fill,
+                    color: context.seal.accent, size: 56),
                 const SizedBox(height: SealSpace.md),
-                const Text(
+                Text(
                   'sealPlayer',
                   style: TextStyle(
-                    color: SealColors.textPrimary,
+                    color: context.seal.textPrimary,
                     fontSize: 30,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: SealSpace.xs),
-                const Text(
+                Text(
                   '连接到你的 Emby 服务器',
-                  style: TextStyle(color: SealColors.textSecondary),
+                  style: TextStyle(color: context.seal.textSecondary),
                 ),
                 const SizedBox(height: SealSpace.xxl),
                 Form(
@@ -146,12 +146,12 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 if (app.recentServers.isNotEmpty) ...[
                   const SizedBox(height: SealSpace.xl),
-                  const Align(
+                  Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
                       '最近使用',
                       style: TextStyle(
-                        color: SealColors.textSecondary,
+                        color: context.seal.textSecondary,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -192,20 +192,20 @@ class _HistoryTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: SealSpace.sm),
       child: ListTile(
         onTap: onTap,
-        leading: const Icon(Icons.history, color: SealColors.textSecondary),
+        leading: Icon(Icons.history, color: context.seal.textSecondary),
         title: Text(
           entry.username,
-          style: const TextStyle(color: SealColors.textPrimary, fontSize: 14),
+          style: TextStyle(color: context.seal.textPrimary, fontSize: 14),
         ),
         subtitle: Text(
           entry.serverUrl,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: SealColors.textFaint, fontSize: 12),
+          style: TextStyle(color: context.seal.textFaint, fontSize: 12),
         ),
         trailing: IconButton(
           icon: const Icon(Icons.close, size: 18),
-          color: SealColors.textFaint,
+          color: context.seal.textFaint,
           tooltip: '移除',
           onPressed: onForget,
         ),

@@ -24,12 +24,13 @@ class RatingBadge extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.star_rounded, color: SealColors.star, size: 16),
+        Icon(Icons.star_rounded, color: context.seal.star, size: 16),
         const SizedBox(width: 2),
         Text(
           rating.toStringAsFixed(1),
           style: TextStyle(
-            color: compact ? SealColors.textSecondary : SealColors.textPrimary,
+            color:
+                compact ? context.seal.textSecondary : context.seal.textPrimary,
             fontSize: compact ? 12 : 13,
             fontWeight: FontWeight.w600,
           ),
@@ -122,8 +123,8 @@ class PosterCard extends StatelessWidget {
                           serverLabel!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: SealColors.textPrimary,
+                          style: TextStyle(
+                            color: context.seal.textPrimary,
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
                           ),
@@ -135,8 +136,8 @@ class PosterCard extends StatelessWidget {
                       top: 6,
                       right: 6,
                       child: Container(
-                        decoration: const BoxDecoration(
-                          color: SealColors.accent,
+                        decoration: BoxDecoration(
+                          color: context.seal.accent,
                           shape: BoxShape.circle,
                         ),
                         padding: const EdgeInsets.all(2),
@@ -186,8 +187,8 @@ class PosterCard extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: SealColors.textPrimary,
+            style: TextStyle(
+              color: context.seal.textPrimary,
               fontSize: 13,
               fontWeight: FontWeight.w500,
             ),
@@ -197,8 +198,8 @@ class PosterCard extends StatelessWidget {
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: SealColors.textFaint,
+              style: TextStyle(
+                color: context.seal.textFaint,
                 fontSize: 11,
               ),
             ),

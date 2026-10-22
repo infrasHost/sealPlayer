@@ -1,5 +1,7 @@
 #include "track_controller.h"
 
+#include <QFileInfo>
+
 #include "mpv_player.h"
 
 namespace seal {
@@ -110,6 +112,14 @@ void TrackController::loadFromSource(const QJsonObject& source) {
     }
 }
 
+void TrackController::retarget(const QString& itemId,
+                               const QString& mediaSourceId,
+                               const QJsonObject& source) {
+    m_itemId = itemId;
+    m_mediaSourceId = mediaSourceId;
+    loadFromSource(source);
+}
+
 int TrackController::audioMpvId(int row) const {
     // The Nth audio track in Emby order maps to mpv aid N (1-based). This holds
     // for direct play / remux where embedded audio keeps its relative order.
@@ -195,6 +205,40 @@ void TrackController::selectSecondarySubtitleRow(int row) {
     }
     m_secondarySubtitle.setSelectedRow(row);
     emit secondarySubtitleTrackChanged(sub.index);
+}
+
+void TrackController::addLocalSubtitle(const QUrl& file, bool secondary) {
+    const QString path = file.isLocalFile() ? file.toLocalFile() : file.toString();
+    if (path.isEmpty()) return;
+    const QString name = QFileInfo(path).fileName();
+
+    // Append as an external row to both subtitle models (row index is shared).
+    TrackInfo track;
+    track.index = -1000 - m_localSubtitleCount++; // synthetic, never an Emby index
+    track.label = name;
+    track.isExternal = true;
+    track.deliveryMethod = QStringLiteral("Local");
+    QVector<TrackInfo> subs = m_subtitle.tracks();
+    subs.push_back(track);
+    const int row = static_cast<int>(subs.size()) - 1;
+    const int selectedPrimary = m_subtitle.selectedRow();
+    const int selectedSecondary = m_secondarySubtitle.selectedRow();
+    m_subtitle.setTracks(subs);
+    m_secondarySubtitle.setTracks(subs);
+    m_subtitle.setSelectedRow(selectedPrimary);
+    m_secondarySubtitle.setSelectedRow(selectedSecondary);
+
+    const int sid = m_embeddedSubtitleCount + ++m_nextExternalSid;
+    m_externalSid.insert(row, sid);
+    if (secondary) {
+        m_player->addSecondarySubtitle(path, name, QString(), sid);
+        m_secondarySubtitle.setSelectedRow(row);
+        emit secondarySubtitleTrackChanged(-1);
+    } else {
+        m_player->addSubtitle(path, name, QString());
+        m_subtitle.setSelectedRow(row);
+        emit subtitleTrackChanged(-1);
+    }
 }
 
 void TrackController::applyDefaults(int defaultAudioIndex,

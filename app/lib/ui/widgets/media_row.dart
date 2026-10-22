@@ -31,8 +31,8 @@ class SectionHeader extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: SealColors.textPrimary,
+            style: TextStyle(
+              color: context.seal.textPrimary,
               fontSize: 18,
               fontWeight: FontWeight.w700,
             ),
@@ -42,7 +42,7 @@ class SectionHeader extends StatelessWidget {
             TextButton(
               onPressed: onSeeAll,
               style: TextButton.styleFrom(
-                foregroundColor: SealColors.textSecondary,
+                foregroundColor: context.seal.textSecondary,
               ),
               child: const Text('查看全部'),
             ),

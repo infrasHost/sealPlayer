@@ -243,7 +243,7 @@ class _EdgeScrollControl extends StatelessWidget {
                             0,
                           ),
                           colors: [
-                            SealColors.background.withValues(alpha: .86),
+                            context.seal.background.withValues(alpha: .86),
                             Colors.transparent,
                           ],
                         ),
@@ -264,8 +264,8 @@ class _EdgeScrollControl extends StatelessWidget {
                           color: const Color(0xE82A282D),
                           elevation: 6,
                           shadowColor: Colors.black54,
-                          shape: const CircleBorder(
-                            side: BorderSide(color: SealColors.divider),
+                          shape: CircleBorder(
+                            side: BorderSide(color: context.seal.divider),
                           ),
                           child: SizedBox.square(
                             dimension: buttonSize,
@@ -283,7 +283,7 @@ class _EdgeScrollControl extends StatelessWidget {
                               ),
                               padding: EdgeInsets.zero,
                               iconSize: compact ? 18 : 22,
-                              color: SealColors.textPrimary,
+                              color: context.seal.textPrimary,
                               icon: Icon(
                                 leading
                                     ? Icons.chevron_left_rounded

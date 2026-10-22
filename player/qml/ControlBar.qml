@@ -17,8 +17,21 @@ Item {
 
     // Ask the shell to reveal the settings panel.
     signal settingsRequested()
+    // Ask the shell to reveal the episode list.
+    signal playlistRequested()
+    // Ask the shell to reveal the danmaku panel.
+    signal danmakuRequested()
 
-    implicitHeight: 96
+    // Playlist (PlaylistModel) — previous/next + list button appear when it
+    // holds more than one item.
+    readonly property bool hasPlaylist: session.playlist.count > 1
+    // Below this width the secondary buttons collapse into a "more" menu.
+    readonly property bool compact: width < 800
+
+    implicitHeight: 96 + (titleBlock.visible ? titleBlock.height + 4 : 0)
+    // Anchored left/right/bottom by Main.qml; a plain Item has no height of
+    // its own, so bind it explicitly.
+    height: implicitHeight
 
     // Format seconds as H:MM:SS or M:SS.
     function fmt(t) {
@@ -33,6 +46,22 @@ Item {
             return h + ":" + mm + ":" + ss;
         }
         return m + ":" + ss;
+    }
+
+    // "1.2 MB/s" from bytes per second.
+    // "1.0x" / "1.25x" like the reference speed button.
+    function formatSpeed(v) {
+        var str = v.toString()
+        return (str.indexOf(".") === -1 ? str + ".0" : str) + "x"
+    }
+
+    function readableRate(bytesPerSecond) {
+        if (bytesPerSecond <= 0) return ""
+        var units = ["B", "KB", "MB", "GB"]
+        var i = Math.min(units.length - 1,
+                         Math.floor(Math.log(bytesPerSecond) / Math.log(1024)))
+        var v = bytesPerSecond / Math.pow(1024, i)
+        return v.toFixed(i >= 2 ? 1 : 0) + " " + units[i] + "/s"
     }
 
     // Gradient scrim so the controls stay legible over bright video.
@@ -51,6 +80,51 @@ Item {
         anchors.bottomMargin: 8
         spacing: 0
 
+        // --- Now playing: series / episode title + network rate -------------
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 4
+            Layout.bottomMargin: 6
+            spacing: 12
+            ColumnLayout {
+                id: titleBlock
+                Layout.fillWidth: true
+                spacing: 0
+                visible: session.episodeTitle !== ""
+                FluText {
+                    Layout.fillWidth: true
+                    text: session.seriesName !== "" ? session.seriesName
+                                                    : session.episodeTitle
+                    color: "white"
+                    font: FluTextStyle.BodyStrong
+                    style: Text.Raised
+                    styleColor: "#000000"
+                    elide: Text.ElideRight
+                }
+                FluText {
+                    Layout.fillWidth: true
+                    visible: session.seriesName !== ""
+                    text: session.episodeTitle
+                    color: Qt.rgba(1, 1, 1, 0.75)
+                    font: FluTextStyle.Caption
+                    style: Text.Raised
+                    styleColor: "#000000"
+                    elide: Text.ElideRight
+                }
+            }
+            Item { Layout.fillWidth: true; visible: !titleBlock.visible }
+            // Buffering rate, only while data is actually flowing.
+            FluText {
+                visible: root.player && root.player.bufferSpeed > 0
+                text: root.player ? root.readableRate(root.player.bufferSpeed) : ""
+                color: Qt.rgba(1, 1, 1, 0.6)
+                font: FluTextStyle.Caption
+                style: Text.Raised
+                styleColor: "#000000"
+                Layout.alignment: Qt.AlignBottom
+            }
+        }
+
         // --- Seek row: current time, slider, duration ----------------------
         RowLayout {
             Layout.fillWidth: true
@@ -64,26 +138,11 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
             }
 
-            FluSlider {
+            SeekBar {
                 id: seek
                 Layout.fillWidth: true
-                from: 0
-                to: root.player && root.player.duration > 0 ? root.player.duration : 1
-                tooltipEnabled: true
-                text: root.fmt(seek.value)
-
-                // Avoid feedback while the user is dragging.
-                property bool seeking: false
-                value: seeking ? value : (root.player ? root.player.position : 0)
-
-                onPressedChanged: {
-                    if (!pressed && seeking) {
-                        root.player.seekAbsolute(value);
-                        seeking = false;
-                    } else if (pressed) {
-                        seeking = true;
-                    }
-                }
+                player: root.player
+                chapters: session.chapters
             }
 
             FluText {
@@ -100,6 +159,15 @@ Item {
             Layout.fillWidth: true
             Layout.topMargin: 4
             spacing: 6
+
+            // Previous episode.
+            IconButton {
+                visible: root.hasPlaylist
+                enabled: session.playlist.hasPrevious && !session.switching
+                iconSource: FluentIcons.Previous
+                tip: qsTr("上一集")
+                onClicked: session.playPrevious()
+            }
 
             // Configured skip back.
             IconButton {
@@ -140,6 +208,15 @@ Item {
                     root.player.seekRelative(session.seekForwardSeconds)
             }
 
+            // Next episode.
+            IconButton {
+                visible: root.hasPlaylist
+                enabled: session.playlist.hasNext && !session.switching
+                iconSource: FluentIcons.Next
+                tip: qsTr("下一集")
+                onClicked: session.playNext()
+            }
+
             // Mute toggle.
             IconButton {
                 iconSource: root.player && root.player.muted
@@ -148,11 +225,11 @@ Item {
                 onClicked: if (root.player) root.player.muted = !root.player.muted
             }
 
-            // Volume.
+            // Volume (up to the configured ceiling; 100 % is the natural level).
             FluSlider {
                 Layout.preferredWidth: 110
                 from: 0
-                to: 100
+                to: session.volumeMax
                 value: root.player ? root.player.volume : 100
                 tooltipEnabled: true
                 text: Math.round(value)
@@ -163,8 +240,9 @@ Item {
 
             Item { Layout.fillWidth: true }
 
-            // Speed indicator (opens settings for the full list).
+            // Speed button: pops the preset list (reference SpeedButton).
             Rectangle {
+                id: speedButton
                 Layout.preferredHeight: 32
                 Layout.preferredWidth: speedText.implicitWidth + 24
                 radius: 6
@@ -173,7 +251,7 @@ Item {
                 FluText {
                     id: speedText
                     anchors.centerIn: parent
-                    text: (root.player ? root.player.speed.toFixed(2) : "1.00") + "x"
+                    text: root.formatSpeed(root.player ? root.player.speed : 1.0)
                     color: "white"
                     font: FluTextStyle.Caption
                 }
@@ -182,22 +260,86 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.settingsRequested()
+                    onClicked: speedMenu.open()
+                }
+                FluMenu {
+                    id: speedMenu
+                    x: (speedButton.width - width) / 2
+                    y: -implicitHeight - 8
+                    width: 120
+                    modal: true
+                    dim: false
+                    Repeater {
+                        model: [8.0, 5.0, 3.0, 2.0, 1.5, 1.25, 1.0, 0.5]
+                        FluMenuItem {
+                            text: root.formatSpeed(modelData)
+                            checkable: true
+                            checked: root.player && root.player.speed === modelData
+                            onTriggered: root.player.setSpeed(modelData)
+                        }
+                    }
                 }
             }
 
             // Subtitle track quick entry.
             IconButton {
+                visible: !root.compact
                 iconSource: FluentIcons.CC
                 iconColor: "white"
                 onClicked: root.settingsRequested()
             }
 
+            // Episode list.
+            IconButton {
+                visible: root.hasPlaylist && !root.compact
+                iconSource: FluentIcons.BulletedList
+                iconColor: "white"
+                tip: qsTr("剧集列表")
+                onClicked: root.playlistRequested()
+            }
+
+            // Danmaku (bullet comments).
+            IconButton {
+                visible: !root.compact
+                iconSource: FluentIcons.Comment
+                iconColor: "white"
+                tip: qsTr("弹幕")
+                onClicked: root.danmakuRequested()
+            }
+
             // Settings overlay.
             IconButton {
+                visible: !root.compact
                 iconSource: FluentIcons.Settings
                 iconColor: "white"
                 onClicked: root.settingsRequested()
+            }
+
+            // Narrow windows: one "more" button with the folded entries.
+            IconButton {
+                id: moreButton
+                visible: root.compact
+                iconSource: FluentIcons.More
+                iconColor: "white"
+                onClicked: moreMenu.open()
+                FluMenu {
+                    id: moreMenu
+                    y: -implicitHeight - 8
+                    FluMenuItem {
+                        text: qsTr("剧集列表")
+                        visible: root.hasPlaylist
+                        height: visible ? implicitHeight : 0
+                        onTriggered: root.playlistRequested()
+                    }
+                    FluMenuItem {
+                        text: qsTr("弹幕")
+                        onTriggered: root.danmakuRequested()
+                    }
+                    FluMenuItem {
+                        text: qsTr("播放设置")
+                        onTriggered: root.settingsRequested()
+                    }
+                }
             }
         }
     }

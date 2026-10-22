@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QUrl>
 #include <QVector>
 
 #include "emby_stream.h"
@@ -80,6 +81,11 @@ public:
     /// Populate the models from a MediaSource object (PascalCase JSON).
     void loadFromSource(const QJsonObject& source);
 
+    /// Point the controller at another item / media source (in-player episode
+    /// or version switch) and reload the models from [source].
+    void retarget(const QString& itemId, const QString& mediaSourceId,
+                  const QJsonObject& source);
+
     /// Select the Nth audio track (row in the audio model).
     Q_INVOKABLE void selectAudioRow(int row);
 
@@ -88,6 +94,10 @@ public:
     /// via sub-add on first selection.
     Q_INVOKABLE void selectSubtitleRow(int row);
     Q_INVOKABLE void selectSecondarySubtitleRow(int row);
+
+    /// Add a local subtitle file (file:// URL or path) as a new external
+    /// track and select it as the primary (or secondary) subtitle.
+    Q_INVOKABLE void addLocalSubtitle(const QUrl& file, bool secondary);
 
     /// Default audio / subtitle selection from the source's Default* indices.
     void applyDefaults(int defaultAudioIndex, int defaultSubtitleIndex,
@@ -110,6 +120,10 @@ private:
 
     MpvPlayer* m_player;
     EmbyStream m_stream;
+
+public:
+    /// Server route switch: subtitle URLs must use the new base.
+    void setServerUrl(const QString& serverUrl) { m_stream.setServerUrl(serverUrl); }
     QString m_itemId;
     QString m_mediaSourceId;
 
@@ -122,6 +136,7 @@ private:
     QHash<int, int> m_externalSid;
     int m_nextExternalSid = 0; // assigned lazily as we sub-add
     int m_embeddedSubtitleCount = 0;
+    int m_localSubtitleCount = 0;
 };
 
 } // namespace seal

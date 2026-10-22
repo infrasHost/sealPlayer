@@ -3,6 +3,9 @@ import QtQuick.Window
 import QWindowKit
 import FluentUI
 import SealPlayer
+// Not used directly: FluentUI's FluComboBox / FluClip depend on this module and
+// windeployqt only scans our own imports, so name it here to get it staged.
+import Qt5Compat.GraphicalEffects
 
 // Frameless player window. QWindowKit removes the native title bar and lets us
 // draw our own (TopBar) while keeping native snap / resize / caption buttons.
@@ -16,17 +19,75 @@ Window {
     title: session.mediaTitle !== "" ? session.mediaTitle : qsTr("sealPlayer")
     color: "black"
 
+    property bool topmost: false
+    flags: Qt.Window | (topmost ? Qt.WindowStaysOnTopHint : 0)
+
     // Dark Fluent theme with an Emby-blue accent, set before the first frame.
     Component.onCompleted: {
         FluTheme.darkMode = FluThemeType.Dark
-        FluTheme.accentColor = FluColors.Blue
+        // Follow the shell's accent colour when it sent one.
+        var accent = session.accentColor
+        FluTheme.accentColor = /^#[0-9A-Fa-f]{6,8}$/.test(accent)
+            ? FluColors.createAccentColor(accent) : FluColors.Blue
         windowAgent.setup(root)
         windowAgent.setWindowAttribute("dark-mode", true)
         // Register the title bar only after setup() (QWindowKit requirement).
         topBar.registerWithAgent()
+        // Restore the last window placement the shell remembered, when it is
+        // still (mostly) on a screen.
+        var g = session.windowGeometry
+        if (g.width > 0 && g.height > 0) {
+            var onScreen = false
+            for (var i = 0; i < Qt.application.screens.length; ++i) {
+                var s = Qt.application.screens[i]
+                if (g.x + g.width - 100 > s.virtualX && g.x + 100 < s.virtualX + s.width
+                        && g.y + 50 > s.virtualY && g.y + 50 < s.virtualY + s.height) {
+                    onScreen = true
+                    break
+                }
+            }
+            if (onScreen) {
+                root.x = g.x; root.y = g.y
+                root.width = g.width; root.height = g.height
+            }
+            if (g.maximized) root.visibility = Window.Maximized
+        }
         if (session.startFullscreen)
             root.visibility = Window.FullScreen
+        windowReportTimer.armed = true
+        // FluComboBox text fields grab active focus as they are created (even
+        // inside hidden panels); take it back once everything exists.
+        Qt.callLater(root.restoreShortcutFocus)
     }
+
+    // Keyboard shortcuts live on `shortcuts`; panels hand focus back on close.
+    readonly property bool anyPanelOpen: settings.open || subtitleStyle.open
+        || skipSettings.open || playlist.open || shortcutGuide.open
+        || onlineSubtitles.open || danmakuPanel.open || danmakuSearch.open
+    function restoreShortcutFocus() {
+        if (!root.anyPanelOpen) shortcuts.forceActiveFocus()
+    }
+    onAnyPanelOpenChanged: if (!anyPanelOpen) restoreShortcutFocus()
+
+    // Report placement changes (debounced) so the shell can remember them.
+    Timer {
+        id: windowReportTimer
+        property bool armed: false
+        interval: 600
+        onTriggered: {
+            if (root.visibility === Window.FullScreen
+                    || root.visibility === Window.Minimized
+                    || root.visibility === Window.Hidden)
+                return
+            var maximized = root.visibility === Window.Maximized
+            session.reportWindow(root.x, root.y, root.width, root.height, maximized)
+        }
+    }
+    onXChanged: if (windowReportTimer.armed) windowReportTimer.restart()
+    onYChanged: if (windowReportTimer.armed) windowReportTimer.restart()
+    onWidthChanged: if (windowReportTimer.armed) windowReportTimer.restart()
+    onHeightChanged: if (windowReportTimer.armed) windowReportTimer.restart()
+    onVisibilityChanged: if (windowReportTimer.armed) windowReportTimer.restart()
 
     WindowAgent {
         id: windowAgent
@@ -42,8 +103,30 @@ Window {
         Component.onCompleted: session.attachPlayer(player)
     }
 
+    // Danmaku (bullet comments) drawn over the video. The comment list comes
+    // from the C++ manager; the overlay schedules and lays it out.
+    DanmakuOverlay {
+        id: danmakuOverlay
+        player: player
+        anchors.fill: parent
+    }
+
     // Whether the transient chrome (top + bottom bars) is showing.
     property bool chromeVisible: true
+
+    // Transient "volume 80%" pill shown while adjusting by wheel / keys.
+    property bool volumeHintVisible: false
+    function setVolume(v) {
+        player.volume = Math.max(0, Math.min(session.volumeMax, Math.round(v)))
+        root.volumeHintVisible = true
+        volumeHintTimer.restart()
+        root.revealChrome()
+    }
+    Timer {
+        id: volumeHintTimer
+        interval: 1200
+        onTriggered: root.volumeHintVisible = false
+    }
 
     function revealChrome() {
         root.chromeVisible = true
@@ -51,11 +134,15 @@ Window {
     }
 
     // Reveal chrome on mouse move, auto-hide after inactivity.
+    // Right button: a short click opens the context menu; holding it past
+    // holdSpeedTimer engages the hold-to-speed-up gesture instead.
     MouseArea {
         id: videoMouse
         anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        // Hide the pointer together with the chrome while it rests over video.
+        cursorShape: root.chromeVisible ? Qt.ArrowCursor : Qt.BlankCursor
         onPositionChanged: root.revealChrome()
         onClicked: (mouse) => {
             if (mouse.button === Qt.LeftButton)
@@ -67,26 +154,76 @@ Window {
         }
         onReleased: (mouse) => {
             if (mouse.button === Qt.RightButton) {
-                holdSpeedTimer.stop()
-                if (holdSpeedTimer.activeSpeed) {
-                    player.setSpeed(1.0)
-                    holdSpeedTimer.activeSpeed = false
+                if (!holdSpeedTimer.release()) {
+                    root.revealChrome()
+                    contextMenu.showAt(mouse.x, mouse.y)
                 }
             }
         }
-        onDoubleClicked: root.toggleFullScreen()
+        onDoubleClicked: (mouse) => {
+            if (mouse.button === Qt.LeftButton) root.toggleFullScreen()
+        }
+        // Wheel: volume (reference behaviour, ±4 per notch).
+        onWheel: (wheel) => {
+            var step = wheel.angleDelta.y > 0 ? 4 : (wheel.angleDelta.y < 0 ? -4 : 0)
+            if (step !== 0) root.setVolume(player.volume + step)
+        }
         // Don't eat clicks meant for the chrome; those items sit above this.
     }
 
+    // Shared by the right-button hold and the -> key hold: remembers the speed
+    // to restore (reference `originalSpeedUp`, -1 while inactive).
     Timer {
         id: holdSpeedTimer
         interval: 350
         repeat: false
         property bool activeSpeed: false
+        property double originalSpeed: -1
         onTriggered: {
             activeSpeed = true
+            originalSpeed = player.speed
             player.setSpeed(session.holdSpeed)
             root.revealChrome()
+        }
+        function release() {
+            var wasHold = activeSpeed
+            stop()
+            if (wasHold) {
+                player.setSpeed(originalSpeed > 0 ? originalSpeed : 1.0)
+                activeSpeed = false
+                originalSpeed = -1
+            }
+            return wasHold
+        }
+    }
+
+    // Speed-up pill (top centre) while a hold gesture is active.
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 64
+        width: speedHint.implicitWidth + 28
+        height: 34
+        radius: 8
+        color: Qt.rgba(0, 0, 0, 0.7)
+        visible: holdSpeedTimer.activeSpeed
+        z: 35
+        Row {
+            id: speedHint
+            anchors.centerIn: parent
+            spacing: 6
+            FluIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                iconSource: FluentIcons.FastForward
+                iconSize: 16
+                iconColor: "white"
+            }
+            FluText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: player.speed.toFixed(1) + "x"
+                color: "white"
+                font: FluTextStyle.Body
+            }
         }
     }
 
@@ -96,7 +233,11 @@ Window {
         onTriggered: {
             // Keep chrome up while paused, while buffering, or while settings
             // is open — hiding it then is disorienting.
-            if (!player.paused && !player.buffering && !settings.open)
+            if (!player.paused && !player.buffering && !settings.open
+                    && !playlist.open && !contextMenu.opened && !shortcutGuide.open
+                    && !subtitleStyle.open && !skipSettings.open
+                    && !onlineSubtitles.open && !danmakuPanel.open
+                    && !danmakuSearch.open)
                 root.chromeVisible = false
         }
     }
@@ -120,6 +261,38 @@ Window {
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         onBackRequested: root.close()
+        topmost: root.topmost
+        onTopmostToggled: root.topmost = !root.topmost
+    }
+
+    // Volume pill (top centre), mirrors the reference volume tooltip.
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 64
+        width: volumeHint.implicitWidth + 28
+        height: 34
+        radius: 8
+        color: Qt.rgba(0, 0, 0, 0.7)
+        visible: root.volumeHintVisible
+        z: 35
+        Row {
+            id: volumeHint
+            anchors.centerIn: parent
+            spacing: 6
+            FluIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                iconSource: player.muted || player.volume === 0 ? FluentIcons.Mute : FluentIcons.Volume
+                iconSize: 16
+                iconColor: "white"
+            }
+            FluText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: player.volume + "%"
+                color: "white"
+                font: FluTextStyle.Body
+            }
+        }
     }
 
     // --- Bottom control bar ------------------------------------------------
@@ -136,6 +309,8 @@ Window {
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         onSettingsRequested: settings.open = true
+        onPlaylistRequested: playlist.open = true
+        onDanmakuRequested: danmakuPanel.open = true
     }
 
     // --- Loading / buffering overlay ---------------------------------------
@@ -150,6 +325,101 @@ Window {
         id: settings
         player: player
         tracks: session.tracks
+        onSubtitleStyleRequested: subtitleStyle.open = true
+        onOnlineSubtitleRequested: (primary) => {
+            onlineSubtitles.primarySub = primary
+            onlineSubtitles.open = true
+        }
+    }
+    SubtitleStylePanel {
+        id: subtitleStyle
+    }
+    OnlineSubtitlePanel {
+        id: onlineSubtitles
+    }
+    SkipSettingsPanel {
+        id: skipSettings
+        player: player
+    }
+    DanmakuPanel {
+        id: danmakuPanel
+        onSearchRequested: danmakuSearch.showSearch()
+        onMatchRequested: {
+            if (session.danmaku)
+                session.danmaku.matchFile(session.danmakuFileName, player.duration)
+            danmakuSearch.showMatches()
+        }
+    }
+    DanmakuSearchPanel {
+        id: danmakuSearch
+    }
+
+    // "Skip intro / outro" button above the control bar, bottom-right.
+    SkipButton {
+        anchors.right: parent.right
+        anchors.bottom: controls.top
+        anchors.rightMargin: 24
+        anchors.bottomMargin: 16
+        z: 30
+    }
+
+    // --- Episode list overlay ----------------------------------------------
+    PlaylistPanel {
+        id: playlist
+    }
+
+    // --- Right-click menu + shortcut reference ------------------------------
+    ContextMenu {
+        id: contextMenu
+        player: player
+        onShortcutGuideRequested: shortcutGuide.open = true
+        onSettingsRequested: settings.open = true
+        onPlaylistRequested: playlist.open = true
+        onSubtitleStyleRequested: subtitleStyle.open = true
+        onSkipSettingsRequested: skipSettings.open = true
+    }
+    ShortcutGuide {
+        id: shortcutGuide
+    }
+
+    // Surface switch failures (PlaybackInfo errors) without leaving the player.
+    FluInfoBar {
+        id: infoBar
+        root: root
+    }
+    Connections {
+        target: session
+        function onLastErrorChanged() {
+            if (session.lastError !== "")
+                infoBar.showError(session.lastError, 5000)
+        }
+    }
+    Connections {
+        target: session.onlineSubtitles
+        function onDownloadFailed(message) {
+            infoBar.showError(qsTr("字幕下载失败: %1").arg(message), 5000)
+        }
+        function onSubtitleDownloadCompleted(count) {
+            infoBar.showSuccess(qsTr("已添加 %1 个字幕").arg(count), 3000)
+        }
+    }
+    Connections {
+        target: session.danmaku
+        function onErrorOccurred(message) {
+            infoBar.showError(qsTr("弹幕: %1").arg(message), 5000)
+        }
+        function onInfoMessage(message) {
+            infoBar.showSuccess(message, 3000)
+        }
+    }
+    Connections {
+        target: player
+        function onScreenshotSaved(path) {
+            infoBar.showSuccess(qsTr("截图已保存: %1").arg(path), 4000)
+        }
+        function onScreenshotFailed() {
+            infoBar.showError(qsTr("截图保存失败"), 4000)
+        }
     }
 
     // Keep chrome visible whenever playback is paused or buffering.
@@ -161,6 +431,7 @@ Window {
 
     // Keyboard shortcuts.
     Item {
+        id: shortcuts
         anchors.fill: parent
         focus: true
         Keys.onPressed: (event) => {
@@ -170,23 +441,71 @@ Window {
             case Qt.Key_Left:
                 player.seekRelative(-session.seekBackwardSeconds)
                 root.revealChrome(); break
+            // Right arrow: tap seeks forward, holding it speeds playback up
+            // until release (reference shortPress / longPressStarted).
             case Qt.Key_Right:
-                player.seekRelative(session.seekForwardSeconds)
-                root.revealChrome(); break
+                if (!event.isAutoRepeat && !holdSpeedTimer.activeSpeed)
+                    holdSpeedTimer.restart()
+                break
             case Qt.Key_Up:
-                player.volume = Math.min(100, player.volume + 5)
-                root.revealChrome(); break
+                root.setVolume(player.volume + 5); break
             case Qt.Key_Down:
-                player.volume = Math.max(0, player.volume - 5)
-                root.revealChrome(); break
+                root.setVolume(player.volume - 5); break
             case Qt.Key_F:
                 root.toggleFullScreen(); break
+            case Qt.Key_PageUp:
+                session.seekPreviousChapter(); root.revealChrome(); break
+            case Qt.Key_PageDown:
+                session.seekNextChapter(); root.revealChrome(); break
+            case Qt.Key_M:
+                player.muted = !player.muted; root.revealChrome(); break
+            case Qt.Key_I:
+                player.toggleStats(); break
+            // D: show / hide the danmaku (reference binding).
+            case Qt.Key_D:
+                if (session.danmaku) session.danmaku.toggleVisible()
+                root.revealChrome(); break
+            case Qt.Key_S:
+                if (event.modifiers & Qt.ControlModifier)
+                    player.takeScreenshot(session.mediaTitle)
+                break
             case Qt.Key_Escape:
-                if (settings.open)
+                if (shortcutGuide.open)
+                    shortcutGuide.open = false
+                else if (danmakuSearch.open)
+                    danmakuSearch.open = false
+                else if (danmakuPanel.open)
+                    danmakuPanel.open = false
+                else if (onlineSubtitles.open)
+                    onlineSubtitles.open = false
+                else if (subtitleStyle.open)
+                    subtitleStyle.open = false
+                else if (skipSettings.open)
+                    skipSettings.open = false
+                else if (settings.open)
                     settings.open = false
+                else if (playlist.open)
+                    playlist.open = false
                 else if (root.visibility === Window.FullScreen)
                     root.visibility = Window.Windowed
                 break
+            // Shift+, / Shift+. — previous / next episode (reference bindings).
+            case Qt.Key_Less:
+            case Qt.Key_Comma:
+                if (event.modifiers & Qt.ShiftModifier) session.playPrevious()
+                break
+            case Qt.Key_Greater:
+            case Qt.Key_Period:
+                if (event.modifiers & Qt.ShiftModifier) session.playNext()
+                break
+            }
+        }
+        Keys.onReleased: (event) => {
+            if (event.key !== Qt.Key_Right || event.isAutoRepeat) return
+            var pending = holdSpeedTimer.running
+            if (!holdSpeedTimer.release() && pending) {
+                player.seekRelative(session.seekForwardSeconds)
+                root.revealChrome()
             }
         }
     }

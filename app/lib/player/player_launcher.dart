@@ -16,6 +16,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:meta/meta.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 
 import '../crypto/payload_cipher.dart';
@@ -23,37 +24,79 @@ import 'startup_payload.dart';
 
 /// A running player process handle.
 class PlayerProcess {
-  PlayerProcess._(this._process, this._payloadFile) {
-    _stdoutSub = _process.stdout
+  PlayerProcess._(Process process, this._payloadFile)
+      : _process = process,
+        _tempFiles = const [],
+        onKill = null {
+    _attach(process);
+  }
+
+  /// A user-installed external player (mpv / PotPlayer) started by
+  /// ExternalPlayerLauncher; [tempFiles] are removed once it exits.
+  PlayerProcess.external(Process process, {List<File> tempFiles = const []})
+      : _process = process,
+        _payloadFile = null,
+        _tempFiles = tempFiles,
+        onKill = null {
+    _attach(process);
+  }
+
+  void _attach(Process process) {
+    _stdoutSub = process.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen(_lines.add, onError: _lines.addError);
-    _stderrSub = _process.stderr
+    _stderrSub = process.stderr
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen(_stderr.add);
-    _process.exitCode.then(_onExit);
+    process.exitCode.then(_onExit);
   }
 
-  final Process _process;
-  final File _payloadFile;
+  /// A process handle backed by in-memory streams instead of a real child
+  /// process. Used by tests of the event → reporting pipeline.
+  @visibleForTesting
+  PlayerProcess.fake({
+    required Stream<String> stdoutLines,
+    Stream<String>? stderrLines,
+    required Future<int> exitCode,
+    this.onKill,
+  })  : _process = null,
+        _payloadFile = null,
+        _tempFiles = const [] {
+    _stdoutSub = stdoutLines.listen(_lines.add, onError: _lines.addError);
+    _stderrSub =
+        (stderrLines ?? const Stream<String>.empty()).listen(_stderr.add);
+    exitCode.then(_onExit);
+  }
 
-  final _lines = StreamController<String>.broadcast();
-  final _stderr = StreamController<String>.broadcast();
+  final Process? _process;
+  final File? _payloadFile;
+  final List<File> _tempFiles;
+
+  /// Fake-only hook invoked by [kill].
+  final void Function()? onKill;
+
+  // Single-subscription so lines emitted before the consumer subscribes are
+  // buffered instead of dropped (the player can print its first events right
+  // after spawn, before PlaybackService attaches).
+  final _lines = StreamController<String>();
+  final _stderr = StreamController<String>();
   final _exit = Completer<int>();
   late final StreamSubscription<String> _stdoutSub;
   late final StreamSubscription<String> _stderrSub;
 
   /// Raw stdout lines from the player. Callers filter for `HILLS_MPV_EVENT:`.
+  /// Single-subscription: listen exactly once.
   Stream<String> get stdoutLines => _lines.stream;
 
-  /// Raw stderr lines (player diagnostics / errors).
+  /// Raw stderr lines (player diagnostics / errors). Single-subscription.
   Stream<String> get stderrLines => _stderr.stream;
 
   /// Completes with the process exit code.
   Future<int> get exitCode => _exit.future;
 
-  int get pid => _process.pid;
+  int get pid => _process?.pid ?? -1;
 
   Future<void> _onExit(int code) async {
     await _stdoutSub.cancel();
@@ -65,16 +108,24 @@ class PlayerProcess {
   }
 
   Future<void> _bestEffortDelete() async {
-    try {
-      if (await _payloadFile.exists()) await _payloadFile.delete();
-    } catch (_) {
-      // Player normally deletes it; ignore races.
+    final payload = _payloadFile;
+    for (final file in [if (payload != null) payload, ..._tempFiles]) {
+      try {
+        if (await file.exists()) await file.delete();
+      } catch (_) {
+        // Player normally deletes it; ignore races.
+      }
     }
   }
 
   /// Ask the player to terminate.
   void kill([ProcessSignal signal = ProcessSignal.sigterm]) {
-    _process.kill(signal);
+    final process = _process;
+    if (process == null) {
+      onKill?.call();
+      return;
+    }
+    process.kill(signal);
   }
 }
 

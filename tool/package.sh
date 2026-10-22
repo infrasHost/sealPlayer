@@ -48,7 +48,7 @@ echo "=== [1/5] Configure + build player ==="
   -DOPENSSL_ROOT_DIR="$OPENSSL_DIR" \
   -DBUILD_TESTING=ON
 "$CMAKE" --build "$ROOT/player/build" --config Release \
-  --target sealPlayer-player sealPlayer-player-tests -j 4
+  --target sealPlayer-player sealPlayer-player-tests sealPlayer-player-mpv-tests -j 4
 "$CMAKE" --build "$ROOT/player/build" --config Release \
   --target RUN_TESTS
 

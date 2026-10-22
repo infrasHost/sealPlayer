@@ -1,12 +1,18 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:sealplayer/app/app_preferences.dart';
 import 'package:sealplayer/app/app_state.dart';
+import 'package:sealplayer/app/mpv_config.dart';
+import 'package:sealplayer/app/backup.dart';
 import 'package:sealplayer/app/server_profile.dart';
+import 'package:sealplayer/app/update_checker.dart';
 import 'package:sealplayer/emby/models/base_item.dart';
 import 'package:sealplayer/emby/models/media_source_info.dart';
 import 'package:sealplayer/l10n/app_localizations.dart';
@@ -17,6 +23,7 @@ import 'package:sealplayer/ui/detail_screen.dart';
 import 'package:sealplayer/ui/favorites_screen.dart';
 import 'package:sealplayer/ui/home_screen.dart';
 import 'package:sealplayer/ui/home_shell.dart';
+import 'package:sealplayer/ui/item_list_screen.dart';
 import 'package:sealplayer/ui/library_screen.dart';
 import 'package:sealplayer/ui/search_screen.dart';
 import 'package:sealplayer/ui/series_screen.dart';
@@ -83,6 +90,12 @@ ServerSession _session(
   );
 }
 
+/// The vertical list of the settings panel (the page content, not the
+/// category selector next to it).
+Finder _settingsPanelList() => find
+    .descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable))
+    .first;
+
 void _useDesktopView(WidgetTester tester,
     {Size size = const Size(1280, 1000)}) {
   tester.view.devicePixelRatio = 1;
@@ -91,6 +104,22 @@ void _useDesktopView(WidgetTester tester,
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
   });
+}
+
+/// Stands in for the native save / open dialogs.
+class _StubBackupDialogs extends BackupFileDialogs {
+  String? savePath;
+  String? openPath;
+  String? lastSaveName;
+
+  @override
+  Future<String?> pickSavePath(String fileName, String title) async {
+    lastSaveName = fileName;
+    return savePath;
+  }
+
+  @override
+  Future<String?> pickOpenPath(String title) async => openPath;
 }
 
 void main() {
@@ -157,6 +186,78 @@ void main() {
       find.descendant(of: sidebar, matching: find.text('Server B')),
       findsNothing,
     );
+  });
+
+  testWidgets('private servers leave the sidebar while hidden', (tester) async {
+    _useDesktopView(tester, size: const Size(1400, 900));
+    final empty = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Latest')) return <Object?>[];
+      return emptyItems();
+    });
+    final secret = _session('b', 'Secret B', empty);
+    secret.profile = secret.profile.copyWith(isPrivate: true);
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', empty), secret],
+      activeServerId: 'b',
+    );
+    await tester.pumpWidget(_app(state: state, home: const HomeShell()));
+    await tester.pumpAndSettle();
+    final sidebar = find.byType(ServerSidebar);
+    expect(find.descendant(of: sidebar, matching: find.text('Secret B')),
+        findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('toggle-private-servers')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: sidebar, matching: find.text('Secret B')),
+        findsNothing);
+    expect(state.visibleSessions.map((s) => s.profile.id), ['a']);
+    expect(state.availableSessions.map((s) => s.profile.id), ['a']);
+    // The hidden server was active: selection moves to a visible one.
+    expect(state.activeServerId, 'a');
+    expect(state.preferences.showPrivateServers, isFalse);
+
+    await tester.tap(find.byKey(const ValueKey('toggle-private-servers')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: sidebar, matching: find.text('Secret B')),
+        findsOneWidget);
+  });
+
+  testWidgets('change password posts to the Emby user endpoint',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1400, 900));
+    final adapter = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Latest')) return <Object?>[];
+      if (request.path.endsWith('/Password')) return <String, Object?>{};
+      return emptyItems();
+    });
+    final state = AppState.test(sessions: [_session('a', 'Server A', adapter)]);
+    await tester.pumpWidget(_app(state: state, home: const HomeShell()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('修改密码'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+        find.byKey(const ValueKey('password-current')), 'old');
+    await tester.enterText(find.byKey(const ValueKey('password-new')), 'new1');
+    await tester.enterText(find.byKey(const ValueKey('password-confirm')), 'x');
+    await tester.tap(find.byKey(const ValueKey('password-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('两次输入的新密码不一致'), findsOneWidget);
+    expect(
+        adapter.requests.where((r) => r.path.endsWith('/Password')), isEmpty);
+
+    await tester.enterText(
+        find.byKey(const ValueKey('password-confirm')), 'new1');
+    await tester.tap(find.byKey(const ValueKey('password-submit')));
+    await tester.pumpAndSettle();
+    final call =
+        adapter.requests.singleWhere((r) => r.path.endsWith('/Password'));
+    expect(call.path, '/Users/user/Password');
+    expect(call.data, {'CurrentPw': 'old', 'NewPw': 'new1'});
+    expect(find.byKey(const ValueKey('password-submit')), findsNothing);
   });
 
   testWidgets('global search waits 350ms and keeps cross-server duplicates',
@@ -804,6 +905,56 @@ void main() {
     );
   });
 
+  testWidgets('tapping a cast member opens the person item list',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1400, 1200));
+    final personQueries = <Map<String, dynamic>>[];
+    final adapter = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Users/user/Items/item')) {
+        return {
+          'Id': 'item',
+          'Name': 'Movie',
+          'Type': 'Movie',
+          'People': [
+            {'Id': 'person-1', 'Name': 'Jane Actor', 'Type': 'Actor'},
+          ],
+        };
+      }
+      if (request.queryParameters['PersonIds'] == 'person-1') {
+        personQueries.add(request.queryParameters);
+        return {
+          'Items': [
+            {'Id': 'm1', 'Name': 'Jane Movie', 'Type': 'Movie'},
+          ],
+          'TotalRecordCount': 1,
+        };
+      }
+      return emptyItems();
+    });
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', adapter)],
+    );
+
+    await tester.pumpWidget(
+      _app(
+        state: state,
+        home: DetailScreen(
+          item: BaseItem(id: 'item', name: 'Movie', type: 'Movie'),
+          serverId: 'a',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Jane Actor'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ItemListScreen), findsOneWidget);
+    expect(find.text('Jane Movie'), findsOneWidget);
+    expect(personQueries, hasLength(1));
+    expect(personQueries.single['Recursive'], 'true');
+  });
+
   testWidgets('series season opens episode list and Back restores overview',
       (tester) async {
     _useDesktopView(tester);
@@ -913,6 +1064,104 @@ void main() {
     expect(find.byType(AdaptiveHorizontalScroller), findsOneWidget);
   });
 
+  testWidgets('the trakt page offers the sync switch and the credentials',
+      (tester) async {
+    _useDesktopView(tester);
+    final state = AppState.test(
+      preferences: const AppPreferences(
+        trakt: TraktPreferences(enabled: true, clientId: 'abc'),
+      ),
+    );
+
+    await tester.pumpWidget(
+      _app(state: state, home: const SettingsScreen()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Trakt'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('trakt-enabled')), findsOneWidget);
+    expect(find.byKey(const ValueKey('trakt-client-id')), findsOneWidget);
+    expect(find.byKey(const ValueKey('trakt-threshold')), findsOneWidget);
+    expect(find.text('未登录'), findsOneWidget);
+    expect(find.text('点击登录 Trakt 账号'), findsOneWidget);
+
+    final toggle = tester.widget<SwitchListTile>(
+      find.descendant(
+        of: find.byKey(const ValueKey('trakt-enabled')),
+        matching: find.byType(SwitchListTile),
+      ),
+    );
+    expect(toggle.value, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('trakt-enabled')));
+    await tester.pumpAndSettle();
+    expect(state.preferences.trakt.enabled, isFalse);
+  });
+
+  testWidgets('the player page switches the direct link and disk cache modes',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1280, 900));
+    final state = AppState.test();
+
+    await tester.pumpWidget(_app(state: state, home: const SettingsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('播放器').first);
+    await tester.pumpAndSettle();
+
+    final settingsList = _settingsPanelList();
+    for (final key in const [
+      ValueKey('strm-direct-link'),
+      ValueKey('tv-channel-direct-link'),
+      ValueKey('disk-cache'),
+    ]) {
+      await tester.scrollUntilVisible(
+        find.byKey(key),
+        200,
+        scrollable: settingsList,
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(key));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(key));
+      await tester.pumpAndSettle();
+    }
+
+    expect(state.preferences.player.strmDirectLinkPlay, isTrue);
+    expect(state.preferences.player.tvChannelDirectLinkPlay, isTrue);
+    expect(state.preferences.player.diskCacheEnabled, isTrue);
+  });
+
+  testWidgets('the network page switches HTTP/2 off', (tester) async {
+    _useDesktopView(tester, size: const Size(1280, 900));
+    final state = AppState.test();
+
+    await tester.pumpWidget(_app(state: state, home: const SettingsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('网络').first);
+    await tester.pumpAndSettle();
+
+    final settingsList = _settingsPanelList();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('http2')),
+      200,
+      scrollable: settingsList,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('http2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('http2')));
+    await tester.pumpAndSettle();
+
+    expect(state.preferences.network.http2Enabled, isFalse);
+  });
+
+  testWidgets('the player page edits the user mpv.conf', (tester) async {
+    _useDesktopView(tester);
+    // Real file I/O: run the whole flow outside the fake async zone.
+    await tester.runAsync(() => _mpvConfigFlow(tester));
+  });
+
   testWidgets('about shows package version and Git build identity',
       (tester) async {
     _useDesktopView(tester);
@@ -941,6 +1190,48 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('v1.2.3+45 · dev'), findsOneWidget);
+  });
+
+  testWidgets('about page checks for updates and shows the newer release',
+      (tester) async {
+    _useDesktopView(tester);
+    PackageInfo.setMockInitialValues(
+      appName: 'SealPlayer',
+      packageName: 'sealplayer',
+      version: '1.2.3',
+      buildNumber: '45',
+      buildSignature: '',
+    );
+    var latest = 'v1.2.3';
+    final state = AppState.test()
+      ..updateCheckerFactory = (_) => UpdateChecker(
+            dio: Dio()
+              ..httpClientAdapter = StubHttpAdapter(
+                (_) => {'tag_name': latest, 'html_url': 'https://x/rel'},
+              ),
+          );
+
+    await tester.pumpWidget(
+      _app(
+        state: state,
+        home: const SettingsScreen(),
+        locale: const Locale('en'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('About'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('about-check-updates')));
+    await tester.pumpAndSettle();
+    expect(find.text('You are on the latest version'), findsOneWidget);
+
+    latest = 'v2.0.0';
+    await tester.tap(find.byKey(const ValueKey('about-check-updates')));
+    await tester.pumpAndSettle();
+    expect(find.text('New version available: v2.0.0'), findsOneWidget);
+    expect(find.text('View release'), findsOneWidget);
+    expect(state.availableUpdate?.version, '2.0.0');
   });
 
   testWidgets('long detail titles use compact two-line typography',
@@ -1190,6 +1481,65 @@ void main() {
     expect(favoriteLoads, hasLength(2));
   });
 
+  testWidgets('favorites categories switch the query and hit people/channels',
+      (tester) async {
+    _useDesktopView(tester);
+    final adapter = StubHttpAdapter((request) {
+      if (request.path == '/Persons') {
+        return {
+          'Items': [
+            {'Id': 'p1', 'Name': 'Fav Actor', 'Type': 'Person'},
+          ],
+          'TotalRecordCount': 1,
+        };
+      }
+      if (request.path == '/LiveTv/Channels') {
+        return {
+          'Items': [
+            {'Id': 'c1', 'Name': 'Fav Channel', 'Type': 'TvChannel'},
+          ],
+          'TotalRecordCount': 1,
+        };
+      }
+      if (request.queryParameters['IsFavorite'] == 'true') {
+        return {
+          'Items': [
+            {
+              'Id': 'fav-${request.queryParameters['IncludeItemTypes']}',
+              'Name': 'Fav ${request.queryParameters['IncludeItemTypes']}',
+              'Type': 'Movie',
+            },
+          ],
+          'TotalRecordCount': 1,
+        };
+      }
+      return emptyItems();
+    });
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', adapter)],
+    );
+    await tester.pumpWidget(_app(state: state, home: const FavoritesScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Fav Movie,Series,Episode,Video,BoxSet'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('favorites-series')));
+    await tester.pumpAndSettle();
+    expect(find.text('Fav Series'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('favorites-people')));
+    await tester.pumpAndSettle();
+    expect(find.text('Fav Actor'), findsOneWidget);
+    final persons = adapter.requests.singleWhere((r) => r.path == '/Persons');
+    expect(persons.queryParameters['IsFavorite'], 'true');
+    expect(persons.queryParameters['UserId'], 'user');
+
+    await tester.tap(find.byKey(const ValueKey('favorites-channels')));
+    await tester.pumpAndSettle();
+    expect(find.text('Fav Channel'), findsOneWidget);
+    expect(adapter.requests.where((r) => r.path == '/LiveTv/Channels'),
+        hasLength(1));
+  });
+
   testWidgets('offline detail blocks writes and explains why', (tester) async {
     _useDesktopView(tester);
     final adapter = StubHttpAdapter((request) {
@@ -1220,4 +1570,697 @@ void main() {
     await tester.pump();
     expect(find.text('服务器离线时不能修改收藏或观看状态'), findsOneWidget);
   });
+
+  testWidgets('detail more menu marks progress and removes from resume',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1400, 1200));
+    final writes = <RequestOptions>[];
+    var hidden = false;
+    final adapter = StubHttpAdapter((request) {
+      if (request.method == 'POST') {
+        writes.add(request);
+        if (request.path.endsWith('/HideFromResume')) hidden = true;
+        return <String, Object?>{};
+      }
+      if (request.path.endsWith('/Users/user/Items/item')) {
+        return {
+          'Id': 'item',
+          'Name': 'Movie',
+          'Type': 'Movie',
+          'RunTimeTicks': 36000000000, // 1h
+          'UserData': {
+            'PlaybackPositionTicks': hidden ? 0 : 18000000000, // 30m
+            'LastPlayedDate': '2026-09-10T12:00:00.0000000Z',
+          },
+        };
+      }
+      return emptyItems();
+    });
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', adapter)],
+    );
+
+    await tester.pumpWidget(
+      _app(
+        state: state,
+        home: DetailScreen(
+          item: BaseItem(id: 'item', name: 'Movie', type: 'Movie'),
+          serverId: 'a',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Last watched date shows in the meta line (preference on by default).
+    expect(find.textContaining('上次观看'), findsOneWidget);
+
+    // Mark progress: slider starts at the current 50% and posts a stop report.
+    await tester.tap(find.byKey(const ValueKey('detail-more-actions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('detail-mark-progress')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('progress-readout')), findsOneWidget);
+    expect(find.textContaining('50%'), findsOneWidget);
+    final slider = tester.widget<Slider>(
+      find.byKey(const ValueKey('progress-slider')),
+    );
+    slider.onChanged!(75);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('75%'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('progress-submit')));
+    await tester.pumpAndSettle();
+    final stop = writes.singleWhere(
+      (request) => request.path.endsWith('/Sessions/Playing/Stopped'),
+    );
+    expect((stop.data as Map)['ItemId'], 'item');
+    expect((stop.data as Map)['PositionTicks'], 27000000000);
+
+    // Remove from continue watching hits HideFromResume and refreshes.
+    await tester.tap(find.byKey(const ValueKey('detail-more-actions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('detail-remove-resume')));
+    await tester.pumpAndSettle();
+    final hide = writes.singleWhere(
+      (request) => request.path.endsWith('/Items/item/HideFromResume'),
+    );
+    expect(hide.queryParameters['Hide'], 'true');
+    expect(find.text('已从继续观看中移除'), findsOneWidget);
+    // No resume position any more → the resume entry is gone from the menu.
+    await tester.tap(find.byKey(const ValueKey('detail-more-actions')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('detail-remove-resume')), findsNothing);
+  });
+
+  testWidgets('detail hides last watched date when the preference is off',
+      (tester) async {
+    _useDesktopView(tester);
+    final adapter = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Users/user/Items/item')) {
+        return {
+          'Id': 'item',
+          'Name': 'Movie',
+          'Type': 'Movie',
+          'UserData': {'LastPlayedDate': '2026-09-10T12:00:00.0000000Z'},
+        };
+      }
+      return emptyItems();
+    });
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', adapter)],
+    );
+    await state.updatePreferences(
+      state.preferences.copyWith(showLastPlayedDate: false),
+    );
+    await tester.pumpWidget(
+      _app(
+        state: state,
+        home: DetailScreen(
+          item: BaseItem(id: 'item', name: 'Movie', type: 'Movie'),
+          serverId: 'a',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('上次观看'), findsNothing);
+  });
+
+  testWidgets('detail shows more-from rail for the first studio and season',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1400, 1200));
+    final studioQueries = <Map<String, dynamic>>[];
+    final adapter = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Users/user/Items/item')) {
+        return {
+          'Id': 'item',
+          'Name': 'Movie',
+          'Type': 'Movie',
+          'Studios': [
+            {'Name': 'Acme Films', 'Id': 'studio-1'},
+          ],
+        };
+      }
+      if (request.queryParameters['StudioIds'] == 'studio-1') {
+        studioQueries.add(request.queryParameters);
+        return {
+          'Items': [
+            {'Id': 'item', 'Name': 'Movie', 'Type': 'Movie'},
+            {'Id': 'other', 'Name': 'Other Acme Movie', 'Type': 'Movie'},
+          ],
+          'TotalRecordCount': 2,
+        };
+      }
+      if (request.path.endsWith('/Users/user/Items/ep2')) {
+        return {
+          'Id': 'ep2',
+          'Name': 'Episode Two',
+          'Type': 'Episode',
+          'SeriesId': 'series',
+          'SeriesName': 'Test Series',
+          'SeasonId': 'season-1',
+          'IndexNumber': 2,
+        };
+      }
+      if (request.path.endsWith('/Shows/series/Episodes')) {
+        expect(request.queryParameters['SeasonId'], 'season-1');
+        return {
+          'Items': [
+            {'Id': 'ep1', 'Name': 'Episode One', 'Type': 'Episode'},
+            {'Id': 'ep2', 'Name': 'Episode Two', 'Type': 'Episode'},
+          ],
+          'TotalRecordCount': 2,
+        };
+      }
+      return emptyItems();
+    });
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', adapter)],
+    );
+
+    await tester.pumpWidget(
+      _app(
+        state: state,
+        home: DetailScreen(
+          item: BaseItem(id: 'item', name: 'Movie', type: 'Movie'),
+          serverId: 'a',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('更多来自 Acme Films'), findsOneWidget);
+    expect(find.byKey(const ValueKey('more-from-other')), findsOneWidget);
+    // The item itself is filtered out of its own rail.
+    expect(find.byKey(const ValueKey('more-from-item')), findsNothing);
+    expect(studioQueries.single['IncludeItemTypes'], 'Movie,Series');
+
+    // A new key so the same-typed DetailScreen gets fresh state.
+    await tester.pumpWidget(
+      _app(
+        state: state,
+        home: DetailScreen(
+          key: const ValueKey('episode-detail'),
+          item: BaseItem(id: 'ep2', name: 'Episode Two', type: 'Episode'),
+          serverId: 'a',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('更多来自 Test Series'), findsOneWidget);
+    expect(find.byKey(const ValueKey('more-from-ep1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('more-from-ep2')), findsNothing);
+  });
+
+  testWidgets('jump to episode scrolls to and highlights the row',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1280, 700));
+    final adapter = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Items/series')) {
+        return {'Id': 'series', 'Name': 'Test Series', 'Type': 'Series'};
+      }
+      if (request.path.endsWith('/Shows/series/Seasons')) {
+        return {
+          'Items': [
+            {'Id': 'season-1', 'Name': 'Season 1', 'Type': 'Season'},
+          ],
+          'TotalRecordCount': 1,
+        };
+      }
+      if (request.path.endsWith('/Shows/series/Episodes')) {
+        return {
+          'Items': [
+            for (var i = 1; i <= 30; i++)
+              {
+                'Id': 'episode-$i',
+                'Name': 'Episode $i',
+                'Type': 'Episode',
+                'IndexNumber': i,
+              },
+          ],
+          'TotalRecordCount': 30,
+        };
+      }
+      return emptyItems();
+    });
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', adapter)],
+    );
+
+    await tester.pumpWidget(
+      _app(
+        state: state,
+        home: SeriesScreen(
+          series: BaseItem(id: 'series', name: 'Test Series', type: 'Series'),
+          serverId: 'a',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Season 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Season 1'));
+    await tester.pumpAndSettle();
+
+    // Episode 25 sits far below the fold in a 700px-tall window.
+    final row25 = find.textContaining('25. Episode 25');
+    expect(tester.getTopLeft(row25).dy, greaterThan(700));
+
+    await tester.tap(find.byKey(const ValueKey('jump-episode')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('jump-episode-input')),
+      '25',
+    );
+    await tester.tap(find.byKey(const ValueKey('jump-episode-go')));
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(row25).dy, lessThan(700));
+    final highlighted = tester
+        .widgetList<Container>(find.ancestor(
+          of: row25,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Container &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration! as BoxDecoration).border != null,
+          ),
+        ))
+        .first;
+    final border = (highlighted.decoration! as BoxDecoration).border! as Border;
+    expect(border.top.width, 2);
+
+    // Unknown numbers just report instead of scrolling.
+    await tester.ensureVisible(find.byKey(const ValueKey('jump-episode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jump-episode')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('jump-episode-input')),
+      '99',
+    );
+    await tester.tap(find.byKey(const ValueKey('jump-episode-go')));
+    await tester.pumpAndSettle();
+    expect(find.text('本季中没有第 99 集'), findsOneWidget);
+  });
+
+  testWidgets('external player settings toggle detail-page buttons',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1400, 1200));
+    final adapter = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Users/user/Items/item')) {
+        return {'Id': 'item', 'Name': 'Movie', 'Type': 'Movie'};
+      }
+      return emptyItems();
+    });
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', adapter, playback: true)],
+    );
+
+    // Off by default: no external buttons on the detail page.
+    await tester.pumpWidget(
+      _app(
+        state: state,
+        home: DetailScreen(
+          item: BaseItem(id: 'item', name: 'Movie', type: 'Movie'),
+          serverId: 'a',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('play-external-mpv')), findsNothing);
+
+    // Player settings: enable mpv, set its path, enable the proxy switch.
+    await tester.pumpWidget(_app(state: state, home: const SettingsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('播放器').first);
+    await tester.pumpAndSettle();
+    // The settings panel's own ListView (not the category sidebar).
+    final settingsList = _settingsPanelList();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('external-mpv-enabled')),
+      200,
+      scrollable: settingsList,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('external-mpv-path')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('external-mpv-enabled')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('external-mpv-path')),
+      200,
+      scrollable: settingsList,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('external-mpv-path')),
+      r'D:\mpv\mpv.exe',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('external-mpv-proxy')),
+      200,
+      scrollable: settingsList,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('external-mpv-proxy')));
+    await tester.pumpAndSettle();
+
+    final external = state.preferences.externalPlayers;
+    expect(external.mpvEnabled, isTrue);
+    expect(external.mpvPath, r'D:\mpv\mpv.exe');
+    expect(external.mpvUseSystemProxy, isTrue);
+
+    // Detail page now offers external mpv.
+    await tester.pumpWidget(
+      _app(
+        state: state,
+        home: DetailScreen(
+          key: const ValueKey('detail-again'),
+          item: BaseItem(id: 'item', name: 'Movie', type: 'Movie'),
+          serverId: 'a',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('使用外部 mpv 播放'), findsOneWidget);
+  });
+
+  testWidgets(
+      'home daily recommendations pick random titles and honour the filter',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1280, 900));
+    final recommendQueries = <Map<String, dynamic>>[];
+    final adapter = StubHttpAdapter((request) {
+      if (request.queryParameters['SortBy'] == 'Random') {
+        recommendQueries.add(request.queryParameters);
+        return {
+          'Items': [
+            {
+              'Id': 'scary',
+              'Name': 'Scary Movie',
+              'Type': 'Movie',
+              'OfficialRating': 'R',
+              'BackdropImageTags': ['b1'],
+            },
+            {
+              'Id': 'gory',
+              'Name': 'Gory Show',
+              'Type': 'Series',
+              'Genres': ['Horror'],
+              'BackdropImageTags': ['b2'],
+            },
+            {
+              'Id': 'nice',
+              'Name': 'Nice Movie',
+              'Type': 'Movie',
+              'OfficialRating': 'PG',
+              'Genres': ['Comedy'],
+              'BackdropImageTags': ['b3'],
+            },
+          ],
+          'TotalRecordCount': 3,
+        };
+      }
+      return emptyItems();
+    });
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', adapter)],
+      preferences: const AppPreferences(
+        dataCacheEnabled: false,
+        recommendFilter: 'R\nhorror',
+      ),
+    );
+
+    await tester.pumpWidget(_app(state: state, home: const HomeScreen()));
+    await tester.pumpAndSettle();
+
+    expect(recommendQueries, hasLength(1));
+    expect(recommendQueries.single['IncludeItemTypes'], 'Movie,Series');
+    expect(recommendQueries.single['IsPlayed'], 'false');
+    // Only the unfiltered title reaches the hero.
+    expect(find.text('Nice Movie'), findsOneWidget);
+    expect(find.text('Scary Movie'), findsNothing);
+    expect(find.text('Gory Show'), findsNothing);
+
+    // The settings page edits the filter text and persists it on save.
+    await tester.pumpWidget(_app(state: state, home: const SettingsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('媒体库').first);
+    await tester.pumpAndSettle();
+    expect(find.text('每日推荐'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('recommend-filter')),
+      'PG',
+    );
+    await tester.tap(find.byKey(const ValueKey('recommend-filter-save')));
+    await tester.pumpAndSettle();
+    expect(state.preferences.recommendFilter, 'PG');
+  });
+
+  testWidgets('backup settings: WebDAV config dialog, local backup and restore',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1280, 900));
+    // Real file I/O behind the buttons: run outside the fake async zone.
+    await tester.runAsync(() => _backupSettingsFlow(tester));
+  });
+
+  testWidgets('online subtitle credentials are edited on the player page',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1280, 900));
+    final adapter = StubHttpAdapter((_) => emptyItems());
+    final state = AppState.test(sessions: [_session('a', 'Server A', adapter)]);
+
+    await tester.pumpWidget(_app(state: state, home: const SettingsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('播放器').first);
+    await tester.pumpAndSettle();
+    final settingsList = _settingsPanelList();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('online-subtitles-save')),
+      200,
+      scrollable: settingsList,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('online-subtitles-opensubtitles')),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('online-subtitles-opensubtitles')),
+        matching: find.byType(TextField),
+      ),
+      ' os-key ',
+    );
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('online-subtitles-assrt')),
+        matching: find.byType(TextField),
+      ),
+      'assrt-tok',
+    );
+    // scrollUntilVisible can leave the button flush against the top edge of
+    // the panel, where it is painted but not hit-testable.
+    await tester.ensureVisible(find.byKey(const ValueKey('online-subtitles-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('online-subtitles-save')));
+    await tester.pumpAndSettle();
+    expect(state.preferences.player.openSubtitlesApiKey, 'os-key');
+    expect(state.preferences.player.assrtToken, 'assrt-tok');
+    expect(state.preferences.player.toPlayerJson()['onlineSubtitles'], {
+      'openSubtitlesApiKey': 'os-key',
+      'assrtToken': 'assrt-tok',
+    });
+  });
+}
+
+Future<void> _mpvConfigFlow(WidgetTester tester) async {
+  final dir = await Directory.systemTemp.createTemp('sealplayer_conf_ui_');
+  addTearDown(() async {
+    // Let the async button handlers finish before the files go away.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    MpvConfigFile.directoryOverride = null;
+    if (await dir.exists()) await dir.delete(recursive: true);
+  });
+  MpvConfigFile.directoryOverride = dir;
+
+  final state = AppState.test();
+  await tester.pumpWidget(
+    _app(state: state, home: const Scaffold(body: SettingsScreen())),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('播放器').first);
+  await tester.pumpAndSettle();
+
+  // The editor sits far down the page: scroll it into view first.
+  final settingsList = _settingsPanelList();
+  await tester.scrollUntilVisible(
+    find.byKey(const ValueKey('mpv-config-editor')),
+    200,
+    scrollable: settingsList,
+  );
+  await tester.pumpAndSettle();
+
+  expect(find.byKey(const ValueKey('mpv-config-editor')), findsOneWidget);
+  expect(find.byKey(const ValueKey('mpv-config-save')), findsOneWidget);
+  expect(find.byKey(const ValueKey('mpv-config-open-editor')), findsOneWidget);
+
+  // The editor reads the file in the background: the buttons stay disabled
+  // until that finished.
+  for (var i = 0; i < 200; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await tester.pump();
+    final button = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('mpv-config-save')),
+    );
+    if (button.onPressed != null) break;
+  }
+
+  await tester.enterText(
+    find.byKey(const ValueKey('mpv-config-editor')),
+    'volume-max=130',
+  );
+  await tester.tap(find.byKey(const ValueKey('mpv-config-save')));
+  for (var i = 0; i < 200; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await tester.pump();
+    if ((await MpvConfigFile.read()).isNotEmpty) break;
+  }
+  await tester.pumpAndSettle();
+
+  expect((await MpvConfigFile.read()).trim(), 'volume-max=130');
+}
+
+Future<void> _backupSettingsFlow(WidgetTester tester) async {
+  final dir = await Directory.systemTemp.createTemp('sealplayer_backup_ui_');
+  addTearDown(() async {
+    // Let the async button handlers finish before the files go away.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await dir.delete(recursive: true);
+  });
+
+  final dialogs = _StubBackupDialogs();
+  BackupFileDialogs.instance = dialogs;
+  addTearDown(() => BackupFileDialogs.instance = BackupFileDialogs());
+
+  final adapter = StubHttpAdapter((_) => emptyItems());
+  final state = AppState.test(sessions: [_session('a', 'Server A', adapter)]);
+  state.routeProbe = (_) async => true;
+  state.credentialsCheck = (_) async {};
+
+  // Real I/O runs outside the fake clock: wait for the handler, then pump.
+  Future<void> settleIo(String message) async {
+    for (var i = 0; i < 200; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await tester.pump();
+      if (find.text(message).evaluate().isNotEmpty) break;
+    }
+    await tester.pumpAndSettle();
+  }
+
+  // The snackbars need a Scaffold (the home shell's, normally).
+  await tester.pumpWidget(
+    _app(state: state, home: const Scaffold(body: SettingsScreen())),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('备份与还原').first);
+  await tester.pumpAndSettle();
+  expect(find.text('同时备份本机设置'), findsOneWidget);
+  expect(find.text('备份数据包含所有服务器帐号及凭据信息，请勿分享给陌生人。'), findsOneWidget);
+
+  // WebDAV buttons stay disabled until the target is configured.
+  OutlinedButton buttonIn(String key) => tester.widget<OutlinedButton>(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(OutlinedButton),
+        ),
+      );
+  expect(buttonIn('backup-webdav').onPressed, isNull);
+  expect(buttonIn('restore-webdav').onPressed, isNull);
+
+  // The config dialog validates the address before saving.
+  await tester.tap(find.descendant(
+    of: find.byKey(const ValueKey('webdav-config')),
+    matching: find.byType(OutlinedButton),
+  ));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('webdav-save')));
+  await tester.pumpAndSettle();
+  expect(find.text('请输入服务器地址'), findsOneWidget);
+  await tester.enterText(
+      find.byKey(const ValueKey('webdav-address')), 'dav.test');
+  await tester.tap(find.byKey(const ValueKey('webdav-save')));
+  await tester.pumpAndSettle();
+  expect(find.text('服务器地址格式错误'), findsOneWidget);
+  await tester.enterText(
+      find.byKey(const ValueKey('webdav-address')), 'https://dav.test/dav');
+  await tester.enterText(
+      find.byKey(const ValueKey('webdav-username')), 'alice');
+  await tester.enterText(
+      find.byKey(const ValueKey('webdav-password')), 's3cret');
+  await tester.tap(find.byKey(const ValueKey('webdav-save')));
+  await tester.pumpAndSettle();
+  final webDav = state.preferences.backupWebDav;
+  expect(webDav.serverAddress, 'https://dav.test/dav');
+  expect(webDav.username, 'alice');
+  expect(webDav.password, 's3cret');
+  expect(webDav.filePath, WebDavBackupConfig.defaultFilePath);
+  expect(buttonIn('backup-webdav').onPressed, isNotNull);
+  expect(buttonIn('restore-webdav').onPressed, isNotNull);
+
+  // Local backup goes through the save dialog and writes the file.
+  await tester.tap(find.byKey(const ValueKey('backup-settings')));
+  await tester.pumpAndSettle();
+  expect(state.preferences.backupSettings, isTrue);
+  final savePath = '${dir.path}${Platform.pathSeparator}out.json';
+  dialogs.savePath = savePath;
+  await tester.tap(find.descendant(
+    of: find.byKey(const ValueKey('backup-local')),
+    matching: find.byType(OutlinedButton),
+  ));
+  await settleIo('备份成功');
+  expect(dialogs.lastSaveName, startsWith(AppBackup.fileNamePrefix));
+  expect(find.text('备份成功'), findsOneWidget);
+  final written = AppBackup.decode(File(savePath).readAsStringSync());
+  expect(written.servers.single.profile.id, 'a');
+  expect(written.preferences?.backupSettings, isTrue);
+  // Dismiss the success toast so the restore's is not queued behind it.
+  tester
+      .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+      .clearSnackBars();
+  await tester.pumpAndSettle();
+
+  // Restore asks for confirmation, then replaces the servers.
+  final restorePath = '${dir.path}${Platform.pathSeparator}in.json';
+  File(restorePath).writeAsStringSync(AppBackup(
+    createdAt: DateTime.now(),
+    servers: [
+      const BackupServer(
+        profile: ServerProfile(
+          id: 'b',
+          displayName: 'Server B',
+          serverUrl: 'http://b.test',
+          username: 'bob',
+        ),
+      ),
+    ],
+  ).encode());
+  dialogs.openPath = restorePath;
+  await tester.tap(find.descendant(
+    of: find.byKey(const ValueKey('restore-local')),
+    matching: find.byType(OutlinedButton),
+  ));
+  await tester.pumpAndSettle();
+  expect(find.text('还原将覆盖当前已存在的服务器'), findsOneWidget);
+  await tester.tap(find.text('取消'));
+  await tester.pumpAndSettle();
+  expect(state.sessions.single.profile.id, 'a');
+  await tester.tap(find.descendant(
+    of: find.byKey(const ValueKey('restore-local')),
+    matching: find.byType(OutlinedButton),
+  ));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('restore-confirm')));
+  await settleIo('还原成功');
+  expect(state.sessions.single.profile.id, 'b');
+  expect(find.text('还原成功'), findsOneWidget);
 }

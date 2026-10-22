@@ -23,6 +23,10 @@ enum PlayerEventKind {
   audioTrack('audio-track'),
   subtitleTrack('subtitle-track'),
   secondarySubtitleTrack('secondary-subtitle-track'),
+  itemChanged('item-changed'),
+  settingsChanged('settings-changed'),
+  windowChanged('window-changed'),
+  routeChanged('route-changed'),
   unknown('');
 
   const PlayerEventKind(this.wire);
@@ -49,6 +53,13 @@ class PlayerEvent {
     this.mediaTitle,
     this.path,
     this.embyIndex,
+    this.itemId,
+    this.mediaSourceId,
+    this.playSessionId,
+    this.playMethod,
+    this.runTimeTicks,
+    this.audioStreamIndex,
+    this.subtitleStreamIndex,
     this.raw = const {},
   });
 
@@ -74,8 +85,30 @@ class PlayerEvent {
   /// Emby stream index for runtime audio/subtitle selection events.
   final int? embyIndex;
 
+  /// Only on `item-changed`: identifiers of the item the player switched to
+  /// (episode / version change driven from inside the player). The shell
+  /// finishes the previous Emby session and starts a new one from these.
+  final String? itemId;
+  final String? mediaSourceId;
+  final String? playSessionId;
+  final String? playMethod;
+  final int? runTimeTicks;
+  final int? audioStreamIndex;
+  final int? subtitleStreamIndex;
+
   /// The full decoded JSON, for fields we don't model explicitly.
   final Map<String, dynamic> raw;
+
+  /// Only on `settings-changed`: playbackOptions keys the user changed inside
+  /// the player (subtitle appearance), to be persisted by the shell.
+  /// `route-changed`: the server route the player switched to.
+  String? get routeId => raw['route_id'] as String?;
+  String? get routeUrl => raw['url'] as String?;
+
+  Map<String, dynamic> get changedSettings {
+    final settings = raw['settings'];
+    return settings is Map<String, dynamic> ? settings : const {};
+  }
 
   /// Parse a single stdout line. Returns null if it is not an event line or is
   /// malformed.
@@ -103,6 +136,13 @@ class PlayerEvent {
       mediaTitle: map['media_title'] as String?,
       path: map['path'] as String?,
       embyIndex: _asInt(map['emby_index'] ?? map['embyIndex']),
+      itemId: map['item_id'] as String?,
+      mediaSourceId: map['media_source_id'] as String?,
+      playSessionId: map['play_session_id'] as String?,
+      playMethod: map['play_method'] as String?,
+      runTimeTicks: _asInt(map['run_time_ticks']),
+      audioStreamIndex: _asInt(map['audio_index']),
+      subtitleStreamIndex: _asInt(map['subtitle_index']),
       raw: map,
     );
   }

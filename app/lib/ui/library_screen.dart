@@ -684,7 +684,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 _error == null
                     ? l10n.noLibraries
                     : '${l10n.loadingFailed}: $_error',
-                style: const TextStyle(color: SealColors.textSecondary),
+                style: TextStyle(color: context.seal.textSecondary),
               ),
             );
           }
@@ -712,8 +712,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: SealColors.surfaceHigh,
-                        border: Border.all(color: SealColors.divider),
+                        color: context.seal.surfaceHigh,
+                        border: Border.all(color: context.seal.divider),
                         borderRadius: BorderRadius.circular(SealRadius.control),
                       ),
                       child: Row(
@@ -781,7 +781,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         return Center(
           child: Text(
             l10n.noContent,
-            style: const TextStyle(color: SealColors.textSecondary),
+            style: TextStyle(color: context.seal.textSecondary),
           ),
         );
       }
@@ -840,8 +840,8 @@ class _LibraryTabs extends StatelessWidget {
     ];
     return Container(
       height: 58,
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: SealColors.divider)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.seal.divider)),
       ),
       child: AdaptiveHorizontalScroller(
         compactControls: true,
@@ -866,8 +866,8 @@ class _LibraryTabs extends StatelessWidget {
                       tab.$2,
                       style: TextStyle(
                         color: active
-                            ? SealColors.textPrimary
-                            : SealColors.textSecondary,
+                            ? context.seal.textPrimary
+                            : context.seal.textSecondary,
                         fontSize: 15,
                         fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                       ),
@@ -878,7 +878,7 @@ class _LibraryTabs extends StatelessWidget {
                       width: active ? 30 : 0,
                       height: 3,
                       decoration: BoxDecoration(
-                        color: SealColors.accent,
+                        color: context.seal.accent,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -920,7 +920,7 @@ class _LibraryToolbar extends StatelessWidget {
     return Container(
       height: 58,
       padding: const EdgeInsets.symmetric(horizontal: 28),
-      color: SealColors.surface,
+      color: context.seal.surface,
       child: Row(
         children: [
           PopupMenuButton<_LibrarySort>(
@@ -938,8 +938,7 @@ class _LibraryToolbar extends StatelessWidget {
                       if (value == sort)
                         Text(
                           ascending ? '↑' : '↓',
-                          style:
-                              const TextStyle(color: SealColors.accentBright),
+                          style: TextStyle(color: context.seal.accentBright),
                         ),
                     ],
                   ),
@@ -948,10 +947,10 @@ class _LibraryToolbar extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.sort_rounded,
                   size: 21,
-                  color: SealColors.textSecondary,
+                  color: context.seal.textSecondary,
                 ),
                 const SizedBox(width: 9),
                 Text(
@@ -961,8 +960,8 @@ class _LibraryToolbar extends StatelessWidget {
                 const SizedBox(width: 7),
                 Text(
                   ascending ? '↑' : '↓',
-                  style: const TextStyle(
-                    color: SealColors.textSecondary,
+                  style: TextStyle(
+                    color: context.seal.textSecondary,
                     fontSize: 18,
                   ),
                 ),
@@ -975,8 +974,9 @@ class _LibraryToolbar extends StatelessWidget {
             key: const ValueKey('library-filter'),
             tooltip: l10n.filter,
             onPressed: onFilter,
-            color:
-                filterActive ? SealColors.accentBright : SealColors.textPrimary,
+            color: filterActive
+                ? context.seal.accentBright
+                : context.seal.textPrimary,
             icon: Icon(
               filterActive
                   ? Icons.filter_alt_rounded
@@ -987,8 +987,8 @@ class _LibraryToolbar extends StatelessWidget {
           Text(
             '$total ${l10n.items}',
             key: const ValueKey('library-count'),
-            style: const TextStyle(
-              color: SealColors.textPrimary,
+            style: TextStyle(
+              color: context.seal.textPrimary,
               fontSize: 14,
             ),
           ),
@@ -1022,7 +1022,7 @@ class _DensityButtonState extends State<_DensityButton> {
     final l10n = AppLocalizations.of(context);
     return MenuAnchor(
       style: MenuStyle(
-        backgroundColor: const WidgetStatePropertyAll(SealColors.surfaceHigh),
+        backgroundColor: WidgetStatePropertyAll(context.seal.surfaceHigh),
         padding: const WidgetStatePropertyAll(EdgeInsets.all(8)),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
@@ -1115,8 +1115,8 @@ class _FacetBreadcrumb extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             facet.name,
-            style: const TextStyle(
-              color: SealColors.textSecondary,
+            style: TextStyle(
+              color: context.seal.textSecondary,
               fontSize: 14,
             ),
           ),
@@ -1236,7 +1236,7 @@ class _Mosaic extends StatelessWidget {
     }
 
     return ColoredBox(
-      color: SealColors.backgroundDeep,
+      color: context.seal.backgroundDeep,
       child: Column(
         children: [
           Expanded(child: Row(children: [tile(0), tile(1)])),
@@ -1333,8 +1333,8 @@ class _LibraryFilterDialogState extends State<_LibraryFilterDialog> {
                               padding: const EdgeInsets.only(bottom: 16),
                               child: Text(
                                 '${l10n.loadingFailed}: ${snapshot.error}',
-                                style: const TextStyle(
-                                  color: SealColors.warning,
+                                style: TextStyle(
+                                  color: context.seal.warning,
                                   fontSize: 12,
                                 ),
                               ),
@@ -1437,8 +1437,8 @@ class _LibraryFilterDialogState extends State<_LibraryFilterDialog> {
                             const SizedBox(height: 18),
                             Text(
                               l10n.staleCacheNotice,
-                              style: const TextStyle(
-                                color: SealColors.warning,
+                              style: TextStyle(
+                                color: context.seal.warning,
                                 fontSize: 12,
                               ),
                             ),
@@ -1505,7 +1505,7 @@ class _ErrorMessage extends StatelessWidget {
     return Center(
       child: Text(
         '${l10n.loadingFailed}: $error',
-        style: const TextStyle(color: SealColors.textSecondary),
+        style: TextStyle(color: context.seal.textSecondary),
       ),
     );
   }

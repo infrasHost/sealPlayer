@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../app/app_preferences.dart';
@@ -68,6 +69,29 @@ class _HomeShellState extends State<HomeShell> {
     });
   }
 
+  // "New version available" toast, once per launch, after a startup check.
+  void _announceUpdate(AppState app) {
+    if (!app.takeUpdateNotice()) return;
+    final update = app.availableUpdate!;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 10),
+          content: Text(l10n.updateAvailable('v${update.version}')),
+          action: SnackBarAction(
+            label: l10n.viewRelease,
+            onPressed: () => launchUrl(
+              Uri.parse(update.url),
+              mode: LaunchMode.externalApplication,
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
   void _openDestination(ShellDestination destination, {String query = ''}) {
     _searchQuery = query;
     setState(() => _destination = destination);
@@ -104,12 +128,22 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _serverAction(ServerSession session, String action) async {
+    if (action.startsWith(_routeActionPrefix)) {
+      await context.read<AppState>().switchRoute(
+            session.profile.id,
+            action.substring(_routeActionPrefix.length),
+          );
+      return;
+    }
     switch (action) {
       case 'reconnect':
         await showAddServerDialog(context, reconnect: session);
         return;
       case 'edit':
         await showEditServerDialog(context, session);
+        return;
+      case 'password':
+        await showChangePasswordDialog(context, session);
         return;
       case 'remove':
         if (!await confirmRemoveServer(context, session) || !mounted) return;
@@ -119,10 +153,13 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  static const _routeActionPrefix = 'route:';
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     _ensureOnboarding(app);
+    _announceUpdate(app);
     return Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -132,7 +169,7 @@ class _HomeShellState extends State<HomeShell> {
               ? SealLayout.collapsedSidebarWidth
               : SealLayout.sidebarWidth;
           return ColoredBox(
-            color: SealColors.background,
+            color: context.seal.background,
             child: Column(
               children: [
                 DesktopTitleBar(
@@ -231,8 +268,8 @@ class _ServerUnavailable extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off_outlined,
-                size: 52, color: SealColors.textFaint),
+            Icon(Icons.cloud_off_outlined,
+                size: 52, color: context.seal.textFaint),
             const SizedBox(height: 18),
             Text(
               session == null ? l10n.noServers : l10n.reauthRequired,
@@ -242,7 +279,7 @@ class _ServerUnavailable extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 session!.profile.serverUrl,
-                style: const TextStyle(color: SealColors.textSecondary),
+                style: TextStyle(color: context.seal.textSecondary),
               ),
               const SizedBox(height: 20),
               FilledButton.icon(
@@ -319,7 +356,7 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
     return SizedBox(
       height: SealLayout.titleBarHeight,
       child: ColoredBox(
-        color: SealColors.backgroundDeep,
+        color: context.seal.backgroundDeep,
         child: Row(
           children: [
             SizedBox(
@@ -336,10 +373,10 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
                           color: Theme.of(context).colorScheme.primary,
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.play_arrow_rounded,
                           size: 22,
-                          color: Colors.black,
+                          color: context.seal.onAccent,
                         ),
                       ),
                       if (widget.sidebarWidth > 100) ...[
@@ -454,7 +491,8 @@ class _TitleIconButtonState extends State<_TitleIconButton> {
               color: _hovered
                   ? (widget.close ? const Color(0xFFE5484D) : Colors.white10)
                   : Colors.transparent,
-              child: Icon(widget.icon, size: 18, color: SealColors.textPrimary),
+              child:
+                  Icon(widget.icon, size: 18, color: context.seal.textPrimary),
             ),
           ),
         ),
@@ -504,7 +542,7 @@ class ServerSidebar extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       width: width,
-      color: SealColors.backgroundDeep,
+      color: context.seal.backgroundDeep,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -529,14 +567,30 @@ class ServerSidebar extends StatelessWidget {
                   Expanded(
                     child: Text(
                       l10n.servers.toUpperCase(),
-                      style: const TextStyle(
-                        color: SealColors.textFaint,
+                      style: TextStyle(
+                        color: context.seal.textFaint,
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1.1,
                       ),
                     ),
                   ),
+                  if (app.hasPrivateServers)
+                    IconButton(
+                      key: const ValueKey('toggle-private-servers'),
+                      tooltip: app.preferences.showPrivateServers
+                          ? l10n.hidePrivateServers
+                          : l10n.showPrivateServers,
+                      onPressed: () => app.setShowPrivateServers(
+                          !app.preferences.showPrivateServers),
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(
+                        app.preferences.showPrivateServers
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        size: 18,
+                      ),
+                    ),
                   IconButton(
                     tooltip: l10n.addServer,
                     onPressed: onAddServer,
@@ -560,9 +614,9 @@ class ServerSidebar extends StatelessWidget {
             child: ListView.builder(
               shrinkWrap: true,
               padding: const EdgeInsets.symmetric(horizontal: 10),
-              itemCount: app.sessions.length,
+              itemCount: app.visibleSessions.length,
               itemBuilder: (context, index) {
-                final session = app.sessions[index];
+                final session = app.visibleSessions[index];
                 return _ServerTile(
                   session: session,
                   collapsed: collapsed,
@@ -622,19 +676,24 @@ class _ServerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final statusColor = switch (session.status) {
-      ServerSessionStatus.online => SealColors.success,
-      ServerSessionStatus.connecting => SealColors.warning,
-      ServerSessionStatus.offline => SealColors.textFaint,
-      ServerSessionStatus.reauthRequired => SealColors.warning,
-      ServerSessionStatus.disconnected => SealColors.textFaint,
+      ServerSessionStatus.online => context.seal.success,
+      ServerSessionStatus.connecting => context.seal.warning,
+      ServerSessionStatus.offline => context.seal.textFaint,
+      ServerSessionStatus.reauthRequired => context.seal.warning,
+      ServerSessionStatus.disconnected => context.seal.textFaint,
     };
-    final statusText = switch (session.status) {
+    final baseStatus = switch (session.status) {
       ServerSessionStatus.online => l10n.connected,
       ServerSessionStatus.connecting => l10n.connecting,
       ServerSessionStatus.offline => l10n.offline,
       ServerSessionStatus.reauthRequired => l10n.reauthRequired,
       ServerSessionStatus.disconnected => l10n.offline,
     };
+    // Name the route in use when it is not the main URL.
+    final route = session.activeRoute;
+    final statusText = route.id == ServerRoute.mainId
+        ? baseStatus
+        : '$baseStatus · ${route.name.isEmpty ? route.url : route.name}';
     final tile = InkWell(
       borderRadius: BorderRadius.circular(SealRadius.card),
       onTap: onTap,
@@ -668,7 +727,7 @@ class _ServerTile extends StatelessWidget {
                       color: statusColor,
                       shape: BoxShape.circle,
                       border: Border.all(
-                          color: SealColors.backgroundDeep, width: 2),
+                          color: context.seal.backgroundDeep, width: 2),
                     ),
                   ),
                 ),
@@ -721,6 +780,16 @@ class _ServerTile extends StatelessWidget {
                     ),
                   ),
                   PopupMenuItem(
+                    value: 'password',
+                    enabled: session.client != null,
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.password_rounded, size: 18),
+                      title: Text(l10n.changePassword),
+                    ),
+                  ),
+                  PopupMenuItem(
                     value: 'remove',
                     child: ListTile(
                       dense: true,
@@ -729,6 +798,37 @@ class _ServerTile extends StatelessWidget {
                       title: Text(l10n.remove),
                     ),
                   ),
+                  if (session.profile.routes.isNotEmpty) ...[
+                    const PopupMenuDivider(),
+                    for (final candidate in session.profile.allRoutes)
+                      PopupMenuItem(
+                        value: '${_HomeShellState._routeActionPrefix}'
+                            '${candidate.id}',
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            candidate.id == session.activeRouteId
+                                ? Icons.radio_button_checked_rounded
+                                : Icons.radio_button_off_rounded,
+                            size: 18,
+                          ),
+                          title: Text(
+                            candidate.id == ServerRoute.mainId
+                                ? l10n.mainRoute
+                                : (candidate.name.isEmpty
+                                    ? candidate.url
+                                    : candidate.name),
+                          ),
+                          subtitle: Text(
+                            candidate.url,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 10),
+                          ),
+                        ),
+                      ),
+                  ],
                 ],
                 icon: const Icon(Icons.more_horiz_rounded, size: 18),
               ),
@@ -765,7 +865,7 @@ class _SidebarItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = selected
         ? Theme.of(context).colorScheme.primary
-        : SealColors.textSecondary;
+        : context.seal.textSecondary;
     final content = InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(SealRadius.card),

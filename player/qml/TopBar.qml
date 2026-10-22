@@ -20,6 +20,9 @@ Item {
     // Emitted when the user presses the leftmost back button. Main.qml maps this
     // to "stop playback and quit".
     signal backRequested()
+    // "Stay on top" toggle (window flag is applied by Main.qml).
+    property bool topmost: false
+    signal topmostToggled()
 
     implicitHeight: 48
 
@@ -35,6 +38,7 @@ Item {
         windowAgent.setSystemButton(WindowAgent.Maximize, maxButton)
         windowAgent.setSystemButton(WindowAgent.Close, closeButton)
         windowAgent.setHitTestVisible(backButton, true)
+        windowAgent.setHitTestVisible(pinButton, true)
     }
 
     // Gradient scrim so white text/icons stay legible over bright video.
@@ -76,6 +80,12 @@ Item {
             Layout.alignment: Qt.AlignTop | Qt.AlignRight
 
             CaptionButton {
+                id: pinButton
+                iconSource: root.topmost ? FluentIcons.Pinned : FluentIcons.Pin
+                active: root.topmost
+                onClicked: root.topmostToggled()
+            }
+            CaptionButton {
                 id: minButton
                 iconSource: FluentIcons.ChromeMinimize
                 onClicked: root.Window.window.showMinimized()
@@ -108,6 +118,7 @@ Item {
     component CaptionButton: Item {
         id: cap
         property int iconSource: 0
+        property bool active: false
         property color hoverColor: Qt.rgba(1, 1, 1, 0.14)
         property color pressColor: Qt.rgba(1, 1, 1, 0.22)
         signal clicked()
@@ -124,7 +135,7 @@ Item {
             anchors.centerIn: parent
             iconSource: cap.iconSource
             iconSize: 12
-            iconColor: Qt.rgba(1, 1, 1, 0.95)
+            iconColor: cap.active ? FluTheme.primaryColor : Qt.rgba(1, 1, 1, 0.95)
         }
         MouseArea {
             id: mouse

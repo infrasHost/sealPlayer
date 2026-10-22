@@ -44,7 +44,17 @@ class SealPlayerApp extends StatelessWidget {
       locale: preferences.locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
+      themeMode: switch (preferences.themeMode) {
+        AppThemeMode.system => ThemeMode.system,
+        AppThemeMode.dark => ThemeMode.dark,
+        AppThemeMode.light => ThemeMode.light,
+      },
       theme: buildSealTheme(
+        accent: preferences.accentColor,
+        compact: preferences.compactUi,
+        brightness: Brightness.light,
+      ),
+      darkTheme: buildSealTheme(
         accent: preferences.accentColor,
         compact: preferences.compactUi,
       ),

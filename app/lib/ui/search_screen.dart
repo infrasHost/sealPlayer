@@ -203,7 +203,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                   itemBuilder: (_) => [
                     PopupMenuItem(value: '_all', child: Text(l10n.all)),
-                    for (final session in app.sessions)
+                    for (final session in app.visibleSessions)
                       PopupMenuItem(
                         value: session.profile.id,
                         child: Text(session.profile.displayName),
@@ -213,8 +213,8 @@ class _SearchScreenState extends State<SearchScreen> {
                     height: 34,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
-                      color: SealColors.surfaceHigh,
-                      border: Border.all(color: SealColors.divider),
+                      color: context.seal.surfaceHigh,
+                      border: Border.all(color: context.seal.divider),
                       borderRadius: BorderRadius.circular(SealRadius.chip),
                     ),
                     child: Row(
@@ -317,12 +317,12 @@ class _SearchHint extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 48, color: SealColors.textFaint),
+          Icon(icon, size: 48, color: context.seal.textFaint),
           const SizedBox(height: SealSpace.md),
           Text(
             text,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: SealColors.textSecondary),
+            style: TextStyle(color: context.seal.textSecondary),
           ),
         ],
       ),

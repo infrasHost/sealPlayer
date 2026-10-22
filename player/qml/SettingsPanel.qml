@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import FluentUI
 
 // Right-side slide-in settings overlay. Groups playback + track controls that
@@ -17,6 +18,19 @@ Item {
     // Whether the panel is shown. Drives the slide + scrim fade.
     property bool open: false
 
+    // Open the subtitle appearance panel (handled by Main.qml).
+    signal subtitleStyleRequested()
+    // Open the online subtitle search for the main / secondary subtitle.
+    signal onlineSubtitleRequested(bool primary)
+
+    FileDialog {
+        id: subtitleFileDialog
+        property bool secondary: false
+        title: qsTr("选择字幕文件")
+        nameFilters: [qsTr("字幕文件 (*.srt *.ass *.ssa *.sub *.vtt *.sup *.idx)"), qsTr("所有文件 (*)")]
+        onAccepted: if (root.tracks) root.tracks.addLocalSubtitle(selectedFile, secondary)
+    }
+
     anchors.fill: parent
     visible: open || panel.x < parent.width
     z: 40
@@ -32,11 +46,6 @@ Item {
             enabled: root.open
             onClicked: root.open = false
         }
-    }
-
-    // Format seconds as a signed one-decimal value (subtitle delay).
-    function fmtDelay(s) {
-        return (s > 0 ? "+" : "") + s.toFixed(1) + "s";
     }
 
     // The panel itself, docked to the right and slid off-screen when closed.
@@ -142,6 +151,99 @@ Item {
 
                     FluDivider { Layout.fillWidth: true }
 
+                    // --- Video dynamic range -------------------------------
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        visible: session !== null
+                                  && session.videoDisplayKind !== "Unknown"
+                        FluText {
+                            text: qsTr("视频动态范围")
+                            font: FluTextStyle.BodyStrong
+                        }
+                        FluText {
+                            text: session !== null ? session.videoDisplayKind : ""
+                            font: FluTextStyle.Body
+                        }
+                    }
+
+                    FluDivider { Layout.fillWidth: true }
+
+                    // --- Version (MediaSource) ------------------------------
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        visible: session.sources.length > 1
+                        FluText {
+                            text: qsTr("版本")
+                            font: FluTextStyle.BodyStrong
+                        }
+                        Repeater {
+                            model: session.sources
+                            delegate: Rectangle {
+                                required property var modelData
+                                required property int index
+                                property bool rowSelected:
+                                    modelData.id === session.currentSourceId
+
+                                Layout.fillWidth: true
+                                implicitHeight: col.implicitHeight + 14
+                                radius: 6
+                                enabled: !session.switching
+                                color: sourceMouse.containsMouse
+                                    ? FluTheme.itemHoverColor : "transparent"
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    spacing: 10
+                                    FluIcon {
+                                        iconSource: FluentIcons.AcceptMedium
+                                        iconSize: 14
+                                        opacity: rowSelected ? 1 : 0
+                                        Layout.preferredWidth: 16
+                                    }
+                                    ColumnLayout {
+                                        id: col
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        FluText {
+                                            Layout.fillWidth: true
+                                            text: modelData.title
+                                            elide: Text.ElideRight
+                                            color: rowSelected ? FluTheme.primaryColor
+                                                               : FluTheme.fontPrimaryColor
+                                        }
+                                        FluText {
+                                            Layout.fillWidth: true
+                                            text: modelData.detail
+                                            visible: text !== ""
+                                            elide: Text.ElideRight
+                                            font: FluTextStyle.Caption
+                                            color: FluTheme.fontSecondaryColor
+                                        }
+                                    }
+                                }
+                                MouseArea {
+                                    id: sourceMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        session.switchSource(index)
+                                        root.open = false
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    FluDivider {
+                        Layout.fillWidth: true
+                        visible: session.sources.length > 1
+                    }
+
                     // --- Audio track ---------------------------------------
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -226,61 +328,40 @@ Item {
                             && root.tracks.secondarySubtitleTracks.count > 1
                     }
 
-                    // --- Subtitle appearance -------------------------------
+                    // --- Subtitle files & appearance ------------------------
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 8
                         FluText {
-                            text: qsTr("字幕大小")
+                            text: qsTr("字幕")
                             font: FluTextStyle.BodyStrong
+                            visible: !(root.tracks && root.tracks.audioTracks.count > 0)
                         }
-                        RowLayout {
+                        Flow {
                             Layout.fillWidth: true
-                            spacing: 12
-                            FluSlider {
-                                id: subSizeSlider
-                                Layout.fillWidth: true
-                                from: 20
-                                to: 100
-                                value: session.subtitleFontSize
-                                tooltipEnabled: false
-                                onValueChanged:
-                                    if (root.player)
-                                        root.player.setSubtitleFontSize(Math.round(value))
+                            spacing: 8
+                            FluButton {
+                                text: qsTr("添加字幕文件…")
+                                onClicked: { subtitleFileDialog.secondary = false; subtitleFileDialog.open() }
                             }
-                            FluText {
-                                text: Math.round(subSizeSlider.value)
-                                Layout.preferredWidth: 32
-                                horizontalAlignment: Text.AlignRight
+                            FluButton {
+                                text: qsTr("添加次字幕文件…")
+                                onClicked: { subtitleFileDialog.secondary = true; subtitleFileDialog.open() }
                             }
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        FluText {
-                            text: qsTr("字幕延迟")
-                            font: FluTextStyle.BodyStrong
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 12
-                            FluSlider {
-                                id: subDelaySlider
-                                Layout.fillWidth: true
-                                from: -100
-                                to: 100
-                                value: 0
-                                tooltipEnabled: false
-                                onValueChanged:
-                                    if (root.player)
-                                        root.player.setSubtitleDelay(value / 10.0)
+                            FluButton {
+                                text: qsTr("在线搜索字幕…")
+                                onClicked: { root.open = false; root.onlineSubtitleRequested(true) }
                             }
-                            FluText {
-                                text: root.fmtDelay(subDelaySlider.value / 10.0)
-                                Layout.preferredWidth: 48
-                                horizontalAlignment: Text.AlignRight
+                            FluButton {
+                                text: qsTr("在线搜索次字幕…")
+                                onClicked: { root.open = false; root.onlineSubtitleRequested(false) }
+                            }
+                            FluButton {
+                                text: qsTr("字幕样式…")
+                                onClicked: {
+                                    root.open = false
+                                    root.subtitleStyleRequested()
+                                }
                             }
                         }
                     }

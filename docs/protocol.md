@@ -2,7 +2,7 @@
 
 主壳 (Flutter/Dart) 与播放器子进程 (Qt6+libmpv/C++) 之间的通信契约。两端实现必须严格遵守本文档。
 
-版本: v2
+版本: v3
 
 ---
 
@@ -11,7 +11,7 @@
 主壳以命令行参数拉起播放器子进程:
 
 ```
-sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --deviceId <稳定设备ID>
+sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --deviceId <稳定设备ID> [--danmakuFile <弹幕XML>]
 ```
 
 - 负载文件写入系统临时目录 (如 `%TEMP%\sealPlayer\<uuid>.bin`)。
@@ -21,6 +21,8 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
   payload 内 `playerConfig.deviceId` 一致。
 - 若 `--playbackData` / `--deviceId` 缺失、文件不存在、解密失败、或校验不过,子进程以非零退出码退出
   并向 stderr 打印原因。
+- `--danmakuFile` 为可选参数:启动时预载一个 dandanplay 格式的弹幕 XML (可选功能,主壳不传时
+  弹幕仍可在播放器内搜索/匹配/打开本地文件)。
 
 ---
 
@@ -63,7 +65,11 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
     "embyServerUrl": "https://emby.example.com:8096",
     "embyUserId": "<user guid>",
     "accessToken": "<access token>",
-    "deviceId": "<稳定唯一设备ID>"
+    "deviceId": "<稳定唯一设备ID>",
+    "deviceProfile": { /* Emby DeviceProfile — 与主壳发起 PlaybackInfo 时使用的同一对象 */ },
+    "serverRoutes": [ {"id": "", "name": "", "url": "https://emby.example.com:8096"},
+                      {"id": "lan", "name": "LAN", "url": "http://192.168.1.10:8096"} ],
+    "selectedRouteId": ""
   },
   "playbackData": {
     "ItemId": "<item guid>",
@@ -73,7 +79,9 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
     "StartPositionTicks": 0,
     "PrimaryImageItemId": "<item guid, 可选>",
     "ParentBackdropItemId": "<item guid, 可选>",
-    "Title": "<显示标题, 可选>"
+    "Title": "<显示标题, 可选>",
+    "Item": { /* BaseItemDto — 正在播放的条目 (章节、剧集信息、UserData), 可选 */ },
+    "Episodes": [ /* BaseItemDto[] — 同季剧集, 仅剧集类型, 可选 */ ]
   },
   "playbackOptions": {
     "hardwareDecode": "auto-safe",
@@ -84,6 +92,11 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
     "holdSpeed": 2.0,
     "cacheMegabytes": 150,
     "cacheSeconds": 30,
+    "diskCacheEnabled": false,
+    "diskCacheMegabytes": 512,
+    "diskCacheDirectory": "C:/Users/me/AppData/Roaming/sealPlayer/cache",
+    "strmDirectLinkPlay": false,
+    "tvChannelDirectLinkPlay": false,
     "forceStereo": false,
     "stretchImageSubtitles": false,
     "subtitleFontSize": 40,
@@ -94,21 +107,53 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
     "initialSubtitleStreamIndex": 4,
     "initialSecondarySubtitleStreamIndex": 5,
     "autoSkipIntro": true,
+    "introSkipMode": "showButton",
     "introStartSeconds": 60.0,
     "introEndSeconds": 120.0,
+    "subtitleFont": "", "subtitlePosition": 100, "subtitleShadowOffset": 0,
+    "subtitleScale": 1.0, "subtitleBold": false, "subtitleAssOverride": "force",
+    "subtitleColor": "#FFFFFFFF", "subtitleBorderColor": "#FF000000", "subtitleShadowColor": "#80000000",
+    "secondarySubtitlePosition": 0, "secondarySubtitleAssOverride": "force",
+    "volume": 100,
+    "volumeMax": 150,
+    "windowGeometry": {"x": 100, "y": 80, "width": 1280, "height": 720, "maximized": false},
+    "accentColor": "#FF0078D4",
+    "subFontsDir": "C:/Users/me/AppData/Roaming/sealPlayer/fonts",
+    "mpvLogEnabled": false,
+    "logDir": "C:/Users/me/AppData/Roaming/sealPlayer/logs/player",
     "httpProxy": "",
     "ignoreCertificateErrors": false,
+    "http2": true,
     "language": "zh_CN",
     "extraMpvOptions": {
       "volume-max": "130"
+    },
+    "onlineSubtitles": {
+      "openSubtitlesApiKey": "",
+      "assrtToken": ""
     }
   }
 }
 ```
 
-- `playerConfig` 用 camelCase (自定义)。
+- `playerConfig` 用 camelCase (自定义)。`deviceProfile` 供播放器自行发起 PlaybackInfo
+  (换集 / 换版本) 时使用; 缺失时播放器只发送 `UserId` + `IsPlayback`。
+- `playerConfig.serverRoutes` / `selectedRouteId` (可选): 同一服务器的全部地址 (主地址 id 为 `""`,
+  排第一) 与 `embyServerUrl` 对应的 id。只有一条地址时主壳不下发。播放器右键菜单提供
+  "服务器线路" 子菜单; 切换时把 API / 流 / 字幕 / 图片 URL 全部改到新地址, 用当前
+  `MediaSourceId` + 当前位置重新 PlaybackInfo (等同参考 `switchRouting`), 依次发
+  `route-changed` 与 `item-changed` (新的 PlaySessionId)。
 - `playbackData` 内的字段沿用 Emby 的 PascalCase,直接透传 PlaybackInfo 结果,减少转换。
+- `playbackData.Episodes`: 主壳在播放剧集时附带当前季的剧集列表 (`/Shows/{SeriesId}/Episodes`
+  的 Items 原样透传)。播放器启动后会再按 `SeriesId` 拉取整部剧的列表替换之 (跨季连播);
+  拉取失败则沿用 payload 里的列表。
 - `playbackOptions` 使用 camelCase；旧负载缺少此对象时播放器采用本文默认值。
+- 播放器的 `X-Emby-Token` 请求头只发给 Emby 服务器本身：直链（`.strm`、电视直播）可能指向
+  第三方 CDN / 调谐器，这类地址不带令牌（媒体 URL 自带的 `api_key` 仍然照常使用）。
+- 电视直播 (`playbackData.Item.Type == "TvChannel"`): 主壳用
+  `POST /Items/{Id}/PlaybackInfo` (`AutoOpenLiveStream=true`) 让服务器打开直播流，
+  负载里只带这一个媒体源。播放器据 `tvChannelDirectLinkPlay` 决定走直链还是服务器端；
+  直播没有剧集列表，`playbackData.Episodes` 为空。
 - Ticks 单位: 100 纳秒 (秒 × 10,000,000),与 Emby 一致。
 
 ### 2.4 `playbackOptions` 约束
@@ -117,11 +162,19 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 |---|---|---|---|
 | `hardwareDecode` | `auto-safe` / `auto-copy-safe` / `d3d11va-copy` / `no` | `auto-safe` | 安全硬解预设 |
 | `rendererPreset` | `balanced` / `quality` / `compatibility` | `balanced` | 映射为受控的缩放、色度缩放和去色带选项 |
+| `displayPriority` | `auto` / `dovi` / `hdr` / `sdr` | `auto` | 显示优先级：播放器按视频流动态范围 (Emby `VideoRange`/`VideoType`/`Profile`/`DvProfile`) 决定目标色彩空间 (`target-prim` / `target-trc`)：`auto` 交给 mpv 按显示器能力自适应，`dovi` 让杜比视界/HDR 内容按 HDR 输出而 SDR 内容保持 SDR，`hdr` 一律按 HDR (bt.2020 + PQ) 输出，`sdr` 一律按 SDR (bt.709 + gamma 2.2) 输出 |
+| `hdrPassthrough` | `auto` / `on` / `off` | `auto` | 映射 mpv `target-colorspace-hint` (HDR 直通元数据)；只有 D3D11 / winvk / Wayland 后端能真正交给显示器 |
+| `doviSoftwareDecode` | bool | `true` | 杜比视界内容改用软解 (`hwdec=no`)，让 ffmpeg 应用 RPU 元数据以修正颜色 (参考实现的 "gpu-next + sw")；优先级高于 `hardwareDecode` |
 | `startFullscreen` | bool | `false` | 播放器窗口启动后全屏 |
 | `seekForwardSeconds` / `seekBackwardSeconds` | 1–300 | `10` | 快进 / 快退步长 |
 | `holdSpeed` | 1.0–8.0 | `2.0` | 右键长按倍速，松开恢复 |
 | `cacheMegabytes` | 0–4096 | `150` | 0 表示关闭 mpv 缓存 |
 | `cacheSeconds` | 0–3600 | `30` | 缓存时长 |
+| `diskCacheEnabled` | bool | `false` | 映射 mpv `cache-on-disk=yes`：把解复用缓存写入磁盘而不是内存 (参考: 已缓存的视频将存入磁盘) |
+| `diskCacheMegabytes` | 0–65536 | `512` | 磁盘缓存上限 (MiB)；开启磁盘缓存时它取代 `cacheMegabytes` 成为 `demuxer-max-bytes` |
+| `diskCacheDirectory` | 目录路径 | 无 | 磁盘缓存目录 → mpv `demuxer-cache-dir`；主壳在设置里用它统计占用并“清空磁盘缓存”。播放器固定用 `demuxer-cache-unlink-files=whendone`（缓存文件播放期间保持打开，Windows 上无法提前删除） |
+| `strmDirectLinkPlay` | bool | `false` | `.strm` 条目是否走直链 (参考: strm直链播放)。开启时播放服务器给出的 `DirectStreamUrl`；关闭时由服务器代理 (`/Videos/{Id}/stream`)。部分服务器不兼容，仅在需要时开启 |
+| `tvChannelDirectLinkPlay` | bool | `false` | 电视直播是否走直链 (参考: 电视直播直链播放)。开启时播放频道的 `DirectStreamUrl`；关闭时走服务器端 (`/LiveTv/LiveStreamFiles/{LiveStreamId}/stream.{container}`，无 LiveStreamId 时用 `/LiveTv/Channels/{Id}/stream`) |
 | `forceStereo` | bool | `false` | 设为 `audio-channels=stereo` |
 | `stretchImageSubtitles` | bool | `false` | 图形字幕缩放到画面 |
 | `subtitleFontSize` | 20–100 | `40` | mpv 字幕字号 |
@@ -130,12 +183,31 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 | `initialAudioStreamIndex` | Emby stream index 或 null | 媒体源默认音轨 | 初始音轨 |
 | `initialSubtitleStreamIndex` | Emby stream index 或 null | 关闭 | 主字幕 |
 | `initialSecondarySubtitleStreamIndex` | Emby stream index 或 null | 关闭 | 次字幕；与主字幕独立 |
-| `autoSkipIntro` | bool | `false` | 是否启用片头自动跳过 |
-| `introStartSeconds` / `introEndSeconds` | double 或 null | 无 | 由详情中的 Emby `IntroStart` / `IntroEnd` 章节标记生成，区间为 `[start, end)` |
-| `httpProxy` | 空或 HTTP URL | 空 | 仅 HTTP 代理 |
+| `autoSkipIntro` | bool | `false` | 旧字段 (v2)；`introSkipMode` 缺失时 `true` 等价于 `autoSkip` |
+| `introSkipMode` | `off` / `showButton` / `autoSkip` | `showButton` | 片头/片尾范围已知时的行为：不处理 / 显示"跳过"按钮 / 5 秒倒计时自动跳过。范围来自 `Item.Chapters` 的 `IntroStart` / `IntroEnd` / `CreditsStart` 标记，或播放器内按剧保存的手动设置 (`%AppData%/sealPlayer/skip_intro_outro.ini`，手动设置优先) |
+| `introStartSeconds` / `introEndSeconds` | double 或 null | 无 | 旧字段 (v2)；`Item` 缺失时折算为章节标记 |
+| `subtitleFont` | 字体族名或空 | 空 | `sub-font` |
+| `subtitlePosition` / `secondarySubtitlePosition` | 0–150 | `100` / `0` | `sub-pos` / `secondary-sub-pos` |
+| `subtitleShadowOffset` | 0–20 | `0` | `sub-shadow-offset` |
+| `subtitleScale` | 0.1–3.0 | `1.0` | `sub-scale` |
+| `subtitleBold` | bool | `false` | `sub-bold` |
+| `subtitleAssOverride` / `secondarySubtitleAssOverride` | `no` / `yes` / `scale` / `force` / `strip` | `force` | `sub-ass-override` / `secondary-sub-ass-override` |
+| `subtitleColor` / `subtitleBorderColor` / `subtitleShadowColor` | `#AARRGGBB` | 白 / 黑 / 半透明黑 | `sub-color` / `sub-border-color` / `sub-shadow-color` (播放器转成 mpv 的 `#RRGGBBAA`) |
+| `volume` | 0–volumeMax | `100` | 初始音量 |
+| `volumeMax` | 100–200 | `150` | `volume-max`；`extraMpvOptions` 里的 `volume-max` 优先 |
+| `windowGeometry` | 对象或缺失 | 无 | 上次窗口位置/尺寸/最大化；不在任何屏幕上时忽略 |
+| `accentColor` | `#AARRGGBB` / `#RRGGBB` | 无 (FluentUI Blue) | 主壳当前主题色，播放器用 `FluColors.createAccentColor` 生成整套强调色 |
+| `subFontsDir` | 目录路径 | 无 | 主壳导入的字幕字体目录 → mpv `sub-fonts-dir`；播放器同时把其中的 ttf/otf/ttc 注册到 QFontDatabase，供字幕样式面板的字体列表选择 |
+| `mpvLogEnabled` | bool | `false` | `false` → `msg-level=all=warn`；`true` → `all=debug` 并写 `log-file` |
+| `logDir` | 目录路径 | 无 | 配合 `mpvLogEnabled`：每次启动写 `<logDir>/yy-MM-dd_HH-mm-ss.log`（目录自动创建）；缺失时只提升日志级别 |
+| `preferredVersions` | 逗号分隔关键字 | 空 | 播放器换集时按 MediaSource 的 Name/Path 选版本, 与主壳规则一致 |
+| `httpProxy` | 空或 HTTP URL | 空 | 仅 HTTP 代理 (播放器自身的 Emby 请求也走此代理) |
 | `ignoreCertificateErrors` | bool | `false` | 映射 `tls-verify=no`；主壳必须先显示安全警告 |
+| `http2` | bool | `true` | 允许播放器自己的 Emby 请求使用 HTTP/2 (参考: 使用HTTP/2协议)。只影响播放器的 API 请求；媒体流由 mpv 拉取，FFmpeg 的 HTTP 协议没有 HTTP/2 选项且本构建未链接 libcurl，因此流本身仍是 HTTP/1.1 |
 | `language` | `zh_CN` / `en_US` / 系统区域名 | 系统 | 选择 Qt 翻译资源 |
 | `extraMpvOptions` | JSON object | `{}` | 已在 Flutter 过滤，播放器仍会二次拦截 |
+| `mpvConfig` | 目录路径 | 无 | 用户自定义 `mpv.conf` 的绝对路径（参考: 自定义 mpv.conf — 整份注入）。播放器在 `mpv_initialize()` 之前用 mpv 的 `include` 加载该文件；文件不存在时忽略。配置文件里的选项优先级低于主壳的结构化选项（经 libmpv API 以命令行优先级设置），`vo=libmpv` 渲染协议仍不可覆盖 |
+| `onlineSubtitles` | `{openSubtitlesApiKey, assrtToken}` | 均为空 | 播放器内「在线搜索字幕」的凭据：OpenSubtitles REST v1 (`Api-Key` 头) 与 ASSRT (`Authorization: Bearer`)；为空时对应提供方在播放器内提示未配置。下载的字幕写入 `%TEMP%/sealPlayer/subtitles/` 后以 `sub-add` 挂载，提供方/语言选择持久化在播放器 `online_subtitles.ini` |
 
 `vo=libmpv` 是不可变协议设置。自定义参数不得覆盖结构化的渲染、硬解、缓存、字幕、语言、代理或证书选项，也不得设置认证 header、Cookie、脚本/配置注入、IPC、输入命令或日志文件。非法键和值会被播放器静默忽略。
 
@@ -169,6 +241,22 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 | `audio-track` | 音轨切换完成 | `emby_index` (Emby stream index) |
 | `subtitle-track` | 主字幕切换完成 | `emby_index`；`-1` 表示关闭 |
 | `secondary-subtitle-track` | 次字幕切换完成 | `emby_index`；`-1` 表示关闭 |
+| `item-changed` | 播放器**自行**切到另一条目 (上/下一集、列表点选、播完自动连播) 并即将 `loadfile` | `item_id`, `media_source_id`, `play_session_id`, `play_method`, `run_time_ticks`, `audio_index`, `subtitle_index` |
+| `settings-changed` | 用户在播放器内改了需要持久化的设置 (字幕样式面板关闭时、音量变化后 ~0.8s) | `settings`: `playbackOptions` 子集 (`subtitleFontSize`, `subtitleBorderSize`, `subtitle*`, `secondarySubtitle*`, `volume`) |
+| `window-changed` | 窗口移动/缩放/最大化后 ~0.6s (全屏、最小化时不发) | `x`, `y`, `width`, `height`, `maximized` |
+| `route-changed` | 用户在播放器内切换服务器线路 (紧接着会有 `item-changed`) | `route_id`, `url` |
+
+主壳把 `settings-changed` 合并进 PlayerPreferences，`window-changed` 存为 `windowGeometry`，下次启动原样下发；
+收到 `route-changed` 后把该服务器会话切到同一线路 (重建 EmbyClient)，之后的浏览与上报走同一地址。
+
+`item-changed` 由 C++ 侧直接打印 (不经 lua)，其 `play_session_id` 来自播放器自己向
+`POST /Items/{Id}/PlaybackInfo` 拿到的新会话。它**先于**旧文件的 `end-file` 发出，主壳收到后应:
+1. 对旧 reporter 立即发 `Stopped` (用最后已知位置) 并弃用；
+2. 用事件字段新建 reporter；新 reporter 在收到自己的 `file-loaded` 之前**忽略** `end-file`
+   (那是旧文件的)。
+
+播放到文件末尾时的行为 (沿用参考实现): 列表中有下一集 → 自动切换；没有 → 播放器退出 (exit 0)。
+若在已知时长 90% 之前就收到 EOF，视为网络中断，按当前位置重新加载，最多 5 次后以 exit 4 退出。
 
 `end-file` 的 `reason` 取 mpv 语义: `eof` (正常播完) / `stop` (手动停止) / `quit` / `error` / `redirect`。
 
@@ -197,7 +285,26 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 
 ---
 
-## 5. 未来扩展 (预留, 首期不实现)
+## 5. 播放器自行发起的 Emby 请求
+
+除流媒体 URL 外，播放器只发这两类请求 (均带 `X-Emby-Authorization` + `X-Emby-Token`，与主壳相同):
+
+| 请求 | 时机 |
+|---|---|
+| `GET /Shows/{SeriesId}/Episodes?UserId=&Fields=Chapters,…&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1` | 启动后刷新整部剧的列表 |
+| `POST /Items/{Id}/PlaybackInfo` `{UserId, DeviceProfile, MaxStreamingBitrate, IsPlayback:true, StartTimeTicks?}` | 换集 / 换版本 |
+
+进度上报 (`Sessions/Playing*`) 仍完全由主壳负责。
+
+## 6. 主壳侧功能 (不影响本协议)
+
+- **Trakt 同步** (参考: 支持Trakt同步 / addTraktHistory): 登录、凭据与推送全部在主壳内完成
+  (`lib/trakt/`), 播放器不参与, 因此 `playbackOptions` 不新增字段。参考实现把
+  `addTraktHistory` / `enableTraktSync` / `traktWatchedThreshold` 放在播放器侧; 我们改在主壳侧,
+  因为只有主壳拿得到条目的 Emby provider id 与 Trakt 凭据。播放结束时主壳通过
+  `PlaybackService.onPlaybackFinished` 拿到条目 id 与观看比例, 超过阈值才推送。
+
+## 7. 未来扩展 (预留, 首期不实现)
 
 - 反向控制通道 (Shell → Player): 目前靠子进程独立 UI 控制;后续如需主壳控制播放,可加 stdin 命令或本地 socket。
 - 其他播放器能力应通过新的结构化字段扩展，不得复用或覆盖认证与事件协议选项。

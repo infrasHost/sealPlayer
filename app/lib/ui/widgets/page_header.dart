@@ -28,8 +28,8 @@ class PageHeader extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: SealColors.textPrimary,
+                  style: TextStyle(
+                    color: context.seal.textPrimary,
                     fontSize: 26,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -.3,
@@ -39,8 +39,8 @@ class PageHeader extends StatelessWidget {
                   const SizedBox(height: 5),
                   Text(
                     subtitle!,
-                    style: const TextStyle(
-                      color: SealColors.textSecondary,
+                    style: TextStyle(
+                      color: context.seal.textSecondary,
                       fontSize: 13,
                     ),
                   ),
@@ -67,7 +67,7 @@ class PartialResultBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = warning ? SealColors.warning : SealColors.accentBright;
+    final color = warning ? context.seal.warning : context.seal.accentBright;
     return Container(
       margin: const EdgeInsets.fromLTRB(28, 4, 28, 8),
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),

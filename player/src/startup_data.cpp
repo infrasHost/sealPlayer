@@ -36,6 +36,14 @@ qint64 StartupData::startPositionTicks() const {
     return v.toVariant().toLongLong();
 }
 
+QJsonObject StartupData::item() const {
+    return playbackData.value(QStringLiteral("Item")).toObject();
+}
+
+QJsonArray StartupData::episodes() const {
+    return playbackData.value(QStringLiteral("Episodes")).toArray();
+}
+
 QJsonArray StartupData::mediaSources() const {
     return playbackData.value(QStringLiteral("MediaSources")).toArray();
 }
@@ -68,6 +76,12 @@ StartupData StartupData::parse(const QString& plaintextJson) {
         configObj.value(QStringLiteral("accessToken")).toString();
     out.config.deviceId =
         configObj.value(QStringLiteral("deviceId")).toString();
+    out.config.deviceProfile =
+        configObj.value(QStringLiteral("deviceProfile")).toObject();
+    out.config.serverRoutes =
+        configObj.value(QStringLiteral("serverRoutes")).toArray();
+    out.config.selectedRouteId =
+        configObj.value(QStringLiteral("selectedRouteId")).toString();
     out.playbackData = playbackVal.toObject();
     const QJsonValue optionsVal =
         root.value(QStringLiteral("playbackOptions"));

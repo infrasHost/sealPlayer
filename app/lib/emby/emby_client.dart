@@ -342,7 +342,7 @@ class EmbyClient {
   Future<ItemsResult> getEpisodes(String seriesId, {String? seasonId}) async {
     final query = <String, dynamic>{
       'UserId': _credentials.userId,
-      'Fields': 'Overview,PrimaryImageAspectRatio',
+      'Fields': 'Overview,PrimaryImageAspectRatio,Chapters',
     };
     if (seasonId != null) query['SeasonId'] = seasonId;
     final resp =
@@ -385,6 +385,68 @@ class EmbyClient {
         sortBy: 'DatePlayed,SortName',
         sortOrder: 'Descending',
       );
+
+  /// POST /Users/{Id}/Items/{ItemId}/HideFromResume?Hide=true — drop an item
+  /// from "Continue Watching" without touching its progress.
+  Future<void> hideFromResume(String itemId, {bool hide = true}) async {
+    await _post(
+      '/Users/${_credentials.userId}/Items/$itemId/HideFromResume',
+      queryParameters: {'Hide': hide.toString()},
+    );
+  }
+
+  /// Set the resume position by reporting a stop at [positionTicks] — the
+  /// same call the player uses, so Emby applies its played-threshold rules.
+  Future<void> setPlaybackPosition(
+    String itemId, {
+    required int positionTicks,
+    String? mediaSourceId,
+  }) =>
+      reportPlaybackStopped(PlaybackStopInfo(
+        itemId: itemId,
+        mediaSourceId: mediaSourceId ?? itemId,
+        playSessionId: '',
+        positionTicks: positionTicks,
+      ));
+
+  /// GET /Persons?IsFavorite=true — favourite cast/crew (Type "Person").
+  Future<ItemsResult> getFavoritePersons({int limit = 100}) async {
+    final resp = await _get('/Persons', queryParameters: {
+      'UserId': _credentials.userId,
+      'IsFavorite': 'true',
+      'Recursive': 'true',
+      'Limit': limit,
+      'Fields': 'PrimaryImageAspectRatio',
+      'EnableImageTypes': 'Primary',
+      'ImageTypeLimit': 1,
+    });
+    return ItemsResult.fromJson(_asMap(resp.data));
+  }
+
+  /// GET /LiveTv/Channels?IsFavorite=true — favourite live-TV channels
+  /// (Type "TvChannel").
+  Future<ItemsResult> getFavoriteChannels({int limit = 100}) async {
+    final resp = await _get('/LiveTv/Channels', queryParameters: {
+      'UserId': _credentials.userId,
+      'IsFavorite': 'true',
+      'Limit': limit,
+      'EnableImageTypes': 'Primary',
+      'ImageTypeLimit': 1,
+    });
+    return ItemsResult.fromJson(_asMap(resp.data));
+  }
+
+  /// POST /Users/{Id}/Password — change the signed-in user's password. Emby
+  /// answers 204; a wrong current password comes back as 401/403.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _post(
+      '/Users/${_credentials.userId}/Password',
+      data: {'CurrentPw': currentPassword, 'NewPw': newPassword},
+    );
+  }
 
   Future<void> setFavorite(String itemId, bool favorite) async {
     final path = '/Users/${_credentials.userId}/FavoriteItems/$itemId';
@@ -612,9 +674,14 @@ class EmbyClient {
     bool staticStream = true,
     String? playSessionId,
     int? startTimeTicks,
+    bool preferDirectLink = true,
   }) {
-    if (source.directStreamUrl != null && source.directStreamUrl!.isNotEmpty) {
-      final base = _absolute(source.directStreamUrl!);
+    final direct = source.directStreamUrl;
+    // A `.strm` item only plays through its direct URL when the user asked
+    // for it (reference: strm直链播放); otherwise the server proxies the
+    // file, which is what every server understands.
+    if (direct != null && direct.isNotEmpty && (preferDirectLink || !source.isStrm)) {
+      final base = _absolute(direct);
       if (source.addApiKeyToDirectStreamUrl) {
         return _appendQuery(base, {'api_key': _credentials.token});
       }
@@ -631,10 +698,37 @@ class EmbyClient {
     if (startTimeTicks != null) {
       query['StartTimeTicks'] = startTimeTicks.toString();
     }
-    return _appendQuery(
-      '$_serverUrl/Videos/$itemId/stream.$container',
-      query,
-    );
+    // The container of a `.strm` source is not a real container; the server
+    // route without an extension is the one that works for it.
+    final path = container.toLowerCase() == 'strm'
+        ? '$_serverUrl/Videos/$itemId/stream'
+        : '$_serverUrl/Videos/$itemId/stream.$container';
+    return _appendQuery(path, query);
+  }
+
+  /// Absolute URL of a live-TV channel served by the Emby server.
+  ///
+  /// [source] is the media source Emby opened for the channel: its
+  /// `LiveStreamId` names the live stream file the server wrote. When the
+  /// server did not open one we fall back to the channel stream route.
+  /// The direct link of a channel (its `DirectStreamUrl`) is *not* used here —
+  /// that is the "电视直播直链播放" mode.
+  String buildLiveChannelStreamUrl(
+    String itemId,
+    MediaSourceInfo source, {
+    String? playSessionId,
+  }) {
+    final liveStreamId = source.liveStreamId;
+    final container = (source.container ?? 'ts').toLowerCase();
+    final base = liveStreamId != null && liveStreamId.isNotEmpty
+        ? '$_serverUrl/LiveTv/LiveStreamFiles/$liveStreamId/stream.$container'
+        : '$_serverUrl/LiveTv/Channels/$itemId/stream';
+    return _appendQuery(base, {
+      'api_key': _credentials.token,
+      'DeviceId': _credentials.deviceId,
+      if (source.id.isNotEmpty) 'MediaSourceId': source.id,
+      if (playSessionId != null) 'PlaySessionId': playSessionId,
+    });
   }
 
   /// Absolute transcoding URL. [MediaSourceInfo.transcodingUrl] is a

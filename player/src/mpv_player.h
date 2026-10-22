@@ -37,10 +37,21 @@ class MpvPlayer : public QQuickFramebufferObject {
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     // True while mpv has stalled waiting for the network cache to refill.
     Q_PROPERTY(bool buffering READ buffering NOTIFY bufferingChanged)
+    // Absolute timestamp (seconds) up to which the demuxer has buffered.
+    Q_PROPERTY(double bufferPos READ bufferPos NOTIFY bufferPosChanged)
+    // Current network read rate in bytes per second (0 when idle / unknown).
+    Q_PROPERTY(double bufferSpeed READ bufferSpeed NOTIFY bufferSpeedChanged)
+    // Video scaling mode: 0 fit (letterbox), 1 stretch, 2 crop (pan-scan).
+    Q_PROPERTY(int videoAspect READ videoAspect WRITE setVideoAspect NOTIFY videoAspectChanged)
 
 public:
     explicit MpvPlayer(QQuickItem* parent = nullptr);
     ~MpvPlayer() override;
+
+    /// mpv parses config files while it initializes, so the path of the
+    /// user-supplied mpv.conf has to be known before the player object
+    /// exists (reference: 自定义 mpv.conf).
+    static void setPendingConfigFile(const QString& path);
 
     // QQuickFramebufferObject
     Renderer* createRenderer() const override;
@@ -53,7 +64,16 @@ public:
 
     /// Apply the structured playbackOptions contract. Protected render,
     /// authentication, script and event options are ignored defensively.
-    void applyPlaybackOptions(const QJsonObject& options);
+    /// [mediaSource] is the Emby MediaSource JSON of the item being played;
+    /// the rendering policy (HDR / Dolby Vision) derives from it.
+    void applyPlaybackOptions(const QJsonObject& options,
+                              const QJsonObject& mediaSource = QJsonObject());
+
+    /// Re-apply only the rendering policy (HDR / Dolby Vision). Used when the
+    /// player switches to another item whose video has a different dynamic
+    /// range.
+    void applyRenderOptions(const QJsonObject& options,
+                            const QJsonObject& mediaSource);
 
     /// Inject the reporter.lua script (stdout event stream). [scriptPath] is an
     /// absolute path next to the executable.
@@ -92,6 +112,12 @@ public:
     Q_INVOKABLE void setSubtitleFontSize(int size);
     Q_INVOKABLE void setSubtitleDelay(double seconds);
 
+    /// Set an arbitrary mpv property (used by the subtitle style controller;
+    /// not exposed to QML so the option whitelist stays authoritative).
+    void setMpvProperty(const QString& name, const QVariant& value) {
+        setProperty(name, value);
+    }
+
     // --- property getters ---------------------------------------------------
 
     double duration() const { return m_duration; }
@@ -102,6 +128,23 @@ public:
     bool muted() const { return m_muted; }
     bool loading() const { return m_loading; }
     bool buffering() const { return m_buffering; }
+    double bufferPos() const { return m_bufferPos; }
+    double bufferSpeed() const { return m_bufferSpeed; }
+
+    /// Jump to the previous / next chapter of the container (mpv `chapter`).
+    Q_INVOKABLE void seekChapter(int delta);
+
+    int videoAspect() const { return m_videoAspect; }
+    /// 0 fit: keepaspect=yes panscan=0 · 1 stretch: keepaspect=no ·
+    /// 2 crop: keepaspect=yes panscan=1 (reference player mapping).
+    void setVideoAspect(int mode);
+
+    /// Toggle mpv's built-in statistics overlay (stats script binding).
+    Q_INVOKABLE void toggleStats();
+
+    /// Save the current frame (with subtitles) as PNG under
+    /// Pictures/sealPlayer/Screenshots. Emits screenshotSaved / screenshotFailed.
+    Q_INVOKABLE void takeScreenshot(const QString& titleHint);
 
     void setVolume(int volume);
     void setMuted(bool muted);
@@ -120,8 +163,19 @@ signals:
     void mutedChanged();
     void loadingChanged();
     void bufferingChanged();
+    void bufferPosChanged();
+    void bufferSpeedChanged();
+    void videoAspectChanged();
+    void screenshotSaved(const QString& path);
+    void screenshotFailed();
     void fileLoaded();
-    void endReached();
+    /// mpv finished the current file. [reason] is mpv_end_file_reason (0 eof,
+    /// 2 stop, 3 quit, 4 error, 5 redirect); [error] is the mpv_error code for
+    /// reason 4.
+    void endReached(int reason, int error);
+    /// Playback ran into the end of the file while keep-open holds the last
+    /// frame (mpv `eof-reached` turned true).
+    void eofReached();
 
 private slots:
     /// Drains the mpv event queue on the Qt thread.
@@ -146,6 +200,9 @@ private:
     bool m_muted = false;
     bool m_loading = false;
     bool m_buffering = false;
+    double m_bufferPos = 0.0;
+    double m_bufferSpeed = 0.0;
+    int m_videoAspect = 0;
 };
 
 } // namespace seal

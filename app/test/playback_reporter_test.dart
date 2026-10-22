@@ -168,5 +168,33 @@ void main() {
       expect(stops.first.body, contains('"PositionTicks":1200000000'));
       await reporter.dispose();
     });
+
+    test(
+        'end-file before file-loaded is ignored (stale event of a previous item)',
+        () async {
+      final adapter = _RecordingAdapter();
+      final reporter = _reporter(_client(adapter));
+
+      await reporter.handle(const PlayerEvent(
+        kind: PlayerEventKind.endFile,
+        timePos: 1400.0,
+        reason: 'stop',
+      ));
+      expect(adapter.calls, isEmpty);
+      expect(reporter.started, isFalse);
+
+      // The reporter is still live: the new item's file-loaded starts it.
+      await reporter.handle(
+          const PlayerEvent(kind: PlayerEventKind.fileLoaded, timePos: 0));
+      expect(adapter.calls.map((c) => c.path), ['/Sessions/Playing']);
+      await reporter.dispose();
+    });
+
+    test('stop before start never reports Stopped', () async {
+      final adapter = _RecordingAdapter();
+      final reporter = _reporter(_client(adapter));
+      await reporter.stop(failed: false);
+      expect(adapter.calls, isEmpty);
+    });
   });
 }

@@ -29,9 +29,9 @@ class MediaImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final preferences = context.watch<AppState?>()?.preferences;
     final placeholder = ColoredBox(
-      color: SealColors.surfaceHigh,
+      color: context.seal.surfaceHigh,
       child: Center(
-        child: Icon(icon, color: SealColors.textFaint, size: 32),
+        child: Icon(icon, color: context.seal.textFaint, size: 32),
       ),
     );
     final imageUrl = url;

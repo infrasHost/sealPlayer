@@ -1,22 +1,40 @@
 library;
 
+import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../app/app_logs.dart';
 import '../app/app_preferences.dart';
 import '../app/app_state.dart';
+import '../app/backup.dart';
+import '../app/subtitle_fonts.dart';
 import '../app/build_info.dart';
+import '../app/mpv_config.dart';
+import '../app/playback_cache.dart';
 import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
+import '../trakt/trakt_client.dart';
 import 'theme.dart';
 import 'widgets/adaptive_horizontal_scroller.dart';
 import 'widgets/page_header.dart';
 
-enum _SettingsPage { general, media, player, interaction, network, logs, about }
+enum _SettingsPage {
+  general,
+  media,
+  player,
+  interaction,
+  network,
+  trakt,
+  backup,
+  logs,
+  about,
+}
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -88,6 +106,8 @@ class _CategorySelector extends StatelessWidget {
       (_SettingsPage.player, Icons.play_circle_outline, l10n.player),
       (_SettingsPage.interaction, Icons.touch_app_outlined, l10n.interaction),
       (_SettingsPage.network, Icons.language_rounded, l10n.network),
+      (_SettingsPage.trakt, Icons.sync_alt_rounded, l10n.trakt),
+      (_SettingsPage.backup, Icons.backup_outlined, l10n.backupAndRestore),
       (_SettingsPage.logs, Icons.description_outlined, l10n.logs),
       (_SettingsPage.about, Icons.info_outline_rounded, l10n.about),
     ];
@@ -151,6 +171,8 @@ class _SettingsPanel extends StatelessWidget {
         _SettingsPage.player => const _PlayerSettings(),
         _SettingsPage.interaction => const _InteractionSettings(),
         _SettingsPage.network => const _NetworkSettings(),
+        _SettingsPage.trakt => const _TraktSettings(),
+        _SettingsPage.backup => const _BackupSettings(),
         _SettingsPage.logs => const _LogSettings(),
         _SettingsPage.about => const _AboutSettings(),
       };
@@ -192,6 +214,29 @@ class _GeneralSettings extends StatelessWidget {
               ),
             ),
             const _SettingsDivider(),
+            _DropdownSetting<AppThemeMode>(
+              title: l10n.themeMode,
+              subtitle: l10n.themeModeDescription,
+              value: prefs.themeMode,
+              values: [
+                DropdownMenuItem(
+                  value: AppThemeMode.system,
+                  child: Text(l10n.followSystem),
+                ),
+                DropdownMenuItem(
+                  value: AppThemeMode.dark,
+                  child: Text(l10n.themeDark),
+                ),
+                DropdownMenuItem(
+                  value: AppThemeMode.light,
+                  child: Text(l10n.themeLight),
+                ),
+              ],
+              onChanged: (value) => app.updatePreferences(
+                prefs.copyWith(themeMode: value),
+              ),
+            ),
+            const _SettingsDivider(),
             _AccentSetting(
               value: prefs.accentValue,
               onChanged: (value) => app.updatePreferences(
@@ -218,6 +263,15 @@ class _GeneralSettings extends StatelessWidget {
               value: prefs.closeToTray,
               onChanged: (value) => app.updatePreferences(
                 prefs.copyWith(closeToTray: value),
+              ),
+            ),
+            const _SettingsDivider(),
+            _SwitchSetting(
+              title: l10n.checkUpdatesOnStartup,
+              subtitle: l10n.checkUpdatesOnStartupDescription,
+              value: prefs.checkUpdatesOnStartup,
+              onChanged: (value) => app.updatePreferences(
+                prefs.copyWith(checkUpdatesOnStartup: value),
               ),
             ),
             const _SettingsDivider(),
@@ -249,8 +303,29 @@ class _GeneralSettings extends StatelessWidget {
   }
 }
 
-class _MediaSettings extends StatelessWidget {
+class _MediaSettings extends StatefulWidget {
   const _MediaSettings();
+
+  @override
+  State<_MediaSettings> createState() => _MediaSettingsState();
+}
+
+class _MediaSettingsState extends State<_MediaSettings> {
+  TextEditingController? _recommendFilter;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _recommendFilter ??= TextEditingController(
+      text: context.read<AppState>().preferences.recommendFilter,
+    );
+  }
+
+  @override
+  void dispose() {
+    _recommendFilter?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -262,8 +337,8 @@ class _MediaSettings extends StatelessWidget {
         _SectionTitle(l10n.enabledLibraries),
         Text(
           l10n.enabledLibrariesDescription,
-          style: const TextStyle(
-            color: SealColors.textSecondary,
+          style: TextStyle(
+            color: context.seal.textSecondary,
             fontSize: 12,
           ),
         ),
@@ -294,9 +369,48 @@ class _MediaSettings extends StatelessWidget {
           children: [
             _SwitchSetting(
               title: l10n.showHero,
+              subtitle: l10n.showHeroDescription,
               value: !prefs.hideHero,
               onChanged: (value) => app.updatePreferences(
                 prefs.copyWith(hideHero: !value),
+              ),
+            ),
+            const _SettingsDivider(),
+            // Reference: 每日推荐过滤 — one rating / genre per line.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _SettingLabels(
+                    title: l10n.recommendFilter,
+                    subtitle: l10n.recommendFilterDescription,
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    key: const ValueKey('recommend-filter'),
+                    controller: _recommendFilter,
+                    minLines: 2,
+                    maxLines: 6,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      hintText: 'R\nHorror',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton(
+                      key: const ValueKey('recommend-filter-save'),
+                      onPressed: () => app.updatePreferences(
+                        prefs.copyWith(
+                          recommendFilter: _recommendFilter!.text,
+                        ),
+                      ),
+                      child: Text(l10n.save),
+                    ),
+                  ),
+                ],
               ),
             ),
             const _SettingsDivider(),
@@ -313,6 +427,15 @@ class _MediaSettings extends StatelessWidget {
               value: !prefs.hideLibraries,
               onChanged: (value) => app.updatePreferences(
                 prefs.copyWith(hideLibraries: !value),
+              ),
+            ),
+            const _SettingsDivider(),
+            _SwitchSetting(
+              title: l10n.showLastPlayedDate,
+              subtitle: l10n.showLastPlayedDateDescription,
+              value: prefs.showLastPlayedDate,
+              onChanged: (value) => app.updatePreferences(
+                prefs.copyWith(showLastPlayedDate: value),
               ),
             ),
             const _SettingsDivider(),
@@ -558,6 +681,10 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
   TextEditingController? _secondaryLanguage;
   TextEditingController? _versions;
   TextEditingController? _extraOptions;
+  TextEditingController? _subtitleFont;
+  TextEditingController? _subtitleColor;
+  TextEditingController? _subtitleBorderColor;
+  TextEditingController? _subtitleShadowColor;
 
   @override
   void didChangeDependencies() {
@@ -572,6 +699,32 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
     );
     _versions ??= TextEditingController(text: player.preferredVersions);
     _extraOptions ??= TextEditingController(text: player.extraMpvOptions);
+    _subtitleFont ??= TextEditingController(text: player.subtitleStyle.font);
+    _subtitleColor ??= TextEditingController(text: player.subtitleStyle.color);
+    _subtitleBorderColor ??=
+        TextEditingController(text: player.subtitleStyle.borderColor);
+    _subtitleShadowColor ??=
+        TextEditingController(text: player.subtitleStyle.shadowColor);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PlayerSettings oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncStyleControllers();
+  }
+
+  /// The player can rewrite the subtitle style during playback; keep the text
+  /// fields in step when that lands while this page is open.
+  void _syncStyleControllers() {
+    final style = context.read<AppState>().preferences.player.subtitleStyle;
+    void sync(TextEditingController? c, String value) {
+      if (c != null && c.text != value && !c.selection.isValid) c.text = value;
+    }
+
+    sync(_subtitleFont, style.font);
+    sync(_subtitleColor, style.color);
+    sync(_subtitleBorderColor, style.borderColor);
+    sync(_subtitleShadowColor, style.shadowColor);
   }
 
   @override
@@ -581,7 +734,41 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
     _secondaryLanguage?.dispose();
     _versions?.dispose();
     _extraOptions?.dispose();
+    _subtitleFont?.dispose();
+    _subtitleColor?.dispose();
+    _subtitleBorderColor?.dispose();
+    _subtitleShadowColor?.dispose();
     super.dispose();
+  }
+
+  static final _colorPattern = RegExp(r'^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$');
+
+  String _color(TextEditingController controller, String fallback) {
+    var text = controller.text.trim().toUpperCase();
+    if (_colorPattern.hasMatch(text)) {
+      if (text.length == 7) text = '#FF${text.substring(1)}';
+      return text;
+    }
+    controller.text = fallback;
+    return fallback;
+  }
+
+  Future<void> _saveStyleText(PlayerPreferences player) {
+    final style = player.subtitleStyle;
+    return context.read<AppState>().updatePreferences(
+          context.read<AppState>().preferences.copyWith(
+                player: player.copyWith(
+                  subtitleStyle: style.copyWith(
+                    font: _subtitleFont!.text.trim(),
+                    color: _color(_subtitleColor!, style.color),
+                    borderColor:
+                        _color(_subtitleBorderColor!, style.borderColor),
+                    shadowColor:
+                        _color(_subtitleShadowColor!, style.shadowColor),
+                  ),
+                ),
+              ),
+        );
   }
 
   Future<void> _saveText(PlayerPreferences player) =>
@@ -606,6 +793,9 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
     final l10n = AppLocalizations.of(context);
     Future<void> update(PlayerPreferences next) =>
         app.updatePreferences(prefs.copyWith(player: next));
+    final style = player.subtitleStyle;
+    Future<void> updateStyle(SubtitleStyle next) =>
+        update(player.copyWith(subtitleStyle: next));
     return _SettingsList(
       children: [
         _SectionTitle(l10n.playbackAndRendering),
@@ -657,6 +847,65 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
               ],
               onChanged: (value) => update(
                 player.copyWith(rendererPreset: value),
+              ),
+            ),
+            const _SettingsDivider(),
+            _DropdownSetting<DisplayPriority>(
+              title: l10n.displayPriority,
+              subtitle: l10n.displayPriorityDescription,
+              value: player.displayPriority,
+              values: [
+                DropdownMenuItem(
+                  value: DisplayPriority.auto,
+                  child: Text(l10n.displayPriorityAuto),
+                ),
+                DropdownMenuItem(
+                  value: DisplayPriority.dolbyVision,
+                  child: Text(l10n.displayPriorityDolbyVision),
+                ),
+                DropdownMenuItem(
+                  value: DisplayPriority.hdr,
+                  child: Text(l10n.displayPriorityHdr),
+                ),
+                DropdownMenuItem(
+                  value: DisplayPriority.sdr,
+                  child: Text(l10n.displayPrioritySdr),
+                ),
+              ],
+              onChanged: (value) => update(
+                player.copyWith(displayPriority: value),
+              ),
+            ),
+            const _SettingsDivider(),
+            _DropdownSetting<HdrPassthrough>(
+              title: l10n.hdrPassthrough,
+              subtitle: l10n.hdrPassthroughDescription,
+              value: player.hdrPassthrough,
+              values: [
+                DropdownMenuItem(
+                  value: HdrPassthrough.auto,
+                  child: Text(l10n.hdrPassthroughAuto),
+                ),
+                DropdownMenuItem(
+                  value: HdrPassthrough.on,
+                  child: Text(l10n.on),
+                ),
+                DropdownMenuItem(
+                  value: HdrPassthrough.off,
+                  child: Text(l10n.off),
+                ),
+              ],
+              onChanged: (value) => update(
+                player.copyWith(hdrPassthrough: value),
+              ),
+            ),
+            const _SettingsDivider(),
+            _SwitchSetting(
+              title: l10n.doviSoftwareDecode,
+              subtitle: l10n.doviSoftwareDecodeDescription,
+              value: player.doviSoftwareDecode,
+              onChanged: (value) => update(
+                player.copyWith(doviSoftwareDecode: value),
               ),
             ),
             const _SettingsDivider(),
@@ -718,11 +967,51 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
               onSubmitted: (_) => _saveText(player),
             ),
             const _SettingsDivider(),
+            _DropdownSetting<IntroSkipMode>(
+              title: l10n.introSkipMode,
+              subtitle: l10n.introSkipModeDescription,
+              value: player.introSkipMode,
+              values: [
+                DropdownMenuItem(
+                  value: IntroSkipMode.off,
+                  child: Text(l10n.introSkipOff),
+                ),
+                DropdownMenuItem(
+                  value: IntroSkipMode.showButton,
+                  child: Text(l10n.introSkipShowButton),
+                ),
+                DropdownMenuItem(
+                  value: IntroSkipMode.autoSkip,
+                  child: Text(l10n.introSkipAuto),
+                ),
+              ],
+              onChanged: (value) => update(
+                player.copyWith(introSkipMode: value),
+              ),
+            ),
+          ],
+        ),
+        _SectionTitle(l10n.directLinkPlayback),
+        _SettingsCard(
+          children: [
             _SwitchSetting(
-              title: l10n.autoSkipIntro,
-              subtitle: l10n.autoSkipIntroDescription,
-              value: player.skipIntro,
-              onChanged: (value) => update(player.copyWith(skipIntro: value)),
+              key: const ValueKey('strm-direct-link'),
+              title: l10n.strmDirectLinkPlay,
+              subtitle: l10n.strmDirectLinkPlayDescription,
+              value: player.strmDirectLinkPlay,
+              onChanged: (value) => update(
+                player.copyWith(strmDirectLinkPlay: value),
+              ),
+            ),
+            const _SettingsDivider(),
+            _SwitchSetting(
+              key: const ValueKey('tv-channel-direct-link'),
+              title: l10n.tvChannelDirectLinkPlay,
+              subtitle: l10n.tvChannelDirectLinkPlayDescription,
+              value: player.tvChannelDirectLinkPlay,
+              onChanged: (value) => update(
+                player.copyWith(tvChannelDirectLinkPlay: value),
+              ),
             ),
           ],
         ),
@@ -751,6 +1040,42 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
               onChanged: (value) => update(
                 player.copyWith(cacheSeconds: value.round()),
               ),
+            ),
+            const _SettingsDivider(),
+            _SwitchSetting(
+              key: const ValueKey('disk-cache'),
+              title: l10n.diskCache,
+              subtitle: l10n.diskCacheDescription,
+              value: player.diskCacheEnabled,
+              onChanged: (value) => update(
+                player.copyWith(diskCacheEnabled: value),
+              ),
+            ),
+            const _SettingsDivider(),
+            _SliderSetting(
+              title: l10n.maxDiskCacheSize,
+              valueLabel: '${player.diskCacheMegabytes} MB',
+              value: player.diskCacheMegabytes.toDouble(),
+              min: 64,
+              max: 8192,
+              divisions: 127,
+              onChanged: (value) => update(
+                player.copyWith(diskCacheMegabytes: value.round()),
+              ),
+            ),
+            const _SettingsDivider(),
+            _ButtonSetting(
+              title: l10n.clearDiskCache,
+              subtitle: l10n.clearDiskCacheDescription,
+              buttonLabel: l10n.clearDiskCache,
+              onPressed: () async {
+                await PlaybackCache.clear();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n.diskCacheCleared)),
+                  );
+                }
+              },
             ),
             const _SettingsDivider(),
             _SwitchSetting(
@@ -794,6 +1119,121 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
             ),
           ],
         ),
+        _SectionTitle(l10n.subtitleStyle),
+        _SettingsCard(
+          children: [
+            _TextSetting(
+              title: l10n.subtitleFont,
+              subtitle: l10n.subtitleFontHint,
+              controller: _subtitleFont!,
+              onSubmitted: (_) => _saveStyleText(player),
+            ),
+            const _SettingsDivider(),
+            const _ImportedFontsSetting(),
+            const _SettingsDivider(),
+            _SliderSetting(
+              title: l10n.subtitlePosition,
+              valueLabel: '${style.position}',
+              value: style.position.toDouble(),
+              min: 0,
+              max: 150,
+              divisions: 150,
+              onChanged: (value) => updateStyle(
+                style.copyWith(position: value.round()),
+              ),
+            ),
+            const _SettingsDivider(),
+            _SliderSetting(
+              title: l10n.subtitleShadowOffset,
+              valueLabel: '${style.shadowOffset}',
+              value: style.shadowOffset.toDouble(),
+              min: 0,
+              max: 20,
+              divisions: 20,
+              onChanged: (value) => updateStyle(
+                style.copyWith(shadowOffset: value.round()),
+              ),
+            ),
+            const _SettingsDivider(),
+            _SliderSetting(
+              title: l10n.subtitleScale,
+              valueLabel: '${style.scale.toStringAsFixed(1)}x',
+              value: style.scale,
+              min: 0.1,
+              max: 3.0,
+              divisions: 29,
+              onChanged: (value) => updateStyle(
+                style.copyWith(scale: (value * 10).round() / 10),
+              ),
+            ),
+            const _SettingsDivider(),
+            _SwitchSetting(
+              title: l10n.subtitleBold,
+              value: style.bold,
+              onChanged: (value) => updateStyle(style.copyWith(bold: value)),
+            ),
+            const _SettingsDivider(),
+            _DropdownSetting<String>(
+              title: l10n.subtitleAssOverride,
+              subtitle: l10n.subtitleAssOverrideDescription,
+              value: style.assOverride,
+              values: _assOverrideItems(l10n),
+              onChanged: (value) => updateStyle(
+                style.copyWith(assOverride: value),
+              ),
+            ),
+            const _SettingsDivider(),
+            _TextSetting(
+              title: l10n.subtitleColor,
+              subtitle: l10n.colorHint,
+              controller: _subtitleColor!,
+              onSubmitted: (_) => _saveStyleText(player),
+            ),
+            const _SettingsDivider(),
+            _TextSetting(
+              title: l10n.subtitleBorderColor,
+              subtitle: l10n.colorHint,
+              controller: _subtitleBorderColor!,
+              onSubmitted: (_) => _saveStyleText(player),
+            ),
+            const _SettingsDivider(),
+            _TextSetting(
+              title: l10n.subtitleShadowColor,
+              subtitle: l10n.colorHint,
+              controller: _subtitleShadowColor!,
+              onSubmitted: (_) => _saveStyleText(player),
+            ),
+            if (player.secondarySubtitles) ...[
+              const _SettingsDivider(),
+              _SliderSetting(
+                title: l10n.secondarySubtitlePosition,
+                valueLabel: '${style.secondaryPosition}',
+                value: style.secondaryPosition.toDouble(),
+                min: 0,
+                max: 150,
+                divisions: 150,
+                onChanged: (value) => updateStyle(
+                  style.copyWith(secondaryPosition: value.round()),
+                ),
+              ),
+              const _SettingsDivider(),
+              _DropdownSetting<String>(
+                title: l10n.secondarySubtitleAssOverride,
+                value: style.secondaryAssOverride,
+                values: _assOverrideItems(l10n),
+                onChanged: (value) => updateStyle(
+                  style.copyWith(secondaryAssOverride: value),
+                ),
+              ),
+            ],
+          ],
+        ),
+        _SectionTitle(l10n.externalPlayers),
+        const _SettingsCard(children: [_ExternalPlayersSetting()]),
+        _SectionTitle(l10n.onlineSubtitles),
+        const _SettingsCard(children: [_OnlineSubtitleSetting()]),
+        _SectionTitle(l10n.customMpvConfig),
+        const _SettingsCard(children: [_MpvConfigSetting()]),
         _SectionTitle(l10n.advanced),
         _SettingsCard(
           children: [
@@ -809,8 +1249,8 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
                   const SizedBox(height: 5),
                   Text(
                     l10n.customMpvOptionsDescription,
-                    style: const TextStyle(
-                      color: SealColors.textSecondary,
+                    style: TextStyle(
+                      color: context.seal.textSecondary,
                       fontSize: 12,
                     ),
                   ),
@@ -835,8 +1275,8 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
                           l10n.acceptedOptions(
                             parseSafeMpvOptions(_extraOptions!.text).length,
                           ),
-                          style: const TextStyle(
-                            color: SealColors.textFaint,
+                          style: TextStyle(
+                            color: context.seal.textFaint,
                             fontSize: 11,
                           ),
                         ),
@@ -859,6 +1299,14 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
     );
   }
 }
+
+List<DropdownMenuItem<String>> _assOverrideItems(AppLocalizations l10n) => [
+      DropdownMenuItem(value: 'no', child: Text(l10n.assOverrideNo)),
+      DropdownMenuItem(value: 'yes', child: Text(l10n.assOverrideYes)),
+      DropdownMenuItem(value: 'scale', child: Text(l10n.assOverrideScale)),
+      DropdownMenuItem(value: 'force', child: Text(l10n.assOverrideForce)),
+      DropdownMenuItem(value: 'strip', child: Text(l10n.assOverrideStrip)),
+    ];
 
 class _InteractionSettings extends StatelessWidget {
   const _InteractionSettings();
@@ -964,8 +1412,8 @@ class _NetworkSettingsState extends State<_NetworkSettings> {
                   const SizedBox(height: 5),
                   Text(
                     l10n.httpProxyDescription,
-                    style: const TextStyle(
-                        color: SealColors.textSecondary, fontSize: 12),
+                    style: TextStyle(
+                        color: context.seal.textSecondary, fontSize: 12),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -987,6 +1435,18 @@ class _NetworkSettingsState extends State<_NetworkSettings> {
                     ],
                   ),
                 ],
+              ),
+            ),
+            const _SettingsDivider(),
+            _SwitchSetting(
+              key: const ValueKey('http2'),
+              title: l10n.useHttp2,
+              subtitle: l10n.useHttp2Description,
+              value: network.http2Enabled,
+              onChanged: (value) => app.updatePreferences(
+                prefs.copyWith(
+                  network: network.copyWith(http2Enabled: value),
+                ),
               ),
             ),
           ],
@@ -1055,6 +1515,337 @@ class _NetworkSettingsState extends State<_NetworkSettings> {
   }
 }
 
+/// File dialogs behind the local backup / restore buttons; swapped out by
+/// widget tests, which cannot drive the native picker.
+class BackupFileDialogs {
+  BackupFileDialogs();
+
+  static BackupFileDialogs instance = BackupFileDialogs();
+
+  Future<String?> pickSavePath(String fileName, String title) =>
+      FilePicker.saveFile(
+        dialogTitle: title,
+        fileName: fileName,
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+      );
+
+  Future<String?> pickOpenPath(String title) async {
+    final result = await FilePicker.pickFiles(
+      dialogTitle: title,
+      type: FileType.custom,
+      allowedExtensions: const ['json'],
+    );
+    return result?.files.single.path;
+  }
+}
+
+/// Reference: 备份与还原 — local / WebDAV backup of all servers (with
+/// credentials) and optionally the local settings.
+class _BackupSettings extends StatefulWidget {
+  const _BackupSettings();
+
+  @override
+  State<_BackupSettings> createState() => _BackupSettingsState();
+}
+
+class _BackupSettingsState extends State<_BackupSettings> {
+  bool _working = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final app = context.watch<AppState>();
+    final prefs = app.preferences;
+    final webDav = prefs.backupWebDav;
+    final busy = _working || app.busy;
+    return _SettingsList(
+      children: [
+        _SectionTitle(l10n.backupAndRestore),
+        _SettingsCard(
+          children: [
+            _SwitchSetting(
+              key: const ValueKey('backup-settings'),
+              title: l10n.backupSettings,
+              subtitle: l10n.backupSettingsDescription,
+              value: prefs.backupSettings,
+              onChanged: (value) => app.updatePreferences(
+                prefs.copyWith(backupSettings: value),
+              ),
+            ),
+            const _SettingsDivider(),
+            _ButtonSetting(
+              key: const ValueKey('backup-local'),
+              title: l10n.backupToLocal,
+              subtitle: l10n.backupToLocalDescription,
+              buttonLabel: l10n.backup,
+              onPressed: busy ? null : _backupToLocal,
+            ),
+            const _SettingsDivider(),
+            _ButtonSetting(
+              key: const ValueKey('restore-local'),
+              title: l10n.restoreFromLocal,
+              subtitle: l10n.restoreFromLocalDescription,
+              buttonLabel: l10n.restore,
+              onPressed: busy ? null : _restoreFromLocal,
+            ),
+          ],
+        ),
+        const _SectionTitle('WebDAV'),
+        _SettingsCard(
+          children: [
+            _ButtonSetting(
+              key: const ValueKey('webdav-config'),
+              title: l10n.webDavConfig,
+              subtitle: webDav.isConfigured
+                  ? '${webDav.serverAddress}  ·  ${webDav.filePath}'
+                  : l10n.webDavConfigDescription,
+              buttonLabel: l10n.edit,
+              onPressed: busy ? null : _editWebDav,
+            ),
+            const _SettingsDivider(),
+            _ButtonSetting(
+              key: const ValueKey('backup-webdav'),
+              title: l10n.backupToWebDav,
+              subtitle: '${l10n.backupToWebDavDescription}\n'
+                  '${l10n.backupToWebDavWarning}',
+              buttonLabel: l10n.backup,
+              onPressed: busy || !webDav.isConfigured ? null : _backupToWebDav,
+            ),
+            const _SettingsDivider(),
+            _ButtonSetting(
+              key: const ValueKey('restore-webdav'),
+              title: l10n.restoreFromWebDav,
+              subtitle: l10n.restoreFromWebDavDescription,
+              buttonLabel: l10n.restore,
+              onPressed:
+                  busy || !webDav.isConfigured ? null : _restoreFromWebDav,
+            ),
+          ],
+        ),
+        const SizedBox(height: 9),
+        Text(
+          l10n.backupPrivacyNote,
+          style: TextStyle(color: context.seal.textSecondary, fontSize: 12),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _backupToLocal() async {
+    final l10n = AppLocalizations.of(context);
+    final path = await BackupFileDialogs.instance.pickSavePath(
+      AppBackup.fileNameFor(DateTime.now()),
+      l10n.backupToLocal,
+    );
+    if (path == null) return;
+    await _run(() => context.read<AppState>().backupToFile(path),
+        success: l10n.backupSuccess, failure: l10n.backupFailed);
+  }
+
+  Future<void> _restoreFromLocal() async {
+    final l10n = AppLocalizations.of(context);
+    if (!await _confirmRestore()) return;
+    if (!mounted) return;
+    final path =
+        await BackupFileDialogs.instance.pickOpenPath(l10n.restoreFromLocal);
+    if (path == null || !mounted) return;
+    await _run(() => context.read<AppState>().restoreFromFile(path),
+        success: l10n.restoreSuccess, failure: l10n.restoreFailed);
+  }
+
+  Future<void> _backupToWebDav() async {
+    final l10n = AppLocalizations.of(context);
+    await _run(() => context.read<AppState>().backupToWebDav(),
+        success: l10n.backupSuccess, failure: l10n.backupFailed);
+  }
+
+  Future<void> _restoreFromWebDav() async {
+    final l10n = AppLocalizations.of(context);
+    if (!await _confirmRestore()) return;
+    if (!mounted) return;
+    await _run(() => context.read<AppState>().restoreFromWebDav(),
+        success: l10n.restoreSuccess, failure: l10n.restoreFailed);
+  }
+
+  /// Reference: 还原将覆盖当前已存在的服务器.
+  Future<bool> _confirmRestore() async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.restore),
+        content: Text(l10n.restoreWarning),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton.tonal(
+            key: const ValueKey('restore-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l10n.continueAction),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
+  Future<void> _run(
+    Future<void> Function() action, {
+    required String success,
+    required String failure,
+  }) async {
+    setState(() => _working = true);
+    String message;
+    try {
+      await action();
+      message = success;
+    } catch (error) {
+      message = '$failure: ${_describe(error)}';
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
+  }
+
+  String _describe(Object error) => switch (error) {
+        FormatException(:final message) => message,
+        WebDavException(:final message) => message,
+        FileSystemException(:final message) => message,
+        _ => error.toString(),
+      };
+
+  Future<void> _editWebDav() async {
+    final app = context.read<AppState>();
+    final config = await showDialog<WebDavBackupConfig>(
+      context: context,
+      builder: (_) =>
+          _WebDavConfigDialog(initial: app.preferences.backupWebDav),
+    );
+    if (config == null) return;
+    await app.updatePreferences(app.preferences.copyWith(backupWebDav: config));
+  }
+}
+
+/// Reference: 修改WebDAV配置 — address, user, password, file path.
+class _WebDavConfigDialog extends StatefulWidget {
+  const _WebDavConfigDialog({required this.initial});
+
+  final WebDavBackupConfig initial;
+
+  @override
+  State<_WebDavConfigDialog> createState() => _WebDavConfigDialogState();
+}
+
+class _WebDavConfigDialogState extends State<_WebDavConfigDialog> {
+  late final _address =
+      TextEditingController(text: widget.initial.serverAddress);
+  late final _username = TextEditingController(text: widget.initial.username);
+  late final _password = TextEditingController(text: widget.initial.password);
+  late final _filePath = TextEditingController(text: widget.initial.filePath);
+  WebDavConfigError? _error;
+
+  @override
+  void dispose() {
+    _address.dispose();
+    _username.dispose();
+    _password.dispose();
+    _filePath.dispose();
+    super.dispose();
+  }
+
+  WebDavBackupConfig get _config => WebDavBackupConfig(
+        serverAddress: _address.text.trim(),
+        username: _username.text,
+        password: _password.text,
+        filePath: _filePath.text.trim(),
+      );
+
+  void _submit() {
+    final error = _config.validate();
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    Navigator.pop(context, _config);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final error = _error;
+    return AlertDialog(
+      title: Text(l10n.webDavConfig),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              key: const ValueKey('webdav-address'),
+              controller: _address,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: l10n.serverAddress,
+                hintText: 'https://dav.example.com/dav',
+                errorText: switch (error) {
+                  WebDavConfigError.missingAddress => l10n.enterServerAddress,
+                  WebDavConfigError.invalidAddress =>
+                    l10n.serverAddressFormatError,
+                  _ => null,
+                },
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('webdav-username'),
+              controller: _username,
+              decoration: InputDecoration(labelText: l10n.username),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('webdav-password'),
+              controller: _password,
+              obscureText: true,
+              decoration: InputDecoration(labelText: l10n.password),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('webdav-path'),
+              controller: _filePath,
+              decoration: InputDecoration(
+                labelText: l10n.webDavFilePath,
+                hintText: WebDavBackupConfig.defaultFilePath,
+                errorText: error == WebDavConfigError.missingFilePath
+                    ? l10n.enterWebDavFilePath
+                    : null,
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('webdav-save'),
+          onPressed: _submit,
+          child: Text(l10n.save),
+        ),
+      ],
+    );
+  }
+}
+
 class _LogSettings extends StatefulWidget {
   const _LogSettings();
 
@@ -1063,21 +1854,28 @@ class _LogSettings extends StatefulWidget {
 }
 
 class _LogSettingsState extends State<_LogSettings> {
-  Future<Directory> get _directory async {
-    final support = await getApplicationSupportDirectory();
-    final directory = Directory(p.join(support.path, 'logs'));
-    await directory.create(recursive: true);
-    return directory;
-  }
+  late final Future<Directory> _directory = AppLogs.playerDirectory();
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final app = context.watch<AppState>();
+    final player = app.preferences.player;
     return _SettingsList(
       children: [
         _SectionTitle(l10n.logs),
         _SettingsCard(
           children: [
+            _SwitchSetting(
+              title: l10n.playerLogEnabled,
+              subtitle: l10n.playerLogEnabledDescription,
+              value: player.mpvLogEnabled,
+              onChanged: (value) => app.updatePreferences(
+                app.preferences.copyWith(
+                  player: player.copyWith(mpvLogEnabled: value),
+                ),
+              ),
+            ),
             FutureBuilder<Directory>(
               future: _directory,
               builder: (context, snapshot) => _ButtonSetting(
@@ -1094,6 +1892,14 @@ class _LogSettingsState extends State<_LogSettings> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 9),
+        Text(
+          l10n.playerLogPrivacyNote,
+          style: TextStyle(
+            color: context.seal.textSecondary,
+            fontSize: 12,
+          ),
         ),
       ],
     );
@@ -1127,8 +1933,8 @@ class _AboutSettingsState extends State<_AboutSettings> {
                     color: Theme.of(context).colorScheme.primary,
                     borderRadius: BorderRadius.circular(22),
                   ),
-                  child: const Icon(Icons.play_arrow_rounded,
-                      size: 52, color: Colors.black),
+                  child: Icon(Icons.play_arrow_rounded,
+                      size: 52, color: context.seal.onAccent),
                 ),
                 const SizedBox(height: 18),
                 const Text(
@@ -1141,7 +1947,7 @@ class _AboutSettingsState extends State<_AboutSettings> {
                   builder: (context, snapshot) => Text(
                     snapshot.data?.displayLabel ?? 'v… · …',
                     key: const ValueKey('about-build-info'),
-                    style: const TextStyle(color: SealColors.textSecondary),
+                    style: TextStyle(color: context.seal.textSecondary),
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -1150,8 +1956,8 @@ class _AboutSettingsState extends State<_AboutSettings> {
                   child: Text(
                     l10n.aboutDescription,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: SealColors.textSecondary, height: 1.5),
+                    style: TextStyle(
+                        color: context.seal.textSecondary, height: 1.5),
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -1164,11 +1970,357 @@ class _AboutSettingsState extends State<_AboutSettings> {
                     Chip(label: Text('Emby API')),
                   ],
                 ),
+                const SizedBox(height: 28),
+                const _UpdateCheckRow(),
               ],
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// "Check for updates" with the outcome of the last check.
+class _UpdateCheckRow extends StatelessWidget {
+  const _UpdateCheckRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final app = context.watch<AppState>();
+    final update = app.availableUpdate;
+    final String status;
+    if (app.updateCheckBusy) {
+      status = l10n.checkingForUpdates;
+    } else if (update != null) {
+      status = l10n.updateAvailable('v${update.version}');
+    } else if (app.updateChecked) {
+      status = l10n.upToDate;
+    } else {
+      status = '';
+    }
+    return Column(
+      children: [
+        Wrap(
+          spacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              key: const ValueKey('about-check-updates'),
+              onPressed: app.updateCheckBusy ? null : app.checkForUpdates,
+              icon: const Icon(Icons.system_update_alt_rounded, size: 18),
+              label: Text(l10n.checkForUpdates),
+            ),
+            if (update != null)
+              FilledButton.icon(
+                onPressed: () => launchUrl(
+                  Uri.parse(update.url),
+                  mode: LaunchMode.externalApplication,
+                ),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: Text(l10n.viewRelease),
+              ),
+          ],
+        ),
+        if (status.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            status,
+            key: const ValueKey('about-update-status'),
+            style: TextStyle(
+              color: update != null
+                  ? Theme.of(context).colorScheme.primary
+                  : context.seal.textSecondary,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Font files copied into the app's fonts folder; the player loads them via
+/// mpv `sub-fonts-dir`, so any of their family names works in the font field.
+/// Reference: 外部播放器 — enable switch, executable location and the
+/// system-proxy switch for external mpv.
+class _ExternalPlayersSetting extends StatefulWidget {
+  const _ExternalPlayersSetting();
+
+  @override
+  State<_ExternalPlayersSetting> createState() =>
+      _ExternalPlayersSettingState();
+}
+
+class _ExternalPlayersSettingState extends State<_ExternalPlayersSetting> {
+  TextEditingController? _mpvPath;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final external = context.read<AppState>().preferences.externalPlayers;
+    _mpvPath ??= TextEditingController(text: external.mpvPath);
+  }
+
+  @override
+  void dispose() {
+    _mpvPath?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _update(
+    ExternalPlayerPreferences Function(ExternalPlayerPreferences) change,
+  ) async {
+    final app = context.read<AppState>();
+    final prefs = app.preferences;
+    await app.updatePreferences(
+      prefs.copyWith(externalPlayers: change(prefs.externalPlayers)),
+    );
+  }
+
+  Future<void> _browse(TextEditingController controller,
+      ValueChanged<String> apply, String title) async {
+    final result = await FilePicker.pickFiles(
+      dialogTitle: title,
+      type: FileType.custom,
+      allowedExtensions: const ['exe'],
+    );
+    final path = result?.paths.whereType<String>().firstOrNull;
+    if (path == null) return;
+    controller.text = path;
+    apply(path);
+  }
+
+  Widget _pathRow({
+    required Key key,
+    required String title,
+    required TextEditingController controller,
+    required String browseTitle,
+    required ValueChanged<String> onChanged,
+  }) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+      child: Row(
+        children: [
+          Expanded(
+            child: _SettingLabels(
+              title: title,
+              subtitle: l10n.externalPlayerPathDescription,
+            ),
+          ),
+          const SizedBox(width: 18),
+          SizedBox(
+            width: 260,
+            child: TextField(
+              key: key,
+              controller: controller,
+              onSubmitted: onChanged,
+              onEditingComplete: () => onChanged(controller.text),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: l10n.externalPlayerPathHint,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: l10n.browse,
+            icon: const Icon(Icons.folder_open_rounded, size: 19),
+            onPressed: () => _browse(controller, onChanged, browseTitle),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final external = context.watch<AppState>().preferences.externalPlayers;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SwitchSetting(
+          key: const ValueKey('external-mpv-enabled'),
+          title: l10n.enableExternalMpv,
+          subtitle: l10n.enableExternalMpvDescription,
+          value: external.mpvEnabled,
+          onChanged: (value) => _update((e) => e.copyWith(mpvEnabled: value)),
+        ),
+        if (external.mpvEnabled) ...[
+          const _SettingsDivider(),
+          _pathRow(
+            key: const ValueKey('external-mpv-path'),
+            title: l10n.externalMpvPath,
+            controller: _mpvPath!,
+            browseTitle: l10n.selectExternalMpvPath,
+            onChanged: (value) =>
+                _update((e) => e.copyWith(mpvPath: value.trim())),
+          ),
+          const _SettingsDivider(),
+          _SwitchSetting(
+            key: const ValueKey('external-mpv-proxy'),
+            title: l10n.externalMpvUseSystemProxy,
+            subtitle: l10n.externalMpvUseSystemProxyDescription,
+            value: external.mpvUseSystemProxy,
+            onChanged: (value) =>
+                _update((e) => e.copyWith(mpvUseSystemProxy: value)),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Reference: 在线字幕搜索 — the player needs the user's own OpenSubtitles API
+/// key and ASSRT token; both travel in playbackOptions.onlineSubtitles.
+class _OnlineSubtitleSetting extends StatefulWidget {
+  const _OnlineSubtitleSetting();
+
+  @override
+  State<_OnlineSubtitleSetting> createState() => _OnlineSubtitleSettingState();
+}
+
+class _OnlineSubtitleSettingState extends State<_OnlineSubtitleSetting> {
+  TextEditingController? _openSubtitles;
+  TextEditingController? _assrt;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final player = context.read<AppState>().preferences.player;
+    _openSubtitles ??= TextEditingController(text: player.openSubtitlesApiKey);
+    _assrt ??= TextEditingController(text: player.assrtToken);
+  }
+
+  @override
+  void dispose() {
+    _openSubtitles?.dispose();
+    _assrt?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(AppState app) async {
+    final prefs = app.preferences;
+    await app.updatePreferences(prefs.copyWith(
+      player: prefs.player.copyWith(
+        openSubtitlesApiKey: _openSubtitles!.text.trim(),
+        assrtToken: _assrt!.text.trim(),
+      ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 13, 16, 0),
+          child: Text(
+            l10n.onlineSubtitlesDescription,
+            style: TextStyle(color: context.seal.textSecondary, fontSize: 12),
+          ),
+        ),
+        _TextSetting(
+          key: const ValueKey('online-subtitles-opensubtitles'),
+          title: l10n.openSubtitlesApiKey,
+          subtitle: l10n.openSubtitlesApiKeyDescription,
+          controller: _openSubtitles!,
+          obscure: true,
+          onSubmitted: (_) => _save(app),
+        ),
+        const _SettingsDivider(),
+        _TextSetting(
+          key: const ValueKey('online-subtitles-assrt'),
+          title: l10n.assrtToken,
+          subtitle: l10n.assrtTokenDescription,
+          controller: _assrt!,
+          obscure: true,
+          onSubmitted: (_) => _save(app),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 13),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+              key: const ValueKey('online-subtitles-save'),
+              onPressed: () => _save(app),
+              child: Text(l10n.save),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ImportedFontsSetting extends StatefulWidget {
+  const _ImportedFontsSetting();
+
+  @override
+  State<_ImportedFontsSetting> createState() => _ImportedFontsSettingState();
+}
+
+class _ImportedFontsSettingState extends State<_ImportedFontsSetting> {
+  late Future<List<File>> _fonts = SubtitleFonts.list();
+
+  void _reload() => setState(() => _fonts = SubtitleFonts.list());
+
+  Future<void> _import() async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: SubtitleFonts.extensions,
+      allowMultiple: true,
+    );
+    final paths = result?.paths.whereType<String>() ?? const <String>[];
+    if (paths.isEmpty) return;
+    await SubtitleFonts.import(paths);
+    _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return FutureBuilder<List<File>>(
+      future: _fonts,
+      builder: (context, snapshot) {
+        final fonts = snapshot.data ?? const <File>[];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _ButtonSetting(
+              title: l10n.importedFonts,
+              subtitle: fonts.isEmpty
+                  ? l10n.importedFontsDescription
+                  : l10n.importedFontsCount(fonts.length),
+              buttonLabel: l10n.importFont,
+              onPressed: _import,
+            ),
+            for (final font in fonts)
+              ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.only(left: 16, right: 8),
+                leading: const Icon(Icons.text_fields_rounded, size: 18),
+                title: Text(
+                  p.basename(font.path),
+                  style: const TextStyle(fontSize: 13),
+                ),
+                trailing: IconButton(
+                  tooltip: l10n.remove,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  onPressed: () async {
+                    await SubtitleFonts.remove(font);
+                    _reload();
+                  },
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -1193,8 +2345,8 @@ class _SectionTitle extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(2, 18, 2, 9),
         child: Text(
           text,
-          style: const TextStyle(
-            color: SealColors.textSecondary,
+          style: TextStyle(
+            color: context.seal.textSecondary,
             fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
@@ -1208,10 +2360,10 @@ class _SettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: SealColors.surface,
+        color: context.seal.surface,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          side: const BorderSide(color: SealColors.divider),
+          side: BorderSide(color: context.seal.divider),
           borderRadius: BorderRadius.circular(SealRadius.card),
         ),
         child: Column(children: children),
@@ -1231,6 +2383,7 @@ class _SettingsDivider extends StatelessWidget {
 
 class _SwitchSetting extends StatelessWidget {
   const _SwitchSetting({
+    super.key,
     required this.title,
     required this.value,
     required this.onChanged,
@@ -1250,14 +2403,14 @@ class _SwitchSetting extends StatelessWidget {
         title: Text(
           title,
           style: TextStyle(
-              color: danger ? SealColors.warning : SealColors.textPrimary),
+              color: danger ? context.seal.warning : context.seal.textPrimary),
         ),
         subtitle: subtitle == null
             ? null
             : Text(
                 subtitle!,
-                style: const TextStyle(
-                    color: SealColors.textSecondary, fontSize: 12),
+                style:
+                    TextStyle(color: context.seal.textSecondary, fontSize: 12),
               ),
         value: value,
         onChanged: onChanged,
@@ -1307,6 +2460,7 @@ class _DropdownSetting<T> extends StatelessWidget {
 
 class _SliderSetting extends StatelessWidget {
   const _SliderSetting({
+    super.key,
     required this.title,
     required this.valueLabel,
     required this.value,
@@ -1350,8 +2504,8 @@ class _SliderSetting extends StatelessWidget {
                     child: Text(
                       valueLabel,
                       textAlign: TextAlign.end,
-                      style: const TextStyle(
-                          color: SealColors.textSecondary, fontSize: 12),
+                      style: TextStyle(
+                          color: context.seal.textSecondary, fontSize: 12),
                     ),
                   ),
                 ],
@@ -1364,16 +2518,19 @@ class _SliderSetting extends StatelessWidget {
 
 class _TextSetting extends StatelessWidget {
   const _TextSetting({
+    super.key,
     required this.title,
     required this.controller,
     required this.onSubmitted,
     this.subtitle,
+    this.obscure = false,
   });
 
   final String title;
   final String? subtitle;
   final TextEditingController controller;
   final ValueChanged<String> onSubmitted;
+  final bool obscure;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -1387,6 +2544,7 @@ class _TextSetting extends StatelessWidget {
               child: TextField(
                 controller: controller,
                 onSubmitted: onSubmitted,
+                obscureText: obscure,
                 decoration: const InputDecoration(isDense: true),
               ),
             ),
@@ -1397,6 +2555,7 @@ class _TextSetting extends StatelessWidget {
 
 class _ButtonSetting extends StatelessWidget {
   const _ButtonSetting({
+    super.key,
     required this.title,
     required this.buttonLabel,
     required this.onPressed,
@@ -1436,8 +2595,7 @@ class _SettingLabels extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               subtitle!,
-              style: const TextStyle(
-                  color: SealColors.textSecondary, fontSize: 12),
+              style: TextStyle(color: context.seal.textSecondary, fontSize: 12),
             ),
           ],
         ],
@@ -1492,6 +2650,400 @@ class _AccentSetting extends StatelessWidget {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+
+/// Trakt account sync (reference: 支持Trakt同步 / 将标记为已观看状态同步至
+/// Trakt). The watched state is pushed when a played item passed the
+/// threshold.
+class _TraktSettings extends StatefulWidget {
+  const _TraktSettings();
+
+  @override
+  State<_TraktSettings> createState() => _TraktSettingsState();
+}
+
+class _TraktSettingsState extends State<_TraktSettings> {
+  TextEditingController? _clientId;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final trakt = context.read<AppState>().preferences.trakt;
+    _clientId ??= TextEditingController(text: trakt.clientId);
+  }
+
+  @override
+  void dispose() {
+    _clientId?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(AppState app) async {
+    final prefs = app.preferences;
+    await app.updatePreferences(prefs.copyWith(
+      trakt: prefs.trakt.copyWith(clientId: _clientId!.text.trim()),
+    ));
+  }
+
+  Future<void> _signIn(AppState app) async {
+    final l10n = AppLocalizations.of(context);
+    final trakt = app.trakt;
+    if (trakt == null) return;
+    await _save(app);
+    if (!mounted) return;
+    if (app.preferences.trakt.clientId.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.traktNeedsCredentials)),
+      );
+      return;
+    }
+    try {
+      final code = await trakt.beginSignIn();
+      if (!mounted) return;
+      final signedIn = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _TraktLoginDialog(code: code),
+      );
+      if (!mounted) return;
+      app.refreshTraktStatus();
+      if (signedIn == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.traktSignedIn)),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${l10n.traktLoginFailed}: $error')),
+      );
+    }
+  }
+
+  Future<void> _signOut(AppState app) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.traktSignOut),
+        content: Text(l10n.traktSignOutConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.traktSignOut),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await app.trakt?.signOut();
+    if (!mounted) return;
+    app.refreshTraktStatus();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(l10n.traktSignedOut)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final prefs = app.preferences;
+    final trakt = prefs.trakt;
+    final l10n = AppLocalizations.of(context);
+    final status = app.traktStatus;
+    return _SettingsList(
+      children: [
+        _SectionTitle(l10n.traktSync),
+        _SettingsCard(
+          children: [
+            _SwitchSetting(
+              key: const ValueKey('trakt-enabled'),
+              title: l10n.traktSync,
+              subtitle: l10n.traktSyncDescription,
+              value: trakt.enabled,
+              onChanged: (value) => app.updatePreferences(
+                prefs.copyWith(trakt: trakt.copyWith(enabled: value)),
+              ),
+            ),
+            const _SettingsDivider(),
+            _TextSetting(
+              key: const ValueKey('trakt-client-id'),
+              title: l10n.traktClientId,
+              subtitle: l10n.traktCredentialsDescription,
+              controller: _clientId!,
+              onSubmitted: (_) => _save(app),
+            ),
+            const _SettingsDivider(),
+            _SliderSetting(
+              key: const ValueKey('trakt-threshold'),
+              title: l10n.traktWatchedThreshold,
+              subtitle: l10n.traktWatchedThresholdDescription,
+              value: trakt.watchedThreshold.toDouble(),
+              valueLabel: '${trakt.watchedThreshold}%',
+              min: 50,
+              max: 100,
+              divisions: 50,
+              onChanged: (value) => app.updatePreferences(
+                prefs.copyWith(
+                  trakt: trakt.copyWith(watchedThreshold: value.round()),
+                ),
+              ),
+            ),
+            const _SettingsDivider(),
+            _ButtonSetting(
+              key: const ValueKey('trakt-account'),
+              title: status.connected
+                  ? l10n.traktSignedInAs(status.username)
+                  : l10n.traktNotSignedIn,
+              buttonLabel:
+                  status.connected ? l10n.traktSignOut : l10n.traktSignIn,
+              onPressed: () =>
+                  status.connected ? _signOut(app) : _signIn(app),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 13),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  key: const ValueKey('trakt-save'),
+                  onPressed: () => _save(app),
+                  child: Text(l10n.save),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Asks the user to confirm the device code in a browser, then waits for the
+/// token (reference: 点击登录 Trakt 账号).
+class _TraktLoginDialog extends StatefulWidget {
+  const _TraktLoginDialog({required this.code});
+
+  final TraktDeviceCode code;
+
+  @override
+  State<_TraktLoginDialog> createState() => _TraktLoginDialogState();
+}
+
+class _TraktLoginDialogState extends State<_TraktLoginDialog> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _poll();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _poll() async {
+    final trakt = context.read<AppState>().trakt;
+    if (trakt == null) return;
+    TraktPollResult result;
+    try {
+      result = await trakt.pollSignIn();
+    } catch (_) {
+      result = TraktPollResult.denied;
+    }
+    if (!mounted) return;
+    switch (result) {
+      case TraktPollResult.granted:
+        Navigator.of(context).pop(true);
+        return;
+      case TraktPollResult.denied:
+      case TraktPollResult.expired:
+        Navigator.of(context).pop(false);
+        return;
+      case TraktPollResult.pending:
+      case TraktPollResult.slowDown:
+        _timer = Timer(
+          Duration(seconds: widget.code.intervalSeconds),
+          _poll,
+        );
+        return;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.traktLoginTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.traktLoginInstructions(
+              widget.code.verificationUrl,
+              widget.code.userCode,
+            ),
+          ),
+          const SizedBox(height: 12),
+          SelectableText(
+            widget.code.userCode,
+            style: const TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 4,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                l10n.traktWaitingForApproval,
+                style:
+                    TextStyle(color: context.seal.textSecondary, fontSize: 12),
+              ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => launchUrl(
+            Uri.parse(widget.code.verificationUrl),
+            mode: LaunchMode.externalApplication,
+          ),
+          child: Text(l10n.traktOpenBrowser),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(l10n.cancel),
+        ),
+      ],
+    );
+  }
+}
+
+
+/// The user's own mpv.conf (reference: 自定义 mpv.conf — 在编辑器中打开、
+/// 整份注入). The whole file is handed to mpv; the structured options the
+/// shell sends keep their priority and win over it.
+class _MpvConfigSetting extends StatefulWidget {
+  const _MpvConfigSetting();
+
+  @override
+  State<_MpvConfigSetting> createState() => _MpvConfigSettingState();
+}
+
+class _MpvConfigSettingState extends State<_MpvConfigSetting> {
+  final TextEditingController _controller = TextEditingController();
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final content = await MpvConfigFile.read();
+    if (!mounted) return;
+    setState(() {
+      _controller.text = content;
+      _loading = false;
+    });
+  }
+
+  Future<void> _save() async {
+    final l10n = AppLocalizations.of(context);
+    await MpvConfigFile.write(_controller.text);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(l10n.mpvConfigSaved)),
+    );
+  }
+
+  /// Hands the file to the system editor (the reference opens mpv.conf the
+  /// same way).
+  Future<void> _openInEditor() async {
+    final file = await MpvConfigFile.configFile();
+    if (!await file.exists()) {
+      await MpvConfigFile.write(_controller.text);
+    }
+    await Process.start('explorer.exe', [file.path]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.customMpvConfig,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            l10n.customMpvConfigDescription,
+            style: TextStyle(color: context.seal.textSecondary, fontSize: 12),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('mpv-config-editor'),
+            controller: _controller,
+            readOnly: _loading,
+            minLines: 6,
+            maxLines: 14,
+            style: const TextStyle(
+              fontFamily: 'Cascadia Mono',
+              fontSize: 12,
+            ),
+            decoration: const InputDecoration(
+              hintText: 'volume-max=130\nvideo-sync=display-resample',
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('mpv-config-open-editor'),
+                onPressed: _loading ? null : _openInEditor,
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: Text(l10n.openInEditor),
+              ),
+              const SizedBox(width: 10),
+              FilledButton(
+                key: const ValueKey('mpv-config-save'),
+                onPressed: _loading ? null : _save,
+                child: Text(l10n.save),
+              ),
+            ],
+          ),
         ],
       ),
     );

@@ -1,0 +1,550 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls.Basic
+import FluentUI
+
+// Online subtitle search (mirrors the reference OnlineSubtitleSearch.qml):
+// keyword box with 500 ms debounce, OpenSubtitles / ASSRT provider toggle,
+// language filter (OpenSubtitles only), result list; clicking a row downloads
+// it as the primary or secondary subtitle. ASSRT archives with several files
+// open a second page where the files to download are ticked.
+Item {
+    id: root
+
+    property bool open: false
+    // true: add as the main subtitle, false: as the secondary subtitle.
+    property bool primarySub: true
+
+    readonly property var manager: session.onlineSubtitles
+    readonly property int providerOpenSubtitles: 0
+    readonly property int providerAssrt: 1
+    readonly property int statusLoading: 0
+    readonly property int statusSuccess: 1
+    readonly property int statusFailure: 2
+    readonly property int statusSkipped: 3
+    readonly property var languageOptions: [
+        qsTr("简体中文"), qsTr("繁體中文"), qsTr("English"), qsTr("日本語"), qsTr("한국어")
+    ]
+
+    readonly property var searchState: manager ? manager.searchState : ({ status: 3, results: [], pagination: {} })
+    readonly property var fileSelection: manager ? manager.fileSelectionState : ({ visible: false, files: [] })
+    readonly property var progress: manager ? manager.downloadProgress : ({ completed: 0, total: 0 })
+    readonly property bool downloading: progress.total > 0
+    readonly property bool providerConfigured: manager
+        ? (manager.provider === providerAssrt ? manager.assrtConfigured : manager.openSubtitlesConfigured)
+        : false
+
+    anchors.fill: parent
+    visible: open || panel.x < parent.width
+    z: 46
+
+    onOpenChanged: {
+        if (open && manager) {
+            manager.prepareForCurrentPlayback(session.subtitleSearchKeyword)
+            keywordBox.text = manager.keyword
+            debounce.restart()
+        }
+    }
+
+    Connections {
+        target: root.manager
+        function onDirectSubtitleDownloadStarted() { root.open = false }
+        function onSubtitleDownloadCompleted(count) { root.open = false }
+    }
+
+    function hasText(value) {
+        return value !== undefined && value !== null && value.length > 0
+    }
+
+    function providerName(provider) {
+        return provider === providerAssrt ? "ASSRT" : "OpenSubtitles"
+    }
+
+    function selectedFileCount() {
+        var files = fileSelection.files || []
+        var count = 0
+        for (var i = 0; i < files.length; ++i) if (files[i].selected) ++count
+        return count
+    }
+
+    function allFilesSelected() {
+        var files = fileSelection.files || []
+        if (files.length === 0) return false
+        for (var i = 0; i < files.length; ++i) if (!files[i].selected) return false
+        return true
+    }
+
+    function fileName(entry) {
+        if (hasText(entry.file.fileName)) return entry.file.fileName
+        if (hasText(entry.file.id)) return entry.file.id
+        return qsTr("字幕文件")
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: "black"
+        opacity: root.open ? 0.4 : 0
+        Behavior on opacity { NumberAnimation { duration: 180 } }
+        MouseArea {
+            anchors.fill: parent
+            enabled: root.open && !root.downloading
+            onClicked: root.open = false
+        }
+    }
+
+    Rectangle {
+        id: panel
+        width: Math.min(520, root.width * 0.92)
+        height: parent.height
+        anchors.top: parent.top
+        x: root.open ? parent.width - width : parent.width
+        color: FluTheme.dark ? Qt.rgba(0.13, 0.13, 0.13, 0.96)
+                             : Qt.rgba(0.96, 0.96, 0.96, 0.96)
+        Behavior on x {
+            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        }
+        MouseArea { anchors.fill: parent }
+        Rectangle { width: 1; height: parent.height; color: FluTheme.dividerColor }
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 20
+            spacing: 14
+
+            RowLayout {
+                Layout.fillWidth: true
+                FluText {
+                    text: root.primarySub ? qsTr("在线搜索字幕") : qsTr("在线搜索次字幕")
+                    font: FluTextStyle.Title
+                    Layout.fillWidth: true
+                }
+                IconButton {
+                    iconSource: FluentIcons.ChromeClose
+                    iconSize: 14
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    enabled: !root.downloading
+                    onClicked: root.open = false
+                }
+            }
+
+            // ---- search page -------------------------------------------------
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 12
+                visible: !root.fileSelection.visible
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    FluTextBox {
+                        id: keywordBox
+                        Layout.fillWidth: true
+                        cleanEnabled: false
+                        placeholderText: session.subtitleSearchKeyword !== "" ? session.subtitleSearchKeyword : qsTr("关键词")
+                        onTextChanged: debounce.restart()
+                        Timer {
+                            id: debounce
+                            interval: 500
+                            repeat: false
+                            onTriggered: if (root.manager) root.manager.search(keywordBox.text)
+                        }
+                    }
+                    FluComboBox {
+                        id: languageBox
+                        Layout.preferredWidth: 120
+                        visible: root.manager && root.manager.provider === root.providerOpenSubtitles
+                        model: root.languageOptions
+                        currentIndex: root.manager ? root.manager.language : 0
+                        onActivated: (index) => { if (root.manager) root.manager.updateLanguage(index) }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Repeater {
+                        model: [
+                            { text: "OpenSubtitles", value: root.providerOpenSubtitles },
+                            { text: "ASSRT", value: root.providerAssrt }
+                        ]
+                        delegate: FluButton {
+                            readonly property bool selected: root.manager && root.manager.provider === modelData.value
+                            text: modelData.text
+                            normalColor: selected ? FluTheme.primaryColor
+                                                  : (FluTheme.dark ? Qt.rgba(62 / 255, 62 / 255, 62 / 255, 1)
+                                                                   : Qt.rgba(254 / 255, 254 / 255, 254 / 255, 1))
+                            hoverColor: selected ? FluTheme.primaryColor
+                                                 : (FluTheme.dark ? Qt.rgba(68 / 255, 68 / 255, 68 / 255, 1)
+                                                                  : Qt.rgba(246 / 255, 246 / 255, 246 / 255, 1))
+                            textColor: selected ? (FluTheme.dark ? Qt.rgba(0, 0, 0, 1) : Qt.rgba(1, 1, 1, 1))
+                                                : FluTheme.fontPrimaryColor
+                            onClicked: if (root.manager) root.manager.updateProvider(modelData.value)
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                    FluText {
+                        text: qsTr("字幕由 %1 提供").arg(root.providerName(root.manager ? root.manager.provider : 0))
+                        font: FluTextStyle.Caption
+                        color: FluTheme.fontSecondaryColor
+                    }
+                }
+
+                // Missing credential hint (set in the shell's settings).
+                FluText {
+                    Layout.fillWidth: true
+                    visible: root.manager && !root.providerConfigured
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                    color: FluTheme.fontSecondaryColor
+                    text: root.manager && root.manager.provider === root.providerAssrt
+                          ? qsTr("尚未设置 ASSRT Token，请在主程序「设置 → 播放器 → 在线字幕」中填写。")
+                          : qsTr("尚未设置 OpenSubtitles API Key，请在主程序「设置 → 播放器 → 在线字幕」中填写。")
+                }
+
+                // Loading
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: root.searchState.status === root.statusLoading
+                    FluProgressRing { anchors.centerIn: parent }
+                }
+
+                // Failure
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: root.searchState.status === root.statusFailure
+                    Item { Layout.fillHeight: true }
+                    FluIcon {
+                        Layout.alignment: Qt.AlignHCenter
+                        iconSource: FluentIcons.Error
+                        iconSize: 40
+                        iconColor: FluTheme.fontSecondaryColor
+                    }
+                    FluText {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                        text: root.hasText(root.searchState.errorMessage)
+                              ? qsTr("加载失败：%1").arg(root.searchState.errorMessage) : qsTr("加载失败")
+                        color: FluTheme.fontSecondaryColor
+                    }
+                    FluButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: qsTr("重试")
+                        onClicked: if (root.manager) root.manager.retrySearch()
+                    }
+                    Item { Layout.fillHeight: true }
+                }
+
+                // Empty
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: root.searchState.status === root.statusSuccess
+                             && root.searchState.results.length === 0
+                    Item { Layout.fillHeight: true }
+                    FluIcon {
+                        Layout.alignment: Qt.AlignHCenter
+                        iconSource: FluentIcons.Search
+                        iconSize: 40
+                        iconColor: FluTheme.fontSecondaryColor
+                    }
+                    FluText {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: qsTr("没有找到字幕")
+                        color: FluTheme.fontSecondaryColor
+                    }
+                    Item { Layout.fillHeight: true }
+                }
+
+                // Idle
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: root.searchState.status === root.statusSkipped
+                }
+
+                // Results
+                ListView {
+                    id: resultList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: root.searchState.status === root.statusSuccess
+                             && root.searchState.results.length > 0
+                    clip: true
+                    spacing: 6
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: FluScrollBar {}
+                    model: root.searchState.results
+
+                    delegate: Rectangle {
+                        width: resultList.width
+                        height: row.implicitHeight + 20
+                        radius: 6
+                        color: rowArea.containsMouse
+                               ? (FluTheme.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
+                               : (FluTheme.dark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(0, 0, 0, 0.03))
+
+                        RowLayout {
+                            id: row
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 12
+
+                            Rectangle {
+                                Layout.preferredWidth: 48
+                                Layout.preferredHeight: 64
+                                radius: 4
+                                color: FluTheme.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+                                clip: true
+                                FluIcon {
+                                    anchors.centerIn: parent
+                                    iconSource: FluentIcons.Subtitles
+                                    iconSize: 22
+                                    iconColor: FluTheme.fontSecondaryColor
+                                    visible: !root.hasText(modelData.imageUrl) || poster.status !== Image.Ready
+                                }
+                                Image {
+                                    id: poster
+                                    anchors.fill: parent
+                                    source: root.hasText(modelData.imageUrl) ? modelData.imageUrl : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    visible: status === Image.Ready
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 3
+                                FluText {
+                                    Layout.fillWidth: true
+                                    text: root.hasText(modelData.title) ? modelData.title : modelData.id
+                                    font: FluTextStyle.BodyStrong
+                                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                }
+                                FluText {
+                                    Layout.fillWidth: true
+                                    visible: root.hasText(modelData.comments)
+                                    text: modelData.comments
+                                    font: FluTextStyle.Caption
+                                    color: FluTheme.fontSecondaryColor
+                                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                }
+                                FluText {
+                                    Layout.fillWidth: true
+                                    visible: root.hasText(modelData.subtitleFormat)
+                                    text: qsTr("格式：%1").arg(modelData.subtitleFormat)
+                                    font: FluTextStyle.Caption
+                                    color: FluTheme.fontSecondaryColor
+                                }
+                                FluText {
+                                    Layout.fillWidth: true
+                                    visible: root.hasText(modelData.language)
+                                    text: qsTr("语言：%1").arg(modelData.language)
+                                    font: FluTextStyle.Caption
+                                    color: FluTheme.fontSecondaryColor
+                                }
+                                FluText {
+                                    Layout.fillWidth: true
+                                    visible: modelData.downloadCount > 0
+                                    text: qsTr("下载次数：%1").arg(modelData.downloadCount)
+                                    font: FluTextStyle.Caption
+                                    color: FluTheme.fontSecondaryColor
+                                }
+                            }
+                        }
+                        MouseArea {
+                            id: rowArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            enabled: !root.downloading
+                            onClicked: if (root.manager) root.manager.download(modelData, root.primarySub)
+                        }
+                    }
+
+                    // ASSRT pagination footer (OpenSubtitles shows one page).
+                    footer: Item {
+                        width: resultList.width
+                        height: root.manager && root.manager.provider === root.providerAssrt ? footerColumn.implicitHeight + 12 : 0
+                        visible: height > 0
+                        ColumnLayout {
+                            id: footerColumn
+                            width: parent.width
+                            y: 6
+                            spacing: 6
+                            RowLayout {
+                                Layout.alignment: Qt.AlignHCenter
+                                visible: root.searchState.pagination.isLoadingMore === true
+                                FluProgressRing { Layout.preferredWidth: 16; Layout.preferredHeight: 16; strokeWidth: 2 }
+                                FluText { text: qsTr("正在加载…"); font: FluTextStyle.Caption; color: FluTheme.fontSecondaryColor }
+                            }
+                            FluButton {
+                                Layout.alignment: Qt.AlignHCenter
+                                visible: root.searchState.pagination.isLoadingMore !== true
+                                         && root.hasText(root.searchState.pagination.errorMessage)
+                                text: qsTr("重试")
+                                onClicked: if (root.manager) root.manager.loadMore()
+                            }
+                            FluButton {
+                                Layout.alignment: Qt.AlignHCenter
+                                visible: root.searchState.pagination.isLoadingMore !== true
+                                         && root.searchState.pagination.hasMore === true
+                                         && !root.hasText(root.searchState.pagination.errorMessage)
+                                text: qsTr("加载更多")
+                                onClicked: if (root.manager) root.manager.loadMore()
+                            }
+                            FluText {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                visible: root.searchState.pagination.isLoadingMore !== true
+                                         && root.searchState.pagination.hasMore !== true
+                                         && !root.hasText(root.searchState.pagination.errorMessage)
+                                text: qsTr("没有更多结果")
+                                font: FluTextStyle.Caption
+                                color: FluTheme.fontSecondaryColor
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- ASSRT file selection page ----------------------------------
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 10
+                visible: root.fileSelection.visible === true
+
+                FluText {
+                    Layout.fillWidth: true
+                    text: {
+                        var r = root.fileSelection.result
+                        if (!r) return ""
+                        if (root.hasText(r.title)) return r.title
+                        return root.hasText(r.id) ? r.id : ""
+                    }
+                    font: FluTextStyle.BodyStrong
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: root.fileSelection.loading === true
+                    FluProgressRing { anchors.centerIn: parent }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: root.fileSelection.loading !== true && root.hasText(root.fileSelection.errorMessage)
+                    Item { Layout.fillHeight: true }
+                    FluText {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                        text: qsTr("加载失败：%1").arg(root.fileSelection.errorMessage || "")
+                        color: FluTheme.fontSecondaryColor
+                    }
+                    FluButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: qsTr("重试")
+                        onClicked: if (root.manager) root.manager.download(root.fileSelection.result, root.primarySub)
+                    }
+                    Item { Layout.fillHeight: true }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: root.fileSelection.loading !== true && !root.hasText(root.fileSelection.errorMessage)
+                    FluButton {
+                        text: root.allFilesSelected() ? qsTr("取消全选") : qsTr("全选")
+                        enabled: !root.downloading
+                        onClicked: if (root.manager) root.manager.updateAllFileSelection(!root.allFilesSelected())
+                    }
+                    Item { Layout.fillWidth: true }
+                    FluText {
+                        text: qsTr("已选择 %1 个文件").arg(root.selectedFileCount())
+                        font: FluTextStyle.Caption
+                        color: FluTheme.fontSecondaryColor
+                    }
+                }
+
+                ListView {
+                    id: fileList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: root.fileSelection.loading !== true && !root.hasText(root.fileSelection.errorMessage)
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: FluScrollBar {}
+                    model: root.fileSelection.files || []
+                    delegate: Rectangle {
+                        width: fileList.width
+                        height: Math.max(fileRow.implicitHeight + 20, 48)
+                        color: index % 2 === 0
+                               ? (FluTheme.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.035))
+                               : (FluTheme.dark ? Qt.rgba(1, 1, 1, 0.025) : Qt.rgba(0, 0, 0, 0.015))
+                        RowLayout {
+                            id: fileRow
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 12
+                            FluCheckBox {
+                                checked: modelData.selected === true
+                                enabled: !root.downloading
+                                clickListener: function() {
+                                    if (root.manager) root.manager.updateFileSelection(modelData.file.id, !modelData.selected)
+                                }
+                            }
+                            FluText {
+                                Layout.fillWidth: true
+                                text: root.fileName(modelData)
+                                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: !root.downloading
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: if (root.manager) root.manager.updateFileSelection(modelData.file.id, !modelData.selected)
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Item { Layout.fillWidth: true }
+                    FluButton {
+                        text: qsTr("返回")
+                        enabled: !root.downloading
+                        onClicked: if (root.manager) root.manager.cancelFileSelection()
+                    }
+                    FluFilledButton {
+                        visible: root.fileSelection.loading !== true && !root.hasText(root.fileSelection.errorMessage)
+                        enabled: !root.downloading && root.selectedFileCount() > 0
+                        text: root.downloading
+                              ? qsTr("正在下载 %1/%2").arg(root.progress.completed).arg(root.progress.total)
+                              : qsTr("下载所选")
+                        onClicked: if (root.manager) root.manager.confirmFileSelection()
+                    }
+                }
+            }
+        }
+    }
+}

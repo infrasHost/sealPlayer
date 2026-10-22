@@ -1,0 +1,126 @@
+/// Direct-link playback (reference: strm直链播放 / 电视直播直链播放) and the
+/// on-disk video cache (reference: 已缓存的视频将存入磁盘).
+library;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sealplayer/app/app_preferences.dart';
+import 'package:sealplayer/emby/models/media_source_info.dart';
+
+import 'support/fake_emby.dart';
+
+MediaSourceInfo strmSource({String? directStreamUrl}) => MediaSourceInfo(
+      id: 'source-1',
+      container: 'strm',
+      path: '/media/movie.strm',
+      supportsDirectPlay: false,
+      supportsDirectStream: true,
+      directStreamUrl: directStreamUrl,
+    );
+
+void main() {
+  test('a strm item follows its direct URL only when the switch is on', () {
+    final client = stubClient(StubHttpAdapter((_) => emptyItems()));
+    final source = strmSource(directStreamUrl: 'https://cdn.example/movie.mkv');
+
+    expect(source.isStrm, isTrue);
+
+    final direct = client.buildStreamUrl(
+      'item-1',
+      source,
+      preferDirectLink: true,
+    );
+    expect(direct, 'https://cdn.example/movie.mkv');
+
+    final proxied = client.buildStreamUrl(
+      'item-1',
+      source,
+      preferDirectLink: false,
+    );
+    expect(proxied, startsWith('http://example.test/Videos/item-1/stream?'));
+    expect(proxied, isNot(contains('cdn.example')));
+    expect(proxied, contains('Static=true'));
+  });
+
+  test('a normal item keeps its direct URL in both modes', () {
+    final client = stubClient(StubHttpAdapter((_) => emptyItems()));
+    final source = MediaSourceInfo(
+      id: 'source-1',
+      container: 'mp4',
+      path: '/media/movie.mp4',
+      supportsDirectPlay: true,
+      supportsDirectStream: true,
+      directStreamUrl: 'https://cdn.example/movie.mp4',
+    );
+    expect(source.isStrm, isFalse);
+    expect(
+      client.buildStreamUrl('item-1', source, preferDirectLink: false),
+      'https://cdn.example/movie.mp4',
+    );
+  });
+
+  test('a live channel plays the server stream file it opened', () {
+    final client = stubClient(StubHttpAdapter((_) => emptyItems()));
+    final source = MediaSourceInfo(
+      id: 'source-1',
+      container: 'ts',
+      supportsDirectPlay: false,
+      supportsDirectStream: true,
+      liveStreamId: 'live-1',
+    );
+    final url = client.buildLiveChannelStreamUrl('channel-1', source);
+    expect(
+      url,
+      startsWith(
+        'http://example.test/LiveTv/LiveStreamFiles/live-1/stream.ts?',
+      ),
+    );
+    expect(url, contains('api_key=token-1'));
+  });
+
+  test('a live channel without a live stream file uses the channel route', () {
+    final client = stubClient(StubHttpAdapter((_) => emptyItems()));
+    final source = MediaSourceInfo(
+      id: 'source-1',
+      container: 'ts',
+      supportsDirectPlay: false,
+      supportsDirectStream: true,
+    );
+    final url = client.buildLiveChannelStreamUrl('channel-1', source);
+    expect(
+      url,
+      startsWith('http://example.test/LiveTv/Channels/channel-1/stream?'),
+    );
+  });
+
+  test('the new preferences survive a round trip', () {
+    const prefs = PlayerPreferences(
+      strmDirectLinkPlay: true,
+      tvChannelDirectLinkPlay: true,
+      diskCacheEnabled: true,
+      diskCacheMegabytes: 2048,
+    );
+    final restored = PlayerPreferences.fromJson(prefs.toJson());
+    expect(restored.strmDirectLinkPlay, isTrue);
+    expect(restored.tvChannelDirectLinkPlay, isTrue);
+    expect(restored.diskCacheEnabled, isTrue);
+    expect(restored.diskCacheMegabytes, 2048);
+
+    const network = NetworkPreferences(http2Enabled: false);
+    expect(NetworkPreferences.fromJson(network.toJson()).http2Enabled, isFalse);
+    expect(network.toJson()['http2Enabled'], isFalse);
+  });
+
+  test('the player payload carries the new options', () {
+    const player = PlayerPreferences(
+      strmDirectLinkPlay: true,
+      tvChannelDirectLinkPlay: true,
+      diskCacheEnabled: true,
+      diskCacheMegabytes: 1024,
+    );
+    final options = player.toPlayerJson();
+    expect(options['strmDirectLinkPlay'], isTrue);
+    expect(options['tvChannelDirectLinkPlay'], isTrue);
+    expect(options['diskCacheEnabled'], isTrue);
+    expect(options['diskCacheMegabytes'], 1024);
+  });
+}

@@ -1,6 +1,14 @@
 #include "mpv_player.h"
 
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QTextStream>
+
 #include "playback_contract.h"
+#include "render_contract.h"
 
 #include <QMetaObject>
 #include <QOpenGLContext>
@@ -126,6 +134,18 @@ private:
 // MpvPlayer
 // ---------------------------------------------------------------------------
 
+namespace {
+
+// Config file mpv should parse; mpv only reads config files while it
+// initializes, so it is handed over before the player object is created.
+QString g_pendingConfigFile;
+
+} // namespace
+
+void MpvPlayer::setPendingConfigFile(const QString& path) {
+    g_pendingConfigFile = path;
+}
+
 MpvPlayer::MpvPlayer(QQuickItem* parent) : QQuickFramebufferObject(parent) {
     ensureCLocale();
     m_mpv = mpv_create();
@@ -143,6 +163,19 @@ MpvPlayer::MpvPlayer(QQuickItem* parent) : QQuickFramebufferObject(parent) {
     const QByteArray requestedLogLevel = qgetenv("SEALPLAYER_MPV_LOG");
     if (!requestedLogLevel.isEmpty()) {
         mpv_request_log_messages(m_mpv, requestedLogLevel.constData());
+    }
+
+    // The user's own mpv.conf (reference: 自定义 mpv.conf) is parsed by mpv
+    // itself, so it is included before the core is initialized. Options the
+    // shell sets through the API keep their priority and win over the file.
+    if (!g_pendingConfigFile.isEmpty()) {
+        const int err = mpv_set_option_string(
+            m_mpv, "include", g_pendingConfigFile.toUtf8().constData());
+        if (err < 0) {
+            QTextStream(stderr)
+                << "sealPlayer-player: mpv refused the user mpv.conf: "
+                << mpv_error_string(err) << '\n';
+        }
     }
 
     // Route mpv wakeups to the Qt thread via a queued slot.
@@ -180,8 +213,23 @@ void MpvPlayer::applyDefaultOptions() {
     }
 }
 
-void MpvPlayer::applyPlaybackOptions(const QJsonObject& options) {
-    for (const MpvOption& option : buildPlaybackMpvOptions(options)) {
+void MpvPlayer::applyPlaybackOptions(const QJsonObject& options,
+                                     const QJsonObject& mediaSource) {
+    for (const MpvOption& option :
+         buildPlaybackMpvOptions(options, mediaSource)) {
+        if (option.name == QLatin1String("log-file")) {
+            // mpv does not create missing directories for the log.
+            QDir().mkpath(QFileInfo(option.value.toString()).path());
+        }
+        setOption(option.name, option.value);
+    }
+}
+
+void MpvPlayer::applyRenderOptions(const QJsonObject& options,
+                                   const QJsonObject& mediaSource) {
+    for (const MpvOption& option :
+         buildRenderMpvOptions(RenderPreferences::fromOptions(options),
+                               detectDisplayKind(mediaSource))) {
         setOption(option.name, option.value);
     }
 }
@@ -192,17 +240,24 @@ void MpvPlayer::loadReporterScript(const QString& scriptPath) {
 }
 
 void MpvPlayer::setHttpHeaderFields(const QString& headerFields) {
-    if (headerFields.isEmpty()) return;
+    if (headerFields.isEmpty()) {
+        // An empty list: no custom header is sent at all. (Setting an empty
+        // string would leave one empty entry in the list.)
+        setOption(QStringLiteral("http-header-fields"), QVariantList());
+        return;
+    }
     setOption(QStringLiteral("http-header-fields"), headerFields);
 }
 
 // --- playback control -------------------------------------------------------
 
 void MpvPlayer::loadFile(const QString& url, double startSeconds) {
-    if (startSeconds > 0.0) {
-        setOption(QStringLiteral("start"),
-                  QStringLiteral("+%1").arg(startSeconds, 0, 'f', 3));
-    }
+    // `start` is sticky across loadfile calls: reset it explicitly so an
+    // episode switch does not inherit the previous resume position.
+    setOption(QStringLiteral("start"),
+              startSeconds > 0.0
+                  ? QStringLiteral("+%1").arg(startSeconds, 0, 'f', 3)
+                  : QStringLiteral("none"));
     if (!m_loading) {
         m_loading = true;
         emit loadingChanged();
@@ -224,6 +279,68 @@ void MpvPlayer::seekAbsolute(double seconds) {
 void MpvPlayer::seekRelative(double deltaSeconds) {
     command(QVariantList{QStringLiteral("seek"), deltaSeconds,
                          QStringLiteral("relative")});
+}
+
+void MpvPlayer::seekChapter(int delta) {
+    command(QVariantList{QStringLiteral("add"), QStringLiteral("chapter"),
+                         delta});
+}
+
+void MpvPlayer::setVideoAspect(int mode) {
+    if (mode < 0 || mode > 2) return;
+    switch (mode) {
+    case 1:
+        setProperty(QStringLiteral("keepaspect"), QStringLiteral("no"));
+        setProperty(QStringLiteral("panscan"), 0.0);
+        break;
+    case 2:
+        setProperty(QStringLiteral("keepaspect"), QStringLiteral("yes"));
+        setProperty(QStringLiteral("panscan"), 1.0);
+        break;
+    default:
+        setProperty(QStringLiteral("keepaspect"), QStringLiteral("yes"));
+        setProperty(QStringLiteral("panscan"), 0.0);
+        break;
+    }
+    if (m_videoAspect != mode) {
+        m_videoAspect = mode;
+        emit videoAspectChanged();
+    }
+}
+
+void MpvPlayer::toggleStats() {
+    command(QVariantList{QStringLiteral("script-binding"),
+                         QStringLiteral("stats/display-stats-toggle")});
+}
+
+void MpvPlayer::takeScreenshot(const QString& titleHint) {
+    // Same location policy as the reference player: Pictures, else Movies,
+    // else the working directory.
+    QString base =
+        QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (base.isEmpty()) {
+        base = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
+    }
+    if (base.isEmpty()) base = QDir::currentPath();
+    const QString dir =
+        QDir(base).filePath(QStringLiteral("sealPlayer/Screenshots"));
+    if (!QDir().mkpath(dir)) {
+        emit screenshotFailed();
+        return;
+    }
+    QString title = titleHint;
+    title.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]+")),
+                  QStringLiteral("_"));
+    title = title.simplified();
+    if (title.isEmpty()) title = QStringLiteral("screenshot");
+    const QString file = QDir(dir).filePath(
+        QStringLiteral("%1_%2.png")
+            .arg(title, QDateTime::currentDateTime().toString(
+                            QStringLiteral("yyyyMMdd_HHmmss_zzz"))));
+    // Asynchronous in mpv; report the target path (mpv logs failures itself).
+    command(QVariantList{QStringLiteral("screenshot-to-file"), file,
+                         QStringLiteral("subtitles")});
+    emit screenshotSaved(file);
 }
 
 void MpvPlayer::setSpeed(double speed) {
@@ -312,9 +429,12 @@ void MpvPlayer::handleMpvEvent(void* ev) {
         }
         emit fileLoaded();
         break;
-    case MPV_EVENT_END_FILE:
-        emit endReached();
+    case MPV_EVENT_END_FILE: {
+        auto* end = static_cast<mpv_event_end_file*>(event->data);
+        emit endReached(end != nullptr ? static_cast<int>(end->reason) : -1,
+                        end != nullptr ? end->error : 0);
         break;
+    }
     case MPV_EVENT_PROPERTY_CHANGE: {
         auto* prop = static_cast<mpv_event_property*>(event->data);
         const QString name = QString::fromUtf8(prop->name);
@@ -329,6 +449,11 @@ void MpvPlayer::handleMpvEvent(void* ev) {
             } else if (name == QLatin1String("speed")) {
                 m_speed = value;
                 emit speedChanged();
+            } else if (name == QLatin1String("demuxer-cache-time")) {
+                if (m_bufferPos != value) {
+                    m_bufferPos = value;
+                    emit bufferPosChanged();
+                }
             }
         } else if (prop->format == MPV_FORMAT_FLAG && prop->data != nullptr) {
             const bool value = *static_cast<int*>(prop->data) != 0;
@@ -343,12 +468,32 @@ void MpvPlayer::handleMpvEvent(void* ev) {
                     m_buffering = value;
                     emit bufferingChanged();
                 }
+            } else if (name == QLatin1String("eof-reached")) {
+                if (value) emit eofReached();
             }
         } else if (prop->format == MPV_FORMAT_INT64 && prop->data != nullptr) {
             const int value = static_cast<int>(*static_cast<int64_t*>(prop->data));
             if (name == QLatin1String("volume")) {
                 m_volume = value;
                 emit volumeChanged();
+            } else if (name == QLatin1String("cache-speed")) {
+                const double speed =
+                    static_cast<double>(*static_cast<int64_t*>(prop->data));
+                if (m_bufferSpeed != speed) {
+                    m_bufferSpeed = speed;
+                    emit bufferSpeedChanged();
+                }
+            }
+        } else if (prop->format == MPV_FORMAT_NONE) {
+            // Property became unavailable (file unloaded / no cache).
+            if (name == QLatin1String("demuxer-cache-time") &&
+                m_bufferPos != 0.0) {
+                m_bufferPos = 0.0;
+                emit bufferPosChanged();
+            } else if (name == QLatin1String("cache-speed") &&
+                       m_bufferSpeed != 0.0) {
+                m_bufferSpeed = 0.0;
+                emit bufferSpeedChanged();
             }
         }
         break;
@@ -365,6 +510,9 @@ void MpvPlayer::observeProperties() {
     mpv_observe_property(m_mpv, 0, "pause", MPV_FORMAT_FLAG);
     mpv_observe_property(m_mpv, 0, "mute", MPV_FORMAT_FLAG);
     mpv_observe_property(m_mpv, 0, "paused-for-cache", MPV_FORMAT_FLAG);
+    mpv_observe_property(m_mpv, 0, "eof-reached", MPV_FORMAT_FLAG);
+    mpv_observe_property(m_mpv, 0, "demuxer-cache-time", MPV_FORMAT_DOUBLE);
+    mpv_observe_property(m_mpv, 0, "cache-speed", MPV_FORMAT_INT64);
     mpv_observe_property(m_mpv, 0, "volume", MPV_FORMAT_INT64);
 }
 

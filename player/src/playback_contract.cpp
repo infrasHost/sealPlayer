@@ -1,9 +1,14 @@
 #include "playback_contract.h"
 
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QRegularExpression>
 #include <QSet>
+
+#include "render_contract.h"
 
 namespace seal {
 
@@ -41,10 +46,25 @@ const QSet<QString>& protectedOptions() {
         QStringLiteral("cache-secs"),
         QStringLiteral("demuxer-max-bytes"),
         QStringLiteral("demuxer-max-back-bytes"),
+        QStringLiteral("cache-on-disk"),
+        QStringLiteral("demuxer-cache-dir"),
+        QStringLiteral("demuxer-cache-unlink-files"),
         QStringLiteral("audio-channels"),
+        QStringLiteral("volume"),
         QStringLiteral("stretch-image-subs-to-screen"),
         QStringLiteral("sub-font-size"),
         QStringLiteral("sub-border-size"),
+        QStringLiteral("sub-font"),
+        QStringLiteral("sub-pos"),
+        QStringLiteral("sub-shadow-offset"),
+        QStringLiteral("sub-scale"),
+        QStringLiteral("sub-bold"),
+        QStringLiteral("sub-ass-override"),
+        QStringLiteral("sub-color"),
+        QStringLiteral("sub-border-color"),
+        QStringLiteral("sub-shadow-color"),
+        QStringLiteral("secondary-sub-pos"),
+        QStringLiteral("secondary-sub-ass-override"),
         QStringLiteral("alang"),
         QStringLiteral("slang"),
         QStringLiteral("http-proxy"),
@@ -65,6 +85,7 @@ const QSet<QString>& protectedOptions() {
         QStringLiteral("config-dir"),
         QStringLiteral("include"),
         QStringLiteral("log-file"),
+        QStringLiteral("msg-level"),
     };
     return options;
 }
@@ -79,8 +100,25 @@ bool isProtectedMpvOption(const QString& optionName) {
            protectedOptions().contains(key);
 }
 
-QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options) {
+QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
+                                           const QJsonObject& mediaSource) {
     QVector<MpvOption> out;
+
+    // Diagnostics first so every later option lands in the log. The terminal
+    // level stays quiet unless the shell asked for a debug log, in which case
+    // everything also goes to a per-launch file.
+    const bool mpvLog =
+        options.value(QStringLiteral("mpvLogEnabled")).toBool(false);
+    appendOption(out, QStringLiteral("msg-level"),
+                 mpvLog ? QStringLiteral("all=debug")
+                        : QStringLiteral("all=warn"));
+    const QString logFile = mpvLog
+        ? mpvLogFilePath(options.value(QStringLiteral("logDir")).toString(),
+                         QDateTime::currentDateTime())
+        : QString();
+    if (!logFile.isEmpty()) {
+        appendOption(out, QStringLiteral("log-file"), logFile);
+    }
 
     // Immutable render protocol and safe defaults.
     appendOption(out, QStringLiteral("vo"), QStringLiteral("libmpv"));
@@ -93,8 +131,6 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options) {
     appendOption(out, QStringLiteral("demuxer-max-back-bytes"),
                  QStringLiteral("75MiB"));
     appendOption(out, QStringLiteral("sub-auto"), QStringLiteral("fuzzy"));
-    appendOption(out, QStringLiteral("sub-ass-override"),
-                 QStringLiteral("force"));
     appendOption(out, QStringLiteral("keep-open"), QStringLiteral("yes"));
 
     const QString hwdec =
@@ -133,6 +169,15 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options) {
                      QStringLiteral("mitchell"));
     }
 
+    // Rendering policy (HDR / Dolby Vision). It comes after the generic
+    // presets because a Dolby Vision stream overrides the hardware decoder
+    // (software decoding keeps the RPU metadata and fixes the colors).
+    for (const MpvOption& option :
+         buildRenderMpvOptions(RenderPreferences::fromOptions(options),
+                               detectDisplayKind(mediaSource))) {
+        appendOption(out, option.name, option.value);
+    }
+
     const int cacheSeconds =
         qBound(0, options.value(QStringLiteral("cacheSeconds")).toInt(30),
                3600);
@@ -148,6 +193,33 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options) {
     appendOption(out, QStringLiteral("demuxer-max-back-bytes"),
                  QStringLiteral("%1MiB").arg(cacheMegabytes / 2));
 
+    // On-disk cache (reference: 已缓存的视频将存入磁盘). mpv writes the
+    // demuxer cache into `demuxer-cache-dir`; the cache file stays open
+    // while playing, so it is removed when the cache is destroyed
+    // ("whendone") — "immediate" cannot unlink an open file on Windows.
+    const bool diskCache =
+        options.value(QStringLiteral("diskCacheEnabled")).toBool(false);
+    const int diskCacheMegabytes =
+        qBound(0, options.value(QStringLiteral("diskCacheMegabytes")).toInt(512),
+               65536);
+    appendOption(out, QStringLiteral("cache-on-disk"),
+                 diskCache ? QStringLiteral("yes") : QStringLiteral("no"));
+    if (diskCache) {
+        const QString cacheDir =
+            options.value(QStringLiteral("diskCacheDirectory")).toString().trimmed();
+        if (!cacheDir.isEmpty()) {
+            appendOption(out, QStringLiteral("demuxer-cache-dir"), cacheDir);
+        }
+        appendOption(out, QStringLiteral("demuxer-cache-unlink-files"),
+                     QStringLiteral("whendone"));
+        // The disk cache replaces the in-memory one, so it is the size that
+        // counts.
+        appendOption(out, QStringLiteral("demuxer-max-bytes"),
+                     QStringLiteral("%1MiB").arg(diskCacheMegabytes));
+        appendOption(out, QStringLiteral("demuxer-max-back-bytes"),
+                     QStringLiteral("%1MiB").arg(diskCacheMegabytes / 2));
+    }
+
     if (options.value(QStringLiteral("forceStereo")).toBool(false)) {
         appendOption(out, QStringLiteral("audio-channels"),
                      QStringLiteral("stereo"));
@@ -157,16 +229,17 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options) {
         options.value(QStringLiteral("stretchImageSubtitles")).toBool(false)
             ? QStringLiteral("yes")
             : QStringLiteral("no"));
-    appendOption(
-        out, QStringLiteral("sub-font-size"),
-        qBound(20,
-               options.value(QStringLiteral("subtitleFontSize")).toInt(40),
-               100));
-    appendOption(
-        out, QStringLiteral("sub-border-size"),
-        qBound(0,
-               options.value(QStringLiteral("subtitleBorderSize")).toInt(2),
-               12));
+    for (const MpvOption& option :
+         SubtitleStyle::fromOptions(options).toMpvOptions()) {
+        appendOption(out, option.name, option.value);
+    }
+    // Fonts the user imported in the shell; libass scans this directory in
+    // addition to system fonts, so `sub-font` can name one of them.
+    const QString fontsDir =
+        options.value(QStringLiteral("subFontsDir")).toString().trimmed();
+    if (!fontsDir.isEmpty()) {
+        appendOption(out, QStringLiteral("sub-fonts-dir"), fontsDir);
+    }
 
     const QString audioLanguage =
         options.value(QStringLiteral("preferredAudioLanguage")).toString();
@@ -202,6 +275,125 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options) {
     return out;
 }
 
+QString mpvConfigIncludePath(const QJsonObject& options) {
+    const QString path = options.value(QStringLiteral("mpvConfig")).toString();
+    if (path.isEmpty()) return QString();
+    if (!QFileInfo::exists(path)) return QString();
+    return path;
+}
+
+QString mpvLogFilePath(const QString& logDir, const QDateTime& now) {
+    const QString dir = logDir.trimmed();
+    if (dir.isEmpty()) return QString();
+    return QDir(dir).filePath(
+        now.toString(QStringLiteral("yy-MM-dd_HH-mm-ss")) +
+        QStringLiteral(".log"));
+}
+
+QString normalizeAssOverride(const QString& value) {
+    static const QSet<QString> allowed{
+        QStringLiteral("no"), QStringLiteral("yes"), QStringLiteral("scale"),
+        QStringLiteral("force"), QStringLiteral("strip")};
+    const QString lower = value.trimmed().toLower();
+    return allowed.contains(lower) ? lower : QString();
+}
+
+namespace {
+
+bool isColor(const QString& value) {
+    static const QRegularExpression pattern(
+        QStringLiteral("^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"));
+    return pattern.match(value).hasMatch();
+}
+
+// mpv wants #RRGGBB / #RRGGBBAA; the shell stores Flutter-style #AARRGGBB.
+QString toMpvColor(const QString& argb) {
+    if (argb.size() == 9) {
+        return QLatin1Char('#') + argb.mid(3, 6) + argb.mid(1, 2);
+    }
+    return argb;
+}
+
+} // namespace
+
+SubtitleStyle SubtitleStyle::fromOptions(const QJsonObject& options) {
+    SubtitleStyle style;
+    style.fontSize =
+        qBound(20, options.value(QStringLiteral("subtitleFontSize")).toInt(40),
+               100);
+    style.borderSize =
+        qBound(0, options.value(QStringLiteral("subtitleBorderSize")).toInt(2),
+               12);
+    style.font = options.value(QStringLiteral("subtitleFont")).toString();
+    style.position = qBound(
+        0, options.value(QStringLiteral("subtitlePosition")).toInt(100), 150);
+    style.shadowOffset = qBound(
+        0, options.value(QStringLiteral("subtitleShadowOffset")).toInt(0), 20);
+    style.scale = qBound(
+        0.1, options.value(QStringLiteral("subtitleScale")).toDouble(1.0), 3.0);
+    style.bold = options.value(QStringLiteral("subtitleBold")).toBool(false);
+    const QString ass = normalizeAssOverride(
+        options.value(QStringLiteral("subtitleAssOverride")).toString());
+    if (!ass.isEmpty()) style.assOverride = ass;
+    const QString color =
+        options.value(QStringLiteral("subtitleColor")).toString();
+    if (isColor(color)) style.color = color;
+    const QString border =
+        options.value(QStringLiteral("subtitleBorderColor")).toString();
+    if (isColor(border)) style.borderColor = border;
+    const QString shadow =
+        options.value(QStringLiteral("subtitleShadowColor")).toString();
+    if (isColor(shadow)) style.shadowColor = shadow;
+    style.secondaryPosition = qBound(
+        0, options.value(QStringLiteral("secondarySubtitlePosition")).toInt(0),
+        150);
+    const QString secondaryAss = normalizeAssOverride(
+        options.value(QStringLiteral("secondarySubtitleAssOverride"))
+            .toString());
+    if (!secondaryAss.isEmpty()) style.secondaryAssOverride = secondaryAss;
+    return style;
+}
+
+QJsonObject SubtitleStyle::toOptions() const {
+    return QJsonObject{
+        {QStringLiteral("subtitleFontSize"), fontSize},
+        {QStringLiteral("subtitleBorderSize"), borderSize},
+        {QStringLiteral("subtitleFont"), font},
+        {QStringLiteral("subtitlePosition"), position},
+        {QStringLiteral("subtitleShadowOffset"), shadowOffset},
+        {QStringLiteral("subtitleScale"), scale},
+        {QStringLiteral("subtitleBold"), bold},
+        {QStringLiteral("subtitleAssOverride"), assOverride},
+        {QStringLiteral("subtitleColor"), color},
+        {QStringLiteral("subtitleBorderColor"), borderColor},
+        {QStringLiteral("subtitleShadowColor"), shadowColor},
+        {QStringLiteral("secondarySubtitlePosition"), secondaryPosition},
+        {QStringLiteral("secondarySubtitleAssOverride"), secondaryAssOverride},
+    };
+}
+
+QVector<MpvOption> SubtitleStyle::toMpvOptions() const {
+    QVector<MpvOption> out;
+    appendOption(out, QStringLiteral("sub-font-size"), fontSize);
+    appendOption(out, QStringLiteral("sub-border-size"), borderSize);
+    if (!font.isEmpty()) appendOption(out, QStringLiteral("sub-font"), font);
+    appendOption(out, QStringLiteral("sub-pos"), position);
+    appendOption(out, QStringLiteral("sub-shadow-offset"), shadowOffset);
+    appendOption(out, QStringLiteral("sub-scale"), scale);
+    appendOption(out, QStringLiteral("sub-bold"),
+                 bold ? QStringLiteral("yes") : QStringLiteral("no"));
+    appendOption(out, QStringLiteral("sub-ass-override"), assOverride);
+    appendOption(out, QStringLiteral("sub-color"), toMpvColor(color));
+    appendOption(out, QStringLiteral("sub-border-color"),
+                 toMpvColor(borderColor));
+    appendOption(out, QStringLiteral("sub-shadow-color"),
+                 toMpvColor(shadowColor));
+    appendOption(out, QStringLiteral("secondary-sub-pos"), secondaryPosition);
+    appendOption(out, QStringLiteral("secondary-sub-ass-override"),
+                 secondaryAssOverride);
+    return out;
+}
+
 bool IntroSkipRange::isValid() const {
     return startSeconds >= 0.0 && endSeconds > startSeconds;
 }
@@ -216,6 +408,47 @@ IntroSkipRange introSkipRangeFromOptions(const QJsonObject& options) {
         options.value(QStringLiteral("introStartSeconds")).toDouble(-1.0),
         options.value(QStringLiteral("introEndSeconds")).toDouble(-1.0),
     };
+}
+
+IntroSkipRange introSkipRangeFromItem(const QJsonObject& item) {
+    IntroSkipRange range;
+    for (const QJsonValue& v : item.value(QStringLiteral("Chapters")).toArray()) {
+        const QJsonObject chapter = v.toObject();
+        const QString marker =
+            chapter.value(QStringLiteral("MarkerType")).toString().toLower();
+        const double seconds =
+            chapter.value(QStringLiteral("StartPositionTicks")).toDouble(-1.0) /
+            10000000.0;
+        if (seconds < 0.0) continue;
+        if (marker == QLatin1String("introstart")) {
+            range.startSeconds = seconds;
+        } else if (marker == QLatin1String("introend")) {
+            range.endSeconds = seconds;
+        }
+    }
+    return range;
+}
+
+SkipState evaluateSkipState(double position, double duration,
+                            double introStart, double introEnd,
+                            double outroStart, SkipMode mode,
+                            bool introHandled, bool outroHandled) {
+    // Positions within a quarter second before a range start count as inside
+    // so a seek landing exactly on the boundary still triggers.
+    constexpr double kEpsilon = 0.25;
+    if (mode == SkipMode::Off) return SkipState::None;
+    const bool countdown = mode == SkipMode::AutoSkip;
+    if (!introHandled && introStart >= 0.0 && introEnd > introStart &&
+        position >= introStart - kEpsilon && position < introEnd) {
+        return countdown ? SkipState::IntroCountdown : SkipState::IntroButton;
+    }
+    double outro = outroStart;
+    if (outro < -1.0 && duration > 0.0) outro = duration - (-outro - 1.0);
+    if (!outroHandled && outro >= 0.0 && duration > 0.0 &&
+        position >= outro - kEpsilon && position < duration) {
+        return countdown ? SkipState::OutroCountdown : SkipState::OutroButton;
+    }
+    return SkipState::None;
 }
 
 bool shouldSkipIntro(const IntroSkipRange& range, double positionSeconds,
@@ -246,6 +479,240 @@ QByteArray trackEventLine(const QString& eventName, int embyIndex) {
                             {QStringLiteral("emby_index"), embyIndex}};
     return QByteArrayLiteral("HILLS_MPV_EVENT:") +
            QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+}
+
+QByteArray itemChangedEventLine(const ItemChange& change) {
+    const QJsonObject event{
+        {QStringLiteral("event"), QStringLiteral("item-changed")},
+        {QStringLiteral("item_id"), change.itemId},
+        {QStringLiteral("media_source_id"), change.mediaSourceId},
+        {QStringLiteral("play_session_id"), change.playSessionId},
+        {QStringLiteral("play_method"), change.playMethod},
+        {QStringLiteral("run_time_ticks"),
+         static_cast<double>(change.runTimeTicks)},
+        {QStringLiteral("audio_index"), change.audioStreamIndex},
+        {QStringLiteral("subtitle_index"), change.subtitleStreamIndex},
+    };
+    return QByteArrayLiteral("HILLS_MPV_EVENT:") +
+           QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+}
+
+QByteArray settingsChangedEventLine(const QJsonObject& settings) {
+    const QJsonObject event{
+        {QStringLiteral("event"), QStringLiteral("settings-changed")},
+        {QStringLiteral("settings"), settings},
+    };
+    return QByteArrayLiteral("HILLS_MPV_EVENT:") +
+           QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+}
+
+QByteArray routeChangedEventLine(const QString& routeId, const QString& url) {
+    const QJsonObject event{
+        {QStringLiteral("event"), QStringLiteral("route-changed")},
+        {QStringLiteral("route_id"), routeId},
+        {QStringLiteral("url"), url},
+    };
+    return QByteArrayLiteral("HILLS_MPV_EVENT:") +
+           QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+}
+
+int playlistIndexOf(const QJsonArray& items, const QJsonObject& current) {
+    const QString id = current.value(QStringLiteral("Id")).toString();
+    if (!id.isEmpty()) {
+        for (int i = 0; i < items.size(); ++i) {
+            if (items.at(i).toObject().value(QStringLiteral("Id")).toString() ==
+                id) {
+                return i;
+            }
+        }
+    }
+    const QString seriesId =
+        current.value(QStringLiteral("SeriesId")).toString();
+    const QJsonValue season = current.value(QStringLiteral("ParentIndexNumber"));
+    const QJsonValue episode = current.value(QStringLiteral("IndexNumber"));
+    if (seriesId.isEmpty() || !season.isDouble() || !episode.isDouble()) {
+        return -1;
+    }
+    for (int i = 0; i < items.size(); ++i) {
+        const QJsonObject o = items.at(i).toObject();
+        if (o.value(QStringLiteral("SeriesId")).toString() == seriesId &&
+            o.value(QStringLiteral("ParentIndexNumber")) == season &&
+            o.value(QStringLiteral("IndexNumber")) == episode) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+namespace {
+
+QString episodeCode(const QJsonObject& item, bool padded) {
+    const QJsonValue season = item.value(QStringLiteral("ParentIndexNumber"));
+    const QJsonValue episode = item.value(QStringLiteral("IndexNumber"));
+    if (!season.isDouble() || !episode.isDouble()) return {};
+    if (padded) {
+        return QStringLiteral("S%1E%2")
+            .arg(season.toInt(), 2, 10, QLatin1Char('0'))
+            .arg(episode.toInt(), 2, 10, QLatin1Char('0'));
+    }
+    return QStringLiteral("S%1E%2").arg(season.toInt()).arg(episode.toInt());
+}
+
+} // namespace
+
+QString itemDisplayTitle(const QJsonObject& item) {
+    const QString name = item.value(QStringLiteral("Name")).toString();
+    const QString series = item.value(QStringLiteral("SeriesName")).toString();
+    if (item.value(QStringLiteral("Type")).toString() ==
+            QStringLiteral("Episode") &&
+        !series.isEmpty()) {
+        const QString code = episodeCode(item, true);
+        return code.isEmpty()
+                   ? QStringLiteral("%1 · %2").arg(series, name)
+                   : QStringLiteral("%1 · %2 %3").arg(series, code, name);
+    }
+    return name;
+}
+
+QString playlistRowTitle(const QJsonObject& item) {
+    const QString name = item.value(QStringLiteral("Name")).toString();
+    const QString code = episodeCode(item, false);
+    return code.isEmpty() ? name
+                          : QStringLiteral("%1 · %2").arg(code, name);
+}
+
+MediaSourceLabel mediaSourceLabel(const QJsonObject& source) {
+    MediaSourceLabel label;
+    label.title = source.value(QStringLiteral("Name")).toString();
+    if (label.title.isEmpty()) {
+        const QString path = source.value(QStringLiteral("Path")).toString();
+        const int slash = qMax(path.lastIndexOf(QLatin1Char('/')),
+                               path.lastIndexOf(QLatin1Char('\\')));
+        label.title = slash >= 0 ? path.mid(slash + 1) : path;
+    }
+    QStringList parts;
+    for (const QJsonValue& v :
+         source.value(QStringLiteral("MediaStreams")).toArray()) {
+        const QJsonObject stream = v.toObject();
+        if (stream.value(QStringLiteral("Type")).toString() !=
+            QStringLiteral("Video")) {
+            continue;
+        }
+        const int width = stream.value(QStringLiteral("Width")).toInt(0);
+        const int height = stream.value(QStringLiteral("Height")).toInt(0);
+        if (width > 0 && height > 0) {
+            parts << QStringLiteral("%1\u00D7%2").arg(width).arg(height);
+        }
+        const QString codec =
+            stream.value(QStringLiteral("Codec")).toString().toUpper();
+        if (!codec.isEmpty()) parts << codec;
+        const QString range =
+            stream.value(QStringLiteral("VideoRange")).toString();
+        if (!range.isEmpty() && range.compare(QStringLiteral("SDR"),
+                                              Qt::CaseInsensitive) != 0) {
+            parts << range;
+        }
+        break;
+    }
+    const double bitrate = source.value(QStringLiteral("Bitrate")).toDouble(0);
+    if (bitrate > 0) {
+        parts << QStringLiteral("%1 Mbps")
+                     .arg(bitrate / 1000000.0, 0, 'f', 1);
+    }
+    const double size = source.value(QStringLiteral("Size")).toDouble(0);
+    if (size > 0) {
+        parts << (size >= 1073741824.0
+                      ? QStringLiteral("%1 GB").arg(size / 1073741824.0, 0,
+                                                    'f', 1)
+                      : QStringLiteral("%1 MB").arg(size / 1048576.0, 0, 'f',
+                                                    0));
+    }
+    label.detail = parts.join(QStringLiteral(" \u00B7 "));
+    return label;
+}
+
+QJsonObject preferredMediaSource(const QJsonArray& sources,
+                                 const QString& rules) {
+    if (sources.isEmpty()) return {};
+    const QStringList keywords = rules.toLower().split(QLatin1Char(','));
+    for (QString keyword : keywords) {
+        keyword = keyword.trimmed();
+        if (keyword.isEmpty()) continue;
+        for (const QJsonValue& v : sources) {
+            const QJsonObject source = v.toObject();
+            const QString haystack =
+                (source.value(QStringLiteral("Name")).toString() +
+                 QLatin1Char(' ') +
+                 source.value(QStringLiteral("Path")).toString())
+                    .toLower();
+            if (haystack.contains(keyword)) return source;
+        }
+    }
+    return sources.first().toObject();
+}
+
+int preferredStreamIndex(const QJsonObject& mediaSource, const QString& type,
+                         const QString& language, int fallbackIndex,
+                         int excludeIndex) {
+    QVector<QJsonObject> streams;
+    for (const QJsonValue& v :
+         mediaSource.value(QStringLiteral("MediaStreams")).toArray()) {
+        const QJsonObject s = v.toObject();
+        if (s.value(QStringLiteral("Type")).toString() != type) continue;
+        if (excludeIndex >= 0 &&
+            s.value(QStringLiteral("Index")).toInt(-1) == excludeIndex) {
+            continue;
+        }
+        streams.push_back(s);
+    }
+    if (streams.isEmpty()) return -1;
+    const QString requested = language.trimmed().toLower();
+    if (!requested.isEmpty()) {
+        for (const QJsonObject& s : streams) {
+            const QString candidate =
+                s.value(QStringLiteral("Language")).toString().toLower();
+            if (candidate.isEmpty()) continue;
+            if (candidate == requested || candidate.startsWith(requested) ||
+                requested.startsWith(candidate)) {
+                return s.value(QStringLiteral("Index")).toInt(-1);
+            }
+        }
+    }
+    if (fallbackIndex >= 0) {
+        for (const QJsonObject& s : streams) {
+            if (s.value(QStringLiteral("Index")).toInt(-1) == fallbackIndex) {
+                return fallbackIndex;
+            }
+        }
+    }
+    for (const QJsonObject& s : streams) {
+        if (s.value(QStringLiteral("IsDefault")).toBool(false)) {
+            return s.value(QStringLiteral("Index")).toInt(-1);
+        }
+    }
+    return streams.first().value(QStringLiteral("Index")).toInt(-1);
+}
+
+InitialTrackSelection preferredTrackSelection(const QJsonObject& mediaSource,
+                                              const QJsonObject& options) {
+    InitialTrackSelection selection;
+    selection.audioStreamIndex = preferredStreamIndex(
+        mediaSource, QStringLiteral("Audio"),
+        options.value(QStringLiteral("preferredAudioLanguage")).toString(),
+        mediaSource.value(QStringLiteral("DefaultAudioStreamIndex")).toInt(-1));
+    selection.subtitleStreamIndex = preferredStreamIndex(
+        mediaSource, QStringLiteral("Subtitle"),
+        options.value(QStringLiteral("preferredSubtitleLanguage")).toString(),
+        mediaSource.value(QStringLiteral("DefaultSubtitleStreamIndex"))
+            .toInt(-1));
+    if (options.value(QStringLiteral("secondarySubtitles")).toBool(false)) {
+        selection.secondarySubtitleStreamIndex = preferredStreamIndex(
+            mediaSource, QStringLiteral("Subtitle"),
+            options.value(QStringLiteral("preferredSecondarySubtitleLanguage"))
+                .toString(),
+            -1, selection.subtitleStreamIndex);
+    }
+    return selection;
 }
 
 } // namespace seal

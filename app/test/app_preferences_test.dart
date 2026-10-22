@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sealplayer/app/app_preferences.dart';
+import 'package:sealplayer/app/backup.dart';
 
 void main() {
   group('AppPreferences', () {
@@ -27,7 +28,7 @@ void main() {
           rendererPreset: RendererPreset.quality,
           secondarySubtitles: true,
           preferredSecondarySubtitleLanguage: 'en',
-          skipIntro: true,
+          introSkipMode: IntroSkipMode.autoSkip,
           extraMpvOptions: 'deband=yes',
         ),
         network: NetworkPreferences(
@@ -37,6 +38,94 @@ void main() {
       );
       final decoded = AppPreferences.fromJson(original.toJson());
       expect(decoded.toJson(), original.toJson());
+    });
+
+    test('rendering policy round trips and reaches the player options', () {
+      const player = PlayerPreferences(
+        displayPriority: DisplayPriority.dolbyVision,
+        hdrPassthrough: HdrPassthrough.on,
+        doviSoftwareDecode: false,
+      );
+      final decoded = PlayerPreferences.fromJson(player.toJson());
+      expect(decoded.displayPriority, DisplayPriority.dolbyVision);
+      expect(decoded.hdrPassthrough, HdrPassthrough.on);
+      expect(decoded.doviSoftwareDecode, isFalse);
+
+      final options = player.toPlayerJson();
+      expect(options['displayPriority'], 'dovi');
+      expect(options['hdrPassthrough'], 'on');
+      expect(options['doviSoftwareDecode'], isFalse);
+
+      // Defaults: the player adapts to the display and keeps the Dolby Vision
+      // colour fix switched on.
+      const defaults = PlayerPreferences();
+      expect(defaults.displayPriority, DisplayPriority.auto);
+      expect(defaults.hdrPassthrough, HdrPassthrough.auto);
+      expect(defaults.doviSoftwareDecode, isTrue);
+      expect(defaults.toPlayerJson()['displayPriority'], 'auto');
+      expect(defaults.toPlayerJson()['hdrPassthrough'], 'auto');
+      expect(defaults.toPlayerJson()['doviSoftwareDecode'], isTrue);
+    });
+
+    test('legacy skipIntro boolean maps onto introSkipMode', () {
+      expect(
+        PlayerPreferences.fromJson({'skipIntro': true}).introSkipMode,
+        IntroSkipMode.autoSkip,
+      );
+      expect(
+        PlayerPreferences.fromJson({'skipIntro': false}).introSkipMode,
+        IntroSkipMode.showButton,
+      );
+      expect(
+        PlayerPreferences.fromJson({'introSkipMode': 'off'}).introSkipMode,
+        IntroSkipMode.off,
+      );
+      final options =
+          const PlayerPreferences(introSkipMode: IntroSkipMode.autoSkip)
+              .toPlayerJson();
+      expect(options['introSkipMode'], 'autoSkip');
+      expect(options['skipIntro'], isTrue);
+    });
+
+    test('subtitle style round trips and merges player-reported changes', () {
+      const style = SubtitleStyle(
+        font: 'Microsoft YaHei',
+        position: 90,
+        shadowOffset: 2,
+        scale: 1.2,
+        bold: true,
+        assOverride: 'yes',
+        color: '#FFFFFF00',
+        secondaryPosition: 5,
+        secondaryAssOverride: 'strip',
+      );
+      const player = PlayerPreferences(subtitleStyle: style);
+      final decoded = PlayerPreferences.fromJson(player.toJson());
+      expect(decoded.subtitleStyle.toJson(), style.toJson());
+
+      final options = player.toPlayerJson();
+      expect(options['onlineSubtitles'],
+          {'openSubtitlesApiKey': '', 'assrtToken': ''});
+      expect(options['subtitleFont'], 'Microsoft YaHei');
+      expect(options['subtitlePosition'], 90);
+      expect(options['subtitleScale'], 1.2);
+      expect(options['subtitleAssOverride'], 'yes');
+      expect(options['secondarySubtitleAssOverride'], 'strip');
+
+      // Player reports a subset of keys; unknown / invalid ones are ignored.
+      final merged = player.mergePlayerJson({
+        'subtitleFontSize': 55,
+        'subtitleBold': false,
+        'subtitleAssOverride': 'bogus',
+        'subtitlePosition': 120,
+        'hardwareDecode': 'no',
+      });
+      expect(merged.subtitleFontSize, 55);
+      expect(merged.subtitleStyle.bold, isFalse);
+      expect(merged.subtitleStyle.assOverride, 'yes');
+      expect(merged.subtitleStyle.position, 120);
+      expect(merged.subtitleStyle.font, 'Microsoft YaHei');
+      expect(merged.hardwareDecode, HardwareDecodeMode.autoSafe);
     });
   });
 
@@ -66,6 +155,92 @@ cache-secs=9999
 volume-max=130
 ''');
       expect(parsed, {'volume-max': '130'});
+    });
+  });
+
+  group('recommendFilter', () {
+    test('parses one entry per line, case-insensitively', () {
+      expect(
+        recommendFilterEntries(' R \r\nHorror\n\n  \nTV-MA'),
+        ['r', 'horror', 'tv-ma'],
+      );
+      expect(recommendFilterEntries(''), isEmpty);
+    });
+
+    test('matches official rating or any genre', () {
+      final entries = recommendFilterEntries('R\nHorror');
+      expect(
+        matchesRecommendFilter(entries, officialRating: 'r'),
+        isTrue,
+      );
+      expect(
+        matchesRecommendFilter(
+          entries,
+          officialRating: 'PG',
+          genres: const ['Drama', 'horror '],
+        ),
+        isTrue,
+      );
+      expect(
+        matchesRecommendFilter(
+          entries,
+          officialRating: 'PG',
+          genres: const ['Drama'],
+        ),
+        isFalse,
+      );
+      expect(matchesRecommendFilter(const [], officialRating: 'R'), isFalse);
+    });
+
+    test('round trips through JSON', () {
+      const original = AppPreferences(recommendFilter: 'R\nHorror');
+      final restored = AppPreferences.fromJson(original.toJson());
+      expect(restored.recommendFilter, 'R\nHorror');
+    });
+  });
+
+  group('backup', () {
+    test('round trips the WebDAV config and the settings switch', () {
+      const original = AppPreferences(
+        backupSettings: true,
+        backupWebDav: WebDavBackupConfig(
+          serverAddress: 'https://dav.test/dav',
+          username: 'u',
+          password: 'p',
+          filePath: '/x/y.json',
+        ),
+      );
+      final restored = AppPreferences.fromJson(original.toJson());
+      expect(restored.backupSettings, isTrue);
+      expect(restored.backupWebDav.serverAddress, 'https://dav.test/dav');
+      expect(restored.backupWebDav.username, 'u');
+      expect(restored.backupWebDav.password, 'p');
+      expect(restored.backupWebDav.filePath, '/x/y.json');
+      // Missing keys fall back to the defaults.
+      final defaults = AppPreferences.fromJson(const {});
+      expect(defaults.backupSettings, isFalse);
+      expect(defaults.backupWebDav.isConfigured, isFalse);
+      expect(
+          defaults.backupWebDav.filePath, WebDavBackupConfig.defaultFilePath);
+    });
+  });
+
+  group('onlineSubtitles', () {
+    test('credentials round trip and travel in playbackOptions', () {
+      const player = PlayerPreferences(
+        openSubtitlesApiKey: ' key-1 ',
+        assrtToken: 'tok',
+      );
+      final decoded = PlayerPreferences.fromJson(player.toJson());
+      expect(decoded.openSubtitlesApiKey, ' key-1 ');
+      expect(decoded.assrtToken, 'tok');
+      expect(player.toPlayerJson()['onlineSubtitles'], {
+        'openSubtitlesApiKey': ' key-1 ',
+        'assrtToken': 'tok',
+      });
+      // settings-changed never carries the credentials back; they stay.
+      expect(player.mergePlayerJson({'volume': 80}).assrtToken, 'tok');
+      expect(PlayerPreferences.fromJson(const {}).openSubtitlesApiKey, '');
     });
   });
 }

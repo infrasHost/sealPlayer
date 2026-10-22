@@ -121,6 +121,14 @@ class ProfileStore {
   Future<void> deleteToken(ServerProfile profile) =>
       _tokenStore.delete(profile.tokenKey);
 
+  /// Free-form secret kept in the secure store (e.g. the Trakt access token).
+  Future<String?> readSecret(String key) => _tokenStore.read(key);
+
+  Future<void> writeSecret(String key, String value) =>
+      _tokenStore.write(key, value);
+
+  Future<void> deleteSecret(String key) => _tokenStore.delete(key);
+
   Future<void> putCache(String key, Object value) => _cache.put(key, {
         'storedAt': _clock().toUtc().toIso8601String(),
         'value': value,

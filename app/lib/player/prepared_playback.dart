@@ -6,10 +6,18 @@ import '../emby/models/media_source_info.dart';
 import '../emby/models/media_stream.dart';
 
 class PreparedPlayback {
-  const PreparedPlayback({required this.item, required this.mediaSources});
+  const PreparedPlayback({
+    required this.item,
+    required this.mediaSources,
+    this.playSessionId,
+  });
 
   final BaseItem item;
   final List<MediaSourceInfo> mediaSources;
+
+  /// Play session the server opened for this item (live-TV channels open one
+  /// when the live stream is created).
+  final String? playSessionId;
 
   MediaSourceInfo source(String id) =>
       mediaSources.firstWhere((source) => source.id == id);

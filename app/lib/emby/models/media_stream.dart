@@ -21,6 +21,9 @@ class MediaStream {
     this.channels,
     this.height,
     this.width,
+    this.videoRange,
+    this.videoType,
+    this.profile,
   });
 
   /// Stream index within the media source. Used to build subtitle URLs and to
@@ -44,6 +47,16 @@ class MediaStream {
   final int? channels;
   final int? height;
   final int? width;
+
+  /// Dynamic range of a video stream: "SDR" / "HDR10" / "DV" / "HLG".
+  /// The player uses it to pick its rendering policy.
+  final String? videoRange;
+
+  /// Emby's video type, e.g. "HDR10" / "DolbyVision" / "SDR".
+  final String? videoType;
+
+  /// Codec profile, e.g. "Main 10" / "dvhe.05.06".
+  final String? profile;
 
   bool get isAudio => type == MediaStreamType.audio;
   bool get isSubtitle => type == MediaStreamType.subtitle;
@@ -78,6 +91,9 @@ class MediaStream {
       channels: (json['Channels'] as num?)?.toInt(),
       height: (json['Height'] as num?)?.toInt(),
       width: (json['Width'] as num?)?.toInt(),
+      videoRange: json['VideoRange'] as String?,
+      videoType: json['VideoType'] as String?,
+      profile: json['Profile'] as String?,
     );
   }
 
@@ -97,5 +113,8 @@ class MediaStream {
         if (channels != null) 'Channels': channels,
         if (height != null) 'Height': height,
         if (width != null) 'Width': width,
+        if (videoRange != null) 'VideoRange': videoRange,
+        if (videoType != null) 'VideoType': videoType,
+        if (profile != null) 'Profile': profile,
       };
 }

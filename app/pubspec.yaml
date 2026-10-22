@@ -37,8 +37,11 @@ dependencies:
   url_launcher: ^6.3.2
   file_picker: ^11.0.2
   intl: ^0.20.2
+  # @visibleForTesting on the player process handle (usable from plain Dart
+  # tools, unlike flutter/foundation).
+  meta: ^1.15.0
   package_info_plus: ^9.0.1
-
+  win32_registry: ^2.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

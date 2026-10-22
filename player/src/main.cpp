@@ -1,4 +1,5 @@
 #include "mpv_player.h"
+#include "playback_contract.h"
 #include "playback_session.h"
 #include "startup_data.h"
 #include "track_controller.h"
@@ -15,6 +16,7 @@
 #include <QTextStream>
 #include <QLocale>
 #include <QTranslator>
+#include <QUrl>
 
 #include <QWKQuick/qwkquickglobal.h>
 
@@ -63,8 +65,13 @@ int main(int argc, char* argv[]) {
         QStringLiteral("deviceId"),
         QStringLiteral("Stable device id (HKDF salt for decryption)."),
         QStringLiteral("id"));
+    QCommandLineOption danmakuFileOpt(
+        QStringLiteral("danmakuFile"),
+        QStringLiteral("Local dandanplay XML file to load on start."),
+        QStringLiteral("file"));
     parser.addOption(playbackDataOpt);
     parser.addOption(deviceIdOpt);
+    parser.addOption(danmakuFileOpt);
     parser.addHelpOption();
     parser.addVersionOption();
     parser.process(app);
@@ -105,10 +112,23 @@ int main(int argc, char* argv[]) {
         app.installTranslator(&translator);
     }
 
+    // The user's own mpv.conf (reference: 自定义 mpv.conf) has to be handed
+    // to mpv before the player object exists: mpv only parses config files
+    // while it initializes.
+    const QString configFile = mpvConfigIncludePath(startup.playbackOptions);
+    if (!configFile.isEmpty()) {
+        QTextStream(stderr) << "sealPlayer-player: including user mpv.conf: "
+                             << configFile << '\n';
+        MpvPlayer::setPendingConfigFile(configFile);
+    }
+
     // --- build the playback session (resolves the stream URL) ---------------
     auto* session = new PlaybackSession(startup, reporterScriptPath(), &app);
     if (!session->isValid()) {
         return fail(session->errorMessage());
+    }
+    if (!parser.value(danmakuFileOpt).isEmpty()) {
+        session->setDanmakuFile(parser.value(danmakuFileOpt));
     }
 
     // --- QML engine ---------------------------------------------------------

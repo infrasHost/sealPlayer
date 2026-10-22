@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../app/app_state.dart';
 import '../app/server_profile.dart';
+import '../emby/emby_client.dart';
 import '../l10n/app_localizations.dart';
 import 'theme.dart';
 
@@ -32,6 +33,15 @@ Future<void> showEditServerDialog(
     showDialog<void>(
       context: context,
       builder: (_) => _EditServerDialog(session: session),
+    );
+
+Future<void> showChangePasswordDialog(
+  BuildContext context,
+  ServerSession session,
+) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => _ChangePasswordDialog(session: session),
     );
 
 Future<bool> confirmRemoveServer(
@@ -170,8 +180,8 @@ class _ServerLoginDialogState extends State<_ServerLoginDialog> {
                               _isReconnect
                                   ? l10n.reconnectDescription
                                   : l10n.addServerDescription,
-                              style: const TextStyle(
-                                color: SealColors.textSecondary,
+                              style: TextStyle(
+                                color: context.seal.textSecondary,
                                 fontSize: 13,
                               ),
                             ),
@@ -261,8 +271,8 @@ class _ServerLoginDialogState extends State<_ServerLoginDialog> {
                       app.lastError!,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: SealColors.warning,
+                      style: TextStyle(
+                        color: context.seal.warning,
                         fontSize: 12,
                       ),
                     ),
@@ -315,6 +325,10 @@ class _EditServerDialogState extends State<_EditServerDialog> {
   late final TextEditingController _name;
   late final TextEditingController _note;
   String? _iconPath;
+  bool _isPrivate = false;
+  // One (name, url) controller pair per extra route, in list order.
+  final List<(String, TextEditingController, TextEditingController)> _routes =
+      [];
 
   @override
   void initState() {
@@ -322,14 +336,49 @@ class _EditServerDialogState extends State<_EditServerDialog> {
     _name = TextEditingController(text: widget.session.profile.displayName);
     _note = TextEditingController(text: widget.session.profile.note);
     _iconPath = widget.session.profile.iconPath;
+    _isPrivate = widget.session.profile.isPrivate;
+    for (final route in widget.session.profile.routes) {
+      _routes.add((
+        route.id,
+        TextEditingController(text: route.name),
+        TextEditingController(text: route.url),
+      ));
+    }
   }
 
   @override
   void dispose() {
     _name.dispose();
     _note.dispose();
+    for (final (_, name, url) in _routes) {
+      name.dispose();
+      url.dispose();
+    }
     super.dispose();
   }
+
+  void _addRoute() => setState(() => _routes.add((
+        ServerRoute.generateId(),
+        TextEditingController(),
+        TextEditingController(),
+      )));
+
+  void _removeRoute(int index) => setState(() {
+        final (_, name, url) = _routes.removeAt(index);
+        name.dispose();
+        url.dispose();
+      });
+
+  /// Routes with a usable URL; blank rows are dropped.
+  List<ServerRoute> _collectRoutes() => [
+        for (final (id, name, url) in _routes)
+          if (url.text.trim().isNotEmpty)
+            ServerRoute(
+              id: id,
+              name: name.text.trim(),
+              url: AppState.normalizeServerUrl(url.text),
+            ),
+      ];
 
   Future<void> _pickIcon() async {
     final result = await FilePicker.pickFiles(type: FileType.image);
@@ -347,6 +396,8 @@ class _EditServerDialogState extends State<_EditServerDialog> {
             note: _note.text.trim(),
             iconPath: _iconPath,
             clearIcon: _iconPath == null,
+            routes: _collectRoutes(),
+            isPrivate: _isPrivate,
           ),
         );
     if (mounted) Navigator.pop(context);
@@ -396,6 +447,65 @@ class _EditServerDialogState extends State<_EditServerDialog> {
               maxLines: 3,
               decoration: InputDecoration(labelText: l10n.note),
             ),
+            const SizedBox(height: SealSpace.sm),
+            SwitchListTile(
+              key: const ValueKey('server-private'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.privateServer),
+              subtitle: Text(l10n.privateServerDescription),
+              value: _isPrivate,
+              onChanged: (value) => setState(() => _isPrivate = value),
+            ),
+            const SizedBox(height: SealSpace.sm),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.serverRoutes,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                TextButton.icon(
+                  key: const ValueKey('add-route'),
+                  onPressed: _addRoute,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(l10n.addRoute),
+                ),
+              ],
+            ),
+            Text(
+              l10n.serverRoutesDescription,
+              style: TextStyle(color: context.seal.textSecondary, fontSize: 12),
+            ),
+            for (var i = 0; i < _routes.length; i++) ...[
+              const SizedBox(height: SealSpace.sm),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 120,
+                    child: TextField(
+                      controller: _routes[i].$2,
+                      decoration: InputDecoration(labelText: l10n.routeName),
+                    ),
+                  ),
+                  const SizedBox(width: SealSpace.sm),
+                  Expanded(
+                    child: TextField(
+                      controller: _routes[i].$3,
+                      decoration: const InputDecoration(
+                        labelText: 'URL',
+                        hintText: 'http://192.168.1.10:8096',
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.remove,
+                    onPressed: () => _removeRoute(i),
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -405,6 +515,128 @@ class _EditServerDialogState extends State<_EditServerDialog> {
           child: Text(l10n.cancel),
         ),
         FilledButton(onPressed: _save, child: Text(l10n.save)),
+      ],
+    );
+  }
+}
+
+/// Current / new / confirm password → `POST /Users/{Id}/Password`.
+class _ChangePasswordDialog extends StatefulWidget {
+  const _ChangePasswordDialog({required this.session});
+
+  final ServerSession session;
+
+  @override
+  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+  final _current = TextEditingController();
+  final _next = TextEditingController();
+  final _confirm = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final l10n = AppLocalizations.of(context);
+    if (_next.text != _confirm.text) {
+      setState(() => _error = l10n.passwordMismatch);
+      return;
+    }
+    final client = widget.session.client;
+    if (client == null) {
+      setState(() => _error = l10n.offline);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await client.changePassword(
+        currentPassword: _current.text,
+        newPassword: _next.text,
+      );
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(l10n.passwordChanged)));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = error is EmbyApiException &&
+                (error.statusCode == 401 || error.statusCode == 403)
+            ? l10n.passwordCurrentWrong
+            : error.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.changePassword),
+      content: SizedBox(
+        width: 400,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '${widget.session.profile.username} · '
+              '${widget.session.profile.displayName}',
+              style: TextStyle(color: context.seal.textSecondary),
+            ),
+            const SizedBox(height: SealSpace.lg),
+            TextField(
+              key: const ValueKey('password-current'),
+              controller: _current,
+              obscureText: true,
+              autofocus: true,
+              decoration: InputDecoration(labelText: l10n.currentPassword),
+            ),
+            const SizedBox(height: SealSpace.md),
+            TextField(
+              key: const ValueKey('password-new'),
+              controller: _next,
+              obscureText: true,
+              decoration: InputDecoration(labelText: l10n.newPassword),
+            ),
+            const SizedBox(height: SealSpace.md),
+            TextField(
+              key: const ValueKey('password-confirm'),
+              controller: _confirm,
+              obscureText: true,
+              onSubmitted: (_) => _busy ? null : _submit(),
+              decoration: InputDecoration(labelText: l10n.confirmPassword),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: SealSpace.md),
+              Text(_error!, style: TextStyle(color: context.seal.warning)),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('password-submit'),
+          onPressed: _busy ? null : _submit,
+          child: Text(l10n.save),
+        ),
       ],
     );
   }

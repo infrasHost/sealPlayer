@@ -1,9 +1,15 @@
+#include "danmaku_contract.h"
 #include "emby_stream.h"
+#include "online_subtitle_contract.h"
 #include "playback_contract.h"
+#include "playlist_model.h"
+#include "render_contract.h"
 #include "startup_data.h"
 
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QTemporaryDir>
 #include <QtTest>
 
 using namespace seal;
@@ -45,6 +51,20 @@ private slots:
     void mapsStructuredOptionsAndBlocksProtectedCustomOptions();
     void introRangeUsesHalfOpenBoundsAndOnlySkipsOnce();
     void dualSubtitleSelectionAndTrackEventsRemainDistinct();
+    void playlistLocatesCurrentByIdThenByEpisodeNumbers();
+    void preferredSourceAndTracksFollowShellRules();
+    void itemChangedEventCarriesSessionIdentifiers();
+    void introRangeAndTitlesComeFromItemDto();
+    void skipStateFollowsRangesAndMode();
+    void onlineSubtitleParsersFollowProviderApis();
+    void danmakuXmlRoundTripsAndParses();
+    void danmakuApiParsersFollowDandanplayFormat();
+    void danmakuSettingsClampAndPersist();
+    void renderPolicyDetectsDynamicRangeAndMapsToMpvOptions();
+    void mpvConfigIsIncludedOnlyWhenTheFileExists();
+    void diskCacheMapsToMpvOptions();
+    void directLinkPolicyChoosesStrmAndLiveChannelUrls();
+    void theAuthTokenIsOnlySentToTheEmbyServer();
 };
 
 void PlaybackContractTest::startupParsesPlaybackOptions() {
@@ -94,6 +114,8 @@ void PlaybackContractTest::mapsStructuredOptionsAndBlocksProtectedCustomOptions(
          QStringLiteral("X-Emby-Token: stolen")},
         {QStringLiteral("input-ipc-server"), QStringLiteral("pipe")},
         {QStringLiteral("volume-max"), QStringLiteral("130")},
+        {QStringLiteral("cache-on-disk"), QStringLiteral("yes")},
+        {QStringLiteral("demuxer-cache-dir"), QStringLiteral("C:/evil")},
     };
     const QJsonObject options{
         {QStringLiteral("hardwareDecode"), QStringLiteral("d3d11va-copy")},
@@ -128,6 +150,42 @@ void PlaybackContractTest::mapsStructuredOptionsAndBlocksProtectedCustomOptions(
     QCOMPARE(optionCount(mapped, QStringLiteral("scripts")), 0);
     QCOMPARE(optionCount(mapped, QStringLiteral("http-header-fields")), 0);
     QCOMPARE(optionCount(mapped, QStringLiteral("input-ipc-server")), 0);
+    // The disk cache is a structured setting: the user cannot turn it on or
+    // redirect it.
+    QCOMPARE(lastOptionValue(mapped, QStringLiteral("cache-on-disk")).toString(),
+             QStringLiteral("no"));
+    QCOMPARE(optionCount(mapped, QStringLiteral("demuxer-cache-dir")), 0);
+    QCOMPARE(optionCount(mapped, QStringLiteral("sub-fonts-dir")), 0);
+    QCOMPARE(lastOptionValue(
+                 buildPlaybackMpvOptions(QJsonObject{
+                     {QStringLiteral("subFontsDir"),
+                      QStringLiteral("C:/Users/me/AppData/sealPlayer/fonts")}}),
+                 QStringLiteral("sub-fonts-dir"))
+                 .toString(),
+             QStringLiteral("C:/Users/me/AppData/sealPlayer/fonts"));
+    // Logging is quiet by default and never writes a file.
+    QCOMPARE(lastOptionValue(mapped, QStringLiteral("msg-level")).toString(),
+             QStringLiteral("all=warn"));
+    QCOMPARE(optionCount(mapped, QStringLiteral("log-file")), 0);
+
+    // Shell-enabled debug log: one file per launch under logDir.
+    const QVector<MpvOption> logged = buildPlaybackMpvOptions(QJsonObject{
+        {QStringLiteral("mpvLogEnabled"), true},
+        {QStringLiteral("logDir"), QStringLiteral("C:/logs/player")},
+    });
+    QCOMPARE(lastOptionValue(logged, QStringLiteral("msg-level")).toString(),
+             QStringLiteral("all=debug"));
+    QVERIFY(lastOptionValue(logged, QStringLiteral("log-file"))
+                .toString()
+                .startsWith(QStringLiteral("C:/logs/player/")));
+    QCOMPARE(mpvLogFilePath(QStringLiteral("C:/logs/player"),
+                            QDateTime(QDate(2026, 9, 14), QTime(6, 5, 4))),
+             QStringLiteral("C:/logs/player/26-09-14_06-05-04.log"));
+    // Enabled without a directory: level only.
+    QCOMPARE(optionCount(buildPlaybackMpvOptions(QJsonObject{
+                             {QStringLiteral("mpvLogEnabled"), true}}),
+                         QStringLiteral("log-file")),
+             0);
 }
 
 void PlaybackContractTest::introRangeUsesHalfOpenBoundsAndOnlySkipsOnce() {
@@ -191,6 +249,913 @@ void PlaybackContractTest::dualSubtitleSelectionAndTrackEventsRemainDistinct() {
     QCOMPARE(secondary.value(QStringLiteral("emby_index")).toInt(), 5);
 }
 
+namespace {
+
+QJsonObject episode(const QString& id, int season, int number,
+                    const QString& name = QStringLiteral("Ep")) {
+    return QJsonObject{
+        {QStringLiteral("Id"), id},
+        {QStringLiteral("Name"), name},
+        {QStringLiteral("Type"), QStringLiteral("Episode")},
+        {QStringLiteral("SeriesId"), QStringLiteral("series")},
+        {QStringLiteral("SeriesName"), QStringLiteral("Show")},
+        {QStringLiteral("ParentIndexNumber"), season},
+        {QStringLiteral("IndexNumber"), number},
+        {QStringLiteral("RunTimeTicks"), 25200000000.0},
+    };
+}
+
+} // namespace
+
+void PlaybackContractTest::playlistLocatesCurrentByIdThenByEpisodeNumbers() {
+    const QJsonArray items{episode(QStringLiteral("a"), 1, 1),
+                           episode(QStringLiteral("b"), 1, 2),
+                           episode(QStringLiteral("c"), 2, 1)};
+    QCOMPARE(playlistIndexOf(items, episode(QStringLiteral("b"), 9, 9)), 1);
+    // Unknown id falls back to series/season/episode numbers (a refreshed
+    // list from the server vs. the stub synthesized from the payload).
+    QCOMPARE(playlistIndexOf(items, episode(QStringLiteral("zzz"), 2, 1)), 2);
+    QCOMPARE(playlistIndexOf(items, episode(QStringLiteral("zzz"), 3, 1)), -1);
+    QCOMPARE(playlistIndexOf(items, QJsonObject{}), -1);
+
+    PlaylistModel model;
+    model.setItems(items);
+    model.setCurrentItem(episode(QStringLiteral("b"), 1, 2));
+    QCOMPARE(model.count(), 3);
+    QCOMPARE(model.currentIndex(), 1);
+    QVERIFY(model.hasNext());
+    QVERIFY(model.hasPrevious());
+    QCOMPARE(model.itemAt(model.currentIndex() + 1)
+                 .value(QStringLiteral("Id"))
+                 .toString(),
+             QStringLiteral("c"));
+    QCOMPARE(model.data(model.index(1), PlaylistModel::TitleRole).toString(),
+             QStringLiteral("S1E2 \u00B7 Ep"));
+    QCOMPARE(model.data(model.index(1), PlaylistModel::RuntimeRole).toString(),
+             QStringLiteral("42 min"));
+    QVERIFY(model.data(model.index(1), PlaylistModel::IsCurrentRole).toBool());
+    QVERIFY(!model.data(model.index(0), PlaylistModel::IsCurrentRole).toBool());
+
+    // Replacing the list (server refresh) keeps the playing episode current.
+    model.setItems(QJsonArray{episode(QStringLiteral("x"), 1, 1),
+                              episode(QStringLiteral("y"), 1, 2),
+                              episode(QStringLiteral("z"), 1, 3)});
+    QCOMPARE(model.currentIndex(), 1);
+    model.setCurrentItem(episode(QStringLiteral("z"), 1, 3));
+    QVERIFY(!model.hasNext());
+    QVERIFY(model.hasPrevious());
+}
+
+void PlaybackContractTest::preferredSourceAndTracksFollowShellRules() {
+    const QJsonArray sources{
+        QJsonObject{{QStringLiteral("Id"), QStringLiteral("s1")},
+                    {QStringLiteral("Name"), QStringLiteral("1080p WEB")},
+                    {QStringLiteral("Path"), QStringLiteral("/a/b.mkv")}},
+        QJsonObject{{QStringLiteral("Id"), QStringLiteral("s2")},
+                    {QStringLiteral("Name"), QStringLiteral("2160p HDR")},
+                    {QStringLiteral("Path"), QStringLiteral("/a/4k.mkv")}},
+    };
+    QCOMPARE(preferredMediaSource(sources, QStringLiteral("remux, 4K"))
+                 .value(QStringLiteral("Id"))
+                 .toString(),
+             QStringLiteral("s2"));
+    QCOMPARE(preferredMediaSource(sources, QString())
+                 .value(QStringLiteral("Id"))
+                 .toString(),
+             QStringLiteral("s1"));
+    QVERIFY(preferredMediaSource(QJsonArray{}, QStringLiteral("x")).isEmpty());
+
+    const MediaSourceLabel label = mediaSourceLabel(QJsonObject{
+        {QStringLiteral("Path"), QStringLiteral("D:/media/Film.2160p.mkv")},
+        {QStringLiteral("Bitrate"), 12345678},
+        {QStringLiteral("Size"), 4831838208.0},
+        {QStringLiteral("MediaStreams"),
+         QJsonArray{QJsonObject{{QStringLiteral("Type"), QStringLiteral("Video")},
+                                {QStringLiteral("Width"), 3840},
+                                {QStringLiteral("Height"), 2160},
+                                {QStringLiteral("Codec"), QStringLiteral("hevc")},
+                                {QStringLiteral("VideoRange"), QStringLiteral("HDR")}}}},
+    });
+    QCOMPARE(label.title, QStringLiteral("Film.2160p.mkv"));
+    QCOMPARE(label.detail,
+             QStringLiteral("3840×2160 · HEVC · HDR · 12.3 Mbps · 4.5 GB"));
+
+    const QJsonObject source{
+        {QStringLiteral("DefaultAudioStreamIndex"), 2},
+        {QStringLiteral("DefaultSubtitleStreamIndex"), 3},
+        {QStringLiteral("MediaStreams"),
+         QJsonArray{
+             QJsonObject{{QStringLiteral("Index"), 0},
+                         {QStringLiteral("Type"), QStringLiteral("Video")}},
+             QJsonObject{{QStringLiteral("Index"), 1},
+                         {QStringLiteral("Type"), QStringLiteral("Audio")},
+                         {QStringLiteral("Language"), QStringLiteral("jpn")}},
+             QJsonObject{{QStringLiteral("Index"), 2},
+                         {QStringLiteral("Type"), QStringLiteral("Audio")},
+                         {QStringLiteral("Language"), QStringLiteral("eng")},
+                         {QStringLiteral("IsDefault"), true}},
+             QJsonObject{{QStringLiteral("Index"), 3},
+                         {QStringLiteral("Type"), QStringLiteral("Subtitle")},
+                         {QStringLiteral("Language"), QStringLiteral("eng")}},
+             QJsonObject{{QStringLiteral("Index"), 4},
+                         {QStringLiteral("Type"), QStringLiteral("Subtitle")},
+                         {QStringLiteral("Language"), QStringLiteral("chi")}},
+             QJsonObject{{QStringLiteral("Index"), 5},
+                         {QStringLiteral("Type"), QStringLiteral("Subtitle")},
+                         {QStringLiteral("Language"), QStringLiteral("zho")}},
+         }},
+    };
+    const InitialTrackSelection selection = preferredTrackSelection(
+        source, QJsonObject{
+                    {QStringLiteral("preferredAudioLanguage"),
+                     QStringLiteral("jp")},
+                    {QStringLiteral("preferredSubtitleLanguage"),
+                     QStringLiteral("chi")},
+                    {QStringLiteral("secondarySubtitles"), true},
+                    {QStringLiteral("preferredSecondarySubtitleLanguage"),
+                     QStringLiteral("en")},
+                });
+    QCOMPARE(selection.audioStreamIndex, 1);   // "jpn" starts with "jp"
+    QCOMPARE(selection.subtitleStreamIndex, 4);
+    QCOMPARE(selection.secondarySubtitleStreamIndex, 3);
+
+    // No language preference → source defaults; unknown language → default.
+    const InitialTrackSelection defaults =
+        preferredTrackSelection(source, QJsonObject{});
+    QCOMPARE(defaults.audioStreamIndex, 2);
+    QCOMPARE(defaults.subtitleStreamIndex, 3);
+    QCOMPARE(defaults.secondarySubtitleStreamIndex, -1);
+    QCOMPARE(preferredStreamIndex(source, QStringLiteral("Audio"),
+                                  QStringLiteral("kor"), -1),
+             2); // IsDefault wins when nothing matches
+    QCOMPARE(preferredStreamIndex(QJsonObject{}, QStringLiteral("Audio"),
+                                  QStringLiteral("eng"), 7),
+             -1);
+}
+
+void PlaybackContractTest::itemChangedEventCarriesSessionIdentifiers() {
+    ItemChange change;
+    change.itemId = QStringLiteral("ep2");
+    change.mediaSourceId = QStringLiteral("src2");
+    change.playSessionId = QStringLiteral("ps2");
+    change.playMethod = QStringLiteral("DirectPlay");
+    change.runTimeTicks = 12000000000LL;
+    change.audioStreamIndex = 1;
+    change.subtitleStreamIndex = -1;
+    const QJsonObject event = decodeTrackEvent(itemChangedEventLine(change));
+    QCOMPARE(event.value(QStringLiteral("event")).toString(),
+             QStringLiteral("item-changed"));
+    QCOMPARE(event.value(QStringLiteral("item_id")).toString(),
+             QStringLiteral("ep2"));
+    QCOMPARE(event.value(QStringLiteral("media_source_id")).toString(),
+             QStringLiteral("src2"));
+    QCOMPARE(event.value(QStringLiteral("play_session_id")).toString(),
+             QStringLiteral("ps2"));
+    QCOMPARE(event.value(QStringLiteral("play_method")).toString(),
+             QStringLiteral("DirectPlay"));
+    QCOMPARE(static_cast<qint64>(
+                 event.value(QStringLiteral("run_time_ticks")).toDouble()),
+             12000000000LL);
+    QCOMPARE(event.value(QStringLiteral("audio_index")).toInt(), 1);
+    QCOMPARE(event.value(QStringLiteral("subtitle_index")).toInt(), -1);
+
+    const QJsonObject route = decodeTrackEvent(routeChangedEventLine(
+        QStringLiteral("lan"), QStringLiteral("http://10.0.0.2:8096")));
+    QCOMPARE(route.value(QStringLiteral("event")).toString(),
+             QStringLiteral("route-changed"));
+    QCOMPARE(route.value(QStringLiteral("route_id")).toString(),
+             QStringLiteral("lan"));
+    QCOMPARE(route.value(QStringLiteral("url")).toString(),
+             QStringLiteral("http://10.0.0.2:8096"));
+
+    // Startup carries the route list and the selected id.
+    const StartupData routed = StartupData::parse(QString::fromUtf8(R"json(
+{"playerConfig": {"embyServerUrl": "http://10.0.0.2:8096", "embyUserId": "u",
+  "accessToken": "t", "deviceId": "d",
+  "serverRoutes": [{"id": "", "name": "", "url": "http://main"},
+                   {"id": "lan", "name": "LAN", "url": "http://10.0.0.2:8096"}],
+  "selectedRouteId": "lan"},
+ "playbackData": {"ItemId": "i", "MediaSourceId": "s", "MediaSources": []},
+ "playbackOptions": {}})json"));
+    QCOMPARE(routed.config.serverRoutes.size(), 2);
+    QCOMPARE(routed.config.selectedRouteId, QStringLiteral("lan"));
+}
+
+void PlaybackContractTest::introRangeAndTitlesComeFromItemDto() {
+    QJsonObject item = episode(QStringLiteral("e"), 1, 2, QStringLiteral("Pilot"));
+    item.insert(QStringLiteral("Chapters"),
+                QJsonArray{
+                    QJsonObject{{QStringLiteral("Name"), QStringLiteral("Intro")},
+                                {QStringLiteral("MarkerType"),
+                                 QStringLiteral("IntroStart")},
+                                {QStringLiteral("StartPositionTicks"),
+                                 300000000.0}},
+                    QJsonObject{{QStringLiteral("MarkerType"),
+                                 QStringLiteral("IntroEnd")},
+                                {QStringLiteral("StartPositionTicks"),
+                                 900000000.0}},
+                });
+    const IntroSkipRange range = introSkipRangeFromItem(item);
+    QVERIFY(range.isValid());
+    QCOMPARE(range.startSeconds, 30.0);
+    QCOMPARE(range.endSeconds, 90.0);
+    QVERIFY(!introSkipRangeFromItem(QJsonObject{}).isValid());
+
+    QCOMPARE(itemDisplayTitle(item),
+             QStringLiteral("Show \u00B7 S01E02 Pilot"));
+    QCOMPARE(playlistRowTitle(item), QStringLiteral("S1E2 \u00B7 Pilot"));
+    QCOMPARE(itemDisplayTitle(QJsonObject{{QStringLiteral("Name"),
+                                           QStringLiteral("Film")},
+                                          {QStringLiteral("Type"),
+                                           QStringLiteral("Movie")}}),
+             QStringLiteral("Film"));
+
+    // StartupData surfaces the shipped episodes and device profile.
+    const StartupData startup = StartupData::parse(QString::fromUtf8(R"json(
+{
+  "playerConfig": {"embyServerUrl": "https://s", "embyUserId": "u",
+                   "accessToken": "t", "deviceId": "d",
+                   "deviceProfile": {"MaxStreamingBitrate": 120000000}},
+  "playbackData": {"ItemId": "e", "MediaSourceId": "m",
+                   "MediaSources": [{"Id": "m"}],
+                   "Episodes": [{"Id": "e"}, {"Id": "f"}]}
+}
+)json"));
+    QCOMPARE(startup.episodes().size(), 2);
+    QCOMPARE(startup.config.deviceProfile
+                 .value(QStringLiteral("MaxStreamingBitrate"))
+                 .toInt(),
+             120000000);
+}
+
+void PlaybackContractTest::skipStateFollowsRangesAndMode() {
+    using M = SkipMode;
+    using S = SkipState;
+    // Intro 30–90 s, outro from 1300 s of a 1400 s file (manual encoding is
+    // -(N+1) = -101 for a 100 s outro).
+    QCOMPARE(evaluateSkipState(10, 1400, 30, 90, -101, M::ShowButton, false, false),
+             S::None);
+    QCOMPARE(evaluateSkipState(30, 1400, 30, 90, -101, M::ShowButton, false, false),
+             S::IntroButton);
+    QCOMPARE(evaluateSkipState(60, 1400, 30, 90, -101, M::AutoSkip, false, false),
+             S::IntroCountdown);
+    QCOMPARE(evaluateSkipState(60, 1400, 30, 90, -101, M::AutoSkip, true, false),
+             S::None); // already skipped / cancelled
+    QCOMPARE(evaluateSkipState(90, 1400, 30, 90, -101, M::ShowButton, false, false),
+             S::None); // half-open [start, end)
+    QCOMPARE(evaluateSkipState(1300, 1400, 30, 90, -101, M::ShowButton, false, false),
+             S::OutroButton);
+    QCOMPARE(evaluateSkipState(1350, 1400, 30, 90, -101, M::AutoSkip, false, true),
+             S::None);
+    // Server CreditsStart marker is an absolute position.
+    QCOMPARE(evaluateSkipState(1320, 1400, -1, -1, 1310, M::AutoSkip, false, false),
+             S::OutroCountdown);
+    QCOMPARE(evaluateSkipState(60, 1400, 30, 90, 1310, M::Off, false, false),
+             S::None);
+    // Unknown duration: outro cannot resolve, intro still can.
+    QCOMPARE(evaluateSkipState(60, 0, 30, 90, -101, M::ShowButton, false, false),
+             S::IntroButton);
+    QCOMPARE(evaluateSkipState(60, 0, -1, -1, -101, M::ShowButton, false, false),
+             S::None);
+}
+
+void PlaybackContractTest::onlineSubtitleParsersFollowProviderApis() {
+    // --- OpenSubtitles REST v1: GET /api/v1/subtitles ------------------------
+    const QJsonObject osBody = QJsonDocument::fromJson(R"json({
+      "total_pages": 3, "page": 1, "per_page": 60, "total_count": 120,
+      "data": [
+        {"id": "9000", "type": "subtitle", "attributes": {
+           "subtitle_id": "9000", "language": "zh-CN", "download_count": 321,
+           "format": "srt", "release": "Show.S01E02.1080p.WEB", "comments": "synced",
+           "feature_details": {"title": "Show", "year": 2020, "season_number": 1,
+                               "episode_number": 2, "parent_title": "Show"},
+           "related_links": [{"label": "All subtitles", "url": "https://x",
+                              "img_url": "https://img/poster.jpg"}],
+           "files": [{"file_id": 12345, "cd_number": 1, "file_name": "show.srt"}]}},
+        {"id": "9001", "type": "subtitle", "attributes": {
+           "language": "en", "format": "srt", "files": []}}
+      ]})json").object();
+    const OnlineSubtitleSearchPage os = parseOpenSubtitlesSearch(osBody);
+    QVERIFY(os.error.isEmpty());
+    QCOMPARE(os.results.size(), 1); // the row without files is skipped
+    QCOMPARE(os.results[0].provider, 0);
+    QCOMPARE(os.results[0].id, QStringLiteral("9000"));
+    QCOMPARE(os.results[0].title, QStringLiteral("Show.S01E02.1080p.WEB"));
+    QCOMPARE(os.results[0].comments, QStringLiteral("synced"));
+    QCOMPARE(os.results[0].subtitleFormat, QStringLiteral("srt"));
+    QCOMPARE(os.results[0].language, QStringLiteral("zh-CN"));
+    QCOMPARE(os.results[0].downloadCount, 321);
+    QCOMPARE(os.results[0].imageUrl, QStringLiteral("https://img/poster.jpg"));
+    QCOMPARE(os.results[0].files.size(), 1);
+    QCOMPARE(os.results[0].files[0].id, QStringLiteral("12345"));
+    QCOMPARE(os.results[0].files[0].fileName, QStringLiteral("show.srt"));
+    QVERIFY(os.hasMore);
+    // An API error body carries `message` and no `data`.
+    const OnlineSubtitleSearchPage osError = parseOpenSubtitlesSearch(
+        QJsonObject{{QStringLiteral("message"), QStringLiteral("You cannot consume this service")}});
+    QCOMPARE(osError.error, QStringLiteral("You cannot consume this service"));
+    QVERIFY(osError.results.isEmpty());
+
+    // POST /api/v1/download
+    const OnlineSubtitleDownloadLink link = parseOpenSubtitlesDownload(
+        QJsonDocument::fromJson(R"json({"link": "https://dl/x.srt", "file_name": "x.srt",
+                                       "requests": 1, "remaining": 4})json").object());
+    QCOMPARE(link.link, QStringLiteral("https://dl/x.srt"));
+    QCOMPARE(link.fileName, QStringLiteral("x.srt"));
+    QVERIFY(link.error.isEmpty());
+    const OnlineSubtitleDownloadLink quota = parseOpenSubtitlesDownload(
+        QJsonDocument::fromJson(R"json({"message": "You have downloaded your allowed 5 subtitles"})json").object());
+    QVERIFY(quota.link.isEmpty());
+    QCOMPARE(quota.error, QStringLiteral("You have downloaded your allowed 5 subtitles"));
+
+    // --- ASSRT: GET /v1/sub/search -------------------------------------------
+    const QJsonObject assrtBody = QJsonDocument::fromJson(R"json({
+      "status": 0, "sub": {"action": "search", "keyword": "big", "result": "succeed",
+        "subs": [
+          {"native_name": "老大哥（美版） 第17季第26集/Big Brother US S17E26",
+           "videoname": "big.brother.us.s17e26.720p.hdtv.x264-bajskorv", "revision": 0,
+           "subtype": "VobSub", "upload_time": "2015-08-21 22:11:00", "vote_score": 0,
+           "id": 594897, "release_site": "人人影视YYeTs",
+           "lang": {"langlist": {"langdou": true, "langkor": true}, "desc": "韩  双语"}},
+          {"native_name": "x", "id": 594867, "subtype": "Subrip(srt)", "lang": {"desc": "双语"}}
+        ]}})json").object();
+    const OnlineSubtitleSearchPage assrt = parseAssrtSearch(assrtBody, 2);
+    QVERIFY(assrt.error.isEmpty());
+    QCOMPARE(assrt.results.size(), 2);
+    QCOMPARE(assrt.results[0].provider, 1);
+    QCOMPARE(assrt.results[0].id, QStringLiteral("594897"));
+    QCOMPARE(assrt.results[0].title,
+             QString::fromUtf8("老大哥（美版） 第17季第26集/Big Brother US S17E26"));
+    QCOMPARE(assrt.results[0].comments,
+             QStringLiteral("big.brother.us.s17e26.720p.hdtv.x264-bajskorv"));
+    QCOMPARE(assrt.results[0].subtitleFormat, QStringLiteral("VobSub"));
+    QCOMPARE(assrt.results[0].language, QString::fromUtf8("韩 双语"));
+    QVERIFY(assrt.results[0].files.isEmpty()); // files come from /sub/detail
+    QVERIFY(assrt.hasMore);                     // a full page
+    QVERIFY(!parseAssrtSearch(assrtBody, 15).hasMore);
+    // Non-zero status is an API error (documented codes get a message).
+    const OnlineSubtitleSearchPage assrtQuota = parseAssrtSearch(
+        QJsonObject{{QStringLiteral("status"), 30900}}, 15);
+    QCOMPARE(assrtQuota.error, QStringLiteral("ASSRT request quota exceeded"));
+    QCOMPARE(parseAssrtSearch(QJsonObject{{QStringLiteral("status"), 101}}, 15).error,
+             QStringLiteral("keyword must be longer than 3 characters"));
+    QCOMPARE(parseAssrtSearch(QJsonObject{{QStringLiteral("status"), 20001}}, 15).error,
+             QStringLiteral("invalid ASSRT token"));
+
+    // GET /v1/sub/detail: filelist entries become individual files.
+    const QJsonObject detailBody = QJsonDocument::fromJson(R"json({
+      "status": 0, "sub": {"result": "succeed", "action": "detail", "subs": [{
+        "filename": "movie.rar", "native_name": "洛东江大决战", "id": 602333,
+        "down_count": 14, "url": "http://file0.assrt.net/download/602333/movie.rar?_=1&api=1",
+        "size": 20180, "subtype": "VobSub", "title": "洛东江大决战 / Commando",
+        "filelist": [
+          {"url": "http://file0.assrt.net/onthefly/602333/-/1/a.srt?_=1", "f": "a.srt", "s": "52KB"},
+          {"url": "http://file0.assrt.net/onthefly/602333/-/2/b.ass?_=1", "f": "b.ass", "s": "60KB"}
+        ],
+        "lang": {"desc": "双语", "langlist": {"langdou": true}}}]}})json").object();
+    QString error;
+    const OnlineSubtitleResult detail =
+        parseAssrtDetail(detailBody, assrt.results[0], &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(detail.id, QStringLiteral("602333"));
+    QCOMPARE(detail.title, QString::fromUtf8("洛东江大决战"));
+    QCOMPARE(detail.downloadCount, 14);
+    QCOMPARE(detail.files.size(), 2);
+    QCOMPARE(detail.files[0].id, QStringLiteral("0"));
+    QCOMPARE(detail.files[0].fileName, QStringLiteral("a.srt"));
+    QCOMPARE(detail.files[0].url,
+             QStringLiteral("http://file0.assrt.net/onthefly/602333/-/1/a.srt?_=1"));
+    QCOMPARE(detail.files[1].fileName, QStringLiteral("b.ass"));
+    // Without a filelist the archive url is the only file.
+    const QJsonObject single = QJsonDocument::fromJson(R"json({
+      "status": 0, "sub": {"subs": [{"id": 1, "filename": "one.srt",
+        "url": "http://file0.assrt.net/download/1/one.srt?_=1"}]}})json").object();
+    const OnlineSubtitleResult singleDetail =
+        parseAssrtDetail(single, assrt.results[1], &error);
+    QVERIFY(error.isEmpty());
+    QCOMPARE(singleDetail.files.size(), 1);
+    QCOMPARE(singleDetail.files[0].fileName, QStringLiteral("one.srt"));
+    QCOMPARE(singleDetail.title, QStringLiteral("x")); // kept from the search row
+    parseAssrtDetail(QJsonObject{{QStringLiteral("status"), 0},
+                                 {QStringLiteral("sub"), QJsonObject{}}},
+                     assrt.results[1], &error);
+    QCOMPARE(error, QStringLiteral("ASSRT detail has no subtitle data"));
+
+    // --- helpers ------------------------------------------------------------
+    QCOMPARE(openSubtitlesLanguageCode(0), QStringLiteral("zh-CN"));
+    QCOMPARE(openSubtitlesLanguageCode(1), QStringLiteral("zh-TW"));
+    QCOMPARE(openSubtitlesLanguageCode(2), QStringLiteral("en"));
+    QCOMPARE(openSubtitlesLanguageCode(3), QStringLiteral("ja"));
+    QCOMPARE(openSubtitlesLanguageCode(4), QStringLiteral("ko"));
+    QCOMPARE(openSubtitlesLanguageCode(99), QStringLiteral("en"));
+    QCOMPARE(subtitleSearchKeyword(QJsonObject{
+                 {QStringLiteral("Type"), QStringLiteral("Episode")},
+                 {QStringLiteral("Name"), QStringLiteral("Pilot")},
+                 {QStringLiteral("SeriesName"), QStringLiteral("Show")},
+                 {QStringLiteral("ParentIndexNumber"), 1},
+                 {QStringLiteral("IndexNumber"), 2}}),
+             QStringLiteral("Show S01E02"));
+    QCOMPARE(subtitleSearchKeyword(QJsonObject{
+                 {QStringLiteral("Type"), QStringLiteral("Movie")},
+                 {QStringLiteral("Name"), QStringLiteral(" Movie ")}}),
+             QStringLiteral("Movie"));
+    QVERIFY(isArchiveFileName(QStringLiteral("x.RAR")));
+    QVERIFY(isArchiveFileName(QStringLiteral("x.zip")));
+    QVERIFY(!isArchiveFileName(QStringLiteral("x.srt")));
+    QCOMPARE(subtitleLocalFileName(
+                 QStringLiteral("dir/sub%20dir\\a:b.srt?_=1&api=1"),
+                 QStringLiteral("fallback.srt")),
+             QStringLiteral("a_b.srt"));
+    QCOMPARE(subtitleLocalFileName(QStringLiteral("?x=1"), QStringLiteral("f.srt")),
+             QStringLiteral("f.srt"));
+    // Result round trip through the QML-facing QVariantMap.
+    const OnlineSubtitleResult back =
+        OnlineSubtitleResult::fromVariant(detail.toVariant());
+    QCOMPARE(back.id, detail.id);
+    QCOMPARE(back.files.size(), 2);
+    QCOMPARE(back.files[1].url, detail.files[1].url);
+}
+
+
+void PlaybackContractTest::danmakuXmlRoundTripsAndParses() {
+    const QByteArray xml = QByteArray(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<i>\n"
+        "  <chatserver>chat.dandanplay.net</chatserver>\n"
+        "  <d p=\"12.34,1,25,16711680\" m=\"hello\">hello</d>\n"
+        "  <d p=\"20.00,5,30,255\" m=\"top\"/>\n"
+        "  <d p=\"30.00,4,25,0\" m=\"bottom\"/>\n"
+        "</i>\n");
+    QString error;
+    const QVector<DanmakuComment> comments = parseDanmakuXml(xml, &error);
+    QVERIFY(error.isEmpty());
+    QCOMPARE(comments.size(), 3);
+    QCOMPARE(comments[0].time, 12.34);
+    QCOMPARE(comments[0].mode, 1);
+    QCOMPARE(comments[0].size, 25);
+    QCOMPARE(comments[0].color, 0xFF0000);
+    QCOMPARE(comments[0].text, QStringLiteral("hello"));
+    QCOMPARE(comments[1].mode, 5);
+    QCOMPARE(comments[2].mode, 4);
+    QCOMPARE(comments[2].color, 0);
+
+    // Round trip: export the comments and read them back.
+    const QByteArray exported = buildDanmakuXml(comments);
+    QString error2;
+    const QVector<DanmakuComment> back = parseDanmakuXml(exported, &error2);
+    QVERIFY(error2.isEmpty());
+    QCOMPARE(back.size(), comments.size());
+    QCOMPARE(back[0].text, comments[0].text);
+    QCOMPARE(back[0].time, comments[0].time);
+    QCOMPARE(back[0].mode, comments[0].mode);
+    QCOMPARE(back[0].color, comments[0].color);
+    QCOMPARE(back[2].mode, comments[2].mode);
+
+    // Text with XML special characters survives the round trip.
+    QVector<DanmakuComment> tricky;
+    DanmakuComment comment;
+    comment.time = 1.5;
+    comment.text = QStringLiteral("a < b & \"c\"");
+    tricky.append(comment);
+    const QVector<DanmakuComment> trickyBack =
+        parseDanmakuXml(buildDanmakuXml(tricky), &error2);
+    QCOMPARE(trickyBack.size(), 1);
+    QCOMPARE(trickyBack[0].text, comment.text);
+
+    // Broken XML is reported instead of silently producing garbage.
+    QString error3;
+    parseDanmakuXml(QByteArray("<i><d p=\"1,1,25,0\" m=\"x\""), &error3);
+    QVERIFY(!error3.isEmpty());
+
+    // Duplicates within half a second collapse into one comment.
+    QVector<DanmakuComment> duplicates;
+    for (int i = 0; i < 3; ++i) {
+        DanmakuComment duplicate;
+        duplicate.time = 10.0 + i * 0.2;
+        duplicate.text = QStringLiteral("same");
+        duplicates.append(duplicate);
+    }
+    DanmakuComment other;
+    other.time = 12.0;
+    other.text = QStringLiteral("same");
+    duplicates.append(other);
+    const QVector<DanmakuComment> merged = mergeDuplicateComments(duplicates);
+    QCOMPARE(merged.size(), 2);
+    QCOMPARE(merged[0].count, 3);
+    QCOMPARE(merged[1].count, 1);
+    QCOMPARE(merged[0].time, 10.0);
+
+    // Export file name follows the reference pattern.
+    QCOMPARE(danmakuExportFileName(QStringLiteral("Show: S01E02"),
+                                   QDateTime(QDate(2024, 5, 6), QTime(7, 8, 9))),
+             QStringLiteral("Hills_Danmaku_Show_S01E02_20240506-070809.xml"));
+    QCOMPARE(sanitizeDanmakuFileName(QStringLiteral("a/b:c*d")),
+             QStringLiteral("a_b_c_d"));
+}
+
+void PlaybackContractTest::danmakuApiParsersFollowDandanplayFormat() {
+    // The comment list: p = "time,mode,color,userId".
+    const QByteArray comments = QByteArray(R"json(
+{"count":2,"comments":[
+ {"cid":11,"p":"1.50,1,16777215,user","m":"first"},
+ {"cid":12,"p":"2.00,5,255,user","m":"top"}]})json");
+    QString error;
+    const QVector<DanmakuComment> parsed =
+        parseDandanplayComments(comments, &error);
+    QVERIFY(error.isEmpty());
+    QCOMPARE(parsed.size(), 2);
+    QCOMPARE(parsed[0].id, 11);
+    QCOMPARE(parsed[0].time, 1.5);
+    QCOMPARE(parsed[0].mode, 1);
+    QCOMPARE(parsed[0].color, 0xFFFFFF);
+    QCOMPARE(parsed[0].text, QStringLiteral("first"));
+    QCOMPARE(parsed[1].mode, 5);
+    QCOMPARE(parsed[1].color, 0x0000FF);
+
+    // A failed call reports the server side message.
+    const QByteArray failed =
+        QByteArray(R"json({"success":false,"errorCode":1,"errorMessage":"boom"})json");
+    QString error2;
+    parseDandanplayComments(failed, &error2);
+    QCOMPARE(error2, QStringLiteral("boom"));
+
+    // Search results.
+    const QByteArray search = QByteArray(R"json(
+{"success":true,"animes":[
+ {"animeId":7,"animeTitle":"Frieren","typeDescription":"TV series","episodeCount":28,
+  "imageUrl":"http://img","danmuUrl":{"name":"dandan","url":"http://d"}}]})json");
+    QString error3;
+    const QList<DanmakuAnime> animes = parseDandanplaySearch(search, &error3);
+    QVERIFY(error3.isEmpty());
+    QCOMPARE(animes.size(), 1);
+    QCOMPARE(animes[0].animeId, 7);
+    QCOMPARE(animes[0].animeTitle, QStringLiteral("Frieren"));
+    QCOMPARE(animes[0].episodeCount, 28);
+    QCOMPARE(animes[0].danmuName, QStringLiteral("dandan"));
+
+    // Series details.
+    const QByteArray bangumi = QByteArray(R"json(
+{"success":true,"bangumi":{"animeTitle":"Frieren","episodes":[
+ {"episodeId":100,"episodeTitle":"ep one","episodeNumber":"1"},
+ {"episodeId":101,"episodeTitle":"ep two","episodeNumber":"2"}]}})json");
+    QString error4;
+    const QList<DanmakuEpisode> episodes =
+        parseDandanplayBangumi(bangumi, &error4);
+    QVERIFY(error4.isEmpty());
+    QCOMPARE(episodes.size(), 2);
+    QCOMPARE(episodes[0].episodeId, 100);
+    QCOMPARE(episodes[1].episodeTitle, QStringLiteral("ep two"));
+
+    // File match.
+    const QByteArray match = QByteArray(R"json(
+{"success":true,"isMatched":true,"matches":[
+ {"animeId":7,"animeTitle":"Frieren","episodeId":100,"episodeTitle":"ep one",
+  "shift":-1.5,"typeDescription":"TV series"}]})json");
+    QString error5;
+    const QList<DanmakuMatch> matches = parseDandanplayMatch(match, &error5);
+    QVERIFY(error5.isEmpty());
+    QCOMPARE(matches.size(), 1);
+    QCOMPARE(matches[0].episodeId, 100);
+    QCOMPARE(matches[0].shift, -1.5);
+
+    // Signature: base64(sha256(appId + timestamp + path + appSecret)).
+    QCOMPARE(dandanplaySignature(QStringLiteral("id"), 1700000000,
+                                  QStringLiteral("/api/v2/search/anime"),
+                                  QStringLiteral("secret")),
+             QStringLiteral("ujNjnO9xoRh0l/NixOb3GhTDYxIiJICdFPdpBFMixP4="));
+
+    // The keyword / file name helpers.
+    QCOMPARE(danmakuSearchKeyword(QJsonObject{
+                 {QStringLiteral("Type"), QStringLiteral("Episode")},
+                 {QStringLiteral("Name"), QStringLiteral("Pilot")},
+                 {QStringLiteral("SeriesName"), QStringLiteral("Show")}}),
+             QStringLiteral("Show"));
+    QCOMPARE(danmakuSearchKeyword(QJsonObject{
+                 {QStringLiteral("Name"), QStringLiteral(" Movie ")}}),
+             QStringLiteral("Movie"));
+    QCOMPARE(danmakuFileName(QJsonObject{
+                 {QStringLiteral("Path"), QStringLiteral("/tv/Show/ep01.mkv")}}),
+             QStringLiteral("ep01.mkv"));
+    QCOMPARE(danmakuFileName(QJsonObject{
+                 {QStringLiteral("Name"), QStringLiteral("Fallback")}}),
+             QStringLiteral("Fallback"));
+}
+
+void PlaybackContractTest::danmakuSettingsClampAndPersist() {
+    DanmakuSettings settings;
+    settings.opacity = 5.0;
+    settings.scale = 0.0;
+    settings.scrollSpeed = 9.0;
+    settings.maxScrollLines = 100;
+    settings.maxOnScreen = 0;
+    settings.syncOffsetMs = 999999;
+    settings.chConvert = 7;
+    settings.apiUrl = QStringLiteral("https://example.com/");
+    settings.clamp();
+    QCOMPARE(settings.opacity, 1.0);
+    QCOMPARE(settings.scale, 0.1);
+    QCOMPARE(settings.scrollSpeed, 3.0);
+    QCOMPARE(settings.maxScrollLines, 20);
+    QCOMPARE(settings.maxOnScreen, 1);
+    QCOMPARE(settings.syncOffsetMs, 36000);
+    QCOMPARE(settings.chConvert, 2);
+    QCOMPARE(settings.apiUrl, QStringLiteral("https://example.com"));
+
+    // Round trip through the QML facing map.
+    const DanmakuSettings back = DanmakuSettings::fromMap(settings.toMap());
+    QCOMPARE(back.opacity, settings.opacity);
+    QCOMPARE(back.scale, settings.scale);
+    QCOMPARE(back.scrollSpeed, settings.scrollSpeed);
+    QCOMPARE(back.maxScrollLines, settings.maxScrollLines);
+    QCOMPARE(back.maxTopLines, settings.maxTopLines);
+    QCOMPARE(back.maxBottomLines, settings.maxBottomLines);
+    QCOMPARE(back.maxOnScreen, settings.maxOnScreen);
+    QCOMPARE(back.syncOffsetMs, settings.syncOffsetMs);
+    QCOMPARE(back.bold, settings.bold);
+    QCOMPARE(back.mergeDuplicates, settings.mergeDuplicates);
+    QCOMPARE(back.chConvert, settings.chConvert);
+    QCOMPARE(back.apiUrl, settings.apiUrl);
+    QCOMPARE(back.appId, settings.appId);
+    QCOMPARE(back.appSecret, settings.appSecret);
+}
+
+void PlaybackContractTest::renderPolicyDetectsDynamicRangeAndMapsToMpvOptions() {
+    const auto videoStream = [](const QString& range, const QString& type,
+                                const QString& profile) {
+        return QJsonObject{
+            {QStringLiteral("Type"), QStringLiteral("Video")},
+            {QStringLiteral("VideoRange"), range},
+            {QStringLiteral("VideoType"), type},
+            {QStringLiteral("Profile"), profile},
+        };
+    };
+    const auto source = [](const QJsonObject& stream) {
+        return QJsonObject{
+            {QStringLiteral("Id"), QStringLiteral("source")},
+            {QStringLiteral("MediaStreams"), QJsonArray{stream}},
+        };
+    };
+
+    // --- detection ----------------------------------------------------------
+    QCOMPARE(detectDisplayKind(source(videoStream(QStringLiteral("DV"),
+                                                  QStringLiteral("DolbyVision"),
+                                                  QStringLiteral("dvhe.05.06")))),
+             VideoDisplayKind::DolbyVision);
+    QCOMPARE(detectDisplayKind(source(videoStream(QStringLiteral("HDR10"),
+                                                  QStringLiteral("HDR10"),
+                                                  QStringLiteral("Main 10")))),
+             VideoDisplayKind::Hdr);
+    QCOMPARE(detectDisplayKind(source(videoStream(QStringLiteral("SDR"),
+                                                  QStringLiteral("SDR"),
+                                                  QStringLiteral("High")))),
+             VideoDisplayKind::Sdr);
+    // A DoVi stream that only announces itself through its DvProfile.
+    QCOMPARE(detectDisplayKind(source(QJsonObject{
+                  {QStringLiteral("Type"), QStringLiteral("Video")},
+                  {QStringLiteral("Profile"), QStringLiteral("Main 10")},
+                  {QStringLiteral("DvProfile"), QStringLiteral("dvh1.05.06")},
+              })),
+             VideoDisplayKind::DolbyVision);
+    QCOMPARE(detectDisplayKind(QJsonObject{}), VideoDisplayKind::Unknown);
+    QCOMPARE(displayKindLabel(VideoDisplayKind::DolbyVision),
+             QStringLiteral("Dolby Vision"));
+
+    // --- defaults -----------------------------------------------------------
+    RenderPreferences preferences;
+    QCOMPARE(preferences.priority, DisplayPriority::Auto);
+    QCOMPARE(preferences.passthrough, HdrPassthrough::Auto);
+    QVERIFY(preferences.doviSoftwareDecode);
+
+    const QVector<MpvOption> adaptive = buildRenderMpvOptions(
+        preferences, VideoDisplayKind::Hdr);
+    QCOMPARE(lastOptionValue(adaptive, QStringLiteral("target-prim")).toString(),
+             QStringLiteral("auto"));
+    QCOMPARE(lastOptionValue(adaptive, QStringLiteral("target-trc")).toString(),
+             QStringLiteral("auto"));
+    QCOMPARE(lastOptionValue(adaptive, QStringLiteral("target-colorspace-hint"))
+                 .toString(),
+             QStringLiteral("auto"));
+    // No Dolby Vision content, so the decoder is left alone.
+    QCOMPARE(optionCount(adaptive, QStringLiteral("hwdec")), 0);
+
+    // --- Dolby Vision: software decoding fixes the colors -------------------
+    const QVector<MpvOption> dovi = buildRenderMpvOptions(
+        preferences, VideoDisplayKind::DolbyVision);
+    QCOMPARE(lastOptionValue(dovi, QStringLiteral("hwdec")).toString(),
+             QStringLiteral("no"));
+
+    RenderPreferences noSoftware = preferences;
+    noSoftware.doviSoftwareDecode = false;
+    const QVector<MpvOption> doviKept = buildRenderMpvOptions(
+        noSoftware, VideoDisplayKind::DolbyVision);
+    QCOMPARE(optionCount(doviKept, QStringLiteral("hwdec")), 0);
+
+    // --- priority -----------------------------------------------------------
+    RenderPreferences sdr;
+    sdr.priority = DisplayPriority::Sdr;
+    const QVector<MpvOption> toSdr =
+        buildRenderMpvOptions(sdr, VideoDisplayKind::Hdr);
+    QCOMPARE(lastOptionValue(toSdr, QStringLiteral("target-prim")).toString(),
+             QStringLiteral("bt.709"));
+    QCOMPARE(lastOptionValue(toSdr, QStringLiteral("target-trc")).toString(),
+             QStringLiteral("gamma2.2"));
+
+    RenderPreferences hdr;
+    hdr.priority = DisplayPriority::Hdr;
+    const QVector<MpvOption> toHdr =
+        buildRenderMpvOptions(hdr, VideoDisplayKind::Hdr);
+    QCOMPARE(lastOptionValue(toHdr, QStringLiteral("target-prim")).toString(),
+             QStringLiteral("bt.2020"));
+    QCOMPARE(lastOptionValue(toHdr, QStringLiteral("target-trc")).toString(),
+             QStringLiteral("pq"));
+
+    RenderPreferences doviFirst;
+    doviFirst.priority = DisplayPriority::DolbyVision;
+    const QVector<MpvOption> doviToHdr =
+        buildRenderMpvOptions(doviFirst, VideoDisplayKind::DolbyVision);
+    QCOMPARE(lastOptionValue(doviToHdr, QStringLiteral("target-trc")).toString(),
+             QStringLiteral("pq"));
+    // SDR content is not pushed into a PQ curve.
+    const QVector<MpvOption> doviToSdr =
+        buildRenderMpvOptions(doviFirst, VideoDisplayKind::Sdr);
+    QCOMPARE(lastOptionValue(doviToSdr, QStringLiteral("target-trc")).toString(),
+             QStringLiteral("gamma2.2"));
+
+    // --- passthrough --------------------------------------------------------
+    RenderPreferences passthrough;
+    passthrough.passthrough = HdrPassthrough::On;
+    QCOMPARE(lastOptionValue(buildRenderMpvOptions(passthrough,
+                                                    VideoDisplayKind::Hdr),
+                              QStringLiteral("target-colorspace-hint"))
+                 .toString(),
+             QStringLiteral("yes"));
+    passthrough.passthrough = HdrPassthrough::Off;
+    QCOMPARE(lastOptionValue(buildRenderMpvOptions(passthrough,
+                                                    VideoDisplayKind::Hdr),
+                              QStringLiteral("target-colorspace-hint"))
+                 .toString(),
+             QStringLiteral("no"));
+
+    // --- the option contract parses the shell's keys ------------------------
+    const RenderPreferences parsed = RenderPreferences::fromOptions(QJsonObject{
+        {QStringLiteral("displayPriority"), QStringLiteral("dovi")},
+        {QStringLiteral("hdrPassthrough"), QStringLiteral("on")},
+        {QStringLiteral("doviSoftwareDecode"), false},
+    });
+    QCOMPARE(parsed.priority, DisplayPriority::DolbyVision);
+    QCOMPARE(parsed.passthrough, HdrPassthrough::On);
+    QVERIFY(!parsed.doviSoftwareDecode);
+
+    // --- the Dolby Vision override wins over the hardware decoder setting ---
+    const QVector<MpvOption> mapped = buildPlaybackMpvOptions(
+        QJsonObject{{QStringLiteral("hardwareDecode"),
+                     QStringLiteral("auto-safe")}},
+        source(videoStream(QStringLiteral("DV"), QStringLiteral("DolbyVision"),
+                           QStringLiteral("dvhe.05.06"))));
+    QCOMPARE(lastOptionValue(mapped, QStringLiteral("hwdec")).toString(),
+             QStringLiteral("no"));
+    // An SDR item keeps the user's hardware decoder setting.
+    const QVector<MpvOption> mappedSdr = buildPlaybackMpvOptions(
+        QJsonObject{{QStringLiteral("hardwareDecode"),
+                     QStringLiteral("auto-safe")}},
+        source(videoStream(QStringLiteral("SDR"), QStringLiteral("SDR"),
+                           QStringLiteral("High"))));
+    QCOMPARE(lastOptionValue(mappedSdr, QStringLiteral("hwdec")).toString(),
+             QStringLiteral("auto-safe"));
+}
+
 QTEST_APPLESS_MAIN(PlaybackContractTest)
 
 #include "playback_contract_test.moc"
+
+void PlaybackContractTest::mpvConfigIsIncludedOnlyWhenTheFileExists() {
+    // Nothing to inject without a config path.
+    QCOMPARE(mpvConfigIncludePath(QJsonObject()), QString());
+
+    // A path that does not exist is ignored (the file may have been deleted).
+    QJsonObject options;
+    options["mpvConfig"] = "C:/sealPlayer/does-not-exist/mpv.conf";
+    QCOMPARE(mpvConfigIncludePath(options), QString());
+
+    // An existing file is injected as a whole.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("mpv.conf");
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("volume=42\n");
+    file.close();
+
+    options["mpvConfig"] = path;
+    QCOMPARE(mpvConfigIncludePath(options), path);
+}
+
+void PlaybackContractTest::diskCacheMapsToMpvOptions() {
+    const QJsonObject options{
+        {QStringLiteral("cacheMegabytes"), 150},
+        {QStringLiteral("diskCacheEnabled"), true},
+        {QStringLiteral("diskCacheMegabytes"), 2048},
+        {QStringLiteral("diskCacheDirectory"),
+         QStringLiteral("C:/cache/sealPlayer")},
+    };
+    const QVector<MpvOption> mapped = buildPlaybackMpvOptions(options);
+    QCOMPARE(lastOptionValue(mapped, QStringLiteral("cache-on-disk")).toString(),
+             QStringLiteral("yes"));
+    QCOMPARE(lastOptionValue(mapped, QStringLiteral("demuxer-cache-dir"))
+                 .toString(),
+             QStringLiteral("C:/cache/sealPlayer"));
+    // The cache file is held open while playing: it can only be removed when
+    // the cache is destroyed.
+    QCOMPARE(lastOptionValue(mapped, QStringLiteral("demuxer-cache-unlink-files"))
+                 .toString(),
+             QStringLiteral("whendone"));
+    // The disk cache replaces the in-memory one, so it carries the size.
+    QCOMPARE(lastOptionValue(mapped, QStringLiteral("demuxer-max-bytes"))
+                 .toString(),
+             QStringLiteral("2048MiB"));
+
+    const QJsonObject off{
+        {QStringLiteral("cacheMegabytes"), 150},
+        {QStringLiteral("diskCacheEnabled"), false},
+    };
+    const QVector<MpvOption> withoutDisk = buildPlaybackMpvOptions(off);
+    QCOMPARE(lastOptionValue(withoutDisk, QStringLiteral("cache-on-disk"))
+                 .toString(),
+             QStringLiteral("no"));
+    QCOMPARE(lastOptionValue(withoutDisk, QStringLiteral("demuxer-max-bytes"))
+                 .toString(),
+             QStringLiteral("150MiB"));
+}
+
+void PlaybackContractTest::directLinkPolicyChoosesStrmAndLiveChannelUrls() {
+    const EmbyStream stream(QStringLiteral("https://media.example"),
+                            QStringLiteral("token"),
+                            QStringLiteral("device"));
+
+    const QJsonObject strmSource{
+        {QStringLiteral("Id"), QStringLiteral("source")},
+        {QStringLiteral("Container"), QStringLiteral("strm")},
+        {QStringLiteral("Path"), QStringLiteral("/media/movie.strm")},
+        {QStringLiteral("SupportsDirectPlay"), false},
+        {QStringLiteral("SupportsDirectStream"), true},
+        {QStringLiteral("DirectStreamUrl"),
+         QStringLiteral("https://cdn.example/movie.mkv")},
+    };
+    QVERIFY(EmbyStream::isStrmSource(strmSource));
+
+    // Off: the server proxies the file.
+    QString method;
+    const QString proxied = stream.buildPlaybackUrl(
+        QStringLiteral("item"), strmSource, &method);
+    QVERIFY(proxied.startsWith(
+        QStringLiteral("https://media.example/Videos/item/stream?")));
+    QVERIFY(!proxied.contains(QStringLiteral("cdn.example")));
+    QCOMPARE(method, QStringLiteral("DirectStream"));
+
+    // On: the direct URL of the strm file is followed.
+    PlaybackUrlPolicy policy;
+    policy.strmDirectLink = true;
+    const QString direct = stream.buildPlaybackUrl(
+        QStringLiteral("item"), strmSource, &method, policy);
+    QCOMPARE(direct, QStringLiteral("https://cdn.example/movie.mkv"));
+
+    // A live-TV channel without a direct link plays the server's stream file.
+    const QJsonObject channelSource{
+        {QStringLiteral("Id"), QStringLiteral("source")},
+        {QStringLiteral("Container"), QStringLiteral("ts")},
+        {QStringLiteral("SupportsDirectPlay"), false},
+        {QStringLiteral("SupportsDirectStream"), true},
+        {QStringLiteral("LiveStreamId"), QStringLiteral("live-1")},
+    };
+    PlaybackUrlPolicy channel;
+    channel.liveChannel = true;
+    const QString server = stream.buildPlaybackUrl(
+        QStringLiteral("channel"), channelSource, &method, channel);
+    QVERIFY(server.startsWith(QStringLiteral(
+        "https://media.example/LiveTv/LiveStreamFiles/live-1/stream.ts?")));
+    QVERIFY(server.contains(QStringLiteral("api_key=token")));
+
+    // With the direct link enabled the channel's own URL wins.
+    QJsonObject channelWithDirect = channelSource;
+    channelWithDirect.insert(QStringLiteral("DirectStreamUrl"),
+                             QStringLiteral("http://tuner.example/live.ts"));
+    channel.tvChannelDirectLink = true;
+    QCOMPARE(stream.buildPlaybackUrl(QStringLiteral("channel"),
+                                      channelWithDirect, &method, channel),
+             QStringLiteral("http://tuner.example/live.ts"));
+}
+
+void PlaybackContractTest::theAuthTokenIsOnlySentToTheEmbyServer() {
+    const EmbyStream stream(QStringLiteral("https://media.example"),
+                            QStringLiteral("token"),
+                            QStringLiteral("device"));
+    QCOMPARE(stream.httpHeaderFieldsFor(QStringLiteral(
+                 "https://media.example/Videos/item/stream.mkv")),
+             QStringLiteral("X-Emby-Token: token"));
+    // A direct link to a third-party CDN or tuner must not see the token.
+    QVERIFY(stream.httpHeaderFieldsFor(QStringLiteral(
+                "https://cdn.example/movie.mkv")).isEmpty());
+    // Another port on the same host is a different endpoint.
+    QVERIFY(stream.httpHeaderFieldsFor(QStringLiteral(
+                "https://media.example:9000/Videos/item/stream.mkv")).isEmpty());
+}

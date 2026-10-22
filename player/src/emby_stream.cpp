@@ -43,6 +43,11 @@ EmbyStream::EmbyStream(QString serverUrl, QString accessToken, QString deviceId)
     : m_serverUrl(std::move(serverUrl)),
       m_accessToken(std::move(accessToken)),
       m_deviceId(std::move(deviceId)) {
+    setServerUrl(m_serverUrl);
+}
+
+void EmbyStream::setServerUrl(const QString& serverUrl) {
+    m_serverUrl = serverUrl.trimmed();
     while (m_serverUrl.endsWith(QLatin1Char('/'))) {
         m_serverUrl.chop(1);
     }
@@ -60,9 +65,19 @@ QJsonObject EmbyStream::pickSource(const QJsonArray& sources,
     return sources.first().toObject();
 }
 
+bool EmbyStream::isStrmSource(const QJsonObject& source) {
+    if (source.value(QStringLiteral("Container")).toString().toLower() ==
+        QLatin1String("strm")) {
+        return true;
+    }
+    return source.value(QStringLiteral("Path")).toString().toLower().endsWith(
+        QLatin1String(".strm"));
+}
+
 QString EmbyStream::buildPlaybackUrl(const QString& itemId,
                                      const QJsonObject& source,
-                                     QString* playMethodOut) const {
+                                     QString* playMethodOut,
+                                     const PlaybackUrlPolicy& policy) const {
     const bool directPlay =
         source.value(QStringLiteral("SupportsDirectPlay")).toBool(false);
     const bool directStream =
@@ -76,23 +91,55 @@ QString EmbyStream::buildPlaybackUrl(const QString& itemId,
         return absolute(transcodingUrl);
     }
 
-    // 2. Server gave us a direct-stream url → use it verbatim (+token if asked).
     const QString directStreamUrl =
         source.value(QStringLiteral("DirectStreamUrl")).toString();
-    if (!directStreamUrl.isEmpty()) {
-        QString url = absolute(directStreamUrl);
-        if (source.value(QStringLiteral("AddApiKeyToDirectStreamUrl"))
-                .toBool(false)) {
-            url = appendQuery(url, {{QStringLiteral("api_key"), m_accessToken}});
-        }
+    const bool strm = isStrmSource(source);
+
+    // 2. A live-TV channel: the direct link is the tuner / IPTV stream, the
+    //    server endpoint is the live stream file it opened for the channel.
+    if (policy.liveChannel) {
         if (playMethodOut) {
             *playMethodOut = directPlay ? QStringLiteral("DirectPlay")
                                         : QStringLiteral("DirectStream");
         }
-        return url;
+        if (policy.tvChannelDirectLink && !directStreamUrl.isEmpty()) {
+            return withApiKey(directStreamUrl, source);
+        }
+        const QString liveStreamId =
+            source.value(QStringLiteral("LiveStreamId")).toString();
+        const QString container =
+            source.value(QStringLiteral("Container")).toString(
+                QStringLiteral("ts")).toLower();
+        const QString base =
+            liveStreamId.isEmpty()
+                ? QStringLiteral("%1/LiveTv/Channels/%2/stream")
+                      .arg(m_serverUrl, itemId)
+                : QStringLiteral("%1/LiveTv/LiveStreamFiles/%2/stream.%3")
+                      .arg(m_serverUrl, liveStreamId, container);
+        return appendQuery(
+            base,
+            {
+                {QStringLiteral("api_key"), m_accessToken},
+                {QStringLiteral("DeviceId"), m_deviceId},
+                {QStringLiteral("MediaSourceId"),
+                 source.value(QStringLiteral("Id")).toString()},
+            });
     }
 
-    // 3. Build /Videos/{id}/stream.{container}. Static=true is DirectPlay.
+    // 3. Server gave us a direct-stream url → use it verbatim (+token if asked).
+    //    A `.strm` source only follows it when the user asked for the direct
+    //    link (reference: strm直链播放); otherwise the server proxies it.
+    const bool followDirect =
+        !directStreamUrl.isEmpty() && (!strm || policy.strmDirectLink);
+    if (followDirect) {
+        if (playMethodOut) {
+            *playMethodOut = directPlay ? QStringLiteral("DirectPlay")
+                                        : QStringLiteral("DirectStream");
+        }
+        return withApiKey(directStreamUrl, source);
+    }
+
+    // 4. Build /Videos/{id}/stream.{container}. Static=true is DirectPlay.
     const QString container =
         source.value(QStringLiteral("Container")).toString(
             QStringLiteral("mp4"));
@@ -101,9 +148,15 @@ QString EmbyStream::buildPlaybackUrl(const QString& itemId,
         *playMethodOut = directPlay ? QStringLiteral("DirectPlay")
                                     : QStringLiteral("DirectStream");
     }
+    // The container of a `.strm` source is not a real container; the server
+    // route without an extension is the one that works for it.
+    const QString base =
+        container.toLower() == QLatin1String("strm")
+            ? QStringLiteral("%1/Videos/%2/stream").arg(m_serverUrl, itemId)
+            : QStringLiteral("%1/Videos/%2/stream.%3")
+                  .arg(m_serverUrl, itemId, container);
     return appendQuery(
-        QStringLiteral("%1/Videos/%2/stream.%3")
-            .arg(m_serverUrl, itemId, container),
+        base,
         {
             {QStringLiteral("Static"),
              isStatic ? QStringLiteral("true") : QStringLiteral("false")},
@@ -112,6 +165,16 @@ QString EmbyStream::buildPlaybackUrl(const QString& itemId,
             {QStringLiteral("api_key"), m_accessToken},
             {QStringLiteral("DeviceId"), m_deviceId},
         });
+}
+
+QString EmbyStream::withApiKey(const QString& url,
+                                const QJsonObject& source) const {
+    QString out = absolute(url);
+    if (source.value(QStringLiteral("AddApiKeyToDirectStreamUrl"))
+            .toBool(false)) {
+        out = appendQuery(out, {{QStringLiteral("api_key"), m_accessToken}});
+    }
+    return out;
 }
 
 QString EmbyStream::buildSubtitleUrl(const QString& itemId,
@@ -161,6 +224,19 @@ QString EmbyStream::httpHeaderFields() const {
     // mpv's http-header-fields takes a comma-separated list; a single header is
     // enough for Emby direct streams.
     return QStringLiteral("X-Emby-Token: %1").arg(m_accessToken);
+}
+
+QString EmbyStream::httpHeaderFieldsFor(const QString& url) const {
+    const QUrl target(url);
+    if (target.isValid() && !target.host().isEmpty()) {
+        const QUrl server(m_serverUrl);
+        if (server.host().compare(target.host(), Qt::CaseInsensitive) != 0 ||
+            server.port() != target.port()) {
+            // Another host: the token stays with the Emby server.
+            return QString();
+        }
+    }
+    return httpHeaderFields();
 }
 
 QString EmbyStream::absolute(const QString& urlOrPath) const {

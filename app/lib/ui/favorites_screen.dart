@@ -18,9 +18,31 @@ class FavoritesScreen extends StatefulWidget {
 }
 
 class _FavoritesScreenState extends State<FavoritesScreen> {
+  FavoriteCategory _category = FavoriteCategory.all;
   late Future<MultiServerItems> _future = _load();
 
-  Future<MultiServerItems> _load() => context.read<AppState>().loadFavorites();
+  Future<MultiServerItems> _load() =>
+      context.read<AppState>().loadFavorites(category: _category);
+
+  void _select(FavoriteCategory category) {
+    if (category == _category) return;
+    setState(() {
+      _category = category;
+      _future = _load();
+    });
+  }
+
+  String _label(AppLocalizations l10n, FavoriteCategory category) =>
+      switch (category) {
+        FavoriteCategory.all => l10n.all,
+        FavoriteCategory.movies => l10n.favoriteMovies,
+        FavoriteCategory.series => l10n.favoriteSeries,
+        FavoriteCategory.episodes => l10n.favoriteEpisodes,
+        FavoriteCategory.collections => l10n.favoriteCollections,
+        FavoriteCategory.people => l10n.favoritePeople,
+        FavoriteCategory.channels => l10n.favoriteChannels,
+        FavoriteCategory.videos => l10n.favoriteVideos,
+      };
 
   Future<void> _refresh() async {
     final future = _load();
@@ -57,6 +79,26 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                 ),
               ],
             ),
+            // Category chips (reference groups favourites by kind).
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                children: [
+                  for (final category in FavoriteCategory.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        key: ValueKey('favorites-${category.name}'),
+                        label: Text(_label(l10n, category)),
+                        selected: category == _category,
+                        onSelected: (_) => _select(category),
+                      ),
+                    ),
+                ],
+              ),
+            ),
             if (data?.hasPartialFailure == true)
               PartialResultBanner(message: l10n.partialFailure),
             if (data?.hasStaleData == true)
@@ -83,7 +125,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       return Center(
         child: Text(
           '${l10n.loadingFailed}: ${snapshot.error}',
-          style: const TextStyle(color: SealColors.textSecondary),
+          style: TextStyle(color: context.seal.textSecondary),
         ),
       );
     }
@@ -98,7 +140,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
             Center(
               child: Text(
                 l10n.noContent,
-                style: const TextStyle(color: SealColors.textSecondary),
+                style: TextStyle(color: context.seal.textSecondary),
               ),
             ),
           ],

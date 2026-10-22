@@ -24,6 +24,14 @@ struct PlayerConfig {
     QString embyUserId;
     QString accessToken;
     QString deviceId;
+    /// Emby DeviceProfile the player sends with its own PlaybackInfo requests
+    /// (episode / version switching). Empty when the shell did not provide one.
+    QJsonObject deviceProfile;
+    /// Alternative base URLs of the same server: `[{id, name, url}]`, main
+    /// route (id "") first. Empty when the shell has only one address.
+    QJsonArray serverRoutes;
+    /// Route [embyServerUrl] belongs to ("" = main).
+    QString selectedRouteId;
 };
 
 /// The startup payload handed to the player process.
@@ -44,6 +52,11 @@ struct StartupData {
     QJsonArray mediaSources() const;
     /// Display title for the player's top bar ("Title" key; may be empty).
     QString title() const;
+    /// Sibling episodes for the in-player playlist ("Episodes" key; may be
+    /// empty). Emby BaseItemDto objects, PascalCase.
+    QJsonArray episodes() const;
+    /// Full BaseItemDto of the item being played ("Item" key; may be empty).
+    QJsonObject item() const;
 
     /// Parse and validate a decrypted plaintext JSON string. Throws
     /// StartupDataError if playerConfig / playbackData are missing.

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sealplayer/emby/models/base_item.dart';
 
 import 'support/fake_emby.dart';
 
@@ -134,5 +135,46 @@ void main() {
     expect(url, isNot(contains('super-secret')));
     expect(url, isNot(contains('api_key')));
     expect(client.imageHeaders['X-Emby-Token'], 'super-secret');
+  });
+
+  test('studio ids and last played date survive a cache round trip', () {
+    final item = BaseItem.fromJson({
+      'Id': 'movie',
+      'Name': 'Movie',
+      'Studios': [
+        {'Name': 'Acme', 'Id': 'studio-1'},
+        {'Name': 'NoId'},
+        {'Id': 'nameless'},
+      ],
+      'UserData': {'LastPlayedDate': '2026-09-10T12:00:00.0000000Z'},
+    });
+    expect(item.studios, ['Acme', 'NoId']);
+    expect(item.studioIds, ['studio-1', '']);
+    expect(item.userData!.lastPlayedDate, DateTime.utc(2026, 9, 10, 12));
+
+    final copy = BaseItem.fromJson(item.toJson());
+    expect(copy.studios, item.studios);
+    expect(copy.studioIds, item.studioIds);
+    expect(copy.userData!.lastPlayedDate, item.userData!.lastPlayedDate);
+  });
+
+  test('hideFromResume and setPlaybackPosition hit the Emby write endpoints',
+      () async {
+    final adapter = StubHttpAdapter((_) => <String, Object?>{});
+    final client = stubClient(adapter);
+
+    await client.hideFromResume('item-1');
+    await client.setPlaybackPosition('item-1', positionTicks: 1234);
+
+    final hide = adapter.requests[0];
+    expect(hide.method, 'POST');
+    expect(hide.path, endsWith('/Users/user-1/Items/item-1/HideFromResume'));
+    expect(hide.queryParameters['Hide'], 'true');
+
+    final stop = adapter.requests[1];
+    expect(stop.path, endsWith('/Sessions/Playing/Stopped'));
+    expect((stop.data as Map)['ItemId'], 'item-1');
+    expect((stop.data as Map)['MediaSourceId'], 'item-1');
+    expect((stop.data as Map)['PositionTicks'], 1234);
   });
 }

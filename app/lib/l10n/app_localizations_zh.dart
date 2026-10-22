@@ -15,6 +15,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get home => '首页';
 
   @override
+  String get favoriteMovies => '电影';
+
+  @override
+  String get favoriteSeries => '剧集';
+
+  @override
+  String get favoriteEpisodes => '单集';
+
+  @override
+  String get favoriteCollections => '合集';
+
+  @override
+  String get favoritePeople => '演职人员';
+
+  @override
+  String get favoriteChannels => '频道';
+
+  @override
+  String get favoriteVideos => '视频';
+
+  @override
   String get favorites => '收藏';
 
   @override
@@ -81,6 +102,181 @@ class AppLocalizationsZh extends AppLocalizations {
   String get resume => '继续播放';
 
   @override
+  String get enterServerAddress => '请输入服务器地址';
+
+  @override
+  String get serverAddressFormatError => '服务器地址格式错误';
+
+  @override
+  String get backupAndRestore => '备份与还原';
+
+  @override
+  String get backupSettings => '同时备份本机设置';
+
+  @override
+  String get backupSettingsDescription => '除服务器外，同时把本机的应用设置写入备份';
+
+  @override
+  String get backup => '备份';
+
+  @override
+  String get backupToLocal => '备份到本地';
+
+  @override
+  String get backupToLocalDescription => '将所有服务器保存为 JSON 文件';
+
+  @override
+  String get restoreFromLocal => '从本地还原';
+
+  @override
+  String get restoreFromLocalDescription => '选择本地配置文件进行还原';
+
+  @override
+  String get webDavConfig => 'WebDAV 配置';
+
+  @override
+  String get webDavConfigDescription => '设置 WebDAV 服务器地址、帐号和文件路径';
+
+  @override
+  String get webDavFilePath => '文件路径';
+
+  @override
+  String get enterWebDavFilePath => '请填写文件路径';
+
+  @override
+  String get backupToWebDav => '备份到 WebDAV';
+
+  @override
+  String get backupToWebDavDescription => '保存配置文件到 WebDAV';
+
+  @override
+  String get backupToWebDavWarning => '相同文件路径下的备份将被覆盖';
+
+  @override
+  String get restoreFromWebDav => '从 WebDAV 还原';
+
+  @override
+  String get restoreFromWebDavDescription => '从 WebDAV 获取配置文件并进行还原';
+
+  @override
+  String get backupPrivacyNote => '备份数据包含所有服务器帐号及凭据信息，请勿分享给陌生人。';
+
+  @override
+  String get restoreWarning => '还原将覆盖当前已存在的服务器';
+
+  @override
+  String get backupSuccess => '备份成功';
+
+  @override
+  String get backupFailed => '备份失败';
+
+  @override
+  String get restoreSuccess => '还原成功';
+
+  @override
+  String get restoreFailed => '还原失败';
+
+  @override
+  String get onlineSubtitles => '在线字幕';
+
+  @override
+  String get onlineSubtitlesDescription =>
+      '播放器可从 OpenSubtitles 和 ASSRT（射手网伪）搜索并下载字幕。两者都需要你自己的凭据：opensubtitles.com 的免费 API Key（Consumers 页面申请）以及 assrt.net 用户面板中的 Token。';
+
+  @override
+  String get openSubtitlesApiKey => 'OpenSubtitles API Key';
+
+  @override
+  String get openSubtitlesApiKeyDescription =>
+      '以 Api-Key 请求头发送；未登录账号每天可下载 5 条字幕';
+
+  @override
+  String get assrtToken => 'ASSRT Token';
+
+  @override
+  String get assrtTokenDescription => 'assrt.net 提供的 32 位 Token；配额为每分钟 20 次请求';
+
+  @override
+  String get externalPlayers => '外部播放器';
+
+  @override
+  String get enableExternalMpv => '开启外部 mpv 播放器';
+
+  @override
+  String get enableExternalMpvDescription => '开启后详情页中将会显示外部 mpv 播放器按钮';
+
+  @override
+  String get externalMpvPath => '外部 mpv 播放器位置';
+
+  @override
+  String get externalMpvUseSystemProxy => '外部 mpv 使用系统代理';
+
+  @override
+  String get externalMpvUseSystemProxyDescription => '启动外部 mpv 时将套用当前系统代理';
+
+  @override
+  String get externalPlayerPathDescription => '未选择则使用环境变量位置';
+
+  @override
+  String get externalPlayerPathHint => 'C:\\path\\to\\player.exe';
+
+  @override
+  String get selectExternalMpvPath => '选择外部 mpv 播放器位置';
+
+  @override
+  String get browse => '浏览';
+
+  @override
+  String get playWithExternalMpv => '使用外部 mpv 播放';
+
+  @override
+  String externalPlayerNotFound(String executable) {
+    return '未找到外部播放器：$executable，请在设置中指定其位置';
+  }
+
+  @override
+  String get markProgress => '标记为已观看进度';
+
+  @override
+  String get removeFromResume => '从继续观看中移除';
+
+  @override
+  String get removedFromResume => '已从继续观看中移除';
+
+  @override
+  String get moreActions => '更多';
+
+  @override
+  String moreFrom(String name) {
+    return '更多来自 $name';
+  }
+
+  @override
+  String lastPlayedOn(String date) {
+    return '上次观看 $date';
+  }
+
+  @override
+  String get showLastPlayedDate => '显示上次观看日期';
+
+  @override
+  String get showLastPlayedDateDescription => '在详情页显示该项目上次播放的日期';
+
+  @override
+  String get jumpToEpisode => '跳转到指定集数';
+
+  @override
+  String get jumpToEpisodeHint => '输入要跳至的集数';
+
+  @override
+  String get jump => '跳转';
+
+  @override
+  String episodeNotFound(int number) {
+    return '本季中没有第 $number 集';
+  }
+
+  @override
   String get markPlayed => '标记为已观看';
 
   @override
@@ -135,10 +331,45 @@ class AppLocalizationsZh extends AppLocalizations {
   String get language => '语言';
 
   @override
+  String get themeMode => '主题模式';
+
+  @override
+  String get themeModeDescription => '深色、浅色或跟随系统';
+
+  @override
+  String get themeDark => '深色';
+
+  @override
+  String get themeLight => '浅色';
+
+  @override
   String get theme => '主题';
 
   @override
   String get closeToTray => '关闭时最小化到托盘';
+
+  @override
+  String get checkUpdatesOnStartup => '启动时检查更新';
+
+  @override
+  String get checkUpdatesOnStartupDescription => '每次启动向 GitHub 查询一次最新发布版本';
+
+  @override
+  String get checkForUpdates => '检查更新';
+
+  @override
+  String get checkingForUpdates => '正在检查更新…';
+
+  @override
+  String get upToDate => '已是最新版本';
+
+  @override
+  String updateAvailable(String version) {
+    return '发现新版本 $version';
+  }
+
+  @override
+  String get viewRelease => '查看发布页';
 
   @override
   String get dataCache => '数据缓存';
@@ -178,6 +409,55 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noteHint => '可选，仅保存在本机';
+
+  @override
+  String get serverRoutes => '服务器线路';
+
+  @override
+  String get serverRoutesDescription =>
+      '同一服务器的其它地址。启动时按顺序（主地址优先）选择首个可用线路；也可在此处或播放器内切换。';
+
+  @override
+  String get addRoute => '添加线路';
+
+  @override
+  String get routeName => '名称';
+
+  @override
+  String get mainRoute => '主地址';
+
+  @override
+  String get changePassword => '修改密码';
+
+  @override
+  String get currentPassword => '当前密码';
+
+  @override
+  String get newPassword => '新密码';
+
+  @override
+  String get confirmPassword => '确认新密码';
+
+  @override
+  String get passwordMismatch => '两次输入的新密码不一致';
+
+  @override
+  String get passwordCurrentWrong => '当前密码不正确';
+
+  @override
+  String get passwordChanged => '密码已修改';
+
+  @override
+  String get privateServer => '私密服务器';
+
+  @override
+  String get privateServerDescription => '设为私密后，隐藏私密服务器时不会出现在服务器列表、聚合页和搜索中';
+
+  @override
+  String get showPrivateServers => '显示私密服务器';
+
+  @override
+  String get hidePrivateServers => '隐藏私密服务器';
 
   @override
   String get editServer => '编辑服务器';
@@ -316,7 +596,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get selectAtLeastOneLibrary => '至少保留一个媒体库';
 
   @override
-  String get showHero => '首页 Hero';
+  String get showHero => '每日推荐';
+
+  @override
+  String get showHeroDescription => '首页顶部随机推荐未观看的影片，每天更新';
+
+  @override
+  String get recommendFilter => '每日推荐过滤';
+
+  @override
+  String get recommendFilterDescription => '符合过滤等级或类型的影片将不再出现在每日推荐中，多个条目用换行分隔';
 
   @override
   String get posterRatings => '海报显示评分';
@@ -376,6 +665,42 @@ class AppLocalizationsZh extends AppLocalizations {
   String get compatibility => '兼容';
 
   @override
+  String get displayPriority => '显示优先级';
+
+  @override
+  String get displayPriorityDescription => '决定 HDR 与杜比视界内容以何种方式呈现';
+
+  @override
+  String get displayPriorityAuto => '自动';
+
+  @override
+  String get displayPriorityDolbyVision => '杜比视界优先';
+
+  @override
+  String get displayPriorityHdr => 'HDR 优先';
+
+  @override
+  String get displayPrioritySdr => 'SDR 优先';
+
+  @override
+  String get hdrPassthrough => 'HDR 直通';
+
+  @override
+  String get hdrPassthroughDescription => '向系统标记 HDR 输出，需要 D3D11 直通后端';
+
+  @override
+  String get hdrPassthroughAuto => '自动';
+
+  @override
+  String get on => '开启';
+
+  @override
+  String get doviSoftwareDecode => '杜比视界软解修正颜色';
+
+  @override
+  String get doviSoftwareDecodeDescription => '开启后配合软解可修正杜比视界颜色';
+
+  @override
   String get startFullscreen => '默认全屏播放';
 
   @override
@@ -406,6 +731,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get versionPreferenceDescription => '按优先级填写关键字，用逗号分隔';
 
   @override
+  String get introSkipMode => '跳过片头片尾';
+
+  @override
+  String get introSkipModeDescription => '当服务器提供片头/片尾标记，或在播放器内为某部剧设置了范围时的行为';
+
+  @override
+  String get introSkipOff => '关闭';
+
+  @override
+  String get introSkipShowButton => '显示跳过按钮';
+
+  @override
+  String get introSkipAuto => '自动跳过（5 秒倒计时）';
+
+  @override
   String get autoSkipIntro => '自动跳过片头';
 
   @override
@@ -433,7 +773,98 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subtitleBorder => '字幕描边';
 
   @override
+  String get subtitleStyle => '字幕样式';
+
+  @override
+  String get subtitleStyleDescription => '在播放器内修改的样式会自动同步到这里';
+
+  @override
+  String get subtitleFont => '字幕字体';
+
+  @override
+  String get subtitleFontHint =>
+      '留空使用 mpv 默认字体；填写系统或已导入字体的名称，如 Microsoft YaHei';
+
+  @override
+  String get importedFonts => '已导入字体';
+
+  @override
+  String get importedFontsDescription => '添加 TTF / OTF 字体文件，播放器的字幕字体列表中也会出现';
+
+  @override
+  String importedFontsCount(int count) {
+    return '已导入 $count 个字体文件';
+  }
+
+  @override
+  String get importFont => '导入字体';
+
+  @override
+  String get subtitlePosition => '字幕位置';
+
+  @override
+  String get subtitleShadowOffset => '字幕阴影';
+
+  @override
+  String get subtitleScale => '字幕缩放';
+
+  @override
+  String get subtitleBold => '字幕粗体';
+
+  @override
+  String get subtitleAssOverride => '覆盖 ASS/SSA 样式';
+
+  @override
+  String get subtitleAssOverrideDescription => '是否用上述样式覆盖 ASS 字幕自带的排版';
+
+  @override
+  String get assOverrideNo => '否';
+
+  @override
+  String get assOverrideYes => '是';
+
+  @override
+  String get assOverrideScale => '仅缩放';
+
+  @override
+  String get assOverrideForce => '强制';
+
+  @override
+  String get assOverrideStrip => '去除样式';
+
+  @override
+  String get subtitleColor => '字幕颜色';
+
+  @override
+  String get subtitleBorderColor => '描边颜色';
+
+  @override
+  String get subtitleShadowColor => '阴影颜色';
+
+  @override
+  String get colorHint => '#AARRGGBB';
+
+  @override
+  String get secondarySubtitlePosition => '次字幕位置';
+
+  @override
+  String get secondarySubtitleAssOverride => '次字幕覆盖 ASS/SSA 样式';
+
+  @override
   String get advanced => '高级';
+
+  @override
+  String get customMpvConfig => '自定义 mpv.conf';
+
+  @override
+  String get customMpvConfigDescription =>
+      '整份注入 mpv；主壳的结构化选项（硬解、渲染、字幕、缓存、代理）优先级更高';
+
+  @override
+  String get openInEditor => '在编辑器中打开';
+
+  @override
+  String get mpvConfigSaved => '已保存 mpv.conf';
 
   @override
   String get customMpvOptions => '自定义 mpv 参数';
@@ -457,10 +888,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get seekBackward => '快退步长';
 
   @override
-  String get holdSpeed => '长按右键倍速';
+  String get holdSpeed => '长按倍速播放速率';
 
   @override
-  String get holdSpeedDescription => '松开后恢复正常速度';
+  String get holdSpeedDescription => '长按 → 或鼠标右键时的倍速，松开后恢复';
 
   @override
   String get httpProxy => 'HTTP 代理';
@@ -494,6 +925,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get openFolder => '打开文件夹';
+
+  @override
+  String get playerLogEnabled => '播放器日志';
+
+  @override
+  String get playerLogEnabledDescription => '开启后每次播放都会在日志目录写入一份 mpv 调试日志';
+
+  @override
+  String get playerLogPrivacyNote => '播放器日志包含隐私数据（媒体地址、访问令牌），分享前请注意。';
 
   @override
   String get aboutDescription =>
@@ -691,6 +1131,127 @@ class AppLocalizationsZh extends AppLocalizations {
   String runtimeSeconds(int seconds) {
     return '$seconds 秒';
   }
+
+  @override
+  String get trakt => 'Trakt';
+
+  @override
+  String get traktSync => 'Trakt 同步';
+
+  @override
+  String get traktSyncDescription => '将标记为已观看状态同步至 Trakt';
+
+  @override
+  String get traktClientId => '客户端 ID';
+
+  @override
+  String get traktCredentialsDescription =>
+      '在 trakt.tv/oauth/applications 创建的应用凭据';
+
+  @override
+  String get traktWatchedThreshold => '已观看阈值';
+
+  @override
+  String get traktWatchedThresholdDescription => '播放超过该百分比才视为已观看并同步';
+
+  @override
+  String traktSignedInAs(String username) {
+    return '已登录：$username';
+  }
+
+  @override
+  String get traktNotSignedIn => '未登录';
+
+  @override
+  String get traktSignIn => '点击登录 Trakt 账号';
+
+  @override
+  String get traktSignOut => '登出 Trakt';
+
+  @override
+  String get traktSignOutConfirm => '确定要注销 Trakt 吗';
+
+  @override
+  String get traktLoginTitle => '登录 Trakt';
+
+  @override
+  String traktLoginInstructions(String url, String code) {
+    return '请在浏览器打开 $url 并输入代码 $code';
+  }
+
+  @override
+  String get traktOpenBrowser => '打开 Trakt 授权页';
+
+  @override
+  String get traktWaitingForApproval => '等待授权…';
+
+  @override
+  String get traktLoginFailed => 'Trakt 登录失败';
+
+  @override
+  String get traktLoginExpired => '授权码已过期，请重新登录';
+
+  @override
+  String get traktLoginDenied => '已取消授权';
+
+  @override
+  String get traktSignedIn => '已登录 Trakt';
+
+  @override
+  String get traktSignedOut => '已登出 Trakt';
+
+  @override
+  String get traktNeedsCredentials => '请先填写客户端 ID';
+
+  @override
+  String get traktSyncNotEnabled => 'Trakt 同步未开启';
+
+  @override
+  String get directLinkPlayback => '直链播放';
+
+  @override
+  String get diskCache => '已缓存的视频将存入磁盘';
+
+  @override
+  String get diskCacheDescription => '开启后播放器把缓冲数据写入磁盘目录，占用磁盘空间换取更少重新缓冲';
+
+  @override
+  String get maxDiskCacheSize => '最大磁盘缓存大小';
+
+  @override
+  String get clearDiskCache => '清空磁盘缓存';
+
+  @override
+  String get diskCacheCleared => '磁盘缓存已清空';
+
+  @override
+  String get clearDiskCacheDescription => '删除磁盘缓存目录里的缓存文件';
+
+  @override
+  String get strmDirectLinkPlay => 'strm 直链播放';
+
+  @override
+  String get strmDirectLinkPlayDescription =>
+      '开启后当 strm 文件可获取直链地址时进行直链播放；部分服务器不兼容，仅在需要时开启';
+
+  @override
+  String get tvChannelDirectLinkPlay => '电视直播直链播放';
+
+  @override
+  String get tvChannelDirectLinkPlayDescription => '开启后当播放电视直播时通过直链播放';
+
+  @override
+  String get useHttp2 => '使用 HTTP/2 协议';
+
+  @override
+  String get useHttp2Description =>
+      '开启后播放器用 HTTP/2 与服务器通信（媒体流本身仍由 mpv 以 HTTP/1.1 拉取）';
+
+  @override
+  String get liveTv => '电视直播';
+
+  @override
+  String get liveTvChannel => '直播频道';
 
   @override
   String chapterNumber(int number) {

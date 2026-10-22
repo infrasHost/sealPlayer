@@ -1,5 +1,6 @@
 library;
 
+import '../live_channel_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -17,6 +18,8 @@ Future<void> openScopedMedia(
 ) {
   final item = scoped.item;
   final page = switch (item.type) {
+    'TvChannel' =>
+      LiveChannelScreen(item: item, serverId: scoped.serverId),
     'Series' => SeriesScreen(series: item, serverId: scoped.serverId),
     'Person' ||
     'BoxSet' ||
@@ -56,10 +59,10 @@ class ScopedMediaGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     if (items.isEmpty) {
       return empty ??
-          const Center(
+          Center(
             child: Text(
               '这里还没有内容',
-              style: TextStyle(color: SealColors.textSecondary),
+              style: TextStyle(color: context.seal.textSecondary),
             ),
           );
     }

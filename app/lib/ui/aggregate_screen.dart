@@ -51,7 +51,7 @@ class _AggregateScreenState extends State<AggregateScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final app = context.watch<AppState>();
-    final signature = app.sessions
+    final signature = app.visibleSessions
         .map(
           (session) => [
             session.profile.id,
@@ -68,7 +68,7 @@ class _AggregateScreenState extends State<AggregateScreen> {
 
   Future<_AggregateData> _load() async {
     final app = context.read<AppState>();
-    final sessions = app.sessions.toList();
+    final sessions = app.visibleSessions;
     final groups = await Future.wait([
       for (final session in sessions) _loadServer(app, session),
     ]);
@@ -206,10 +206,10 @@ class _ServerLibrarySection extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final profile = group.session.profile;
     final statusColor = group.stale || group.failed
-        ? SealColors.warning
+        ? context.seal.warning
         : group.session.isOnline
-            ? SealColors.success
-            : SealColors.textFaint;
+            ? context.seal.success
+            : context.seal.textFaint;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -240,19 +240,19 @@ class _ServerLibrarySection extends StatelessWidget {
               _StatusPill(
                 icon: Icons.cloud_off_outlined,
                 label: l10n.offline,
-                color: SealColors.warning,
+                color: context.seal.warning,
               )
             else if (group.failed)
               _StatusPill(
                 icon: Icons.error_outline_rounded,
                 label: l10n.loadingFailed,
-                color: SealColors.warning,
+                color: context.seal.warning,
               )
             else
               Text(
                 '${group.libraries.length} ${l10n.libraries}',
-                style: const TextStyle(
-                  color: SealColors.textFaint,
+                style: TextStyle(
+                  color: context.seal.textFaint,
                   fontSize: 12,
                 ),
               ),
@@ -372,8 +372,8 @@ class _LibraryCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: SealColors.textPrimary,
+              style: TextStyle(
+                color: context.seal.textPrimary,
                 fontSize: 15,
                 fontWeight: FontWeight.w500,
               ),
@@ -424,14 +424,14 @@ class _ServerMessage extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
         decoration: BoxDecoration(
-          color: SealColors.surface,
-          border: Border.all(color: SealColors.divider),
+          color: context.seal.surface,
+          border: Border.all(color: context.seal.divider),
           borderRadius: BorderRadius.circular(SealRadius.card),
         ),
         child: Text(
           message,
-          style: const TextStyle(
-            color: SealColors.textSecondary,
+          style: TextStyle(
+            color: context.seal.textSecondary,
             fontSize: 13,
           ),
         ),
@@ -454,12 +454,12 @@ class _AggregateEmpty extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 42, color: SealColors.textFaint),
+            Icon(icon, size: 42, color: context.seal.textFaint),
             const SizedBox(height: 12),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: SealColors.textSecondary),
+              style: TextStyle(color: context.seal.textSecondary),
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(

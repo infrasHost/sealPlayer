@@ -14,6 +14,33 @@ enum ServerSessionStatus {
   reauthRequired
 }
 
+/// An alternative base URL for the same Emby server (LAN address, relay,
+/// reverse proxy…). The profile's own [ServerProfile.serverUrl] is the "main"
+/// route with id `''`.
+class ServerRoute {
+  const ServerRoute({required this.id, required this.name, required this.url});
+
+  /// Stable identifier for the main route.
+  static const mainId = '';
+
+  final String id;
+  final String name;
+  final String url;
+
+  ServerRoute copyWith({String? name, String? url}) =>
+      ServerRoute(id: id, name: name ?? this.name, url: url ?? this.url);
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'url': url};
+
+  factory ServerRoute.fromJson(Map<String, dynamic> json) => ServerRoute(
+        id: json['id'] as String? ?? generateProfileId(),
+        name: json['name'] as String? ?? '',
+        url: json['url'] as String? ?? '',
+      );
+
+  static String generateId() => generateProfileId();
+}
+
 class ServerProfile {
   const ServerProfile({
     required this.id,
@@ -25,6 +52,8 @@ class ServerProfile {
     this.iconPath,
     this.enabledLibraryIds = const [],
     this.lastUsedAt,
+    this.routes = const [],
+    this.isPrivate = false,
   });
 
   final String id;
@@ -37,7 +66,27 @@ class ServerProfile {
   final List<String> enabledLibraryIds;
   final DateTime? lastUsedAt;
 
+  /// Extra routes besides [serverUrl]; tried in order on startup.
+  final List<ServerRoute> routes;
+
+  /// Hidden from the sidebar, aggregate views and search while the app's
+  /// "show private servers" switch is off.
+  final bool isPrivate;
+
   String get tokenKey => 'sealplayer.profile.$id.token';
+
+  /// Main route first, then [routes] — the order routes are probed in.
+  List<ServerRoute> get allRoutes => [
+        ServerRoute(id: ServerRoute.mainId, name: '', url: serverUrl),
+        ...routes,
+      ];
+
+  ServerRoute? routeById(String id) {
+    for (final route in allRoutes) {
+      if (route.id == id) return route;
+    }
+    return null;
+  }
 
   ServerProfile copyWith({
     String? displayName,
@@ -49,6 +98,8 @@ class ServerProfile {
     bool clearIcon = false,
     List<String>? enabledLibraryIds,
     DateTime? lastUsedAt,
+    List<ServerRoute>? routes,
+    bool? isPrivate,
   }) =>
       ServerProfile(
         id: id,
@@ -60,6 +111,8 @@ class ServerProfile {
         iconPath: clearIcon ? null : (iconPath ?? this.iconPath),
         enabledLibraryIds: enabledLibraryIds ?? this.enabledLibraryIds,
         lastUsedAt: lastUsedAt ?? this.lastUsedAt,
+        routes: routes ?? this.routes,
+        isPrivate: isPrivate ?? this.isPrivate,
       );
 
   Map<String, dynamic> toJson() => {
@@ -72,6 +125,8 @@ class ServerProfile {
         'iconPath': iconPath,
         'enabledLibraryIds': enabledLibraryIds,
         'lastUsedAt': lastUsedAt?.toIso8601String(),
+        'routes': [for (final route in routes) route.toJson()],
+        'isPrivate': isPrivate,
       };
 
   factory ServerProfile.fromJson(Map<String, dynamic> json) => ServerProfile(
@@ -88,6 +143,11 @@ class ServerProfile {
         lastUsedAt: json['lastUsedAt'] is String
             ? DateTime.tryParse(json['lastUsedAt'] as String)
             : null,
+        routes: [
+          for (final route in json['routes'] as List<dynamic>? ?? const [])
+            if (route is Map<String, dynamic>) ServerRoute.fromJson(route),
+        ],
+        isPrivate: json['isPrivate'] as bool? ?? false,
       );
 }
 
@@ -105,6 +165,12 @@ class ServerSession {
   EmbyClient? client;
   PlaybackService? playback;
   String? lastError;
+
+  /// Route the session is currently connected through (main by default).
+  String activeRouteId = ServerRoute.mainId;
+
+  ServerRoute get activeRoute =>
+      profile.routeById(activeRouteId) ?? profile.allRoutes.first;
 
   bool get isOnline => status == ServerSessionStatus.online && client != null;
   bool get canBrowse => client != null;

@@ -4,6 +4,7 @@
 /// episode navigation). Series are never expanded to a flat episode list here.
 library;
 
+import 'live_channel_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -70,6 +71,7 @@ class _ItemListScreenState extends State<ItemListScreen> {
 
   void _open(BaseItem item) {
     final Widget page = switch (item.type) {
+      'TvChannel' => LiveChannelScreen(item: item, serverId: _serverId),
       'Series' => SeriesScreen(series: item, serverId: _serverId),
       'Person' ||
       'BoxSet' ||
@@ -104,7 +106,7 @@ class _ItemListScreenState extends State<ItemListScreen> {
           if (snap.hasError) {
             return Center(
               child: Text('${l10n.loadingFailed}: ${snap.error}',
-                  style: const TextStyle(color: SealColors.textSecondary)),
+                  style: TextStyle(color: context.seal.textSecondary)),
             );
           }
           final items = snap.data ?? const [];
@@ -112,7 +114,7 @@ class _ItemListScreenState extends State<ItemListScreen> {
             return Center(
               child: Text(
                 l10n.noContent,
-                style: const TextStyle(color: SealColors.textSecondary),
+                style: TextStyle(color: context.seal.textSecondary),
               ),
             );
           }

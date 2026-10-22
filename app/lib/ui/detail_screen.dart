@@ -12,8 +12,10 @@ import '../emby/emby_client.dart';
 import '../emby/models/base_item.dart';
 import '../emby/models/media_source_info.dart';
 import '../l10n/app_localizations.dart';
+import '../player/external_player.dart';
 import '../player/prepared_playback.dart';
 import 'formatters.dart';
+import 'item_list_screen.dart';
 import 'theme.dart';
 import 'widgets/adaptive_horizontal_scroller.dart';
 import 'widgets/media_image.dart';
@@ -35,6 +37,9 @@ class _DetailScreenState extends State<DetailScreen> {
   PreparedPlayback? _prepared;
   PlaybackSelection? _selection;
   List<BaseItem> _similar = const [];
+  // "More from <series / studio>" rail.
+  List<BaseItem> _moreFrom = const [];
+  String _moreFromLabel = '';
   bool _loading = true;
   bool _launching = false;
   bool _updatingFavorite = false;
@@ -88,6 +93,36 @@ class _DetailScreenState extends State<DetailScreen> {
     } catch (_) {
       // Similar content is optional and never blocks the core detail page.
     }
+    // "More from": episodes → the rest of the season; otherwise the first
+    // studio's other titles.
+    var moreFrom = const <BaseItem>[];
+    var moreFromLabel = '';
+    try {
+      if (item.type == 'Episode' && item.seriesId != null) {
+        moreFromLabel = item.seriesName ?? '';
+        moreFrom = (await client.getEpisodes(
+          item.seriesId!,
+          seasonId: item.seasonId,
+        ))
+            .items
+            .where((e) => e.id != item.id)
+            .toList();
+      } else if (item.studioIds.any((id) => id.isNotEmpty)) {
+        final index = item.studioIds.indexWhere((id) => id.isNotEmpty);
+        moreFromLabel = item.studios[index];
+        moreFrom = (await client.getItems(
+          recursive: true,
+          includeItemTypes: const ['Movie', 'Series'],
+          studioIds: [item.studioIds[index]],
+          limit: 20,
+        ))
+            .items
+            .where((e) => e.id != item.id)
+            .toList();
+      }
+    } catch (_) {
+      // Optional rail.
+    }
     if (!mounted) return;
     setState(() {
       _item = item;
@@ -96,9 +131,56 @@ class _DetailScreenState extends State<DetailScreen> {
       _prepared = prepared;
       _selection = prepared?.defaultSelection(app.preferences.player);
       _similar = similar;
+      _moreFrom = moreFrom;
+      _moreFromLabel = moreFromLabel;
       _error = detailError;
       _loading = false;
     });
+  }
+
+  Future<void> _removeFromResume() async {
+    final session = _session(context.read<AppState>());
+    if (session == null || !session.isOnline) {
+      _message(AppLocalizations.of(context).offlineWrites);
+      return;
+    }
+    try {
+      await session.client!.hideFromResume(_item.id);
+      if (!mounted) return;
+      _message(AppLocalizations.of(context).removedFromResume);
+      await _load();
+    } catch (error) {
+      if (mounted) _message(error.toString());
+    }
+  }
+
+  Future<void> _markProgress() async {
+    final session = _session(context.read<AppState>());
+    final runTime = _item.runTimeTicks;
+    if (session == null || !session.isOnline || runTime == null) {
+      _message(AppLocalizations.of(context).offlineWrites);
+      return;
+    }
+    final current = _item.userData?.playbackPositionTicks ?? 0;
+    final percent = await showDialog<double>(
+      context: context,
+      builder: (_) => _ProgressDialog(
+        initialPercent:
+            runTime == 0 ? 0 : (current / runTime * 100).clamp(0, 100),
+        runTimeTicks: runTime,
+      ),
+    );
+    if (percent == null || !mounted) return;
+    try {
+      await session.client!.setPlaybackPosition(
+        _item.id,
+        positionTicks: (runTime * percent / 100).round(),
+        mediaSourceId: _prepared?.mediaSources.firstOrNull?.id,
+      );
+      await _load();
+    } catch (error) {
+      if (mounted) _message(error.toString());
+    }
   }
 
   Future<void> _play({required bool resume, int? startTicks}) async {
@@ -140,6 +222,45 @@ class _DetailScreenState extends State<DetailScreen> {
               : 'Player exited with code ${result.exitCode}',
         );
       }
+    } catch (error) {
+      if (mounted) _message(error.toString());
+    } finally {
+      if (mounted) setState(() => _launching = false);
+    }
+  }
+
+  /// Reference: 使用外部 mpv 播放 — resumes from the saved position.
+  Future<void> _playExternal(ExternalPlayerKind kind) async {
+    final app = context.read<AppState>();
+    final session = _session(app);
+    final l10n = AppLocalizations.of(context);
+    if (session == null || !session.isOnline || session.playback == null) {
+      _message(l10n.staleCacheNotice);
+      return;
+    }
+    final prepared = _prepared;
+    final selection = _selection;
+    if (prepared == null || selection == null) {
+      _message(l10n.noPlayback);
+      return;
+    }
+    setState(() => _launching = true);
+    try {
+      final result = await session.playback!.playExternal(
+        prepared,
+        selection: selection,
+        kind: kind,
+      );
+      if (!result.ok && mounted) {
+        _message(
+          result.stderr.isNotEmpty
+              ? result.stderr
+              : 'Player exited with code ${result.exitCode}',
+        );
+      }
+      if (mounted) await _load();
+    } on ExternalPlayerNotFound catch (error) {
+      if (mounted) _message(l10n.externalPlayerNotFound(error.executable));
     } catch (error) {
       if (mounted) _message(error.toString());
     } finally {
@@ -243,6 +364,10 @@ class _DetailScreenState extends State<DetailScreen> {
                   prepared: _prepared,
                   selection: _selection,
                   similar: _similar,
+                  moreFrom: _moreFrom,
+                  moreFromLabel: _moreFromLabel,
+                  onRemoveFromResume: _removeFromResume,
+                  onMarkProgress: _markProgress,
                   favorite: _favorite,
                   played: _played,
                   launching: _launching,
@@ -251,6 +376,7 @@ class _DetailScreenState extends State<DetailScreen> {
                   detailError: _error,
                   onPlay: () => _play(resume: false),
                   onResume: () => _play(resume: true),
+                  onPlayExternal: _playExternal,
                   onFavorite: _toggleFavorite,
                   onPlayed: _togglePlayed,
                   onSource: _selectSource,
@@ -264,6 +390,15 @@ class _DetailScreenState extends State<DetailScreen> {
                     MaterialPageRoute<void>(
                       builder: (_) => DetailScreen(
                         item: item,
+                        serverId: _serverId,
+                      ),
+                    ),
+                  ),
+                  // Cast → everything on this server featuring that person.
+                  onPerson: (person) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ItemListScreen(
+                        parent: person.toBaseItem(),
                         serverId: _serverId,
                       ),
                     ),
@@ -307,7 +442,7 @@ class _DetailHeader extends StatelessWidget {
               child: AppBar(
                 forceMaterialTransparency: true,
                 backgroundColor: Colors.transparent,
-                foregroundColor: SealColors.textPrimary,
+                foregroundColor: context.seal.textPrimary,
                 surfaceTintColor: Colors.transparent,
                 shadowColor: Colors.transparent,
                 elevation: 0,
@@ -344,17 +479,17 @@ class _DetailHero extends StatelessWidget {
           alignment: Alignment.topCenter,
           icon: Icons.landscape_outlined,
         ),
-        const DecoratedBox(
+        DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Color(0x54171717),
-                Color(0x00171717),
-                SealColors.background
+                const Color(0x54171717),
+                const Color(0x00171717),
+                context.seal.background
               ],
-              stops: [0, .45, 1],
+              stops: const [0, .45, 1],
             ),
           ),
         ),
@@ -389,12 +524,18 @@ class _DetailBody extends StatelessWidget {
     required this.detailError,
     required this.onPlay,
     required this.onResume,
+    required this.onPlayExternal,
     required this.onFavorite,
     required this.onPlayed,
     required this.onSource,
     required this.onSelection,
     required this.onChapter,
     required this.onSimilar,
+    required this.onPerson,
+    required this.moreFrom,
+    required this.moreFromLabel,
+    required this.onRemoveFromResume,
+    required this.onMarkProgress,
   });
 
   final BaseItem item;
@@ -403,6 +544,10 @@ class _DetailBody extends StatelessWidget {
   final PreparedPlayback? prepared;
   final PlaybackSelection? selection;
   final List<BaseItem> similar;
+  final List<BaseItem> moreFrom;
+  final String moreFromLabel;
+  final VoidCallback onRemoveFromResume;
+  final VoidCallback onMarkProgress;
   final bool favorite;
   final bool played;
   final bool launching;
@@ -411,12 +556,14 @@ class _DetailBody extends StatelessWidget {
   final Object? detailError;
   final VoidCallback onPlay;
   final VoidCallback onResume;
+  final ValueChanged<ExternalPlayerKind> onPlayExternal;
   final VoidCallback onFavorite;
   final VoidCallback onPlayed;
   final ValueChanged<String> onSource;
   final ValueChanged<PlaybackSelection> onSelection;
   final ValueChanged<ChapterInfo> onChapter;
   final ValueChanged<BaseItem> onSimilar;
+  final ValueChanged<Person> onPerson;
 
   @override
   Widget build(BuildContext context) {
@@ -448,8 +595,11 @@ class _DetailBody extends StatelessWidget {
                   updatingPlayed: updatingPlayed,
                   onPlay: onPlay,
                   onResume: onResume,
+                  onPlayExternal: onPlayExternal,
                   onFavorite: onFavorite,
                   onPlayed: onPlayed,
+                  onRemoveFromResume: onRemoveFromResume,
+                  onMarkProgress: onMarkProgress,
                   onSource: onSource,
                   onSelection: onSelection,
                 );
@@ -475,12 +625,12 @@ class _DetailBody extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 18),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: SealColors.warning.withValues(alpha: .10),
+                color: context.seal.warning.withValues(alpha: .10),
                 borderRadius: BorderRadius.circular(SealRadius.card),
               ),
               child: Text(
                 detailError.toString(),
-                style: const TextStyle(color: SealColors.warning, fontSize: 12),
+                style: TextStyle(color: context.seal.warning, fontSize: 12),
               ),
             ),
           if (item.overview?.isNotEmpty == true) ...[
@@ -490,8 +640,8 @@ class _DetailBody extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 980),
               child: Text(
                 item.overview!,
-                style: const TextStyle(
-                  color: SealColors.textSecondary,
+                style: TextStyle(
+                  color: context.seal.textSecondary,
                   fontSize: 14,
                   height: 1.68,
                 ),
@@ -512,7 +662,11 @@ class _DetailBody extends StatelessWidget {
             const SizedBox(height: 30),
             _SectionTitle(l10n.cast),
             const SizedBox(height: 12),
-            _PeopleRow(people: item.people.take(24).toList(), client: client),
+            _PeopleRow(
+              people: item.people.take(24).toList(),
+              client: client,
+              onTap: onPerson,
+            ),
           ],
           if (similar.isNotEmpty) ...[
             const SizedBox(height: 30),
@@ -532,6 +686,31 @@ class _DetailBody extends StatelessWidget {
                       item: similar[index],
                       client: client,
                       onTap: () => onSimilar(similar[index]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+          if (moreFrom.isNotEmpty) ...[
+            const SizedBox(height: 30),
+            _SectionTitle(l10n.moreFrom(moreFromLabel)),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 270,
+              child: AdaptiveHorizontalScroller(
+                builder: (context, controller) => ListView.separated(
+                  controller: controller,
+                  scrollDirection: Axis.horizontal,
+                  itemCount: moreFrom.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 14),
+                  itemBuilder: (context, index) => SizedBox(
+                    width: 132,
+                    child: PosterCard(
+                      key: ValueKey('more-from-${moreFrom[index].id}'),
+                      item: moreFrom[index],
+                      client: client,
+                      onTap: () => onSimilar(moreFrom[index]),
                     ),
                   ),
                 ),
@@ -620,10 +799,13 @@ class _Summary extends StatelessWidget {
     required this.updatingPlayed,
     required this.onPlay,
     required this.onResume,
+    required this.onPlayExternal,
     required this.onFavorite,
     required this.onPlayed,
     required this.onSource,
     required this.onSelection,
+    required this.onRemoveFromResume,
+    required this.onMarkProgress,
   });
 
   final BaseItem item;
@@ -631,6 +813,8 @@ class _Summary extends StatelessWidget {
   final PreparedPlayback? prepared;
   final PlaybackSelection? selection;
   final MediaSourceInfo? source;
+  final VoidCallback onRemoveFromResume;
+  final VoidCallback onMarkProgress;
   final bool favorite;
   final bool played;
   final bool launching;
@@ -638,6 +822,7 @@ class _Summary extends StatelessWidget {
   final bool updatingPlayed;
   final VoidCallback onPlay;
   final VoidCallback onResume;
+  final ValueChanged<ExternalPlayerKind> onPlayExternal;
   final VoidCallback onFavorite;
   final VoidCallback onPlayed;
   final ValueChanged<String> onSource;
@@ -648,6 +833,8 @@ class _Summary extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final resumeTicks = item.userData?.playbackPositionTicks ?? 0;
     final compactTitle = item.displayTitle.runes.length > 34;
+    final external = context.watch<AppState>().preferences.externalPlayers;
+    final canPlay = session.isOnline && !launching && selection != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -667,8 +854,8 @@ class _Summary extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             item.taglines.first,
-            style: const TextStyle(
-              color: SealColors.textSecondary,
+            style: TextStyle(
+              color: context.seal.textSecondary,
               fontSize: 14,
               fontStyle: FontStyle.italic,
             ),
@@ -696,10 +883,10 @@ class _Summary extends StatelessWidget {
                   ? onPlay
                   : null,
               icon: launching
-                  ? const SizedBox.square(
+                  ? SizedBox.square(
                       dimension: 17,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.black),
+                          strokeWidth: 2, color: context.seal.onAccent),
                     )
                   : const Icon(Icons.play_arrow_rounded),
               label: Text(l10n.play),
@@ -713,6 +900,16 @@ class _Summary extends StatelessWidget {
                 label: Text(
                   '${l10n.resume} · ${formatRuntime(l10n, resumeTicks)}',
                 ),
+              ),
+            // Reference: button for the user's own mpv.
+            if (external.mpvEnabled)
+              OutlinedButton.icon(
+                key: const ValueKey('play-external-mpv'),
+                onPressed: canPlay
+                    ? () => onPlayExternal(ExternalPlayerKind.mpv)
+                    : null,
+                icon: const Icon(Icons.open_in_new_rounded),
+                label: Text(l10n.playWithExternalMpv),
               ),
             _ActionButton(
               active: favorite,
@@ -732,6 +929,33 @@ class _Summary extends StatelessWidget {
               label: played ? l10n.unplayed : l10n.markPlayed,
               onPressed: onPlayed,
             ),
+            // Less common write actions (reference: item context menu).
+            if (item.runTimeTicks != null)
+              MenuAnchor(
+                menuChildren: [
+                  MenuItemButton(
+                    key: const ValueKey('detail-mark-progress'),
+                    onPressed: onMarkProgress,
+                    child: Text(l10n.markProgress),
+                  ),
+                  if (resumeTicks > 0)
+                    MenuItemButton(
+                      key: const ValueKey('detail-remove-resume'),
+                      onPressed: onRemoveFromResume,
+                      child: Text(l10n.removeFromResume),
+                    ),
+                ],
+                builder: (context, controller, _) => OutlinedButton.icon(
+                  key: const ValueKey('detail-more-actions'),
+                  onPressed: session.isOnline
+                      ? () => controller.isOpen
+                          ? controller.close()
+                          : controller.open()
+                      : null,
+                  icon: const Icon(Icons.more_horiz_rounded),
+                  label: Text(l10n.moreActions),
+                ),
+              ),
           ],
         ),
         if (prepared != null && selection != null && source != null) ...[
@@ -880,14 +1104,14 @@ class _SelectionMenu<T> extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 260),
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
         decoration: BoxDecoration(
-          color: SealColors.surfaceHigh,
-          border: Border.all(color: SealColors.divider),
+          color: context.seal.surfaceHigh,
+          border: Border.all(color: context.seal.divider),
           borderRadius: BorderRadius.circular(SealRadius.control),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: SealColors.textSecondary),
+            Icon(icon, size: 16, color: context.seal.textSecondary),
             const SizedBox(width: 7),
             Flexible(
               child: Text(
@@ -913,10 +1137,19 @@ class _MetaLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final lastPlayed = item.userData?.lastPlayedDate;
+    final showLastPlayed =
+        context.watch<AppState>().preferences.showLastPlayedDate;
     final parts = <String>[
       if (item.officialRating?.isNotEmpty == true) item.officialRating!,
       if (item.productionYear != null) '${item.productionYear}',
       if (item.runTimeTicks != null) formatRuntime(l10n, item.runTimeTicks!),
+      if (showLastPlayed && lastPlayed != null)
+        l10n.lastPlayedOn(
+          MaterialLocalizations.of(context).formatCompactDate(
+            lastPlayed.toLocal(),
+          ),
+        ),
     ];
     return Wrap(
       spacing: 12,
@@ -926,7 +1159,7 @@ class _MetaLine extends StatelessWidget {
           RatingBadge(rating: item.communityRating!),
         Text(
           parts.join('  ·  '),
-          style: const TextStyle(color: SealColors.textSecondary, fontSize: 13),
+          style: TextStyle(color: context.seal.textSecondary, fontSize: 13),
         ),
       ],
     );
@@ -1011,8 +1244,8 @@ class _ChapterRow extends StatelessWidget {
                     ),
                     Text(
                       formatRuntime(l10n, chapter.startPositionTicks),
-                      style: const TextStyle(
-                        color: SealColors.textFaint,
+                      style: TextStyle(
+                        color: context.seal.textFaint,
                         fontSize: 10,
                       ),
                     ),
@@ -1028,10 +1261,15 @@ class _ChapterRow extends StatelessWidget {
 }
 
 class _PeopleRow extends StatelessWidget {
-  const _PeopleRow({required this.people, required this.client});
+  const _PeopleRow({
+    required this.people,
+    required this.client,
+    required this.onTap,
+  });
 
   final List<Person> people;
   final EmbyClient client;
+  final ValueChanged<Person> onTap;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -1054,37 +1292,41 @@ class _PeopleRow extends StatelessWidget {
                   : null;
               return SizedBox(
                 width: 82,
-                child: Column(
-                  children: [
-                    ClipOval(
-                      child: SizedBox.square(
-                        dimension: 72,
-                        child: MediaImage(
-                          url: url,
-                          headers: client.imageHeaders,
-                          icon: Icons.person_outline_rounded,
+                child: InkWell(
+                  onTap: () => onTap(person),
+                  borderRadius: BorderRadius.circular(SealRadius.card),
+                  child: Column(
+                    children: [
+                      ClipOval(
+                        child: SizedBox.square(
+                          dimension: 72,
+                          child: MediaImage(
+                            url: url,
+                            headers: client.imageHeaders,
+                            icon: Icons.person_outline_rounded,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      person.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 11, fontWeight: FontWeight.w500),
-                    ),
-                    if (person.role?.isNotEmpty == true)
+                      const SizedBox(height: 7),
                       Text(
-                        person.role!,
+                        person.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                            color: SealColors.textFaint, fontSize: 10),
+                            fontSize: 11, fontWeight: FontWeight.w500),
                       ),
-                  ],
+                      if (person.role?.isNotEmpty == true)
+                        Text(
+                          person.role!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              color: context.seal.textFaint, fontSize: 10),
+                        ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -1143,8 +1385,8 @@ class _MediaInfo extends StatelessWidget {
             width: 230,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: SealColors.surface,
-              border: Border.all(color: SealColors.divider),
+              color: context.seal.surface,
+              border: Border.all(color: context.seal.divider),
               borderRadius: BorderRadius.circular(SealRadius.card),
             ),
             child: Column(
@@ -1152,8 +1394,7 @@ class _MediaInfo extends StatelessWidget {
               children: [
                 Text(
                   value.$1,
-                  style: const TextStyle(
-                      color: SealColors.textFaint, fontSize: 10),
+                  style: TextStyle(color: context.seal.textFaint, fontSize: 10),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -1193,7 +1434,7 @@ class _Unavailable extends StatelessWidget {
           child: Text(
             '${AppLocalizations.of(context).loadingFailed}\n${error ?? ''}',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: SealColors.textSecondary),
+            style: TextStyle(color: context.seal.textSecondary),
           ),
         ),
       );
@@ -1211,4 +1452,63 @@ String _formatBytes(int bytes) {
 
 extension<T> on Iterable<T> {
   T? get firstOrNull => isEmpty ? null : first;
+}
+
+/// Slider dialog for "mark progress": returns the chosen percentage.
+class _ProgressDialog extends StatefulWidget {
+  const _ProgressDialog({
+    required this.initialPercent,
+    required this.runTimeTicks,
+  });
+
+  final double initialPercent;
+  final int runTimeTicks;
+
+  @override
+  State<_ProgressDialog> createState() => _ProgressDialogState();
+}
+
+class _ProgressDialogState extends State<_ProgressDialog> {
+  late double _percent = widget.initialPercent;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final ticks = (widget.runTimeTicks * _percent / 100).round();
+    return AlertDialog(
+      title: Text(l10n.markProgress),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${_percent.round()}% · ${formatRuntime(l10n, ticks)}',
+              key: const ValueKey('progress-readout'),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            Slider(
+              key: const ValueKey('progress-slider'),
+              value: _percent,
+              min: 0,
+              max: 100,
+              divisions: 100,
+              onChanged: (value) => setState(() => _percent = value),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('progress-submit'),
+          onPressed: () => Navigator.pop(context, _percent),
+          child: Text(l10n.save),
+        ),
+      ],
+    );
+  }
 }

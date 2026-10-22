@@ -77,6 +77,14 @@ class MediaSourceInfo {
 
   bool get isHls => (transcodingSubProtocol ?? '').toLowerCase() == 'hls';
 
+  /// True for a `.strm` item: the file on the server only points at another
+  /// media URL. The server may expose that URL as [directStreamUrl], which is
+  /// the "直链" the user can switch to.
+  bool get isStrm {
+    if ((container ?? '').toLowerCase() == 'strm') return true;
+    return (path ?? '').toLowerCase().endsWith('.strm');
+  }
+
   List<MediaStream> get audioStreams =>
       mediaStreams.where((s) => s.type == MediaStreamType.audio).toList();
 

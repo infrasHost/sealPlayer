@@ -93,6 +93,11 @@ class PlaybackReporter {
         break;
 
       case PlayerEventKind.endFile:
+        // A reporter created for a newly switched item can still see the
+        // previous file's end-file (the player emits item-changed before mpv
+        // unloads the old file). Nothing was started for us yet, so it is
+        // not ours to stop.
+        if (!_started) break;
         if (event.timePos != null) _positionSeconds = event.timePos!;
         // reason "error" marks a failed stop; everything else is a clean stop.
         await stop(failed: event.reason == 'error');
@@ -112,6 +117,13 @@ class PlaybackReporter {
 
       case PlayerEventKind.secondarySubtitleTrack:
         await reportSecondarySubtitleTrackChange(event.embyIndex ?? -1);
+        break;
+
+      case PlayerEventKind.itemChanged:
+      case PlayerEventKind.settingsChanged:
+      case PlayerEventKind.windowChanged:
+      case PlayerEventKind.routeChanged:
+        // Handled by PlaybackService (reporter swap / preference persistence).
         break;
 
       case PlayerEventKind.startFile:
@@ -145,6 +157,8 @@ class PlaybackReporter {
     _stopped = true;
     _pingTimer?.cancel();
     await _sub?.cancel();
+    // Never report Stopped for a session Emby never saw start.
+    if (!_started) return;
     try {
       await _client.reportPlaybackStopped(PlaybackStopInfo(
         itemId: itemId,
@@ -165,6 +179,12 @@ class PlaybackReporter {
 
   /// Optional error sink; reporting errors are non-fatal to playback.
   void Function(Object error)? onError;
+
+  /// Whether a Start report has been issued for this session.
+  bool get started => _started;
+
+  /// Last known playback position in seconds.
+  double get positionSeconds => _positionSeconds;
 
   // --- internals -------------------------------------------------------------
 

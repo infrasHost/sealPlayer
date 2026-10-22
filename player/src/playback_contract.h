@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QByteArray>
+#include <QDateTime>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 #include <QVariant>
@@ -19,10 +21,50 @@ struct MpvOption {
 /// repeats it defensively because startup payloads are untrusted input.
 bool isProtectedMpvOption(const QString& optionName);
 
+/// Subtitle appearance as carried in playbackOptions (camelCase keys, see
+/// docs/protocol.md §2.4). Defaults match the shell's SubtitleStyle.
+struct SubtitleStyle {
+    int fontSize = 40;
+    int borderSize = 2;
+    QString font;
+    int position = 100;
+    int shadowOffset = 0;
+    double scale = 1.0;
+    bool bold = false;
+    QString assOverride = QStringLiteral("force");
+    QString color = QStringLiteral("#FFFFFFFF");
+    QString borderColor = QStringLiteral("#FF000000");
+    QString shadowColor = QStringLiteral("#80000000");
+    int secondaryPosition = 0;
+    QString secondaryAssOverride = QStringLiteral("force");
+
+    static SubtitleStyle fromOptions(const QJsonObject& options);
+    /// playbackOptions-shaped object (what the shell persists).
+    QJsonObject toOptions() const;
+    /// The mpv option/property pairs that realise this style.
+    QVector<MpvOption> toMpvOptions() const;
+};
+
+/// Normalise a sub-ass-override value; empty when not one of
+/// no/yes/scale/force/strip.
+QString normalizeAssOverride(const QString& value);
+
 /// Maps structured playbackOptions and safe custom entries to mpv options.
 /// The immutable vo=libmpv option is always first and can never be replaced by
-/// custom input.
-QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options);
+/// custom input. [mediaSource] is the Emby MediaSource JSON of the item being
+/// played; the rendering policy uses it to learn the video's dynamic range
+/// (SDR / HDR / Dolby Vision). An empty object means "unknown".
+QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
+                                           const QJsonObject& mediaSource = QJsonObject());
+
+/// Path of the user-supplied mpv.conf that mpv should parse (reference:
+/// 自定义 mpv.conf — the whole file is injected). Empty when the shell did
+/// not provide one or the file does not exist.
+QString mpvConfigIncludePath(const QJsonObject& options);
+
+/// `<logDir>/yy-MM-dd_HH-mm-ss.log` — one mpv log file per launch (reference
+/// naming); empty when [logDir] is empty.
+QString mpvLogFilePath(const QString& logDir, const QDateTime& now);
 
 struct IntroSkipRange {
     double startSeconds = -1.0;
@@ -33,6 +75,29 @@ struct IntroSkipRange {
 };
 
 IntroSkipRange introSkipRangeFromOptions(const QJsonObject& options);
+
+/// Intro / outro skip evaluation (pure; SkipController drives it).
+enum class SkipMode { Off = 0, ShowButton = 1, AutoSkip = 2 };
+enum class SkipState {
+    None = 0,
+    IntroButton,
+    IntroCountdown,
+    OutroButton,
+    OutroCountdown,
+};
+
+/// Which overlay applies at [position]. Ranges are seconds, -1 when absent.
+/// [outroStart] is either an absolute position (server CreditsStart) or, for a
+/// manual "N seconds from the end" setting, encoded as -(N + 1) and resolved
+/// against [duration]. Handled flags suppress a segment already skipped or
+/// dismissed.
+SkipState evaluateSkipState(double position, double duration,
+                            double introStart, double introEnd,
+                            double outroStart, SkipMode mode,
+                            bool introHandled, bool outroHandled);
+/// Intro range from an item's Emby chapter markers (MarkerType IntroStart /
+/// IntroEnd). Invalid range when the item has no such markers.
+IntroSkipRange introSkipRangeFromItem(const QJsonObject& item);
 bool shouldSkipIntro(const IntroSkipRange& range, double positionSeconds,
                      bool alreadySkipped);
 
@@ -47,5 +112,67 @@ InitialTrackSelection initialTrackSelection(const QJsonObject& mediaSource,
 
 /// Encodes one runtime track-change event using the stdout line protocol.
 QByteArray trackEventLine(const QString& eventName, int embyIndex);
+
+/// Identifiers of an item the player switched to on its own (next episode /
+/// other version). The shell closes the previous Emby session and opens a new
+/// one from these (docs/protocol.md §3.2 `item-changed`).
+struct ItemChange {
+    QString itemId;
+    QString mediaSourceId;
+    QString playSessionId;
+    QString playMethod;
+    qint64 runTimeTicks = 0;
+    int audioStreamIndex = -1;
+    int subtitleStreamIndex = -1;
+};
+QByteArray itemChangedEventLine(const ItemChange& change);
+
+/// `settings-changed` line: playbackOptions keys the user edited in-player.
+QByteArray settingsChangedEventLine(const QJsonObject& settings);
+
+/// `route-changed` line: the player now talks to server route [routeId] at
+/// [url]; the shell follows so browsing uses the same address.
+QByteArray routeChangedEventLine(const QString& routeId, const QString& url);
+
+// --- playlist / item helpers (Emby BaseItemDto JSON, PascalCase) -------------
+
+/// Position of [current] in [items]: by Id first, then by
+/// SeriesId + ParentIndexNumber + IndexNumber (same fallback as the reference
+/// player, so a refreshed list still finds the playing episode). -1 if absent.
+int playlistIndexOf(const QJsonArray& items, const QJsonObject& current);
+
+/// "Series · S01E02 Name" for episodes, otherwise Name.
+QString itemDisplayTitle(const QJsonObject& item);
+
+/// "S1E2 · Name" line used by the playlist rows; Name for non-episodes.
+QString playlistRowTitle(const QJsonObject& item);
+
+/// Human-readable version label for a MediaSource: Name (or the file name of
+/// Path), plus a detail line "1920×1080 · HEVC · HDR · 12.3 Mbps · 4.2 GB"
+/// built from the video stream, Bitrate and Size (parts omitted when unknown).
+struct MediaSourceLabel {
+    QString title;
+    QString detail;
+};
+MediaSourceLabel mediaSourceLabel(const QJsonObject& source);
+
+/// The media source matching the first comma-separated keyword in [rules]
+/// (matched case-insensitively against Name and Path), else the first source.
+/// Mirrors PreparedPlayback._preferredSource in the shell.
+QJsonObject preferredMediaSource(const QJsonArray& sources,
+                                 const QString& rules);
+
+/// Emby stream index of the preferred [type] ("Audio" / "Subtitle") stream:
+/// language match (prefix either way) → [fallbackIndex] if present → IsDefault
+/// → first. -1 when there is no such stream. Mirrors
+/// PreparedPlayback._preferredTrack in the shell.
+int preferredStreamIndex(const QJsonObject& mediaSource, const QString& type,
+                         const QString& language, int fallbackIndex,
+                         int excludeIndex = -1);
+
+/// Track selection for an item the player negotiated itself, derived from the
+/// language preferences in playbackOptions instead of explicit indices.
+InitialTrackSelection preferredTrackSelection(const QJsonObject& mediaSource,
+                                              const QJsonObject& options);
 
 } // namespace seal
