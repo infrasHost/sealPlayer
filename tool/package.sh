@@ -70,7 +70,12 @@ test -f "$SHELL_OUT/sealplayer.exe" || { echo "FATAL: shell exe not built"; exit
 
 # --- 4. Assemble dist/ ----------------------------------------------------
 echo "=== [4/5] Assemble dist/ ==="
-rm -rf "$DIST"
+# Clear the previous build. A copy of the packaged app may still be running
+# from dist/, which locks the directory on Windows: deleting the folder itself
+# then fails with "Device or resource busy" and kills the whole package. Clear
+# the contents instead and keep the folder.
+rm -rf "$DIST" 2>/dev/null || true
+rm -rf "$DIST"/* "$DIST"/.[!.]* 2>/dev/null || true
 mkdir -p "$DIST"
 # Shell + its runtime.
 cp -r "$SHELL_OUT"/. "$DIST/"
