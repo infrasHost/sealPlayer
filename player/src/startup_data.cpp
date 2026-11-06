@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonValue>
+#include <QTextStream>
 
 namespace seal {
 
@@ -115,21 +116,27 @@ StartupData loadStartupDataFromFile(const QString& filePath,
     const QByteArray envelope = file.readAll();
     file.close();
 
-    if (deleteAfterRead) {
-        // Best-effort: remove the payload so neither ciphertext nor the derived
-        // plaintext lingers on disk. Failure here is non-fatal.
-        file.remove();
-    }
-
     PayloadCipher cipher;
     const QString plaintext = cipher.decryptFromEnvelope(envelope, deviceId);
     StartupData data = StartupData::parse(plaintext);
 
     // Cross-check: the deviceId used to derive the key should match the one
-    // inside the payload. A mismatch means the wrong key/device combination.
-    if (!data.config.deviceId.isEmpty() && data.config.deviceId != deviceId) {
+    // inside the payload. A mismatch (including an empty payload id, which
+    // must not bypass the check) means the wrong key/device combination.
+    if (data.config.deviceId.isEmpty() || data.config.deviceId != deviceId) {
         throw StartupDataError(QStringLiteral(
             "playerConfig deviceId does not match the provided deviceId."));
+    }
+
+    if (deleteAfterRead) {
+        // Remove the payload only after decryption, parsing and the deviceId
+        // cross-check all succeeded, so neither ciphertext nor the derived
+        // plaintext lingers on disk. Failure is non-fatal but must be visible.
+        if (!file.remove()) {
+            QTextStream(stderr)
+                << "StartupDataHelper: failed to remove playbackData file: "
+                << filePath << '\n';
+        }
     }
     return data;
 }

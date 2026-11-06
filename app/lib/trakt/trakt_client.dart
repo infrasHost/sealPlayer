@@ -299,6 +299,37 @@ class TraktClient {
     );
   }
 
+  /// Exchange a refresh token for a fresh access token
+  /// (`grant_type=refresh_token`). Called when the stored access token has
+  /// expired so the watched-state sync does not silently stop working.
+  Future<TraktTokens> refreshTokens({
+    required String clientId,
+    required String refreshToken,
+  }) async {
+    final response = await _send(
+      () => _dio.post(
+        '$_authBaseUrl/oauth/token',
+        data: {
+          'grant_type': 'refresh_token',
+          'client_id': clientId,
+          'refresh_token': refreshToken,
+        },
+        options: Options(headers: _apiHeaders(clientId)),
+      ),
+    );
+    final fresh = _tokensFrom(response.data);
+    // Trakt rotates the refresh token, but guard against a response that
+    // omits it so the next refresh is still possible.
+    if (fresh.refreshToken.isEmpty) {
+      return TraktTokens(
+        accessToken: fresh.accessToken,
+        refreshToken: refreshToken,
+        expiresAt: fresh.expiresAt,
+      );
+    }
+    return fresh;
+  }
+
   /// Extract the tokens from a device-token response.
   static TraktTokens _tokensFrom(Object? data) {
     final json = _asMap(data);

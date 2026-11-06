@@ -123,4 +123,42 @@ void main() {
     expect(options['diskCacheEnabled'], isTrue);
     expect(options['diskCacheMegabytes'], 1024);
   });
+
+  test('our api_key is appended only to same-server direct links', () {
+    final client = stubClient(StubHttpAdapter((_) => emptyItems()));
+    MediaSourceInfo source(String url) => MediaSourceInfo(
+          id: 'source-1',
+          container: 'mp4',
+          supportsDirectPlay: true,
+          supportsDirectStream: true,
+          directStreamUrl: url,
+          addApiKeyToDirectStreamUrl: true,
+        );
+
+    // Explicit :80 is the normalized port of http://example.test -> same host.
+    final sameHost = client.buildStreamUrl(
+      'item-1',
+      source('http://example.test:80/media/movie.mkv'),
+      playSessionId: 'ps-9',
+      startTimeTicks: 123,
+    );
+    expect(sameHost, contains('api_key=token-1'));
+    expect(sameHost, contains('PlaySessionId=ps-9'));
+    expect(sameHost, contains('StartTimeTicks=123'));
+
+    // A different port is a different endpoint: no token.
+    final otherPort = client.buildStreamUrl(
+      'item-1',
+      source('http://example.test:8096/media/movie.mkv'),
+    );
+    expect(otherPort, isNot(contains('token-1')));
+
+    // A third-party CDN keeps its own api_key but never receives ours.
+    final thirdParty = client.buildStreamUrl(
+      'item-1',
+      source('https://cdn.example/movie.mkv?api_key=cdn-key'),
+    );
+    expect(thirdParty, contains('api_key=cdn-key'));
+    expect(thirdParty, isNot(contains('token-1')));
+  });
 }

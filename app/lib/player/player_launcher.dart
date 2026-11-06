@@ -28,6 +28,7 @@ class PlayerProcess {
       : _process = process,
         _tempFiles = const [],
         onKill = null {
+    _initControllers();
     _attach(process);
   }
 
@@ -38,6 +39,7 @@ class PlayerProcess {
         _payloadFile = null,
         _tempFiles = tempFiles,
         onKill = null {
+    _initControllers();
     _attach(process);
   }
 
@@ -64,6 +66,7 @@ class PlayerProcess {
   })  : _process = null,
         _payloadFile = null,
         _tempFiles = const [] {
+    _initControllers();
     _stdoutSub = stdoutLines.listen(_lines.add, onError: _lines.addError);
     _stderrSub =
         (stderrLines ?? const Stream<String>.empty()).listen(_stderr.add);
@@ -80,11 +83,25 @@ class PlayerProcess {
   // Single-subscription so lines emitted before the consumer subscribes are
   // buffered instead of dropped (the player can print its first events right
   // after spawn, before PlaybackService attaches).
-  final _lines = StreamController<String>();
-  final _stderr = StreamController<String>();
+  late final StreamController<String> _lines;
+  late final StreamController<String> _stderr;
   final _exit = Completer<int>();
   late final StreamSubscription<String> _stdoutSub;
   late final StreamSubscription<String> _stderrSub;
+
+  /// Backpressure: when the consumer pauses its subscription (the reporter
+  /// serializes dispatch one event at a time), pause the process stream too so
+  /// mpv debug logs cannot grow the Dart-side buffer without bound.
+  void _initControllers() {
+    _lines = StreamController<String>(
+      onPause: () => _stdoutSub.pause(),
+      onResume: () => _stdoutSub.resume(),
+    );
+    _stderr = StreamController<String>(
+      onPause: () => _stderrSub.pause(),
+      onResume: () => _stderrSub.resume(),
+    );
+  }
 
   /// Raw stdout lines from the player. Callers filter for `HILLS_MPV_EVENT:`.
   /// Single-subscription: listen exactly once.

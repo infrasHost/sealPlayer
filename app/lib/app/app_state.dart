@@ -274,29 +274,72 @@ class AppState extends ChangeNotifier {
 
   Future<void> initialize() async {
     if (_initialized) return;
-    _store = await ProfileStore.open();
-    _preferences = _store!.loadPreferences();
-    _deviceId = await loadOrCreateDeviceId();
-    _trakt = TraktService(
-      storage: _ProfileTraktStorage(_store!),
-      preferences: () => _preferences.trakt,
-      network: () => _preferences.network,
-    );
-    await _trakt!.load();
-
-    final profiles = await _store!.loadProfiles();
-    _sessions
-      ..clear()
-      ..addAll(profiles.map((profile) => ServerSession(profile: profile)));
-    _activeServerId = _store!.activeProfileId;
-    if (_activeServerId == null && _sessions.isNotEmpty) {
-      _activeServerId = _sessions.first.profile.id;
+    // Every startup block is isolated: a corrupt store, a missing platform
+    // path, a broken Trakt token or one bad session must not prevent runApp().
+    try {
+      _store = await ProfileStore.open();
+    } catch (error, stack) {
+      debugPrint('profile store open failed: $error\n$stack');
     }
-
-    await Future.wait(_sessions.map(_restoreSession));
+    try {
+      _preferences = _store?.loadPreferences() ?? const AppPreferences();
+    } catch (error, stack) {
+      debugPrint('load preferences failed: $error\n$stack');
+      _preferences = const AppPreferences();
+    }
+    try {
+      _deviceId = await loadOrCreateDeviceId();
+    } catch (error, stack) {
+      debugPrint('device id failed: $error\n$stack');
+      // Stable fallback so every client / payload still has a non-empty salt.
+      _deviceId = 'sealplayer-fallback-device';
+    }
+    try {
+      final store = _store;
+      if (store != null) {
+        final trakt = TraktService(
+          storage: _ProfileTraktStorage(store),
+          preferences: () => _preferences.trakt,
+          network: () => _preferences.network,
+        );
+        await trakt.load();
+        _trakt = trakt;
+      }
+    } catch (error, stack) {
+      debugPrint('trakt load failed: $error\n$stack');
+      _trakt = null; // treated as signed out
+    }
+    try {
+      final profiles = _store == null
+          ? <ServerProfile>[]
+          : await _store!.loadProfiles();
+      _sessions
+        ..clear()
+        ..addAll(profiles.map((profile) => ServerSession(profile: profile)));
+      _activeServerId = _store?.activeProfileId;
+      if (_activeServerId == null && _sessions.isNotEmpty) {
+        _activeServerId = _sessions.first.profile.id;
+      }
+    } catch (error, stack) {
+      debugPrint('load profiles failed: $error\n$stack');
+      _sessions.clear();
+    }
+    await Future.wait(_sessions.map((session) async {
+      try {
+        await _restoreSession(session);
+      } catch (error, stack) {
+        debugPrint('session restore failed: $error\n$stack');
+        session.status = ServerSessionStatus.reauthRequired;
+      }
+    }));
     _initialized = true;
     notifyListeners();
-    if (_preferences.checkUpdatesOnStartup) unawaited(checkForUpdates());
+    if (_preferences.checkUpdatesOnStartup) {
+      unawaited(checkForUpdates().catchError((Object error) {
+        debugPrint('update check failed: $error');
+        return _availableUpdate;
+      }));
+    }
   }
 
   /// How long a single route may take to answer during startup probing.
@@ -628,9 +671,15 @@ class AppState extends ChangeNotifier {
         token: token,
       ),
     );
-    session
-      ..client = client
-      ..playback = _makePlayback(client, serverId: serverId);
+    session.client = client;
+    // Keep the running playback (and its reporter / event subscription) and
+    // just retarget it; only create a service when none exists yet.
+    final playback = session.playback;
+    if (playback != null) {
+      playback.updateClient(client);
+    } else {
+      session.playback = _makePlayback(client, serverId: serverId);
+    }
     notifyListeners();
   }
 
@@ -673,9 +722,14 @@ class AppState extends ChangeNotifier {
             token: token,
           ),
         );
-        session
-          ..client = client
-          ..playback = _makePlayback(client, serverId: session.profile.id);
+        session.client = client;
+        final playback = session.playback;
+        if (playback != null) {
+          playback.updateClient(client);
+        } else {
+          session.playback =
+              _makePlayback(client, serverId: session.profile.id);
+        }
       }
     }
     notifyListeners();

@@ -1,5 +1,6 @@
 #include "danmaku_contract.h"
 
+#include <algorithm>
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -151,6 +152,14 @@ QVector<DanmakuComment> parseDanmakuXml(const QByteArray& xml, QString* error) {
         return {};
     }
     if (error) error->clear();
+    // DanmakuOverlay.advance() walks the list assuming ascending time (it
+    // breaks on the first `due > pos`), so local XML must be time-ordered.
+    // Stable sort keeps the original relative order of comments that share
+    // the same timestamp (matching parseDandanplayComments' ordering).
+    std::stable_sort(comments.begin(), comments.end(),
+                     [](const DanmakuComment& a, const DanmakuComment& b) {
+                         return a.time < b.time;
+                     });
     return comments;
 }
 

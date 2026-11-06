@@ -2165,7 +2165,9 @@ Future<void> _backupSettingsFlow(WidgetTester tester) async {
   await tester.tap(find.text('备份与还原').first);
   await tester.pumpAndSettle();
   expect(find.text('同时备份本机设置'), findsOneWidget);
-  expect(find.text('备份数据包含所有服务器帐号及凭据信息，请勿分享给陌生人。'), findsOneWidget);
+  expect(
+      find.text('备份文件未加密，包含所有服务器访问令牌与凭据（WebDAV 密码、字幕与 Trakt 凭据），请勿外传。'),
+      findsOneWidget);
 
   // WebDAV buttons stay disabled until the target is configured.
   OutlinedButton buttonIn(String key) => tester.widget<OutlinedButton>(

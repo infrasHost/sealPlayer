@@ -86,7 +86,10 @@ public:
 
 private:
     QString absolute(const QString& urlOrPath) const;
-    /// Absolute [url]; the token is appended when the source asks for it.
+    /// Absolute [url]; the token is appended only when the source asks for it
+    /// AND the URL points back at the Emby server (a third-party direct link
+    /// never receives api_key, protocol §2.3). No key is added when the URL
+    /// already carries one.
     QString withApiKey(const QString& url, const QJsonObject& source) const;
     static QString appendQuery(const QString& url,
                                const QVector<QPair<QString, QString>>& params);

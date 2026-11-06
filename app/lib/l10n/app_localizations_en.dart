@@ -164,7 +164,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupPrivacyNote =>
-      'Backup data includes all server account and credential information. Do not share it with strangers.';
+      'Backup files are not encrypted and contain all server access tokens and credentials (WebDAV password, subtitle and Trakt credentials). Do not share them.';
+
+  @override
+  String get webDavHttpsRequired => 'WebDAV address must use HTTPS';
+
+  @override
+  String get traktReauthRequired =>
+      'Trakt sign-in expired, please sign in again';
 
   @override
   String get restoreWarning =>

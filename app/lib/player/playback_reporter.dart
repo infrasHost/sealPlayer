@@ -38,7 +38,13 @@ class PlaybackReporter {
     this.pingInterval = const Duration(seconds: 10),
   }) : _client = client;
 
-  final EmbyClient _client;
+  /// Mutable so a route / network change can retarget reports without
+  /// rebuilding the reporter (or interrupting the running playback).
+  EmbyClient _client;
+
+  /// Send all subsequent Emby reports through [client]. Timers and the live
+  /// playback state are kept as-is.
+  void updateClient(EmbyClient client) => _client = client;
   final String itemId;
   final String mediaSourceId;
   final String playSessionId;
@@ -98,7 +104,13 @@ class PlaybackReporter {
         // unloads the old file). Nothing was started for us yet, so it is
         // not ours to stop.
         if (!_started) break;
-        if (event.timePos != null) _positionSeconds = event.timePos!;
+        // mpv's end-file time_pos defaults to 0; only accept a newer, positive
+        // position so the last known position (used by Stopped and the watched
+        // fraction) is not wiped out.
+        final endPos = event.timePos;
+        if (endPos != null && endPos > 0 && endPos > _positionSeconds) {
+          _positionSeconds = endPos;
+        }
         // reason "error" marks a failed stop; everything else is a clean stop.
         await stop(failed: event.reason == 'error');
         break;
@@ -203,19 +215,27 @@ class PlaybackReporter {
       );
 
   Future<void> _start() async {
-    if (_started) return;
-    _started = true;
+    if (_started || _stopped) return;
     try {
       await _client.reportPlaybackStart(_info());
     } catch (e) {
+      // Stay unstarted: a later file-loaded / time-pos retries the Start, and
+      // the ping timer must not run until Emby has actually seen a Start.
       onError?.call(e);
+      return;
     }
+    _started = true;
     _lastProgress = DateTime.now();
     _startPingTimer();
   }
 
   Future<void> _maybeProgress() async {
-    if (!_started || _stopped) return;
+    if (_stopped) return;
+    if (!_started) {
+      // A Start that failed earlier is retried on the next position tick.
+      await _start();
+      return;
+    }
     final now = DateTime.now();
     if (now.difference(_lastProgress) < progressInterval) return;
     await _progress(ProgressEvent.timeUpdate);

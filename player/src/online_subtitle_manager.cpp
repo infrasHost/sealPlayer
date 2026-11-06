@@ -188,10 +188,24 @@ QUrl OnlineSubtitleManager::assrtSearchUrl(const QString& keyword, int pos) cons
 // --- search ---------------------------------------------------------------
 
 void OnlineSubtitleManager::prepareForCurrentPlayback(const QString& keyword) {
-    if (m_keyword.isEmpty()) {
-        m_keyword = keyword;
-        emit keywordChanged();
+    const QString trimmed = keyword.trimmed();
+    if (trimmed.isEmpty()) return;
+    // `keyword` is derived per item (series + SxxEyy / movie name), so a
+    // change in it means the playback item changed. Re-seed for the new
+    // episode instead of only when the box happens to be empty.
+    if (trimmed == m_autoKeyword) {
+        // Same item as the last seed: keep whatever is in the box so a keyword
+        // the user typed is never clobbered by a repeated panel open.
+        return;
     }
+    // An item change re-seeds the default keyword, but only if the user has
+    // not manually edited it (m_keyword still equals our last auto value or is
+    // empty). Otherwise the user's keyword wins.
+    const bool userEdited = !m_keyword.isEmpty() && m_keyword != m_autoKeyword;
+    m_autoKeyword = trimmed;
+    if (userEdited) return;
+    m_keyword = trimmed;
+    emit keywordChanged();
 }
 
 void OnlineSubtitleManager::search(const QString& keyword) {
@@ -315,6 +329,9 @@ void OnlineSubtitleManager::fetchAssrtDetail(const OnlineSubtitleResult& base,
         emit downloadFailed(QStringLiteral("Invalid ASSRT subtitle id"));
         return;
     }
+    // Tag this detail request so a reply for a superseded selection cannot
+    // update the panel (mirrors the runSearch / m_searchSerial guard).
+    const int serial = ++m_detailSerial;
     setFileSelection(QVariantMap{
         {QStringLiteral("visible"), true},
         {QStringLiteral("loading"), true},
@@ -327,8 +344,15 @@ void OnlineSubtitleManager::fetchAssrtDetail(const OnlineSubtitleResult& base,
     url.setQuery(query);
     QNetworkReply* reply = get(url, false);
     QObject::connect(reply, &QNetworkReply::finished, this,
-                     [this, reply, base, primary]() {
+                     [this, reply, base, primary, serial]() {
         reply->deleteLater();
+        if (serial != m_detailSerial) return; // superseded by a newer detail request
+        // The selection may have changed while loading: only the result whose
+        // id is still selected may write to the file-selection panel.
+        const QString selectedId =
+            m_fileSelection.value(QStringLiteral("result")).toMap()
+                .value(QStringLiteral("id")).toString();
+        if (selectedId != base.id) return;
         if (!m_fileSelection.value(QStringLiteral("visible")).toBool()) return;
         QString error;
         const OnlineSubtitleResult detail =
@@ -381,6 +405,7 @@ void OnlineSubtitleManager::fetchAssrtDetail(const OnlineSubtitleResult& base,
 
 void OnlineSubtitleManager::cancelFileSelection() {
     if (m_downloading) return;
+    ++m_detailSerial; // invalidate any in-flight /sub/detail reply
     setFileSelection(QVariantMap{{QStringLiteral("visible"), false}});
 }
 

@@ -55,6 +55,9 @@ public:
 
     // QQuickFramebufferObject
     Renderer* createRenderer() const override;
+    /// Synchronised teardown point: frees the mpv render context and detaches
+    /// callbacks before the core is destroyed (libmpv requires that order).
+    void releaseResources() override;
 
     // --- configuration (called from main before first frame) ---------------
 
@@ -184,6 +187,10 @@ private slots:
 private:
     static void onMpvWakeup(void* ctx);
     void handleMpvEvent(void* event); // void* = mpv_event*
+    /// Idempotent, ordered mpv teardown (detach callbacks -> free render
+    /// context -> destroy core). Safe to call from releaseResources() and the
+    /// destructor; the render thread is synchronised at those points.
+    void destroyMpv();
     void command(const QVariant& args);
     void setOption(const QString& name, const QVariant& value);
     void setProperty(const QString& name, const QVariant& value);

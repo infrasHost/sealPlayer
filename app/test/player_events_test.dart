@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sealplayer/player/player_events.dart';
 
@@ -93,6 +95,45 @@ void main() {
       expect(e.runTimeTicks, 12000000000);
       expect(e.audioStreamIndex, 1);
       expect(e.subtitleStreamIndex, -1);
+    });
+
+    test('fields with the wrong type are treated as absent', () {
+      final e = PlayerEvent.tryParse(
+        'HILLS_MPV_EVENT:{"event":"pause","paused":"yes",'
+        '"time_pos":{"bad":1},"reason":7,"media_title":[],'
+        '"emby_index":"nope","playlist_pos":"x"}',
+      );
+      expect(e, isNotNull);
+      expect(e!.kind, PlayerEventKind.pause);
+      expect(e.paused, isNull);
+      expect(e.timePos, isNull);
+      expect(e.reason, isNull);
+      expect(e.mediaTitle, isNull);
+      expect(e.embyIndex, isNull);
+      expect(e.playlistPos, isNull);
+    });
+
+    test('a non-string event field still yields a safe event', () {
+      final e = PlayerEvent.tryParse(
+        'HILLS_MPV_EVENT:{"event":42,"time_pos":5.0}',
+      );
+      expect(e!.kind, PlayerEventKind.unknown);
+      expect(e.timePos, 5.0);
+    });
+
+    test('parsePlayerEvents keeps streaming after malformed lines', () async {
+      final lines = Stream<String>.fromIterable([
+        '$kEventPrefix{"event":"time-pos","time_pos":1}',
+        '$kEventPrefix{"event":"pause","paused":"not-bool","reason":[]}',
+        '$kEventPrefix{not json',
+        '$kEventPrefix{"event":"time-pos","time_pos":2}',
+      ]);
+      final events = await parsePlayerEvents(lines).toList();
+      expect(events.map((e) => e.kind), [
+        PlayerEventKind.timePos,
+        PlayerEventKind.pause,
+        PlayerEventKind.timePos,
+      ]);
     });
   });
 }

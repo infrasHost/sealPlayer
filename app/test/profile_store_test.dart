@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:sealplayer/app/app_preferences.dart';
+import 'package:sealplayer/app/backup.dart';
 import 'package:sealplayer/app/profile_store.dart';
 import 'package:sealplayer/app/server_history.dart';
 import 'package:sealplayer/app/server_profile.dart';
@@ -20,6 +22,21 @@ class MemoryTokenStore implements TokenStore {
   @override
   Future<void> write(String key, String value) async => values[key] = value;
 }
+
+AppPreferences _prefsWithSecrets() => const AppPreferences(
+      recommendFilter: 'Horror',
+      player: PlayerPreferences(
+        openSubtitlesApiKey: 'os-key',
+        assrtToken: 'assrt-token',
+      ),
+      trakt: TraktPreferences(clientId: 'trakt-client'),
+      backupWebDav: WebDavBackupConfig(
+        serverAddress: 'https://dav.test',
+        username: 'alice',
+        password: 'dav-password',
+        filePath: '/b.json',
+      ),
+    );
 
 void main() {
   late Directory directory;
@@ -147,5 +164,77 @@ void main() {
       item.mediaSources.single.mediaStreams.single.type,
       MediaStreamType.video,
     );
+  });
+
+  group('preference secrets', () {
+    test('savePreferences strips credentials from the plaintext Hive box',
+        () async {
+      await store.savePreferences(_prefsWithSecrets());
+
+      final stored = normalizePersistedJson(stateBox.get('preferences'))
+          as Map<String, dynamic>;
+      final player = stored['player'] as Map<String, dynamic>;
+      final trakt = stored['trakt'] as Map<String, dynamic>;
+      final webDav = stored['backupWebDav'] as Map<String, dynamic>;
+
+      expect(player['openSubtitlesApiKey'], '');
+      expect(player['assrtToken'], '');
+      expect(trakt['clientId'], '');
+      expect(webDav['password'], '');
+      // Non-secret fields must survive untouched.
+      expect(stored['recommendFilter'], 'Horror');
+      expect(webDav['serverAddress'], 'https://dav.test');
+      expect(webDav['username'], 'alice');
+
+      // The secrets live in the secure store instead.
+      expect(tokens.values.values, contains('os-key'));
+      expect(tokens.values.values, contains('assrt-token'));
+      expect(tokens.values.values, contains('trakt-client'));
+      expect(tokens.values.values, contains('dav-password'));
+    });
+
+    test('loadPreferences merges the secrets back', () async {
+      await store.savePreferences(_prefsWithSecrets());
+
+      final restored = store.loadPreferences();
+
+      expect(restored.player.openSubtitlesApiKey, 'os-key');
+      expect(restored.player.assrtToken, 'assrt-token');
+      expect(restored.trakt.clientId, 'trakt-client');
+      expect(restored.backupWebDav.password, 'dav-password');
+      expect(restored.recommendFilter, 'Horror');
+    });
+
+    test('a fresh store hydrates secrets before loading preferences', () async {
+      await store.savePreferences(_prefsWithSecrets());
+
+      // Simulate a new process over the same boxes / secure store.
+      final fresh = ProfileStore.forTesting(
+        state: stateBox,
+        cache: cacheBox,
+        tokenStore: tokens,
+        clock: () => now,
+      );
+      await fresh.hydrateSecrets();
+      final restored = fresh.loadPreferences();
+
+      expect(restored.player.openSubtitlesApiKey, 'os-key');
+      expect(restored.player.assrtToken, 'assrt-token');
+      expect(restored.trakt.clientId, 'trakt-client');
+      expect(restored.backupWebDav.password, 'dav-password');
+    });
+
+    test('legacy plaintext preferences stay readable', () async {
+      // Old installs stored the secrets directly in the Hive box; with an
+      // empty secure store they must still be returned.
+      await stateBox.put('preferences', _prefsWithSecrets().toJson());
+
+      final restored = store.loadPreferences();
+
+      expect(restored.player.openSubtitlesApiKey, 'os-key');
+      expect(restored.player.assrtToken, 'assrt-token');
+      expect(restored.trakt.clientId, 'trakt-client');
+      expect(restored.backupWebDav.password, 'dav-password');
+    });
   });
 }

@@ -13,14 +13,20 @@
 # The shell locates the player at player/sealPlayer-player.exe next to its own
 # exe (see AppState._resolvePlayerPath). Run this whole script in ONE shell
 # invocation — this machine drops freshly-created files between separate calls.
+#
+# Overridable toolchain paths: ROOT, FLUTTER, CMAKE, QT_DIR, OPENSSL_DIR,
+# WINDEPLOYQT. Each defaults to the original build machine below; set a
+# same-named environment variable to retarget another VS/Qt install, e.g.
+#   QT_DIR=C:/Qt/6.10.0/msvc2022_64 FLUTTER=/d/flutter/bin/flutter ./tool/package.sh
+# DIST is always derived from ROOT.
 set -euo pipefail
 
-ROOT="/d/Git/sealPlayer"
-FLUTTER="/c/flutter/bin/flutter"
-CMAKE="/c/Program Files/Microsoft Visual Studio/2022/Enterprise/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"
-QT_DIR="C:/Qt/6.9.3/msvc2022_64"
-OPENSSL_DIR="C:/Qt/Tools/OpenSSLv3/Win_x64"
-WINDEPLOYQT="/c/Qt/6.9.3/msvc2022_64/bin/windeployqt.exe"
+ROOT="${ROOT:-/d/Git/sealPlayer}"
+FLUTTER="${FLUTTER:-/c/flutter/bin/flutter}"
+CMAKE="${CMAKE:-/c/Program Files/Microsoft Visual Studio/2022/Enterprise/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe}"
+QT_DIR="${QT_DIR:-C:/Qt/6.9.3/msvc2022_64}"
+OPENSSL_DIR="${OPENSSL_DIR:-C:/Qt/Tools/OpenSSLv3/Win_x64}"
+WINDEPLOYQT="${WINDEPLOYQT:-/c/Qt/6.9.3/msvc2022_64/bin/windeployqt.exe}"
 DIST="$ROOT/dist"
 
 VERSION_LINE=$(grep -E '^version:[[:space:]]*[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+[[:space:]]*$' \
@@ -89,6 +95,11 @@ fi
 find "$DIST" -name '*.pdb' -delete 2>/dev/null || true
 find "$DIST" -name '*.exp' -delete 2>/dev/null || true
 find "$DIST" -name '*.lib' -delete 2>/dev/null || true
+# install(DIRECTORY ...) never deletes files already in SHELL_OUT/player, so a
+# stale test exe from an earlier build survives a corrected exclusion rule.
+# Drop it here; the reverse check in step 5 still fails the build if anything
+# unexpected remains.
+find "$DIST" -type f -iname '*test*.exe' -delete 2>/dev/null || true
 
 # --- 5. Verify the distributable layout -----------------------------------
 echo "=== [5/5] Verify dist/ ==="
@@ -112,6 +123,15 @@ check "player/QWKCore.dll"
 check "player/QWKQuick.dll"
 check "player/Qt6Widgets.dll"
 check "player/qml/FluentUI/fluentuiplugin.dll"
+# Reverse check: the Flutter CMake install step (and the fallback copy above)
+# must not leak any test executable into the distributable. Fail hard if one
+# slips through, so a broken exclusion rule can't silently ship test binaries.
+TEST_EXES=$(find "$DIST" -type f -iname '*test*.exe' 2>/dev/null || true)
+if [ -n "$TEST_EXES" ]; then
+  echo "FATAL: test executables found in dist/ (must not ship):"
+  printf '%s\n' "$TEST_EXES"
+  exit 1
+fi
 echo "------------------------------------------"
 if [ "$MISSING" = "0" ]; then
   echo "PACKAGE OK -> $DIST"

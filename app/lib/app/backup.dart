@@ -67,11 +67,13 @@ class WebDavBackupConfig {
     final address = serverAddress.trim();
     if (address.isEmpty) return WebDavConfigError.missingAddress;
     final uri = Uri.tryParse(address);
-    if (uri == null ||
-        (uri.scheme != 'http' && uri.scheme != 'https') ||
-        uri.host.isEmpty) {
+    if (uri == null || uri.host.isEmpty) {
       return WebDavConfigError.invalidAddress;
     }
+    // WebDAV uses HTTP Basic auth, so the credentials would travel in plain
+    // text over anything but HTTPS. Reject insecure / unknown schemes.
+    if (uri.scheme == 'http') return WebDavConfigError.insecureScheme;
+    if (uri.scheme != 'https') return WebDavConfigError.invalidAddress;
     if (filePath.trim().isEmpty) return WebDavConfigError.missingFilePath;
     return null;
   }
@@ -93,7 +95,15 @@ class WebDavBackupConfig {
   }
 }
 
-enum WebDavConfigError { missingAddress, invalidAddress, missingFilePath }
+enum WebDavConfigError {
+  missingAddress,
+  invalidAddress,
+  missingFilePath,
+
+  /// A non-HTTPS (e.g. plain HTTP) address that would expose the Basic
+  /// credentials in transit.
+  insecureScheme,
+}
 
 /// One server inside a backup: the profile plus its access token (the token
 /// is what the app persists instead of the password, so a restore on the same
@@ -216,17 +226,18 @@ class WebDavBackupClient {
       _dio.options.headers['Authorization'] = 'Basic '
           '${base64Encode(utf8.encode('${config.username}:${config.password}'))}';
     }
+    // 备份通道不复用 Emby 的证书豁免：无论调用方传入的
+    // ignoreCertificateErrors 为何值，这里都刻意忽略它、不安装
+    // badCertificateCallback，WebDAV 始终校验证书，避免把 Basic 凭据暴露给
+    // 不可信证书。该参数仅为保持构造签名与 AppState 兼容而保留。
+    // (The backup channel never reuses Emby's certificate exemption.)
     final adapter = _dio.httpClientAdapter;
     final proxy = httpProxy.trim();
-    if (adapter is IOHttpClientAdapter &&
-        (ignoreCertificateErrors || proxy.isNotEmpty)) {
+    if (adapter is IOHttpClientAdapter && proxy.isNotEmpty) {
       adapter.createHttpClient = () {
         final client = HttpClient();
-        if (ignoreCertificateErrors) {
-          client.badCertificateCallback = (_, __, ___) => true;
-        }
         final uri = Uri.tryParse(proxy);
-        if (proxy.isNotEmpty && uri != null && uri.host.isNotEmpty) {
+        if (uri != null && uri.host.isNotEmpty) {
           final port = uri.hasPort ? uri.port : 8080;
           client.findProxy = (_) => 'PROXY ${uri.host}:$port';
         }

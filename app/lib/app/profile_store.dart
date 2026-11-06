@@ -53,10 +53,30 @@ class ProfileStore {
     this._clock,
   );
 
+  /// Secure-store keys for the preference secrets that must not be written
+  /// into the plaintext Hive box.
+  static const _webDavPasswordKey = 'sealplayer.pref.webdavPassword';
+  static const _openSubtitlesApiKeyKey =
+      'sealplayer.pref.openSubtitlesApiKey';
+  static const _assrtTokenKey = 'sealplayer.pref.assrtToken';
+  static const _traktClientIdKey = 'sealplayer.pref.traktClientId';
+
+  static const _secretKeys = <String>{
+    _webDavPasswordKey,
+    _openSubtitlesApiKeyKey,
+    _assrtTokenKey,
+    _traktClientIdKey,
+  };
+
   final Box<dynamic> _state;
   final Box<dynamic> _cache;
   final TokenStore _tokenStore;
   final DateTime Function() _clock;
+
+  /// In-memory mirror of the secure store. [loadPreferences] must stay
+  /// synchronous (AppState reads it during init), so it merges the secrets
+  /// from this cache instead of awaiting the async secure store.
+  final Map<String, String> _secretCache = <String, String>{};
 
   static Future<ProfileStore> open({
     TokenStore tokenStore = const SecureTokenStore(),
@@ -66,7 +86,22 @@ class ProfileStore {
     final cache = await Hive.openBox<dynamic>('sealplayer_cache_v2');
     final store = ProfileStore._(state, cache, tokenStore, DateTime.now);
     await store._migrateLegacyHistory();
+    await store.hydrateSecrets();
     return store;
+  }
+
+  /// Load the preference secrets from the secure store into the in-memory
+  /// cache. [open] calls this automatically; tests using [forTesting] can
+  /// call it explicitly to simulate a fresh process.
+  Future<void> hydrateSecrets() async {
+    for (final key in _secretKeys) {
+      final value = await readSecret(key);
+      if (value == null) {
+        _secretCache.remove(key);
+      } else {
+        _secretCache[key] = value;
+      }
+    }
   }
 
   static ProfileStore forTesting({
@@ -102,15 +137,71 @@ class ProfileStore {
       _state.put('activeProfileId', profileId);
 
   AppPreferences loadPreferences() {
-    final raw = _state.get('preferences');
-    final normalized = normalizePersistedJson(raw);
-    return normalized is Map<String, dynamic>
-        ? AppPreferences.fromJson(normalized)
-        : const AppPreferences();
+    final normalized = normalizePersistedJson(_state.get('preferences'));
+    if (normalized is! Map<String, dynamic>) return const AppPreferences();
+    final json = Map<String, dynamic>.from(normalized);
+
+    // Merge the secrets back from the secure store cache. When the cache has
+    // no value for a field we keep whatever is in the Hive box, so plaintext
+    // secrets written by older versions stay readable until the next save.
+    void merge(String parentKey, String field, String cacheKey) {
+      final secret = _secretCache[cacheKey];
+      if (secret == null || secret.isEmpty) return;
+      final parent = json[parentKey];
+      if (parent is Map<String, dynamic>) parent[field] = secret;
+    }
+
+    merge('backupWebDav', 'password', _webDavPasswordKey);
+    merge('player', 'openSubtitlesApiKey', _openSubtitlesApiKeyKey);
+    merge('player', 'assrtToken', _assrtTokenKey);
+    merge('trakt', 'clientId', _traktClientIdKey);
+
+    return AppPreferences.fromJson(json);
   }
 
-  Future<void> savePreferences(AppPreferences preferences) =>
-      _state.put('preferences', preferences.toJson());
+  /// Persist preferences with the credential fields stripped into the secure
+  /// store rather than the plaintext Hive box.
+  Future<void> savePreferences(AppPreferences preferences) async {
+    final json = Map<String, dynamic>.from(preferences.toJson());
+    await Future.wait([
+      _persistSecret(_webDavPasswordKey, preferences.backupWebDav.password),
+      _persistSecret(
+        _openSubtitlesApiKeyKey,
+        preferences.player.openSubtitlesApiKey,
+      ),
+      _persistSecret(_assrtTokenKey, preferences.player.assrtToken),
+      _persistSecret(_traktClientIdKey, preferences.trakt.clientId),
+    ]);
+
+    final player = Map<String, dynamic>.from(
+      json['player'] as Map<String, dynamic>,
+    )
+      ..['openSubtitlesApiKey'] = ''
+      ..['assrtToken'] = '';
+    final trakt = Map<String, dynamic>.from(
+      json['trakt'] as Map<String, dynamic>,
+    )
+      ..['clientId'] = '';
+    final webDav = Map<String, dynamic>.from(
+      json['backupWebDav'] as Map<String, dynamic>,
+    )
+      ..['password'] = '';
+    json['player'] = player;
+    json['trakt'] = trakt;
+    json['backupWebDav'] = webDav;
+
+    await _state.put('preferences', json);
+  }
+
+  Future<void> _persistSecret(String key, String value) async {
+    if (value.isEmpty) {
+      _secretCache.remove(key);
+      await deleteSecret(key);
+    } else {
+      _secretCache[key] = value;
+      await writeSecret(key, value);
+    }
+  }
 
   Future<String?> readToken(ServerProfile profile) =>
       _tokenStore.read(profile.tokenKey);

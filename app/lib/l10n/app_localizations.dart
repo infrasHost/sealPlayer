@@ -401,8 +401,20 @@ abstract class AppLocalizations {
   /// No description provided for @backupPrivacyNote.
   ///
   /// In zh, this message translates to:
-  /// **'备份数据包含所有服务器帐号及凭据信息，请勿分享给陌生人。'**
+  /// **'备份文件未加密，包含所有服务器访问令牌与凭据（WebDAV 密码、字幕与 Trakt 凭据），请勿外传。'**
   String get backupPrivacyNote;
+
+  /// No description provided for @webDavHttpsRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'WebDAV 地址必须使用 HTTPS'**
+  String get webDavHttpsRequired;
+
+  /// No description provided for @traktReauthRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'Trakt 登录已过期，请重新登录'**
+  String get traktReauthRequired;
 
   /// No description provided for @restoreWarning.
   ///

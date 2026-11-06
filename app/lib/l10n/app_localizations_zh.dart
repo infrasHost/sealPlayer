@@ -159,7 +159,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get restoreFromWebDavDescription => '从 WebDAV 获取配置文件并进行还原';
 
   @override
-  String get backupPrivacyNote => '备份数据包含所有服务器帐号及凭据信息，请勿分享给陌生人。';
+  String get backupPrivacyNote =>
+      '备份文件未加密，包含所有服务器访问令牌与凭据（WebDAV 密码、字幕与 Trakt 凭据），请勿外传。';
+
+  @override
+  String get webDavHttpsRequired => 'WebDAV 地址必须使用 HTTPS';
+
+  @override
+  String get traktReauthRequired => 'Trakt 登录已过期，请重新登录';
 
   @override
   String get restoreWarning => '还原将覆盖当前已存在的服务器';

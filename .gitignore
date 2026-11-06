@@ -31,6 +31,9 @@ player/third_party/mpv/*.a
 dist/
 *.log
 
+# Backup exports (contain server profiles + access tokens; never commit)
+sealPlayerBackup-*.json
+
 # IDE
 .vs/
 .vscode/
@@ -45,3 +48,6 @@ Desktop.ini
 # Local reference projects (never commit)
 Emby.SDK/
 sampleplayer/
+
+# Local agent workspace notes (not part of the product)
+.workbuddy/
