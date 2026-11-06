@@ -1311,6 +1311,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveTvChannel => 'Live channel';
 
   @override
+  String get sortServers => 'Reorder servers';
+
+  @override
+  String get sortServersHint =>
+      'Drag the handle to reorder; changes save immediately';
+
+  @override
   String chapterNumber(int number) {
     return 'Chapter $number';
   }

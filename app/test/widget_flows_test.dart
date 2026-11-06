@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,7 +94,8 @@ ServerSession _session(
 /// The vertical list of the settings panel (the page content, not the
 /// category selector next to it).
 Finder _settingsPanelList() => find
-    .descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable))
+    .descendant(
+        of: find.byType(ListView).last, matching: find.byType(Scrollable))
     .first;
 
 void _useDesktopView(WidgetTester tester,
@@ -147,13 +149,14 @@ void main() {
     await tester.pumpWidget(_app(state: state, home: const HomeShell()));
     await tester.pumpAndSettle();
     final sidebar = find.byType(ServerSidebar);
+    // The dock pinned above Settings only shows the active server.
     expect(
       find.descendant(of: sidebar, matching: find.text('Server A')),
       findsOneWidget,
     );
     expect(
       find.descendant(of: sidebar, matching: find.text('Server B')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       tester
@@ -170,12 +173,29 @@ void main() {
       ),
     );
 
+    // Hover/tap the left half of the dock: the switcher expands above it.
+    await tester.tap(find.byKey(const ValueKey('server-dock')));
+    await tester.pumpAndSettle();
+    final serverList = find.byKey(const ValueKey('server-dock-list'));
+    expect(serverList, findsOneWidget);
+    expect(
+      find.descendant(of: serverList, matching: find.text('Server A')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: serverList, matching: find.text('Server B')),
+      findsOneWidget,
+    );
+
     await tester.tap(
-      find.descendant(of: sidebar, matching: find.text('Server B')),
+      find.descendant(of: serverList, matching: find.text('Server B')),
     );
     await tester.pumpAndSettle();
     expect(state.activeServerId, 'b');
 
+    // Switching closes the panel; reopen it before collapsing the window.
+    await tester.tap(find.byKey(const ValueKey('server-dock')));
+    await tester.pumpAndSettle();
     tester.view.physicalSize = const Size(900, 700);
     await tester.pumpAndSettle();
     expect(
@@ -186,6 +206,62 @@ void main() {
       find.descendant(of: sidebar, matching: find.text('Server B')),
       findsNothing,
     );
+  });
+
+  testWidgets('pushing a library from home highlights the libraries entry',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1400, 900));
+    final library = BaseItem(
+      id: 'movies',
+      name: 'Movies',
+      type: 'CollectionFolder',
+      collectionType: 'movies',
+      isFolder: true,
+    );
+    final adapter = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Views')) {
+        return {
+          'Items': [library.toJson()],
+          'TotalRecordCount': 1,
+        };
+      }
+      if (request.path.endsWith('/Items/Latest')) {
+        return [
+          {'Id': 'latest-0', 'Name': 'Latest 0', 'Type': 'Movie'},
+        ];
+      }
+      return emptyItems();
+    });
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', adapter)],
+    );
+
+    await tester.pumpWidget(_app(state: state, home: const HomeShell()));
+    await tester.pumpAndSettle();
+
+    final sidebar = find.byType(ServerSidebar);
+    FontWeight weightOf(String label) => tester
+        .widget<Text>(
+          find.descendant(of: sidebar, matching: find.text(label)),
+        )
+        .style!
+        .fontWeight!;
+
+    expect(weightOf('首页'), FontWeight.w600);
+    expect(weightOf('媒体库'), FontWeight.w400);
+
+    await tester.tap(find.text('查看全部').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(LibraryScreen), findsOneWidget);
+    expect(weightOf('首页'), FontWeight.w400);
+    expect(weightOf('媒体库'), FontWeight.w600);
+
+    // The pushed page keeps its back stack: returning restores home.
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(LibraryScreen), findsNothing);
+    expect(weightOf('首页'), FontWeight.w600);
+    expect(weightOf('媒体库'), FontWeight.w400);
   });
 
   testWidgets('private servers leave the sidebar while hidden', (tester) async {
@@ -203,23 +279,156 @@ void main() {
     await tester.pumpWidget(_app(state: state, home: const HomeShell()));
     await tester.pumpAndSettle();
     final sidebar = find.byType(ServerSidebar);
-    expect(find.descendant(of: sidebar, matching: find.text('Secret B')),
+    final serverList = find.byKey(const ValueKey('server-dock-list'));
+
+    // Left card: the full server list.
+    await tester.tap(find.byKey(const ValueKey('server-dock')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: serverList, matching: find.text('Secret B')),
         findsOneWidget);
+
+    // The private-server switch now lives in the right card's own list;
+    // opening it closes the server list (the panels are mutually exclusive).
+    await tester.tap(find.byKey(const ValueKey('server-dock-actions')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('server-dock-global')), findsOneWidget);
+    expect(serverList, findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('toggle-private-servers')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: sidebar, matching: find.text('Secret B')),
-        findsNothing);
     expect(state.visibleSessions.map((s) => s.profile.id), ['a']);
     expect(state.availableSessions.map((s) => s.profile.id), ['a']);
     // The hidden server was active: selection moves to a visible one.
     expect(state.activeServerId, 'a');
     expect(state.preferences.showPrivateServers, isFalse);
 
+    // Back to the server list: the hidden server is gone.
+    await tester.tap(find.byKey(const ValueKey('server-dock')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: serverList, matching: find.text('Secret B')),
+        findsNothing);
+
+    // Flip the switch back on from the right card, then check the list again.
+    await tester.tap(find.byKey(const ValueKey('server-dock-actions')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('toggle-private-servers')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: sidebar, matching: find.text('Secret B')),
+    await tester.tap(find.byKey(const ValueKey('server-dock')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: serverList, matching: find.text('Secret B')),
         findsOneWidget);
+    // The libraries entry is now a peer of home / favorites / aggregate.
+    expect(find.descendant(of: sidebar, matching: find.text('媒体库')),
+        findsOneWidget);
+  });
+
+  testWidgets('global actions are a separate list with a reorder dialog',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1400, 900));
+    final empty = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Latest')) return <Object?>[];
+      return emptyItems();
+    });
+    final secret = _session('b', 'Secret B', empty);
+    secret.profile = secret.profile.copyWith(isPrivate: true);
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', empty), secret],
+      activeServerId: 'a',
+    );
+    await tester.pumpWidget(_app(state: state, home: const HomeShell()));
+    await tester.pumpAndSettle();
+
+    // Collapsed by default: one management button, no split add shortcut.
+    expect(find.byKey(const ValueKey('server-dock-actions')), findsOneWidget);
+    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+    expect(find.byTooltip('管理服务器'), findsOneWidget);
+    expect(find.byKey(const ValueKey('server-dock-add')), findsNothing);
+    expect(find.byKey(const ValueKey('server-dock-list')), findsNothing);
+    expect(find.byKey(const ValueKey('server-dock-global')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('server-dock')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('server-dock-list')), findsOneWidget);
+
+    // Opening the right card closes the left one.
+    await tester.tap(find.byKey(const ValueKey('server-dock-actions')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('server-dock-list')), findsNothing);
+    final global = find.byKey(const ValueKey('server-dock-global'));
+    expect(global, findsOneWidget);
+    expect(find.descendant(of: global, matching: find.text('添加服务器')),
+        findsOneWidget);
+    expect(find.descendant(of: global, matching: find.text('排序服务器')),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: global,
+            matching: find.byKey(const ValueKey('toggle-private-servers'))),
+        findsOneWidget);
+
+    await tester.tap(find.text('排序服务器'));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    expect(dialog, findsOneWidget);
+    // All servers, including private ones, are listed for reordering.
+    expect(find.descendant(of: dialog, matching: find.text('Server A')),
+        findsOneWidget);
+    expect(find.descendant(of: dialog, matching: find.text('Secret B')),
+        findsOneWidget);
+    expect(
+        find.descendant(of: dialog, matching: find.byType(ReorderableListView)),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: dialog, matching: find.byIcon(Icons.drag_handle_rounded)),
+        findsNWidgets(2));
+
+    // Dragging a handle applies the new order immediately. The drag start
+    // listener needs an explicit down / slop / move / up sequence in tests.
+    final handle = find
+        .descendant(
+            of: dialog, matching: find.byIcon(Icons.drag_handle_rounded))
+        .first;
+    final gesture = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump(const Duration(milliseconds: 80));
+    await gesture.moveBy(const Offset(0, 24));
+    await tester.pump(const Duration(milliseconds: 80));
+    await gesture.moveBy(const Offset(0, 104));
+    await tester.pump(const Duration(milliseconds: 400));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(state.sessions.map((s) => s.profile.id), ['b', 'a']);
+
+    await tester.tap(find.descendant(of: dialog, matching: find.text('关闭')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  test('reorderServers persists an explicit order', () async {
+    final state = AppState.test(
+      sessions: [
+        for (final id in ['a', 'b', 'c'])
+          ServerSession(
+            profile: ServerProfile(
+              id: id,
+              displayName: id.toUpperCase(),
+              serverUrl: 'http://$id.test',
+              username: 'tester',
+            ),
+          ),
+      ],
+      activeServerId: 'a',
+    );
+
+    await state.reorderServers(['c', 'a', 'b']);
+
+    expect(state.sessions.map((s) => s.profile.id), ['c', 'a', 'b']);
+    expect(state.sessions.map((s) => s.profile.sortOrder), [0, 1, 2]);
+    // Sorting must not change which server is active.
+    expect(state.activeServerId, 'a');
+    expect(
+        ServerProfile.fromJson(state.sessions.first.profile.toJson()).sortOrder,
+        0);
   });
 
   testWidgets('change password posts to the Emby user endpoint',
@@ -234,6 +443,8 @@ void main() {
     await tester.pumpWidget(_app(state: state, home: const HomeShell()));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('server-dock')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.more_horiz_rounded).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('修改密码'));
@@ -258,6 +469,141 @@ void main() {
     expect(call.path, '/Users/user/Password');
     expect(call.data, {'CurrentPw': 'old', 'NewPw': 'new1'});
     expect(find.byKey(const ValueKey('password-submit')), findsNothing);
+  });
+
+  testWidgets('dock blocks share one inset and highlight edges do not merge',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1400, 900));
+    final empty = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Latest')) return <Object?>[];
+      return emptyItems();
+    });
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', empty)],
+      activeServerId: 'a',
+    );
+    await tester.pumpWidget(_app(state: state, home: const HomeShell()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('server-dock')));
+    await tester.pumpAndSettle();
+
+    double leftOf(Finder finder) => tester.getRect(finder).left;
+    double rightOf(Finder finder) => tester.getRect(finder).right;
+    final panel = find.byKey(const ValueKey('server-dock-panel-box'));
+    final leftCard = find.byKey(const ValueKey('server-dock'));
+    final rightCard = find.byKey(const ValueKey('server-dock-actions'));
+    final divider = find.byKey(const ValueKey('sidebar-dock-divider'));
+    final settings = find.byKey(const ValueKey('sidebar-settings-highlight'));
+
+    // Every block starts and ends on the same vertical guide. Divider draws
+    // its own line, so assert the padding that positions it instead.
+    final dividerPadding = tester.widget<Padding>(
+        find.ancestor(of: divider, matching: find.byType(Padding)).first);
+    expect(dividerPadding.padding, const EdgeInsets.symmetric(horizontal: 10));
+    expect(leftOf(settings), leftOf(panel));
+    expect(rightOf(settings), rightOf(panel));
+    expect(leftOf(leftCard), leftOf(panel));
+    expect(rightOf(rightCard), rightOf(panel));
+
+    // The selected row is inset, so its highlight cannot stick to the panel
+    // border (the "merged edges" from the screenshot).
+    final selectedTile = find.byKey(const ValueKey('server-tile-a'));
+    expect(leftOf(selectedTile) - leftOf(panel), greaterThanOrEqualTo(6));
+
+    // Hover/splash and the selected background now cover the same rectangle.
+    final ink = find.ancestor(of: settings, matching: find.byType(InkWell));
+    expect(tester.getRect(ink), tester.getRect(settings));
+  });
+
+  testWidgets('per-server menu stays pinned and edits its own server',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1400, 900));
+    final empty = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Latest')) return <Object?>[];
+      return emptyItems();
+    });
+    final state = AppState.test(
+      sessions: [
+        _session('a', 'Server A', empty),
+        _session('b', 'Server B', empty),
+      ],
+      activeServerId: 'a',
+    );
+    await tester.pumpWidget(_app(state: state, home: const HomeShell()));
+    await tester.pumpAndSettle();
+
+    // A real mouse pointer: the popup's modal barrier delivers an exit to the
+    // dock, which used to unmount the list and silently drop onSelected.
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse
+        .moveTo(tester.getCenter(find.byKey(const ValueKey('server-dock'))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('server-dock-list')), findsOneWidget);
+
+    // Open the menu belonging to the SECOND (non-active) server.
+    final bTile = find.byKey(const ValueKey('server-tile-b'));
+    await tester.tap(find.descendant(
+        of: bTile, matching: find.byIcon(Icons.more_horiz_rounded)));
+    await tester.pumpAndSettle();
+    expect(find.text('编辑'), findsOneWidget);
+    expect(find.byKey(const ValueKey('server-dock-list')), findsOneWidget);
+
+    // Leaving the dock while the menu is open must not collapse the list.
+    await mouse.moveTo(const Offset(1200, 120));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('server-dock-list')), findsOneWidget);
+
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    final nameField = find
+        .descendant(
+            of: find.byType(AlertDialog), matching: find.byType(TextField))
+        .first;
+    expect(tester.widget<TextField>(nameField).controller?.text, 'Server B');
+  });
+
+  testWidgets('management button is one control with a hover icon swap',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1400, 900));
+    final empty = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Latest')) return <Object?>[];
+      return emptyItems();
+    });
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', empty)],
+      activeServerId: 'a',
+    );
+    await tester.pumpWidget(_app(state: state, home: const HomeShell()));
+    await tester.pumpAndSettle();
+
+    final button = find.byKey(const ValueKey('server-dock-actions'));
+    expect(button, findsOneWidget);
+    expect(find.byTooltip('管理服务器'), findsOneWidget);
+    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+    // No inner split: the old add-server shortcut is gone.
+    expect(find.byKey(const ValueKey('server-dock-add')), findsNothing);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(button));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    // Hover still opens the independent global list.
+    expect(find.byKey(const ValueKey('server-dock-global')), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('server-dock-global')),
+            matching: find.text('添加服务器')),
+        findsOneWidget);
+
+    // Clicking toggles the panel.
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('server-dock-global')), findsNothing);
   });
 
   testWidgets('global search waits 350ms and keeps cross-server duplicates',
@@ -2060,7 +2406,8 @@ void main() {
     );
     // scrollUntilVisible can leave the button flush against the top edge of
     // the panel, where it is painted but not hit-testable.
-    await tester.ensureVisible(find.byKey(const ValueKey('online-subtitles-save')));
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('online-subtitles-save')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('online-subtitles-save')));
     await tester.pumpAndSettle();
@@ -2165,8 +2512,7 @@ Future<void> _backupSettingsFlow(WidgetTester tester) async {
   await tester.tap(find.text('备份与还原').first);
   await tester.pumpAndSettle();
   expect(find.text('同时备份本机设置'), findsOneWidget);
-  expect(
-      find.text('备份文件未加密，包含所有服务器访问令牌与凭据（WebDAV 密码、字幕与 Trakt 凭据），请勿外传。'),
+  expect(find.text('备份文件未加密，包含所有服务器访问令牌与凭据（WebDAV 密码、字幕与 Trakt 凭据），请勿外传。'),
       findsOneWidget);
 
   // WebDAV buttons stay disabled until the target is configured.

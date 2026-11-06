@@ -2516,6 +2516,18 @@ abstract class AppLocalizations {
   /// **'直播频道'**
   String get liveTvChannel;
 
+  /// No description provided for @sortServers.
+  ///
+  /// In zh, this message translates to:
+  /// **'排序服务器'**
+  String get sortServers;
+
+  /// No description provided for @sortServersHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖动左侧手柄调整顺序，改动会立即保存'**
+  String get sortServersHint;
+
   /// No description provided for @chapterNumber.
   ///
   /// In zh, this message translates to:

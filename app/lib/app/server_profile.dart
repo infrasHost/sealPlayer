@@ -54,6 +54,7 @@ class ServerProfile {
     this.lastUsedAt,
     this.routes = const [],
     this.isPrivate = false,
+    this.sortOrder,
   });
 
   final String id;
@@ -72,6 +73,10 @@ class ServerProfile {
   /// Hidden from the sidebar, aggregate views and search while the app's
   /// "show private servers" switch is off.
   final bool isPrivate;
+
+  /// Position chosen in the sidebar's reorder dialog. Null keeps the legacy
+  /// "most recently used first" order for profiles saved before that feature.
+  final int? sortOrder;
 
   String get tokenKey => 'sealplayer.profile.$id.token';
 
@@ -100,6 +105,7 @@ class ServerProfile {
     DateTime? lastUsedAt,
     List<ServerRoute>? routes,
     bool? isPrivate,
+    int? sortOrder,
   }) =>
       ServerProfile(
         id: id,
@@ -113,6 +119,7 @@ class ServerProfile {
         lastUsedAt: lastUsedAt ?? this.lastUsedAt,
         routes: routes ?? this.routes,
         isPrivate: isPrivate ?? this.isPrivate,
+        sortOrder: sortOrder ?? this.sortOrder,
       );
 
   Map<String, dynamic> toJson() => {
@@ -127,6 +134,7 @@ class ServerProfile {
         'lastUsedAt': lastUsedAt?.toIso8601String(),
         'routes': [for (final route in routes) route.toJson()],
         'isPrivate': isPrivate,
+        if (sortOrder != null) 'sortOrder': sortOrder,
       };
 
   factory ServerProfile.fromJson(Map<String, dynamic> json) => ServerProfile(
@@ -148,6 +156,7 @@ class ServerProfile {
             if (route is Map<String, dynamic>) ServerRoute.fromJson(route),
         ],
         isPrivate: json['isPrivate'] as bool? ?? false,
+        sortOrder: json['sortOrder'] as int?,
       );
 }
 

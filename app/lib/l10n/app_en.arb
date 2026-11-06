@@ -445,6 +445,8 @@
   "useHttp2Description": "The player talks to the server over HTTP/2 (the media stream itself is still fetched by mpv over HTTP/1.1)",
   "liveTv": "Live TV",
   "liveTvChannel": "Live channel",
+  "sortServers": "Reorder servers",
+  "sortServersHint": "Drag the handle to reorder; changes save immediately",
   "chapterNumber": "Chapter {number}",
   "@chapterNumber": {
     "placeholders": {"number": {"type": "int"}}

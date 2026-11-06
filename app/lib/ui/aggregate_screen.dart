@@ -107,6 +107,7 @@ class _AggregateScreenState extends State<AggregateScreen> {
   void _openLibrary(_ServerLibraries group, BaseItem library) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: const RouteSettings(name: libraryPageRouteName),
         builder: (_) => LibraryScreen(
           serverId: group.session.profile.id,
           initialLibrary: library,

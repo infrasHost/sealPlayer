@@ -152,6 +152,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final serverId = context.read<AppState>().activeServerId;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: const RouteSettings(name: libraryPageRouteName),
         builder: (_) => LibraryScreen(
           serverId: serverId,
           initialLibrary: view,

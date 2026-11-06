@@ -1261,6 +1261,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveTvChannel => '直播频道';
 
   @override
+  String get sortServers => '排序服务器';
+
+  @override
+  String get sortServersHint => '拖动左侧手柄调整顺序，改动会立即保存';
+
+  @override
   String chapterNumber(int number) {
     return '章节 $number';
   }

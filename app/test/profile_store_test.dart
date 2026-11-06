@@ -100,6 +100,53 @@ void main() {
     expect(await store.readToken(profile), isNull);
   });
 
+  test('manual server order wins over most-recently-used on reload', () async {
+    final recentlyUsed = ServerProfile(
+      id: 'a',
+      displayName: 'A',
+      serverUrl: 'https://a.example',
+      username: 'alice',
+      lastUsedAt: DateTime.utc(2026, 5, 1),
+      sortOrder: 1,
+    );
+    final older = ServerProfile(
+      id: 'b',
+      displayName: 'B',
+      serverUrl: 'https://b.example',
+      username: 'bob',
+      lastUsedAt: DateTime.utc(2026, 1, 1),
+      sortOrder: 0,
+    );
+    await store.saveProfiles([recentlyUsed, older]);
+
+    final loaded = await store.loadProfiles();
+    expect(loaded.map((e) => e.id), ['b', 'a']);
+    expect(loaded.map((e) => e.sortOrder), [0, 1]);
+  });
+
+  test('profiles without a manual order keep the legacy last-used order',
+      () async {
+    final a = ServerProfile(
+      id: 'a',
+      displayName: 'A',
+      serverUrl: 'https://a.example',
+      username: 'alice',
+      lastUsedAt: DateTime.utc(2026, 5, 1),
+    );
+    final b = ServerProfile(
+      id: 'b',
+      displayName: 'B',
+      serverUrl: 'https://b.example',
+      username: 'bob',
+      lastUsedAt: DateTime.utc(2026, 1, 1),
+    );
+    await store.saveProfiles([b, a]);
+
+    final loaded = await store.loadProfiles();
+    expect(loaded.map((e) => e.id), ['a', 'b']);
+    expect(loaded.map((e) => e.sortOrder), [null, null]);
+  });
+
   test('cache TTL rejects expired data but supports stale offline fallback',
       () async {
     await store.putCache('server-a|favorites', ['one']);
