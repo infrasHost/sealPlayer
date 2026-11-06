@@ -45,3 +45,6 @@ Desktop.ini
 # Local reference projects (never commit)
 Emby.SDK/
 sampleplayer/
+
+# Local agent workspace notes (not part of the product)
+.workbuddy/
