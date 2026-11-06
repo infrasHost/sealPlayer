@@ -70,7 +70,10 @@ public:
     QVariantMap downloadProgress() const { return m_progress; }
 
     /// Seed the keyword from the item being played (called when the panel
-    /// opens; keeps a keyword the user already typed for the same item).
+    /// opens). `keyword` is derived per item ("剧名 SxxEyy" / 片名), so a
+    /// change in it signals an episode switch and re-seeds across episodes
+    /// (rather than only when the box happens to be empty). A keyword the
+    /// user typed manually is never overwritten.
     Q_INVOKABLE void prepareForCurrentPlayback(const QString& keyword);
     Q_INVOKABLE void search(const QString& keyword);
     Q_INVOKABLE void retrySearch();
@@ -139,7 +142,13 @@ private:
     int m_language = static_cast<int>(OnlineSubtitleLanguage::SimplifiedChinese);
     QString m_keyword;
     QString m_lastKeyword;
+    // Item-derived keyword last used as a seed; doubles as the item identity
+    // proxy for detecting episode switches in prepareForCurrentPlayback().
+    QString m_autoKeyword;
     int m_searchSerial = 0;
+    // Serial for in-flight ASSRT /sub/detail requests (mirrors m_searchSerial):
+    // stale replies must not update the file-selection panel.
+    int m_detailSerial = 0;
     QList<OnlineSubtitleResult> m_results;
     int m_assrtPos = 0;
     QVariantMap m_searchState;

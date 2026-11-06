@@ -170,8 +170,10 @@ int preferredStreamIndex(const QJsonObject& mediaSource, const QString& type,
                          const QString& language, int fallbackIndex,
                          int excludeIndex = -1);
 
-/// Track selection for an item the player negotiated itself, derived from the
-/// language preferences in playbackOptions instead of explicit indices.
+/// Track selection for an item the player negotiated itself. Audio / primary
+/// subtitle follow the language preferences in playbackOptions; the
+/// secondary subtitle uses the protocol's explicit
+/// initialSecondarySubtitleStreamIndex and is kept distinct from the primary.
 InitialTrackSelection preferredTrackSelection(const QJsonObject& mediaSource,
                                               const QJsonObject& options);
 

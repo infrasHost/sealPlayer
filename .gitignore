@@ -31,6 +31,9 @@ player/third_party/mpv/*.a
 dist/
 *.log
 
+# Backup exports (contain server profiles + access tokens; never commit)
+sealPlayerBackup-*.json
+
 # IDE
 .vs/
 .vscode/

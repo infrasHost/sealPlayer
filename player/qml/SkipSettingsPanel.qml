@@ -6,7 +6,10 @@ import FluentUI
 // Per-series intro / outro configuration (mirrors the reference
 // SkipIntroOutroSettings): enable intro skip with start/end seconds, enable
 // outro skip with a duration from the end, "use current position" helpers and
-// the skip mode (button vs. 5 s auto countdown). Saved when the panel closes.
+// the skip mode (button vs. 5 s auto countdown). Persisted only when the
+// explicit "保存" button is pressed; merely closing the panel (Esc / overlay /
+// X) never writes, so browsing it cannot freeze server IntroStart/CreditsStart
+// markers into the local ini, and "清除本剧设置" cannot be undone on close.
 Item {
     id: root
 
@@ -23,17 +26,23 @@ Item {
     property int outroDuration: 90
     property int mode: 1
 
+    // True after "清除本剧设置" in this panel session. The working copy is
+    // re-seeded from server markers afterwards, so we must not write those
+    // values back (not even on an explicit 保存) until the panel is reopened.
+    property bool cleared: false
+
     anchors.fill: parent
     visible: open || panel.x < parent.width
     z: 45
 
     onOpenChanged: {
         if (open) {
+            cleared = false
             load()
-        } else if (skip) {
-            skip.saveManualConfig(skipIntro, introStart, introEnd,
-                                  skipOutro, outroDuration, mode)
         }
+        // Closing (open -> false) is always a cancel: never persist. The only
+        // write happens in the explicit "保存" button handler below. This is
+        // what keeps server markers live and makes "清除本剧设置" stick.
     }
 
     function load() {
@@ -197,13 +206,24 @@ Item {
                             visible: root.skip && root.skip.hasManualConfig
                             onClicked: {
                                 root.skip.clearManualConfig()
+                                root.cleared = true
                                 root.load()
                             }
                         }
                         Item { Layout.fillWidth: true }
                         FluFilledButton {
                             text: qsTr("保存")
-                            onClicked: root.open = false
+                            onClicked: {
+                                // The sole write path. After a clear the
+                                // re-seeded server values must not be frozen
+                                // back into the ini.
+                                if (root.skip && !root.cleared) {
+                                    root.skip.saveManualConfig(
+                                        root.skipIntro, root.introStart, root.introEnd,
+                                        root.skipOutro, root.outroDuration, root.mode)
+                                }
+                                root.open = false
+                            }
                         }
                     }
                 }

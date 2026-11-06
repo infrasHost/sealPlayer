@@ -71,6 +71,16 @@ class _FakeClient extends TraktClient {
   bool revoked = false;
   String? userName;
 
+  // Refresh behaviour, driven by the tests.
+  int refreshCalls = 0;
+  String? lastRefreshToken;
+  bool refreshFails = false;
+  TraktTokens? refreshedTokens;
+
+  // Scripted addHistory outcomes: a TraktHistoryResult to return or a
+  // TraktException to throw, consumed in order.
+  final List<Object?> historyResponses = [];
+
   @override
   Future<TraktDeviceCode> requestDeviceCode({required String clientId}) async =>
       deviceCode ??
@@ -97,12 +107,35 @@ class _FakeClient extends TraktClient {
       TraktUser(username: userName ?? 'seal', name: 'Seal');
 
   @override
+  Future<TraktTokens> refreshTokens({
+    required String clientId,
+    required String refreshToken,
+  }) async {
+    refreshCalls++;
+    lastRefreshToken = refreshToken;
+    if (refreshFails) {
+      throw TraktException('invalid_grant', statusCode: 400);
+    }
+    return refreshedTokens ??
+        TraktTokens(
+          accessToken: 'refreshed-access',
+          refreshToken: 'refreshed-refresh',
+          expiresAt: DateTime.now().add(const Duration(days: 1)),
+        );
+  }
+
+  @override
   Future<TraktHistoryResult> addHistory({
     required String clientId,
     required TraktTokens tokens,
     required TraktHistoryEntry entry,
   }) async {
     pushed.add(entry);
+    if (historyResponses.isNotEmpty) {
+      final response = historyResponses.removeAt(0);
+      if (response is TraktException) throw response;
+      if (response is TraktHistoryResult) return response;
+    }
     return historyResult;
   }
 
@@ -124,6 +157,25 @@ TraktPreferences _preferences({
       enabled: enabled,
       clientId: clientId,
       watchedThreshold: threshold,
+    );
+
+TraktTokens _expiredTokens() => TraktTokens(
+      accessToken: 'stale-access',
+      refreshToken: 'refresh',
+      expiresAt: DateTime.now().subtract(const Duration(days: 1)),
+    );
+
+TraktTokens _validTokens() => TraktTokens(
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      expiresAt: DateTime.now().add(const Duration(days: 1)),
+    );
+
+BaseItem _watchedItem() => BaseItem(
+      id: 'item-1',
+      name: 'Movie',
+      type: 'Movie',
+      providerIds: const {'Imdb': 'tt0111161'},
     );
 
 void main() {
@@ -337,6 +389,47 @@ void main() {
       expect(result.notFound, 1);
       expect(result.ok, isFalse);
     });
+
+    test('exchanges a refresh token for a fresh access token', () async {
+      final adapter = _StubAdapter((request) {
+        expect(request.path, 'https://auth.trakt.tv/oauth/token');
+        expect(request.headers['trakt-api-key'], 'client-id');
+        final encoded = request.data;
+        final body = (encoded is String ? jsonDecode(encoded) : encoded as Map)
+            .cast<String, Object?>();
+        expect(body, {
+          'grant_type': 'refresh_token',
+          'client_id': 'client-id',
+          'refresh_token': 'old-refresh',
+        });
+        return {
+          'access_token': 'new-access',
+          'refresh_token': 'new-refresh',
+          'expires_in': 7200,
+        };
+      });
+      final client = TraktClient(dio: Dio()..httpClientAdapter = adapter);
+      final tokens = await client.refreshTokens(
+        clientId: 'client-id',
+        refreshToken: 'old-refresh',
+      );
+      expect(tokens.accessToken, 'new-access');
+      expect(tokens.refreshToken, 'new-refresh');
+      expect(tokens.expired, isFalse);
+    });
+
+    test('keeps the old refresh token when the response omits one', () async {
+      final adapter = _StubAdapter((_) => {
+            'access_token': 'new-access',
+            'expires_in': 7200,
+          });
+      final client = TraktClient(dio: Dio()..httpClientAdapter = adapter);
+      final tokens = await client.refreshTokens(
+        clientId: 'client-id',
+        refreshToken: 'old-refresh',
+      );
+      expect(tokens.refreshToken, 'old-refresh');
+    });
   });
 
   group('trakt service', () {
@@ -483,6 +576,140 @@ void main() {
       await service.signOut();
       expect(client.revoked, isTrue);
       expect(service.status.connected, isFalse);
+      expect(storage.value, isNull);
+    });
+
+    TraktService makeService(_MemoryStorage storage, _FakeClient client) =>
+        TraktService(
+          storage: storage,
+          preferences: () => _preferences(),
+          clientFactory: (_, __) => client,
+        );
+
+    Future<TraktService> signedIn(
+      _MemoryStorage storage,
+      _FakeClient client,
+      TraktTokens tokens,
+    ) async {
+      final service = makeService(storage, client);
+      await service.beginSignIn();
+      client.poll = TraktTokenPoll(TraktPollResult.granted, tokens);
+      await service.pollSignIn();
+      return service;
+    }
+
+    test('load refreshes expired tokens and persists the new ones', () async {
+      final storage = _MemoryStorage()
+        ..value = jsonEncode(_expiredTokens().toJson());
+      final client = _FakeClient();
+      final service = makeService(storage, client);
+
+      await service.load();
+
+      expect(client.refreshCalls, 1);
+      expect(client.lastRefreshToken, 'refresh');
+      expect(service.status.connected, isTrue);
+      expect(service.status.reauthRequired, isFalse);
+      final persisted = TraktTokens.fromJson(
+        Map<String, dynamic>.from(jsonDecode(storage.value!) as Map),
+      );
+      expect(persisted.accessToken, 'refreshed-access');
+      expect(persisted.expired, isFalse);
+    });
+
+    test('load leaves valid tokens alone', () async {
+      final storage =
+          _MemoryStorage()..value = jsonEncode(_validTokens().toJson());
+      final client = _FakeClient();
+      final service = makeService(storage, client);
+
+      await service.load();
+
+      expect(client.refreshCalls, 0);
+      expect(service.status.connected, isTrue);
+    });
+
+    test('load flags re-auth when refreshing expired tokens fails', () async {
+      final storage = _MemoryStorage()
+        ..value = jsonEncode(_expiredTokens().toJson());
+      final client = _FakeClient()..refreshFails = true;
+      final service = makeService(storage, client);
+
+      await service.load();
+
+      expect(service.status.connected, isFalse);
+      expect(service.status.reauthRequired, isTrue);
+      expect(storage.value, isNull);
+    });
+
+    test('push refreshes an expired token before sending', () async {
+      final storage = _MemoryStorage();
+      final client = _FakeClient();
+      final service = await signedIn(storage, client, _expiredTokens());
+
+      final pushed = await service.pushWatched(_watchedItem());
+
+      expect(pushed, isTrue);
+      expect(client.refreshCalls, 1);
+      expect(client.pushed, hasLength(1));
+      expect(service.status.connected, isTrue);
+    });
+
+    test('a valid token is used without refreshing', () async {
+      final storage = _MemoryStorage();
+      final client = _FakeClient();
+      final service = await signedIn(storage, client, _validTokens());
+
+      await service.pushWatched(_watchedItem());
+
+      expect(client.refreshCalls, 0);
+      expect(client.pushed, hasLength(1));
+    });
+
+    test('a 401 triggers one refresh and a retry', () async {
+      final storage = _MemoryStorage();
+      final client = _FakeClient()
+        ..historyResponses.addAll([
+          TraktException('unauthorized', statusCode: 401),
+          const TraktHistoryResult(added: 1),
+        ]);
+      final service = await signedIn(storage, client, _validTokens());
+
+      final pushed = await service.pushWatched(_watchedItem());
+
+      expect(pushed, isTrue);
+      expect(client.refreshCalls, 1);
+      expect(client.pushed, hasLength(2));
+      expect(service.status.connected, isTrue);
+    });
+
+    test('a failed refresh after 401 signs the user out', () async {
+      final storage = _MemoryStorage();
+      final client = _FakeClient()
+        ..refreshFails = true
+        ..historyResponses
+            .add(TraktException('unauthorized', statusCode: 401));
+      final service = await signedIn(storage, client, _validTokens());
+
+      final pushed = await service.pushWatched(_watchedItem());
+
+      expect(pushed, isFalse);
+      expect(service.status.connected, isFalse);
+      expect(service.status.reauthRequired, isTrue);
+      expect(storage.value, isNull);
+    });
+
+    test('an expired token whose refresh fails signs the user out', () async {
+      final storage = _MemoryStorage();
+      final client = _FakeClient()..refreshFails = true;
+      final service = await signedIn(storage, client, _expiredTokens());
+
+      final pushed = await service.pushWatched(_watchedItem());
+
+      expect(pushed, isFalse);
+      expect(client.pushed, isEmpty);
+      expect(service.status.connected, isFalse);
+      expect(service.status.reauthRequired, isTrue);
       expect(storage.value, isNull);
     });
   });

@@ -1,7 +1,16 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:sealplayer/app/app_preferences.dart';
 import 'package:sealplayer/app/app_state.dart';
+import 'package:sealplayer/app/profile_store.dart';
 import 'package:sealplayer/app/server_profile.dart';
+import 'package:sealplayer/emby/emby_auth.dart';
+import 'package:sealplayer/emby/emby_client.dart';
+import 'package:sealplayer/player/playback_service.dart';
+import 'package:sealplayer/player/player_launcher.dart';
 
 void main() {
   const profile = ServerProfile(
@@ -63,4 +72,92 @@ void main() {
     expect(route.id, ServerRoute.mainId);
     expect(probes, 0);
   });
+
+  group('route / network switches keep the running playback', () {
+    late Directory directory;
+    late Box<dynamic> stateBox;
+    late Box<dynamic> cacheBox;
+    late ProfileStore store;
+
+    setUp(() async {
+      directory = await Directory.systemTemp.createTemp('seal_routes_test_');
+      Hive.init(directory.path);
+      final suffix = DateTime.now().microsecondsSinceEpoch;
+      stateBox = await Hive.openBox<dynamic>('state_$suffix');
+      cacheBox = await Hive.openBox<dynamic>('cache_$suffix');
+      final tokens = _MemoryTokenStore();
+      tokens.values[profile.tokenKey] = 'tok';
+      store = ProfileStore.forTesting(
+        state: stateBox,
+        cache: cacheBox,
+        tokenStore: tokens,
+      );
+    });
+
+    tearDown(() async {
+      await stateBox.close();
+      await cacheBox.close();
+      await directory.delete(recursive: true);
+    });
+
+    (AppState, ServerSession) makeState() {
+      final existing = EmbyClient(
+        serverUrl: 'http://main.example',
+        credentials: const EmbyCredentials(deviceId: 'd')
+            .copyWith(userId: 'u', token: 'tok'),
+      );
+      final playback = PlaybackService(
+        client: existing,
+        launcher: PlayerLauncher(executablePath: 'unused.exe'),
+      );
+      final session = ServerSession(
+        profile: profile,
+        status: ServerSessionStatus.online,
+        client: existing,
+        playback: playback,
+      );
+      return (AppState.test(store: store, sessions: [session]), session);
+    }
+
+    test('switchRoute retargets instead of rebuilding the playback', () async {
+      final (state, session) = makeState();
+      final oldClient = session.client;
+      final playback = session.playback;
+
+      await state.switchRoute(profile.id, 'lan');
+      expect(session.client, isNot(same(oldClient)));
+      expect(session.client!.serverUrl, 'http://10.0.0.2:8096');
+      expect(session.playback, same(playback));
+
+      await state.switchRoute(profile.id, 'relay');
+      expect(session.playback, same(playback));
+      expect(session.client!.serverUrl, 'https://relay.example');
+    });
+
+    test('network changes retarget instead of rebuilding the playback',
+        () async {
+      final (state, session) = makeState();
+      final oldClient = session.client;
+      final playback = session.playback;
+
+      await state.updatePreferences(state.preferences.copyWith(
+        network: const NetworkPreferences(httpProxy: 'http://127.0.0.1:8080'),
+      ));
+      expect(session.client, isNot(same(oldClient)));
+      expect(session.playback, same(playback));
+    });
+  });
+}
+
+class _MemoryTokenStore implements TokenStore {
+  final values = <String, String>{};
+
+  @override
+  Future<void> delete(String key) async => values.remove(key);
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
 }

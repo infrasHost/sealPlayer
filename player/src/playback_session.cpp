@@ -213,20 +213,14 @@ void PlaybackSession::switchRoute(int index) {
     const QString url = route.value(QStringLiteral("url")).toString().trimmed();
     if (url.isEmpty() || id == m_routeId) return;
 
-    // Every URL builder follows the new base; then replay the current item
-    // through it at the current position (fresh PlaybackInfo, like the
-    // reference switchRouting).
-    m_routeId = id;
-    m_api->setServerUrl(url);
-    m_stream.setServerUrl(url);
-    m_tracks->setServerUrl(url);
-    m_playlist->setImageUrlResolver([api = m_api](const QString& itemId,
-                                                    const QString& tag) {
-        return api->imageUrl(itemId, QStringLiteral("Primary"), tag, 320, 180);
-    });
-    emit routeChanged();
-    writeStdoutLine(routeChangedEventLine(id, url));
-    negotiate(m_item, m_sourceId, m_player->position());
+    // Defer committing the route (URLs, currentRouteId and the route-changed
+    // event) until the PlaybackInfo negotiation succeeds. route-changed is
+    // then always immediately followed by beginItem()'s item-changed, as
+    // docs/protocol.md §2.3 / §3.2 require. negotiate() re-points the API
+    // base now (PlaybackInfo must hit the new route) and rolls it back on
+    // failure; on success it commits the rest of the state change before
+    // beginItem() so the stream is rebuilt against the new server.
+    negotiate(m_item, m_sourceId, m_player->position(), id, url);
 }
 
 QVariantList PlaybackSession::chapters() const {
@@ -580,12 +574,22 @@ void PlaybackSession::switchSource(int index) {
 /// start playing the negotiated source at [startSeconds].
 void PlaybackSession::negotiate(const QJsonObject& item,
                                 const QString& mediaSourceId,
-                                double startSeconds) {
+                                double startSeconds, const QString& routeId,
+                                const QString& routeUrl) {
     if (m_switching || m_api == nullptr || m_player == nullptr) return;
     const QString itemId = item.value(QStringLiteral("Id")).toString();
     if (itemId.isEmpty()) return;
     setSwitching(true);
     setLastError({});
+
+    const bool routeSwitch = !routeUrl.isEmpty();
+    // m_stream is only re-pointed on success, so this is still the committed
+    // server URL and is what we restore on failure.
+    const QString previousServerUrl = m_stream.serverUrl();
+    if (routeSwitch) {
+        // The new PlaybackInfo must be posted to the new route.
+        m_api->setServerUrl(routeUrl);
+    }
 
     QJsonObject request;
     if (startSeconds > 0.0) {
@@ -598,17 +602,28 @@ void PlaybackSession::negotiate(const QJsonObject& item,
     }
     m_api->postPlaybackInfo(
         itemId, m_startup.config.deviceProfile, request,
-        [this, item, mediaSourceId, startSeconds](const EmbyApi::Result& result) {
+        [this, item, mediaSourceId, startSeconds, routeId, routeUrl,
+         routeSwitch, previousServerUrl](const EmbyApi::Result& result) {
             setSwitching(false);
+
+            // Any failure rolls the API base back to the still-committed
+            // server. Because the route was never announced, no dangling
+            // route-changed (without a following item-changed) is emitted.
+            const auto fail = [this, routeSwitch,
+                               previousServerUrl](const QString& message) {
+                if (routeSwitch) {
+                    m_api->setServerUrl(previousServerUrl);
+                }
+                setLastError(message);
+            };
             if (!result.ok) {
-                setLastError(QStringLiteral("PlaybackInfo failed: %1")
-                                 .arg(result.error));
+                fail(QStringLiteral("PlaybackInfo failed: %1").arg(result.error));
                 return;
             }
             const QJsonArray sources =
                 result.object.value(QStringLiteral("MediaSources")).toArray();
             if (sources.isEmpty()) {
-                setLastError(QStringLiteral("no playable media sources"));
+                fail(QStringLiteral("no playable media sources"));
                 return;
             }
             const QJsonObject options = m_startup.playbackOptions;
@@ -625,6 +640,22 @@ void PlaybackSession::negotiate(const QJsonObject& item,
             if (item.value(QStringLiteral("Id")).toString() != currentItemId ||
                 sources.size() > 1) {
                 m_sources = sources;
+            }
+            if (routeSwitch) {
+                // Commit the route only now: route-changed must be paired
+                // with the item-changed emitted by beginItem() below.
+                m_routeId = routeId;
+                m_stream.setServerUrl(routeUrl);
+                m_tracks->setServerUrl(routeUrl);
+                m_playlist->setImageUrlResolver(
+                    [api = m_api](const QString& imageItemId,
+                                  const QString& tag) {
+                        return api->imageUrl(imageItemId,
+                                             QStringLiteral("Primary"), tag,
+                                             320, 180);
+                    });
+                emit routeChanged();
+                writeStdoutLine(routeChangedEventLine(routeId, routeUrl));
             }
             beginItem(item, source,
                       result.object.value(QStringLiteral("PlaySessionId"))

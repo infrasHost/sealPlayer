@@ -73,10 +73,14 @@ class PreparedPlayback {
     final requested = language.trim().toLowerCase();
     if (requested.isNotEmpty) {
       for (final stream in streams) {
-        final candidate = (stream.language ?? '').toLowerCase();
+        final candidate = (stream.language ?? '').trim().toLowerCase();
+        // An empty language must never match: startsWith('') is always true.
+        if (candidate.isEmpty) continue;
+        // Match exact tags and region variants in either direction
+        // (requested "zh" <-> track "zh-cn", and vice versa).
         if (candidate == requested ||
-            candidate.startsWith(requested) ||
-            requested.startsWith(candidate)) {
+            candidate.startsWith('$requested-') ||
+            requested.startsWith('$candidate-')) {
           return stream.index;
         }
       }

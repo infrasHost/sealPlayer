@@ -65,6 +65,9 @@ private slots:
     void diskCacheMapsToMpvOptions();
     void directLinkPolicyChoosesStrmAndLiveChannelUrls();
     void theAuthTokenIsOnlySentToTheEmbyServer();
+    void structuredMpvOptionsAreProtectedFromCustomOverrides();
+    void directLinkTokenIsOnlyAddedForSameServerUrls();
+    void danmakuXmlIsParsedInAscendingTimeOrder();
 };
 
 void PlaybackContractTest::startupParsesPlaybackOptions() {
@@ -145,8 +148,9 @@ void PlaybackContractTest::mapsStructuredOptionsAndBlocksProtectedCustomOptions(
              QStringLiteral("stereo"));
     QCOMPARE(lastOptionValue(mapped, QStringLiteral("tls-verify")).toString(),
              QStringLiteral("no"));
-    QCOMPARE(lastOptionValue(mapped, QStringLiteral("volume-max")).toString(),
-             QStringLiteral("130"));
+    // volume-max is a structured, player-controlled property now: a custom
+    // entry is filtered out by the whitelist instead of being appended.
+    QCOMPARE(optionCount(mapped, QStringLiteral("volume-max")), 0);
     QCOMPARE(optionCount(mapped, QStringLiteral("scripts")), 0);
     QCOMPARE(optionCount(mapped, QStringLiteral("http-header-fields")), 0);
     QCOMPARE(optionCount(mapped, QStringLiteral("input-ipc-server")), 0);
@@ -371,13 +375,24 @@ void PlaybackContractTest::preferredSourceAndTracksFollowShellRules() {
                      QStringLiteral("jp")},
                     {QStringLiteral("preferredSubtitleLanguage"),
                      QStringLiteral("chi")},
-                    {QStringLiteral("secondarySubtitles"), true},
-                    {QStringLiteral("preferredSecondarySubtitleLanguage"),
-                     QStringLiteral("en")},
+                    // The protocol carries an explicit secondary-subtitle
+                    // stream index, not a "secondarySubtitles" flag / language.
+                    {QStringLiteral("initialSecondarySubtitleStreamIndex"), 3},
                 });
     QCOMPARE(selection.audioStreamIndex, 1);   // "jpn" starts with "jp"
     QCOMPARE(selection.subtitleStreamIndex, 4);
     QCOMPARE(selection.secondarySubtitleStreamIndex, 3);
+
+    // A secondary index equal to the primary subtitle is dropped so primary
+    // and secondary subtitles are never the same track.
+    const InitialTrackSelection colliding = preferredTrackSelection(
+        source, QJsonObject{
+                    {QStringLiteral("preferredSubtitleLanguage"),
+                     QStringLiteral("chi")},
+                    {QStringLiteral("initialSecondarySubtitleStreamIndex"), 4},
+                });
+    QCOMPARE(colliding.subtitleStreamIndex, 4);
+    QCOMPARE(colliding.secondarySubtitleStreamIndex, -1);
 
     // No language preference → source defaults; unknown language → default.
     const InitialTrackSelection defaults =
@@ -1158,4 +1173,127 @@ void PlaybackContractTest::theAuthTokenIsOnlySentToTheEmbyServer() {
     // Another port on the same host is a different endpoint.
     QVERIFY(stream.httpHeaderFieldsFor(QStringLiteral(
                 "https://media.example:9000/Videos/item/stream.mkv")).isEmpty());
+    // An explicit default port is the SAME endpoint as an omitted one: the
+    // comparison normalises ports by scheme (QUrl::port() returns -1 when it
+    // is omitted), so this must still receive the token.
+    QCOMPARE(stream.httpHeaderFieldsFor(QStringLiteral(
+                 "https://media.example:443/Videos/item/stream.mkv")),
+             QStringLiteral("X-Emby-Token: token"));
+    const EmbyStream withPort(QStringLiteral("https://media.example:443"),
+                              QStringLiteral("token"),
+                              QStringLiteral("device"));
+    QCOMPARE(withPort.httpHeaderFieldsFor(QStringLiteral(
+                 "https://media.example/Videos/item/stream.mkv")),
+             QStringLiteral("X-Emby-Token: token"));
+    // A different scheme (even with matching default port numbers) is not the
+    // Emby server endpoint and must not leak the token.
+    QVERIFY(stream.httpHeaderFieldsFor(QStringLiteral(
+                "http://media.example/Videos/item/stream.mkv")).isEmpty());
+    // Invalid / host-less URLs must not fall through to sending the token.
+    QVERIFY(stream.httpHeaderFieldsFor(QStringLiteral("not-a-url")).isEmpty());
+    QVERIFY(stream.httpHeaderFieldsFor(QString()).isEmpty());
+}
+
+void PlaybackContractTest::structuredMpvOptionsAreProtectedFromCustomOverrides() {
+    // Every option name buildPlaybackMpvOptions() emits itself (and the
+    // player-controlled properties) must be protected: a custom entry
+    // appended at the end must never override the structured value.
+    const QJsonObject custom{
+        {QStringLiteral("keep-open"), QStringLiteral("OVERRIDE")},
+        {QStringLiteral("sub-auto"), QStringLiteral("OVERRIDE")},
+        {QStringLiteral("target-prim"), QStringLiteral("OVERRIDE")},
+        {QStringLiteral("target-trc"), QStringLiteral("OVERRIDE")},
+        {QStringLiteral("volume-max"), QStringLiteral("OVERRIDE")},
+        {QStringLiteral("sub-fonts-dir"), QStringLiteral("OVERRIDE")},
+        {QStringLiteral("sub-delay"), QStringLiteral("OVERRIDE")},
+        {QStringLiteral("secondary-sub-delay"), QStringLiteral("OVERRIDE")},
+    };
+    const QVector<MpvOption> mapped = buildPlaybackMpvOptions(
+        QJsonObject{{QStringLiteral("extraMpvOptions"), custom}});
+
+    // Structured values win; the "OVERRIDE" sentinel never appears.
+    QCOMPARE(lastOptionValue(mapped, QStringLiteral("keep-open")).toString(),
+             QStringLiteral("yes"));
+    QCOMPARE(lastOptionValue(mapped, QStringLiteral("sub-auto")).toString(),
+             QStringLiteral("fuzzy"));
+    QCOMPARE(lastOptionValue(mapped, QStringLiteral("target-prim")).toString(),
+             QStringLiteral("auto"));
+    QCOMPARE(lastOptionValue(mapped, QStringLiteral("target-trc")).toString(),
+             QStringLiteral("auto"));
+    for (const MpvOption& option : mapped) {
+        QVERIFY(option.value.toString() != QStringLiteral("OVERRIDE"));
+    }
+    // Keys not emitted by the structured mapping leave no option at all once
+    // their custom entry is blocked.
+    QCOMPARE(optionCount(mapped, QStringLiteral("volume-max")), 0);
+    QCOMPARE(optionCount(mapped, QStringLiteral("sub-fonts-dir")), 0);
+    QCOMPARE(optionCount(mapped, QStringLiteral("sub-delay")), 0);
+    QCOMPARE(optionCount(mapped, QStringLiteral("secondary-sub-delay")), 0);
+}
+
+void PlaybackContractTest::directLinkTokenIsOnlyAddedForSameServerUrls() {
+    const EmbyStream stream(QStringLiteral("https://media.example"),
+                            QStringLiteral("token"),
+                            QStringLiteral("device"));
+    PlaybackUrlPolicy policy;
+    policy.strmDirectLink = true;
+    QString method;
+
+    // Third-party absolute DirectStreamUrl: AddApiKeyToDirectStreamUrl must
+    // NOT leak the Emby token (protocol §2.3).
+    QJsonObject thirdParty{
+        {QStringLiteral("Id"), QStringLiteral("source")},
+        {QStringLiteral("SupportsDirectStream"), true},
+        {QStringLiteral("DirectStreamUrl"),
+         QStringLiteral("https://cdn.example/movie.mkv")},
+        {QStringLiteral("AddApiKeyToDirectStreamUrl"), true},
+    };
+    QCOMPARE(stream.buildPlaybackUrl(QStringLiteral("item"), thirdParty,
+                                     &method, policy),
+             QStringLiteral("https://cdn.example/movie.mkv"));
+
+    // Same-server absolute URL: the token is appended.
+    QJsonObject sameServer = thirdParty;
+    sameServer.insert(
+        QStringLiteral("DirectStreamUrl"),
+        QStringLiteral("https://media.example/Videos/item/stream.mkv"));
+    const QString withKey = stream.buildPlaybackUrl(
+        QStringLiteral("item"), sameServer, &method, policy);
+    QVERIFY(withKey.contains(QStringLiteral("api_key=token")));
+
+    // A URL already carrying an api_key must not receive a second one.
+    sameServer.insert(
+        QStringLiteral("DirectStreamUrl"),
+        QStringLiteral(
+            "https://media.example/Videos/item/stream.mkv?api_key=existing"));
+    const QString existing = stream.buildPlaybackUrl(
+        QStringLiteral("item"), sameServer, &method, policy);
+    QVERIFY(!existing.contains(QStringLiteral("api_key=token")));
+    QCOMPARE(existing.count(QStringLiteral("api_key=")), 1);
+}
+
+void PlaybackContractTest::danmakuXmlIsParsedInAscendingTimeOrder() {
+    // A local XML may list comments out of order; parseDanmakuXml() must
+    // return them sorted by time (DanmakuOverlay walks the list in order).
+    const QByteArray xml = QByteArray(
+        "<i>\n"
+        "  <d p=\"30.00,1,25,16777215\" m=\"late\">late</d>\n"
+        "  <d p=\"5.00,1,25,16777215\" m=\"early\">early</d>\n"
+        "  <d p=\"20.00,1,25,16777215\" m=\"mid-a\">mid-a</d>\n"
+        "  <d p=\"20.00,1,25,16777215\" m=\"mid-b\">mid-b</d>\n"
+        "</i>\n");
+    QString error;
+    const QVector<DanmakuComment> comments = parseDanmakuXml(xml, &error);
+    QVERIFY(error.isEmpty());
+    QCOMPARE(comments.size(), 4);
+    for (int i = 1; i < comments.size(); ++i) {
+        QVERIFY(comments.at(i - 1).time <= comments.at(i).time);
+    }
+    QCOMPARE(comments.at(0).time, 5.0);
+    QCOMPARE(comments.at(1).time, 20.0);
+    QCOMPARE(comments.at(2).time, 20.0);
+    QCOMPARE(comments.at(3).time, 30.0);
+    // The sort is stable: equal timestamps keep their original relative order.
+    QCOMPARE(comments.at(1).text, QStringLiteral("mid-a"));
+    QCOMPARE(comments.at(2).text, QStringLiteral("mid-b"));
 }

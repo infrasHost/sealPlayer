@@ -1798,6 +1798,7 @@ class _WebDavConfigDialogState extends State<_WebDavConfigDialog> {
                   WebDavConfigError.missingAddress => l10n.enterServerAddress,
                   WebDavConfigError.invalidAddress =>
                     l10n.serverAddressFormatError,
+                  WebDavConfigError.insecureScheme => l10n.webDavHttpsRequired,
                   _ => null,
                 },
               ),
@@ -2809,6 +2810,17 @@ class _TraktSettingsState extends State<_TraktSettings> {
               onPressed: () =>
                   status.connected ? _signOut(app) : _signIn(app),
             ),
+            if (status.reauthRequired)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                child: Text(
+                  l10n.traktReauthRequired,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 13),
               child: Align(

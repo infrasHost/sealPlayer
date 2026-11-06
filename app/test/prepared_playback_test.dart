@@ -40,4 +40,68 @@ void main() {
     expect(selection.subtitleStreamIndex, 3);
     expect(selection.secondarySubtitleStreamIndex, 4);
   });
+
+  test('an empty track language never matches a requested language', () {
+    final prepared = PreparedPlayback(
+      item: BaseItem(id: 'item', name: 'Movie'),
+      mediaSources: [
+        MediaSourceInfo(
+          id: 's',
+          defaultAudioStreamIndex: 1,
+          mediaStreams: [
+            MediaStream(index: 0, type: MediaStreamType.audio, language: ''),
+            MediaStream(
+              index: 1,
+              type: MediaStreamType.audio,
+              language: 'jpn',
+              isDefault: true,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final selection = prepared.defaultSelection(
+      const PlayerPreferences(preferredAudioLanguage: 'zh'),
+    );
+    // Falls back to the default track instead of the empty-language one.
+    expect(selection.audioStreamIndex, 1);
+  });
+
+  test('requested language matches region variants in both directions', () {
+    PreparedPlayback prepared(String trackLanguage) => PreparedPlayback(
+          item: BaseItem(id: 'item', name: 'Movie'),
+          mediaSources: [
+            MediaSourceInfo(
+              id: 's',
+              defaultAudioStreamIndex: 0,
+              mediaStreams: [
+                MediaStream(
+                    index: 0, type: MediaStreamType.audio, language: 'eng'),
+                MediaStream(
+                    index: 1,
+                    type: MediaStreamType.audio,
+                    language: trackLanguage),
+              ],
+            ),
+          ],
+        );
+
+    expect(
+      prepared('zh-CN')
+          .defaultSelection(
+            const PlayerPreferences(preferredAudioLanguage: 'zh'),
+          )
+          .audioStreamIndex,
+      1,
+    );
+    expect(
+      prepared('zh')
+          .defaultSelection(
+            const PlayerPreferences(preferredAudioLanguage: 'zh-CN'),
+          )
+          .audioStreamIndex,
+      1,
+    );
+  });
 }

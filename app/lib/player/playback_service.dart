@@ -4,6 +4,8 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import '../app/app_preferences.dart';
 import '../emby/emby_auth.dart';
 import '../emby/emby_client.dart';
@@ -68,8 +70,16 @@ class PlaybackService {
         _externalLauncher = externalLauncher ?? ExternalPlayerLauncher(),
         _systemProxy = systemProxy;
 
-  final EmbyClient _client;
+  EmbyClient _client;
   final PlayerLauncher _launcher;
+
+  /// Retarget this service and its running reporter after the server route or
+  /// network settings changed. The active playback and its event subscription
+  /// are kept; a reporter created later also picks up the new client.
+  void updateClient(EmbyClient client) {
+    _client = client;
+    _reporter?.updateClient(client);
+  }
 
   /// Read lazily so settings changes apply to the next playback session.
   final PlayerPreferences Function()? preferences;
@@ -475,18 +485,37 @@ class PlaybackService {
     // Events are dispatched sequentially so an item-changed swap completes
     // before the following events reach the new reporter.
     final done = Completer<void>();
+    void finish() {
+      if (!done.isCompleted) done.complete();
+    }
+
     final eventSub = events.listen(
       null,
-      onDone: () => done.complete(),
-      onError: (_) {},
+      onDone: finish,
+      onError: (Object error, StackTrace stack) {
+        debugPrint('player event stream error: $error\n$stack');
+        finish();
+      },
     );
     eventSub.onData((event) {
       eventSub.pause();
-      _dispatch(event).whenComplete(eventSub.resume);
+      _dispatch(event)
+          .catchError((Object error) {
+            debugPrint('player event dispatch failed: $error');
+          })
+          .whenComplete(eventSub.resume);
     });
 
+    // Keep only the tail of stderr so enabling mpv debug logging cannot grow
+    // the buffer without bound; delivery order is preserved.
+    const maxStderrLines = 200;
     final stderrBuf = <String>[];
-    final stderrSub = process.stderrLines.listen(stderrBuf.add);
+    final stderrSub = process.stderrLines.listen((line) {
+      stderrBuf.add(line);
+      if (stderrBuf.length > maxStderrLines) {
+        stderrBuf.removeRange(0, stderrBuf.length - maxStderrLines);
+      }
+    });
     Object? error;
     int code;
     try {

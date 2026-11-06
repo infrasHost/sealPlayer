@@ -682,10 +682,19 @@ class EmbyClient {
     // file, which is what every server understands.
     if (direct != null && direct.isNotEmpty && (preferDirectLink || !source.isStrm)) {
       final base = _absolute(direct);
-      if (source.addApiKeyToDirectStreamUrl) {
-        return _appendQuery(base, {'api_key': _credentials.token});
+      final query = <String, String>{};
+      // Only our own Emby server may receive the access token. A third-party
+      // direct link (CDN / tuner) must not get it; an api_key already present
+      // in that URL is left untouched (protocol §2.3).
+      if (source.addApiKeyToDirectStreamUrl && _isSameServerHost(base)) {
+        query['api_key'] = _credentials.token;
       }
-      return base;
+      // Keep the direct branch in step with the proxied one where applicable.
+      if (playSessionId != null) query['PlaySessionId'] = playSessionId;
+      if (startTimeTicks != null) {
+        query['StartTimeTicks'] = startTimeTicks.toString();
+      }
+      return _appendQuery(base, query);
     }
     final container = source.container ?? 'mp4';
     final query = <String, String>{
@@ -815,6 +824,20 @@ class EmbyClient {
     if (data is Map) return data.cast<String, dynamic>();
     throw EmbyApiException('unexpected response shape: ${data.runtimeType}');
   }
+
+  /// Whether [url] points at this client's Emby server: host plus normalized
+  /// port (http=80, https=443 when omitted) must match.
+  bool _isSameServerHost(String url) {
+    final target = Uri.tryParse(url);
+    final server = Uri.tryParse(_serverUrl);
+    if (target == null || server == null || target.host.isEmpty) return false;
+    return target.host.toLowerCase() == server.host.toLowerCase() &&
+        _effectivePort(target) == _effectivePort(server);
+  }
+
+  static int _effectivePort(Uri uri) => uri.hasPort
+      ? uri.port
+      : (uri.scheme.toLowerCase() == 'https' ? 443 : 80);
 
   /// Make a possibly-relative server path absolute against the base URL.
   String _absolute(String urlOrPath) {

@@ -142,6 +142,7 @@ class _FakeLauncher extends PlayerLauncher {
   _FakeLauncher() : super(executablePath: 'unused.exe');
 
   final stdout = StreamController<String>();
+  final stderr = StreamController<String>();
   final exit = Completer<int>();
   final launched = Completer<StartupPayload>();
   StartupPayload? payload;
@@ -152,6 +153,7 @@ class _FakeLauncher extends PlayerLauncher {
     launched.complete(payload);
     return PlayerProcess.fake(
       stdoutLines: stdout.stream,
+      stderrLines: stderr.stream,
       exitCode: exit.future,
     );
   }
@@ -578,5 +580,98 @@ void main() {
         .map((c) => '${c.path} ${c.body?['ItemId']} ${c.body?['PlaySessionId']}')
         .toList();
     expect(reports.first, '/Sessions/Playing ch-1 ps-live');
+  });
+
+  test('updateClient routes in-flight reports through the new client',
+      () async {
+    final oldAdapter = _EmbyAdapter();
+    final newAdapter = _EmbyAdapter();
+    final launcher = _FakeLauncher();
+    final service =
+        PlaybackService(client: _client(oldAdapter), launcher: launcher);
+
+    final resultFuture = service.play(_episode());
+    await launcher.launched.future;
+    launcher.stdout.add(_ev({'event': 'file-loaded', 'time_pos': 0}));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    // Simulate a route / network switch while the session is running.
+    service.updateClient(_client(newAdapter));
+    launcher.stdout.add(_ev({'event': 'seek', 'time_pos': 42.0}));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await launcher.stdout.close();
+    launcher.exit.complete(0);
+    await resultFuture;
+
+    final oldReports = oldAdapter.calls
+        .where((c) => c.path.startsWith('/Sessions/Playing'))
+        .map((c) => c.path)
+        .toList();
+    final newReports = newAdapter.calls
+        .where((c) => c.path.startsWith('/Sessions/Playing'))
+        .map((c) => c.path)
+        .toList();
+    // Only the Start went to the old client; Progress + final Stopped go new.
+    expect(oldReports, ['/Sessions/Playing']);
+    expect(newReports, contains('/Sessions/Playing/Progress'));
+    expect(newReports, contains('/Sessions/Playing/Stopped'));
+  });
+
+  test('stderr keeps only the most recent 200 lines', () async {
+    final adapter = _EmbyAdapter();
+    final launcher = _FakeLauncher();
+    final service =
+        PlaybackService(client: _client(adapter), launcher: launcher);
+
+    final resultFuture = service.play(_episode());
+    await launcher.launched.future;
+    for (var i = 0; i < 250; i++) {
+      launcher.stderr.add('line-$i');
+    }
+    await launcher.stderr.close();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await launcher.stdout.close();
+    launcher.exit.complete(0);
+    final result = await resultFuture;
+
+    final lines = result.stderr.split('\n');
+    expect(lines, hasLength(200));
+    expect(lines.first, 'line-50');
+    expect(lines.last, 'line-249');
+  });
+
+  test('pausing the event consumer applies backpressure to the source',
+      () async {
+    final source = StreamController<String>();
+    final proc = PlayerProcess.fake(
+      stdoutLines: source.stream,
+      exitCode: Completer<int>().future,
+    );
+    final sub = proc.stdoutLines.listen((_) {});
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    sub.pause();
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(source.isPaused, isTrue);
+    sub.resume();
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(source.isPaused, isFalse);
+    await sub.cancel();
+  });
+
+  test('an error on the event stream does not stall the session', () async {
+    final adapter = _EmbyAdapter();
+    final launcher = _FakeLauncher();
+    final service =
+        PlaybackService(client: _client(adapter), launcher: launcher);
+
+    final resultFuture = service.play(_episode());
+    await launcher.launched.future;
+    launcher.stdout.add(_ev({'event': 'file-loaded', 'time_pos': 0}));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    launcher.stdout.addError(StateError('bad stdout line'));
+    await launcher.stdout.close();
+    launcher.exit.complete(0);
+    final result = await resultFuture.timeout(const Duration(seconds: 1));
+    expect(result.ok, isTrue);
   });
 }

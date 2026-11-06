@@ -181,8 +181,15 @@ private:
     void refreshEpisodes();
     void onEndFile(int reason, int error);
     void switchToItem(const QJsonObject& item);
+    /// POST PlaybackInfo for [item] (optionally pinned to [mediaSourceId]) and
+    /// start playing the negotiated source at [startSeconds]. When
+    /// [routeUrl] is non-empty this is a server-route switch: the route is
+    /// only committed (and route-changed emitted) after PlaybackInfo
+    /// succeeds, so it is always paired with the following item-changed
+    /// (docs/protocol.md §2.3); on failure the API base is rolled back.
     void negotiate(const QJsonObject& item, const QString& mediaSourceId,
-                   double startSeconds);
+                   double startSeconds, const QString& routeId = QString(),
+                   const QString& routeUrl = QString());
     void beginItem(const QJsonObject& item, const QJsonObject& source,
                    const QString& playSessionId, double startSeconds,
                    const InitialTrackSelection& selection, bool announce);

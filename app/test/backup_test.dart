@@ -159,6 +159,18 @@ void main() {
         const WebDavBackupConfig(serverAddress: 'ftp://dav.test').validate(),
         WebDavConfigError.invalidAddress,
       );
+      // Plain HTTP would send the Basic credentials in the clear: it must be
+      // rejected with an explicit error instead of being accepted.
+      expect(
+        const WebDavBackupConfig(serverAddress: 'http://dav.test').validate(),
+        WebDavConfigError.insecureScheme,
+      );
+      expect(
+        const WebDavBackupConfig(
+                serverAddress: 'HTTP://dav.test/dav', filePath: '/b.json')
+            .validate(),
+        WebDavConfigError.insecureScheme,
+      );
       expect(
         const WebDavBackupConfig(
                 serverAddress: 'https://dav.test', filePath: ' ')

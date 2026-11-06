@@ -102,8 +102,15 @@ class PlayerEvent {
   /// Only on `settings-changed`: playbackOptions keys the user changed inside
   /// the player (subtitle appearance), to be persisted by the shell.
   /// `route-changed`: the server route the player switched to.
-  String? get routeId => raw['route_id'] as String?;
-  String? get routeUrl => raw['url'] as String?;
+  String? get routeId {
+    final value = raw['route_id'];
+    return value is String ? value : null;
+  }
+
+  String? get routeUrl {
+    final value = raw['url'];
+    return value is String ? value : null;
+  }
 
   Map<String, dynamic> get changedSettings {
     final settings = raw['settings'];
@@ -117,39 +124,44 @@ class PlayerEvent {
     final jsonPart = line.substring(kEventPrefix.length).trim();
     if (jsonPart.isEmpty) return null;
 
-    late final Map<String, dynamic> map;
     try {
       final decoded = jsonDecode(jsonPart);
       if (decoded is! Map<String, dynamic>) return null;
-      map = decoded;
+      final map = decoded;
+      // The whole construction is guarded: a field with an unexpected type
+      // must never throw into the event stream (that would stall the session).
+      return PlayerEvent(
+        kind: PlayerEventKind.fromWire(_asString(map['event'])),
+        timePos: _asDouble(map['time_pos']),
+        playlistPos: _asInt(map['playlist_pos']),
+        paused: _asBool(map['paused']),
+        speed: _asDouble(map['speed']),
+        reason: _asString(map['reason']),
+        mediaTitle: _asString(map['media_title']),
+        path: _asString(map['path']),
+        embyIndex: _asInt(map['emby_index'] ?? map['embyIndex']),
+        itemId: _asString(map['item_id']),
+        mediaSourceId: _asString(map['media_source_id']),
+        playSessionId: _asString(map['play_session_id']),
+        playMethod: _asString(map['play_method']),
+        runTimeTicks: _asInt(map['run_time_ticks']),
+        audioStreamIndex: _asInt(map['audio_index']),
+        subtitleStreamIndex: _asInt(map['subtitle_index']),
+        raw: map,
+      );
     } catch (_) {
+      // Malformed JSON or a shape we cannot model: drop just this line.
       return null;
     }
-
-    return PlayerEvent(
-      kind: PlayerEventKind.fromWire(map['event'] as String?),
-      timePos: _asDouble(map['time_pos']),
-      playlistPos: _asInt(map['playlist_pos']),
-      paused: map['paused'] as bool?,
-      speed: _asDouble(map['speed']),
-      reason: map['reason'] as String?,
-      mediaTitle: map['media_title'] as String?,
-      path: map['path'] as String?,
-      embyIndex: _asInt(map['emby_index'] ?? map['embyIndex']),
-      itemId: map['item_id'] as String?,
-      mediaSourceId: map['media_source_id'] as String?,
-      playSessionId: map['play_session_id'] as String?,
-      playMethod: map['play_method'] as String?,
-      runTimeTicks: _asInt(map['run_time_ticks']),
-      audioStreamIndex: _asInt(map['audio_index']),
-      subtitleStreamIndex: _asInt(map['subtitle_index']),
-      raw: map,
-    );
   }
 
   static double? _asDouble(dynamic v) => v is num ? v.toDouble() : null;
 
   static int? _asInt(dynamic v) => v is num ? v.toInt() : null;
+
+  static bool? _asBool(dynamic v) => v is bool ? v : null;
+
+  static String? _asString(dynamic v) => v is String ? v : null;
 }
 
 /// Transforms a stream of raw stdout lines into parsed [PlayerEvent]s, dropping

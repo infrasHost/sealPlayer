@@ -13,6 +13,8 @@
 #include <QMetaObject>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
+#include <QPointer>
+#include <QQuickItem>
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
 #include <QJsonValue>
@@ -46,16 +48,15 @@ void* getProcAddress(void* ctx, const char* name) {
 
 class MpvRenderer : public QQuickFramebufferObject::Renderer {
 public:
-    explicit MpvRenderer(MpvPlayer* player) : m_player(player) {}
+    // A weak reference: the GUI-thread MpvPlayer can be torn down before the
+    // render thread finishes deleting this renderer, so a raw pointer would
+    // dangle. Every use below is guarded by isNull().
+    explicit MpvRenderer(const QPointer<MpvPlayer>& player) : m_player(player) {}
 
-    ~MpvRenderer() override {
-        // The render context is owned here (created lazily) and must be freed
-        // on the render thread while the GL context is current.
-        if (m_owned && m_player->renderContext() != nullptr) {
-            mpv_render_context_free(m_player->renderContext());
-            m_player->setRenderContext(nullptr);
-        }
-    }
+    // The mpv render context is owned and freed by MpvPlayer::destroyMpv()
+    // (before the core is destroyed), not here. This destructor therefore
+    // owns no GL resources and is intentionally empty.
+    ~MpvRenderer() override = default;
 
     QOpenGLFramebufferObject* createFramebufferObject(const QSize& size) override {
         ensureRenderContext();
@@ -63,6 +64,7 @@ public:
     }
 
     void render() override {
+        if (m_player.isNull()) return;
         mpv_render_context* ctx = m_player->renderContext();
         if (ctx == nullptr) return;
 
@@ -91,6 +93,7 @@ public:
 
 private:
     void ensureRenderContext() {
+        if (m_player.isNull() || m_player->handle() == nullptr) return;
         if (m_player->renderContext() != nullptr) return;
 
         mpv_opengl_init_params glInit{getProcAddress, nullptr};
@@ -113,21 +116,21 @@ private:
             return; // leave null; render() becomes a no-op
         }
         m_player->setRenderContext(ctx);
-        m_owned = true;
 
-        // Ask for a QtQuick update whenever mpv has a new frame.
-        MpvPlayer* player = m_player;
+        // Ask for a QtQuick update whenever mpv has a new frame. The callback
+        // captures a raw MpvPlayer*, but MpvPlayer::destroyMpv() always
+        // detaches it (and frees the render context) before the core is
+        // destroyed, so the pointer can never be used after the item dies.
         mpv_render_context_set_update_callback(
             ctx,
             [](void* p) {
                 auto* self = static_cast<MpvPlayer*>(p);
                 QMetaObject::invokeMethod(self, "update", Qt::QueuedConnection);
             },
-            player);
+            static_cast<MpvPlayer*>(m_player.data()));
     }
 
-    MpvPlayer* m_player;
-    bool m_owned = false;
+    QPointer<MpvPlayer> m_player;
 };
 
 // ---------------------------------------------------------------------------
@@ -147,6 +150,18 @@ void MpvPlayer::setPendingConfigFile(const QString& path) {
 }
 
 MpvPlayer::MpvPlayer(QQuickItem* parent) : QQuickFramebufferObject(parent) {
+    // QQuickWindow::setPersistentGraphics/SceneGraph are GUI-thread-only and
+    // must be set before the window first renders. createRenderer() runs on
+    // the scene-graph render thread and must never touch the window, so set
+    // them here (GUI thread) as soon as a window is assigned. window() is
+    // null at construction time, hence the connection rather than a direct
+    // call; the context object (this) makes it auto-disconnect on destruction.
+    connect(this, &QQuickItem::windowChanged, this,
+            [](QQuickWindow* window) {
+                if (window == nullptr) return;
+                window->setPersistentGraphics(true);
+                window->setPersistentSceneGraph(true);
+            });
     ensureCLocale();
     m_mpv = mpv_create();
     if (m_mpv == nullptr) {
@@ -191,18 +206,50 @@ MpvPlayer::MpvPlayer(QQuickItem* parent) : QQuickFramebufferObject(parent) {
 }
 
 MpvPlayer::~MpvPlayer() {
+    // releaseResources() normally performed the ordered teardown before the
+    // item was destroyed. Call it here too as a fallback for an item that
+    // never entered a scene graph; destroyMpv() is idempotent.
+    destroyMpv();
+}
+
+void MpvPlayer::releaseResources() {
+    // Qt calls this at a point synchronised with the render thread when the
+    // item leaves the scene graph, before it is destroyed. It is the single
+    // ordered teardown point: the render context is freed and the callbacks
+    // detached BEFORE mpv_destroy() — the order libmpv requires.
+    destroyMpv();
+    QQuickFramebufferObject::releaseResources();
+}
+
+void MpvPlayer::destroyMpv() {
+    if (m_mpv == nullptr && m_renderCtx == nullptr) return; // already done
+
+    // 1. Stop wakeups that would post events to this object on the Qt thread.
     if (m_mpv != nullptr) {
         mpv_set_wakeup_callback(m_mpv, nullptr, nullptr);
-        // Render context is freed by the renderer on the render thread.
+    }
+    // 2. Detach the render update callback (it captures a raw MpvPlayer*)
+    //    and free the render context. libmpv requires every render context
+    //    to be freed before the core is destroyed. At teardown mpv tolerates
+    //    freeing the GL context without it being current; any residual GL
+    //    objects are released together with the QQuickWindow's context.
+    if (m_renderCtx != nullptr) {
+        mpv_render_context_set_update_callback(m_renderCtx, nullptr, nullptr);
+        mpv_render_context_free(m_renderCtx);
+        m_renderCtx = nullptr;
+    }
+    // 3. Destroy the core last.
+    if (m_mpv != nullptr) {
         mpv_destroy(m_mpv);
         m_mpv = nullptr;
     }
 }
 
 QQuickFramebufferObject::Renderer* MpvPlayer::createRenderer() const {
-    window()->setPersistentGraphics(true);
-    window()->setPersistentSceneGraph(true);
-    return new MpvRenderer(const_cast<MpvPlayer*>(this));
+    // Runs on the scene-graph render thread: only construct the renderer and
+    // hand it a weak reference. GUI-only window state is configured in the
+    // constructor, never here.
+    return new MpvRenderer(QPointer<MpvPlayer>(const_cast<MpvPlayer*>(this)));
 }
 
 // --- configuration ---------------------------------------------------------

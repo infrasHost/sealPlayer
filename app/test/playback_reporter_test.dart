@@ -18,7 +18,10 @@ import 'package:sealplayer/player/player_events.dart';
 /// Records every request path + body and returns an empty 200, so the real
 /// EmbyClient code path (interceptors, serialization) runs without a server.
 class _RecordingAdapter implements HttpClientAdapter {
+  _RecordingAdapter({this.failStarts = 0});
+
   final List<({String path, String? body})> calls = [];
+  int failStarts;
 
   @override
   Future<ResponseBody> fetch(
@@ -31,6 +34,13 @@ class _RecordingAdapter implements HttpClientAdapter {
     final data = options.data;
     final body = data == null ? null : jsonEncode(data);
     calls.add((path: options.path, body: body));
+    if (failStarts > 0 && options.path == '/Sessions/Playing') {
+      failStarts--;
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.connectionError,
+      );
+    }
     return ResponseBody.fromString('{}', 200, headers: {
       Headers.contentTypeHeader: [Headers.jsonContentType],
     });
@@ -195,6 +205,74 @@ void main() {
       final reporter = _reporter(_client(adapter));
       await reporter.stop(failed: false);
       expect(adapter.calls, isEmpty);
+    });
+
+    test('a failed Start stays unstarted and retries on the next time-pos',
+        () async {
+      final adapter = _RecordingAdapter(failStarts: 1);
+      final reporter = _reporter(_client(adapter));
+
+      await reporter.handle(
+          const PlayerEvent(kind: PlayerEventKind.fileLoaded, timePos: 0));
+      expect(reporter.started, isFalse);
+      expect(adapter.calls, hasLength(1)); // only the failed Start
+
+      await reporter.handle(
+          const PlayerEvent(kind: PlayerEventKind.timePos, timePos: 12.0));
+      expect(reporter.started, isTrue);
+      final starts =
+          adapter.calls.where((c) => c.path == '/Sessions/Playing').toList();
+      expect(starts, hasLength(2));
+      await reporter.dispose();
+    });
+
+    test('end-file with 0 time_pos keeps the last known position', () async {
+      final adapter = _RecordingAdapter();
+      final reporter = _reporter(_client(adapter));
+
+      await reporter.handle(
+          const PlayerEvent(kind: PlayerEventKind.fileLoaded, timePos: 0));
+      await reporter.handle(
+          const PlayerEvent(kind: PlayerEventKind.timePos, timePos: 300.0));
+      await reporter.handle(const PlayerEvent(
+        kind: PlayerEventKind.endFile,
+        timePos: 0,
+        reason: 'eof',
+      ));
+
+      final stops = adapter.calls
+          .where((c) => c.path == '/Sessions/Playing/Stopped')
+          .toList();
+      expect(stops, hasLength(1));
+      expect(stops.single.body, contains('"PositionTicks":3000000000'));
+      expect(reporter.positionSeconds, 300.0);
+      await reporter.dispose();
+    });
+
+    test('updateClient sends later reports through the new client', () async {
+      final oldAdapter = _RecordingAdapter();
+      final newAdapter = _RecordingAdapter();
+      final reporter = _reporter(_client(oldAdapter));
+
+      await reporter.handle(
+          const PlayerEvent(kind: PlayerEventKind.fileLoaded, timePos: 0));
+      expect(oldAdapter.calls.map((c) => c.path), ['/Sessions/Playing']);
+
+      reporter.updateClient(_client(newAdapter));
+      await reporter.handle(
+          const PlayerEvent(kind: PlayerEventKind.seek, timePos: 30.0));
+      await reporter.handle(const PlayerEvent(
+        kind: PlayerEventKind.endFile,
+        timePos: 30.0,
+        reason: 'eof',
+      ));
+
+      expect(newAdapter.calls.map((c) => c.path), [
+        '/Sessions/Playing/Progress',
+        '/Sessions/Playing/Stopped',
+      ]);
+      expect(oldAdapter.calls.map((c) => c.path), ['/Sessions/Playing']);
+      await reporter.dispose();
     });
   });
 }

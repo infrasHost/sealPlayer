@@ -123,8 +123,14 @@ if(EXISTS "${SEALPLAYER_PLAYER_BUNDLE}/sealPlayer-player.exe")
     PATTERN "*.pdb" EXCLUDE
     PATTERN "*.exp" EXCLUDE
     PATTERN "*.lib" EXCLUDE
+    # Exclude BOTH native test executables (contract + mpv-config), any future
+    # test exe, and the test-only Qt runtime. Otherwise the Release bundle
+    # copy above drags them into the distributable (see tool/package.sh step 5).
     PATTERN "sealPlayer-player-tests.exe" EXCLUDE
-    PATTERN "Qt6Test.dll" EXCLUDE)
+    PATTERN "sealPlayer-player-mpv-tests.exe" EXCLUDE
+    PATTERN "*test*.exe" EXCLUDE
+    PATTERN "Qt6Test.dll" EXCLUDE
+    PATTERN "Qt6QuickTest.dll" EXCLUDE)
 else()
   message(WARNING
     "Qt player Release bundle is missing. Build and run windeployqt for "

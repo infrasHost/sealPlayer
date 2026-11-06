@@ -1,10 +1,41 @@
 #include "emby_stream.h"
 
 #include <QUrl>
+#include <QUrlQuery>
 
 namespace seal {
 
 namespace {
+
+// Effective default port for the schemes Emby uses. Normalising omitted
+// ports makes "https://host" and "https://host:443" the same endpoint
+// (QUrl::port() returns -1 when no port is written explicitly).
+int defaultPortForScheme(const QString& scheme) {
+    if (scheme == QLatin1String("http")) return 80;
+    if (scheme == QLatin1String("https")) return 443;
+    return -1;
+}
+
+// True when [targetUrl] points at the same Emby server as [serverUrl]:
+// same http(s) scheme, same host (case-insensitive) and same effective
+// port. Invalid URLs or URLs without a host never match, so no token is
+// ever sent to such addresses (protocol §2.3).
+bool isSameEmbyServer(const QString& serverUrl, const QString& targetUrl) {
+    const QUrl server(serverUrl);
+    const QUrl target(targetUrl);
+    if (!server.isValid() || !target.isValid()) return false;
+    const QString serverHost = server.host();
+    const QString targetHost = target.host();
+    if (serverHost.isEmpty() || targetHost.isEmpty()) return false;
+    if (serverHost.compare(targetHost, Qt::CaseInsensitive) != 0) return false;
+    const QString scheme = server.scheme().toLower();
+    if (scheme.isEmpty() || scheme != target.scheme().toLower()) return false;
+    const int defaultPort = defaultPortForScheme(scheme);
+    if (defaultPort < 0) return false; // only http(s) carry the Emby token
+    // QUrl::port(default) substitutes the scheme default when no port is
+    // written, so an explicit default port and an omitted one compare equal.
+    return server.port(defaultPort) == target.port(defaultPort);
+}
 
 QString trackLabel(const QJsonObject& s) {
     const QString display = s.value(QStringLiteral("DisplayTitle")).toString();
@@ -170,11 +201,21 @@ QString EmbyStream::buildPlaybackUrl(const QString& itemId,
 QString EmbyStream::withApiKey(const QString& url,
                                 const QJsonObject& source) const {
     QString out = absolute(url);
-    if (source.value(QStringLiteral("AddApiKeyToDirectStreamUrl"))
-            .toBool(false)) {
-        out = appendQuery(out, {{QStringLiteral("api_key"), m_accessToken}});
+    if (!source.value(QStringLiteral("AddApiKeyToDirectStreamUrl"))
+             .toBool(false)) {
+        return out;
     }
-    return out;
+    // Some servers already embed a key in the direct URL; never duplicate it.
+    if (QUrlQuery(QUrl(out)).hasQueryItem(QStringLiteral("api_key"))) {
+        return out;
+    }
+    // Protocol §2.3: a third-party absolute DirectStreamUrl must NOT receive
+    // the Emby access token. Only append it for URLs that point back at the
+    // Emby server (same scheme, host and effective port).
+    if (!isSameEmbyServer(m_serverUrl, out)) {
+        return out;
+    }
+    return appendQuery(out, {{QStringLiteral("api_key"), m_accessToken}});
 }
 
 QString EmbyStream::buildSubtitleUrl(const QString& itemId,
@@ -227,14 +268,13 @@ QString EmbyStream::httpHeaderFields() const {
 }
 
 QString EmbyStream::httpHeaderFieldsFor(const QString& url) const {
-    const QUrl target(url);
-    if (target.isValid() && !target.host().isEmpty()) {
-        const QUrl server(m_serverUrl);
-        if (server.host().compare(target.host(), Qt::CaseInsensitive) != 0 ||
-            server.port() != target.port()) {
-            // Another host: the token stays with the Emby server.
-            return QString();
-        }
+    // Only the Emby server itself may see the access token. A direct link
+    // (.strm / live TV) can point at a third-party CDN or tuner, and an
+    // invalid / host-less URL must not leak it either. The port comparison is
+    // normalised by scheme so an omitted default port is not treated as a
+    // different endpoint.
+    if (!isSameEmbyServer(m_serverUrl, url)) {
+        return QString();
     }
     return httpHeaderFields();
 }

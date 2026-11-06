@@ -86,6 +86,20 @@ const QSet<QString>& protectedOptions() {
         QStringLiteral("include"),
         QStringLiteral("log-file"),
         QStringLiteral("msg-level"),
+
+        // Structured options buildPlaybackMpvOptions() emits itself (and the
+        // player-controlled properties set elsewhere). Custom entries are
+        // appended last, so without these in the whitelist they would
+        // silently override the structured value. Keep the set aligned with
+        // the Flutter shell's _reservedMpvOptions.
+        QStringLiteral("keep-open"),
+        QStringLiteral("sub-auto"),
+        QStringLiteral("sub-fonts-dir"),
+        QStringLiteral("sub-delay"),
+        QStringLiteral("target-prim"),
+        QStringLiteral("target-trc"),
+        QStringLiteral("volume-max"),
+        QStringLiteral("secondary-sub-delay"),
     };
     return options;
 }
@@ -705,12 +719,18 @@ InitialTrackSelection preferredTrackSelection(const QJsonObject& mediaSource,
         options.value(QStringLiteral("preferredSubtitleLanguage")).toString(),
         mediaSource.value(QStringLiteral("DefaultSubtitleStreamIndex"))
             .toInt(-1));
-    if (options.value(QStringLiteral("secondarySubtitles")).toBool(false)) {
-        selection.secondarySubtitleStreamIndex = preferredStreamIndex(
-            mediaSource, QStringLiteral("Subtitle"),
-            options.value(QStringLiteral("preferredSecondarySubtitleLanguage"))
-                .toString(),
-            -1, selection.subtitleStreamIndex);
+    // The protocol carries an explicit secondary-subtitle stream index
+    // (initialSecondarySubtitleStreamIndex); there is no
+    // "secondarySubtitles" / "preferredSecondarySubtitleLanguage" field.
+    // Read it directly (as initialTrackSelection() does) so a user's
+    // secondary subtitle survives an item switch, and keep it distinct from
+    // the primary subtitle.
+    selection.secondarySubtitleStreamIndex =
+        options.value(QStringLiteral("initialSecondarySubtitleStreamIndex"))
+            .toInt(-1);
+    if (selection.secondarySubtitleStreamIndex ==
+        selection.subtitleStreamIndex) {
+        selection.secondarySubtitleStreamIndex = -1;
     }
     return selection;
 }

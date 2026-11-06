@@ -132,9 +132,9 @@ void main() {
   group('safe custom mpv parameters', () {
     test('accepts ordinary key=value options', () {
       expect(
-        parseSafeMpvOptions('volume-max=130\naudio-delay=0.15'),
+        parseSafeMpvOptions('saturation=1.1\naudio-delay=0.15'),
         {
-          'volume-max': '130',
+          'saturation': '1.1',
           'audio-delay': '0.15',
         },
       );
@@ -153,8 +153,28 @@ http-proxy=http://attacker.test:8080
 tls-verify=no
 cache-secs=9999
 volume-max=130
+saturation=1.1
 ''');
-      expect(parsed, {'volume-max': '130'});
+      expect(parsed, {'saturation': '1.1'});
+    });
+
+    test('blocks every key produced by the structured settings', () {
+      const structured = <String>[
+        'keep-open',
+        'sub-fonts-dir',
+        'target-prim',
+        'target-trc',
+        'volume',
+        'volume-max',
+        'sub-auto',
+        'secondary-sub-delay',
+        'sub-delay',
+      ];
+      final source = [
+        for (final key in structured) '$key=hijacked',
+        'audio-delay=0.15',
+      ].join('\n');
+      expect(parseSafeMpvOptions(source), {'audio-delay': '0.15'});
     });
   });
 
