@@ -606,6 +606,42 @@ void main() {
     expect(find.byKey(const ValueKey('server-dock-global')), findsNothing);
   });
 
+  testWidgets('server filter shares the search input row', (tester) async {
+    final state = AppState.test(sessions: [
+      _session('a', 'Server A', StubHttpAdapter((request) => emptyItems())),
+      _session('b', 'Server B', StubHttpAdapter((request) => emptyItems())),
+    ]);
+    await tester.pumpWidget(_app(state: state, home: const SearchScreen()));
+    await tester.pumpAndSettle();
+
+    final filter = find.byKey(const ValueKey('search-server-filter'));
+    final input = find.byKey(const ValueKey('search-input'));
+    expect(filter, findsOneWidget);
+    expect(input, findsOneWidget);
+
+    // The filter comes first and both controls share the same vertical band.
+    final filterRect = tester.getRect(filter);
+    final inputRect = tester.getRect(input);
+    expect(filterRect.right, lessThanOrEqualTo(inputRect.left));
+    expect((filterRect.top - inputRect.top).abs(), lessThan(1.0));
+    expect((filterRect.bottom - inputRect.bottom).abs(), lessThan(1.0));
+    expect(
+      find.descendant(
+          of: find.byType(AdaptiveHorizontalScroller), matching: filter),
+      findsNothing,
+    );
+
+    // Choosing a server still scopes the results.
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Server B').last);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: filter, matching: find.text('Server B')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('global search waits 350ms and keeps cross-server duplicates',
       (tester) async {
     StubHttpAdapter adapterFor(String id) => StubHttpAdapter((request) {
