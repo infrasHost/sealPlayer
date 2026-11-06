@@ -1,63 +1,39 @@
-# sealPlayer
+# SealPlayer
 
-A Windows Emby player, built as a **two-process** application modeled on the reference
-implementation analyzed under `sampleplayer/`:
+面向 Windows 的 Emby 媒体库播放器。连接你的 Emby 服务器，浏览、搜索并播放电影、剧集与电视直播，播放进度自动同步回服务器。
 
-- **`app/`** — Flutter main shell (Dart). Handles Emby login, library browsing, and playback
-  orchestration. Spawns the player subprocess and syncs playback progress back to the server.
-- **`player/`** — Qt6 + libmpv player subprocess (C++). Owns decoding, rendering, subtitles, and
-  audio/subtitle track switching.
+## 功能
 
-The two communicate through an **encrypted startup-payload file** (main shell writes, player reads)
-and a **stdout event stream** (player emits, main shell consumes). The full contract is in
-[`docs/protocol.md`](docs/protocol.md).
+- **媒体库**：多服务器与多线路自动探测、首页每日推荐、继续观看、跨服务器聚合搜索、收藏分类、演职人员作品、剧集与季度列表、电视直播。
+- **播放**：硬解与 HDR / 杜比视界显示策略、剧集列表与自动连播、版本切换、章节与缓冲指示、片头片尾跳过、倍速、音量、窗口记忆与置顶、截图、快捷键。
+- **字幕与弹幕**：主/次字幕、自定义字体与样式、本地字幕文件、在线搜索字幕、dandanplay 弹幕（搜索匹配、本地 XML、导出）。
+- **个性化**：深浅主题与主题色、中英文界面、关闭到托盘、播放时隐藏主窗口、磁盘缓存、外部 mpv、自定义 mpv.conf、Trakt 同步、内置更新检查。
+- **账号与数据**：修改密码、私密服务器、本地 / WebDAV 备份与还原。
 
-## Status
+## 环境要求
 
-First milestone (in progress): Emby login/browse, direct-stream playback, progress reporting,
-subtitle loading, and audio/subtitle track switching. Value-add features (online subtitles,
-danmaku, Anime4K upscaling) are deferred to later iterations.
+- Windows 10 / 11，64 位
+- 可访问的 Emby 服务器（局域网或远程）
+- 若启动提示缺少运行库，请安装 Microsoft Visual C++ 2015–2022 Redistributable
 
-## Layout
+## 安装
 
-```
-sealPlayer/
-├─ app/            Flutter main shell (Dart)
-├─ player/         Qt6 + libmpv player subprocess (C++)
-├─ docs/           protocol.md — IPC / payload / event contract
-├─ Emby.SDK/       Emby official SDK (API reference; not built)
-└─ sampleplayer/   Reference binary (analysis only; not built)
-```
+1. 从项目 Releases 下载最新的 Windows x64 发布包。
+2. 解压到任意目录，运行 `sealplayer.exe`，无需安装向导。
+3. 请保持解压目录内容完整，不要单独移动或删除其中的文件与子目录。
 
-## Prerequisites (Windows)
+## 首次使用
 
-- Visual Studio 2022 (MSVC 14.4x + Windows SDK) — provides the C++ toolchain, CMake, and Ninja.
-- Flutter SDK (stable) with Windows desktop enabled: `flutter config --enable-windows-desktop`.
-- Qt 6.9.x (`msvc2022_64`) with Qt Quick / QML modules.
-- libmpv (shinchiro dev build) placed under `player/third_party/mpv/`
-  — see [`player/third_party/mpv/README.md`](player/third_party/mpv/README.md).
+1. 启动后添加 Emby 服务器地址，使用 Emby 账号登录。
+2. 在「设置 → 播放器」按需调整硬解、字幕与缓存等选项。
+3. 从首页或媒体库选择内容即可播放，进度会自动回传服务器。
 
-Initialize the Qt UI dependencies after cloning:
+## 说明
 
-```sh
-git submodule update --init --recursive
-```
+- 在线字幕、弹幕匹配与 Trakt 同步需在设置中自行填入对应服务的凭据。
+- 登录凭据保存在 Windows 凭据管理器中；备份文件包含账号信息，请妥善保管。
+- 播放内核基于 mpv，界面使用 Qt、FluentUI 与 QWindowKit。本软件为第三方 Emby 客户端，与 Emby 官方无关联。
 
-## Build
+## 反馈
 
-```powershell
-# Main shell with validated version metadata and embedded Git commit
-.\tool\build_windows.ps1 -Mode Release
-```
-
-```sh
-# Complete distributable bundle, including the Qt/libmpv player
-./tool/package.sh
-
-# Player subprocess
-cd player && cmake -B build -G Ninja -DCMAKE_PREFIX_PATH="C:/Qt/6.9.1/msvc2022_64" && cmake --build build
-```
-
-See `docs/protocol.md` for how the two processes talk to each other.
-See `docs/versioning.md` for version bumps, build numbers, tags, and artifact
-naming.
+遇到问题请在项目仓库提交 Issue，并附上「设置 → 日志」中的播放器日志与复现步骤。
