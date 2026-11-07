@@ -18,6 +18,11 @@ import 'widgets/media_image.dart';
 import 'widgets/page_header.dart';
 import 'widgets/scoped_media_grid.dart';
 
+/// Route name used when a scoped LibraryScreen is pushed from home or
+/// aggregate. HomeShell watches it to highlight the libraries entry in the
+/// sidebar without changing the active destination (and the back stack).
+const String libraryPageRouteName = '/library';
+
 enum _LibraryTab { all, resume, favorites, genres, tags, collections, folders }
 
 enum _PlaybackFilter { any, unplayed, played, resumable }

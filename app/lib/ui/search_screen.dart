@@ -130,24 +130,44 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(28, 0, 28, 12),
-          child: TextField(
-            controller: _controller,
-            autofocus: widget.initialQuery.isEmpty,
-            onChanged: _onChanged,
-            onSubmitted: (value) => _run(value.trim()),
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: l10n.searchHint,
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: _controller.text.isEmpty
-                  ? null
-                  : IconButton(
-                      onPressed: () {
-                        _controller.clear();
-                        _run('');
-                      },
-                      icon: const Icon(Icons.close_rounded),
+          // The server scope sits in front of the search field, on the same
+          // line. A bounded row lets both children stretch to the same height
+          // without hard-coding the input field's intrinsic content size.
+          child: SizedBox(
+            height: 50,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _ServerFilterButton(
+                  app: app,
+                  serverId: _serverId,
+                  onChanged: (value) => setState(() => _serverId = value),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('search-input'),
+                    controller: _controller,
+                    autofocus: widget.initialQuery.isEmpty,
+                    onChanged: _onChanged,
+                    onSubmitted: (value) => _run(value.trim()),
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: l10n.searchHint,
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: _controller.text.isEmpty
+                          ? null
+                          : IconButton(
+                              onPressed: () {
+                                _controller.clear();
+                                _run('');
+                              },
+                              icon: const Icon(Icons.close_rounded),
+                            ),
                     ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -195,47 +215,6 @@ class _SearchScreenState extends State<SearchScreen> {
                   selected: _type == 'Person',
                   onTap: () => _setType('Person'),
                 ),
-                const SizedBox(width: SealSpace.md),
-                PopupMenuButton<String>(
-                  tooltip: l10n.serverFilter,
-                  onSelected: (value) => setState(
-                    () => _serverId = value == '_all' ? null : value,
-                  ),
-                  itemBuilder: (_) => [
-                    PopupMenuItem(value: '_all', child: Text(l10n.all)),
-                    for (final session in app.visibleSessions)
-                      PopupMenuItem(
-                        value: session.profile.id,
-                        child: Text(session.profile.displayName),
-                      ),
-                  ],
-                  child: Container(
-                    height: 34,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: context.seal.surfaceHigh,
-                      border: Border.all(color: context.seal.divider),
-                      borderRadius: BorderRadius.circular(SealRadius.chip),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.dns_outlined, size: 16),
-                        const SizedBox(width: 6),
-                        Text(
-                          _serverId == null
-                              ? l10n.all
-                              : app
-                                      .sessionFor(_serverId!)
-                                      ?.profile
-                                      .displayName ??
-                                  l10n.serverFilter,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        const Icon(Icons.arrow_drop_down, size: 18),
-                      ],
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
@@ -276,6 +255,71 @@ class _SearchScreenState extends State<SearchScreen> {
           const Positioned(
               left: 0, right: 0, top: 0, child: LinearProgressIndicator()),
       ],
+    );
+  }
+}
+
+/// Server scope for the search results, placed in front of the search field.
+///
+/// Reuses the input theme's fill, border and corner radius so the two controls
+/// read as one row. Long server names are capped rather than squeezing the
+/// text field.
+class _ServerFilterButton extends StatelessWidget {
+  const _ServerFilterButton({
+    required this.app,
+    required this.serverId,
+    required this.onChanged,
+  });
+
+  final AppState app;
+  final String? serverId;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 190),
+      child: PopupMenuButton<String>(
+        key: const ValueKey('search-server-filter'),
+        tooltip: l10n.serverFilter,
+        onSelected: (value) => onChanged(value == '_all' ? null : value),
+        itemBuilder: (_) => [
+          PopupMenuItem(value: '_all', child: Text(l10n.all)),
+          for (final session in app.visibleSessions)
+            PopupMenuItem(
+              value: session.profile.id,
+              child: Text(session.profile.displayName),
+            ),
+        ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+          decoration: BoxDecoration(
+            color: context.seal.surfaceHigh,
+            border: Border.all(color: context.seal.divider),
+            borderRadius: BorderRadius.circular(SealRadius.control),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.dns_outlined, size: 16),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  serverId == null
+                      ? l10n.all
+                      : app.sessionFor(serverId!)?.profile.displayName ??
+                          l10n.serverFilter,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              const Icon(Icons.arrow_drop_down, size: 18),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

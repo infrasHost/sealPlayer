@@ -122,8 +122,18 @@ class ProfileStore {
         .map(ServerProfile.fromJson)
         .where((e) => e.serverUrl.isNotEmpty)
         .toList()
-      ..sort((a, b) =>
-          (b.lastUsedAt ?? DateTime(0)).compareTo(a.lastUsedAt ?? DateTime(0)));
+      ..sort((a, b) {
+        // A manual order (sidebar reorder dialog) wins over the legacy
+        // most-recently-used ordering. Profiles without an explicit position
+        // keep that legacy behaviour and follow the ordered ones.
+        final orderA = a.sortOrder;
+        final orderB = b.sortOrder;
+        if (orderA != null && orderB != null) return orderA.compareTo(orderB);
+        if (orderA != null) return -1;
+        if (orderB != null) return 1;
+        return (b.lastUsedAt ?? DateTime(0))
+            .compareTo(a.lastUsedAt ?? DateTime(0));
+      });
   }
 
   Future<void> saveProfiles(List<ServerProfile> profiles) => _state.put(

@@ -445,6 +445,8 @@
   "useHttp2Description": "开启后播放器用 HTTP/2 与服务器通信（媒体流本身仍由 mpv 以 HTTP/1.1 拉取）",
   "liveTv": "电视直播",
   "liveTvChannel": "直播频道",
+  "sortServers": "排序服务器",
+  "sortServersHint": "拖动左侧手柄调整顺序，改动会立即保存",
   "chapterNumber": "章节 {number}",
   "@chapterNumber": {
     "placeholders": {"number": {"type": "int"}}

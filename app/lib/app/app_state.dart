@@ -234,6 +234,36 @@ class AppState extends ChangeNotifier {
       visibleSessions.where((session) => session.canBrowse).toList();
   bool get hasProfiles => _sessions.isNotEmpty;
 
+  /// Applies the order chosen in the sidebar's reorder dialog. Every profile
+  /// gets an explicit index so a restart keeps the user's order instead of
+  /// falling back to "most recently used first".
+  Future<void> reorderServers(List<String> orderedIds) async {
+    if (orderedIds.length != _sessions.length) return;
+    final byId = <String, ServerSession>{
+      for (final session in _sessions) session.profile.id: session,
+    };
+    final ordered = <ServerSession>[];
+    for (final id in orderedIds) {
+      final session = byId.remove(id);
+      if (session == null) return;
+      ordered.add(session);
+    }
+    if (byId.isNotEmpty) return;
+    _sessions
+      ..clear()
+      ..addAll(ordered);
+    _assignServerOrder();
+    await _persistProfiles();
+    notifyListeners();
+  }
+
+  void _assignServerOrder() {
+    for (var i = 0; i < _sessions.length; i++) {
+      final session = _sessions[i];
+      session.profile = session.profile.copyWith(sortOrder: i);
+    }
+  }
+
   /// Flip the private-server switch; leaving a hidden active server moves the
   /// selection to the first visible one.
   Future<void> setShowPrivateServers(bool show) async {
@@ -555,6 +585,10 @@ class AppState extends ChangeNotifier {
       if (resolvedName.isEmpty) {
         resolvedName = Uri.parse(normalizedUrl).host;
       }
+      // New servers go first. When a manual order exists, give it the slot
+      // before the current first entry and renumber the rest.
+      final hasManualOrder =
+          _sessions.any((existing) => existing.profile.sortOrder != null);
       final profile = ServerProfile(
         id: generateProfileId(),
         displayName: resolvedName,
@@ -563,6 +597,7 @@ class AppState extends ChangeNotifier {
         userId: auth.user.id,
         note: note.trim(),
         lastUsedAt: DateTime.now(),
+        sortOrder: hasManualOrder ? -1 : null,
       );
       await _store!.writeToken(profile, auth.accessToken);
       final session = ServerSession(
@@ -572,6 +607,7 @@ class AppState extends ChangeNotifier {
         playback: _makePlayback(client, serverId: profile.id),
       );
       _sessions.insert(0, session);
+      if (hasManualOrder) _assignServerOrder();
       _activeServerId = profile.id;
       await _persistProfiles();
       await _store!.setActiveProfileId(profile.id);
