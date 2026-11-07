@@ -15,6 +15,7 @@ import '../l10n/app_localizations.dart';
 import 'detail_screen.dart';
 import 'series_screen.dart';
 import 'theme.dart';
+import 'widgets/adaptive_state_view.dart';
 import 'widgets/poster_card.dart';
 
 class ItemListScreen extends StatefulWidget {
@@ -69,6 +70,10 @@ class _ItemListScreenState extends State<ItemListScreen> {
     return res.items;
   }
 
+  void _refresh() {
+    setState(() => _future = _load());
+  }
+
   void _open(BaseItem item) {
     final Widget page = switch (item.type) {
       'TvChannel' => LiveChannelScreen(item: item, serverId: _serverId),
@@ -92,7 +97,10 @@ class _ItemListScreenState extends State<ItemListScreen> {
     if (client == null) {
       return Scaffold(
         appBar: AppBar(title: Text(widget.parent.name)),
-        body: Center(child: Text(l10n.reauthRequired)),
+        body: AdaptiveStateView(
+          icon: Icons.lock_outline,
+          title: l10n.reauthRequired,
+        ),
       );
     }
     return Scaffold(
@@ -101,21 +109,26 @@ class _ItemListScreenState extends State<ItemListScreen> {
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const MediaGridSkeleton();
           }
           if (snap.hasError) {
-            return Center(
-              child: Text('${l10n.loadingFailed}: ${snap.error}',
-                  style: TextStyle(color: context.seal.textSecondary)),
+            return AdaptiveStateView(
+              icon: Icons.cloud_off_outlined,
+              title: l10n.errorTitle,
+              message: l10n.errorGeneric,
+              actionLabel: l10n.retry,
+              onAction: _refresh,
+              details: snap.error.toString(),
+              detailsLabel: l10n.errorDetails,
             );
           }
           final items = snap.data ?? const [];
           if (items.isEmpty) {
-            return Center(
-              child: Text(
-                l10n.noContent,
-                style: TextStyle(color: context.seal.textSecondary),
-              ),
+            return AdaptiveStateView(
+              icon: Icons.video_library_outlined,
+              title: l10n.noContent,
+              actionLabel: l10n.retry,
+              onAction: _refresh,
             );
           }
           return GridView.builder(

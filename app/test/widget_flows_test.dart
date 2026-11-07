@@ -1490,6 +1490,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('播放器').first);
     await tester.pumpAndSettle();
+    // P2-7: player settings are grouped and collapsed by default. Expand all
+    // groups so deep-linked controls exist in the widget tree.
+    await tester.tap(find.byKey(const ValueKey('show-all-settings')));
+    await tester.pumpAndSettle();
 
     final settingsList = _settingsPanelList();
     for (final key in const [
@@ -2274,6 +2278,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('播放器').first);
     await tester.pumpAndSettle();
+    // P2-7: player settings are grouped and collapsed by default. Expand all
+    // groups so deep-linked controls exist in the widget tree.
+    await tester.tap(find.byKey(const ValueKey('show-all-settings')));
+    await tester.pumpAndSettle();
     // The settings panel's own ListView (not the category sidebar).
     final settingsList = _settingsPanelList();
     await tester.scrollUntilVisible(
@@ -2415,6 +2423,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('播放器').first);
     await tester.pumpAndSettle();
+    // P2-7: player settings are grouped and collapsed by default. Expand all
+    // groups so deep-linked controls exist in the widget tree.
+    await tester.tap(find.byKey(const ValueKey('show-all-settings')));
+    await tester.pumpAndSettle();
     final settingsList = _settingsPanelList();
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('online-subtitles-save')),
@@ -2472,6 +2484,9 @@ Future<void> _mpvConfigFlow(WidgetTester tester) async {
   );
   await tester.pumpAndSettle();
   await tester.tap(find.text('播放器').first);
+  await tester.pumpAndSettle();
+  // P2-7: player settings are grouped and collapsed by default.
+  await tester.tap(find.byKey(const ValueKey('show-all-settings')));
   await tester.pumpAndSettle();
 
   // The editor sits far down the page: scroll it into view first.

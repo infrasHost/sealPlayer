@@ -14,7 +14,7 @@ Item {
 
     visible: opacity > 0
     opacity: active ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 200 } }
+    Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
 
     // Dim the video a touch so the spinner reads clearly.
     Rectangle {

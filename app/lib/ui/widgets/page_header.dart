@@ -30,7 +30,7 @@ class PageHeader extends StatelessWidget {
                   title,
                   style: TextStyle(
                     color: context.seal.textPrimary,
-                    fontSize: 26,
+                    fontSize: SealType.titleLarge,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -.3,
                   ),
@@ -41,7 +41,7 @@ class PageHeader extends StatelessWidget {
                     subtitle!,
                     style: TextStyle(
                       color: context.seal.textSecondary,
-                      fontSize: 13,
+                      fontSize: SealType.body,
                     ),
                   ),
                 ],
@@ -87,7 +87,7 @@ class PartialResultBanner extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: TextStyle(color: color, fontSize: 12),
+              style: TextStyle(color: color, fontSize: SealType.label),
             ),
           ),
         ],

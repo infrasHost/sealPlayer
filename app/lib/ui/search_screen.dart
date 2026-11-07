@@ -11,6 +11,7 @@ import '../app/server_profile.dart';
 import '../l10n/app_localizations.dart';
 import 'theme.dart';
 import 'widgets/adaptive_horizontal_scroller.dart';
+import 'widgets/adaptive_state_view.dart';
 import 'widgets/page_header.dart';
 import 'widgets/scoped_media_grid.dart';
 
@@ -107,6 +108,15 @@ class _SearchScreenState extends State<SearchScreen> {
   void _setType(String? type) {
     if (_type == type) return;
     setState(() => _type = type);
+    if (_term.isNotEmpty) _run(_term);
+  }
+
+  /// Resets the optional type / server scope and re-runs the current query.
+  void _clearFilters() {
+    setState(() {
+      _type = null;
+      _serverId = null;
+    });
     if (_term.isNotEmpty) _run(_term);
   }
 
@@ -233,20 +243,37 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _body(AppLocalizations l10n, List<ScopedMediaItem> items) {
     if (_loading && _result == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const MediaGridSkeleton();
     }
     if (_error != null && _result == null) {
-      return _SearchHint(
+      return AdaptiveStateView(
         icon: Icons.cloud_off_outlined,
-        text: '${l10n.loadingFailed}: $_error',
+        title: l10n.errorTitle,
+        message: l10n.errorGeneric,
+        actionLabel: l10n.retry,
+        onAction: () {
+          _run(_term);
+        },
+        details: _error.toString(),
+        detailsLabel: l10n.errorDetails,
       );
     }
     if (_term.isEmpty) {
       return _SearchHint(icon: Icons.search_rounded, text: l10n.enterSearch);
     }
     if (items.isEmpty) {
+      final filtersActive = _type != null || _serverId != null;
       return _SearchHint(
-          icon: Icons.search_off_rounded, text: l10n.noSearchResults);
+        icon: Icons.search_off_rounded,
+        text: l10n.noSearchResults,
+        actionLabel:
+            filtersActive ? l10n.emptyClearFilters : l10n.retry,
+        onAction: filtersActive
+            ? _clearFilters
+            : () {
+                _run(_term);
+              },
+      );
     }
     return Stack(
       children: [
@@ -312,7 +339,7 @@ class _ServerFilterButton extends StatelessWidget {
                           l10n.serverFilter,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12),
+                  style: const TextStyle(fontSize: SealType.label),
                 ),
               ),
               const Icon(Icons.arrow_drop_down, size: 18),
@@ -342,7 +369,7 @@ class _TypeChip extends StatelessWidget {
       child: ChoiceChip(
         label: Text(label),
         selected: selected,
-        showCheckmark: false,
+        checkmarkColor: context.seal.onAccent,
         onSelected: (_) => onTap(),
       ),
     );
@@ -350,10 +377,17 @@ class _TypeChip extends StatelessWidget {
 }
 
 class _SearchHint extends StatelessWidget {
-  const _SearchHint({required this.icon, required this.text});
+  const _SearchHint({
+    required this.icon,
+    required this.text,
+    this.actionLabel,
+    this.onAction,
+  });
 
   final IconData icon;
   final String text;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -368,6 +402,13 @@ class _SearchHint extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(color: context.seal.textSecondary),
           ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: SealSpace.lg),
+            OutlinedButton(
+              onPressed: onAction,
+              child: Text(actionLabel!),
+            ),
+          ],
         ],
       ),
     );

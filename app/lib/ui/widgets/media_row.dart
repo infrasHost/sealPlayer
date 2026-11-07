@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../emby/emby_client.dart';
 import '../../emby/models/base_item.dart';
+import '../../l10n/app_localizations.dart';
 import '../theme.dart';
 import 'adaptive_horizontal_scroller.dart';
 import 'poster_card.dart';
@@ -20,6 +21,7 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         SealSpace.xl,
@@ -33,7 +35,7 @@ class SectionHeader extends StatelessWidget {
             title,
             style: TextStyle(
               color: context.seal.textPrimary,
-              fontSize: 18,
+              fontSize: SealType.section,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -44,7 +46,7 @@ class SectionHeader extends StatelessWidget {
               style: TextButton.styleFrom(
                 foregroundColor: context.seal.textSecondary,
               ),
-              child: const Text('查看全部'),
+              child: Text(l10n.viewAll),
             ),
         ],
       ),

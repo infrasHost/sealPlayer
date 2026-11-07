@@ -26,6 +26,8 @@ Item {
     readonly property int statusSuccess: 2
     readonly property int statusFailure: 3
 
+    DesignTokens { id: tokens }
+
     anchors.fill: parent
     visible: open || panel.x < parent.width
     z: 47
@@ -51,9 +53,9 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "black"
+        color: tokens.scrimColor
         opacity: root.open ? 0.4 : 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         MouseArea {
             anchors.fill: parent
             enabled: root.open
@@ -67,10 +69,10 @@ Item {
         height: parent.height
         anchors.top: parent.top
         x: root.open ? parent.width - width : parent.width
-        color: FluTheme.dark ? Qt.rgba(0.13, 0.13, 0.13, 0.96)
-                             : Qt.rgba(0.96, 0.96, 0.96, 0.96)
+        // Player is intentionally always dark; see docs/protocol.md.
+        color: tokens.panelColor
         Behavior on x {
-            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: tokens.panelSlideDuration; easing.type: Easing.OutCubic }
         }
         MouseArea { anchors.fill: parent }
         Rectangle { width: 1; height: parent.height; color: FluTheme.dividerColor }
@@ -91,6 +93,7 @@ Item {
                 IconButton {
                     iconSource: FluentIcons.ChromeClose
                     iconSize: 14
+                    tip: qsTr("关闭")
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
                     onClicked: root.open = false
@@ -199,11 +202,11 @@ Item {
                     delegate: Rectangle {
                         width: ListView.view.width
                         height: 64
-                        radius: 6
-                        color: rowHover.containsMouse ? Qt.rgba(1, 1, 1, 0.08)
+                        radius: tokens.radiusChip
+                        color: searchRowHover.containsMouse ? Qt.rgba(1, 1, 1, 0.08)
                                                      : "transparent"
                         MouseArea {
-                            id: rowHover
+                            id: searchRowHover
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
@@ -255,11 +258,11 @@ Item {
                     delegate: Rectangle {
                         width: ListView.view.width
                         height: 40
-                        radius: 6
-                        color: rowHover.containsMouse ? Qt.rgba(1, 1, 1, 0.08)
+                        radius: tokens.radiusChip
+                        color: episodeRowHover.containsMouse ? Qt.rgba(1, 1, 1, 0.08)
                                                      : "transparent"
                         MouseArea {
-                            id: rowHover
+                            id: episodeRowHover
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
@@ -298,11 +301,11 @@ Item {
                     delegate: Rectangle {
                         width: ListView.view.width
                         height: 56
-                        radius: 6
-                        color: rowHover.containsMouse ? Qt.rgba(1, 1, 1, 0.08)
+                        radius: tokens.radiusChip
+                        color: matchRowHover.containsMouse ? Qt.rgba(1, 1, 1, 0.08)
                                                      : "transparent"
                         MouseArea {
-                            id: rowHover
+                            id: matchRowHover
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor

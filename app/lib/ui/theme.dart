@@ -19,7 +19,9 @@ abstract final class SealColors {
 
   static const textPrimary = Color(0xFFF4F2F6);
   static const textSecondary = Color(0xFFB8B4BC);
-  static const textFaint = Color(0xFF807B85);
+  // WCAG AA: >= 4.5:1 on the lightest surface we put faint text on
+  // (surfaceHigh #303030). The old #807B85 was only 3.20:1 there.
+  static const textFaint = Color(0xFF9E98A6);
   static const star = Color(0xFFE73D57);
   static const success = Color(0xFF68C68B);
   static const warning = Color(0xFFF0B55F);
@@ -83,7 +85,9 @@ class SealPalette extends ThemeExtension<SealPalette> {
     card: Color(0xFFFFFFFF),
     textPrimary: Color(0xFF1B1B1B),
     textSecondary: Color(0xFF5C5C5C),
-    textFaint: Color(0xFF9A9A9A),
+    // WCAG AA: >= 4.5:1 on every light surface, including background
+    // #F3F3F3 (the darkest one). The old #9A9A9A was only 2.54:1 there.
+    textFaint: Color(0xFF6A6670),
     star: Color(0xFFD7314B),
     success: Color(0xFF2E9A5A),
     warning: Color(0xFFB57A14),
@@ -110,8 +114,21 @@ class SealPalette extends ThemeExtension<SealPalette> {
 
   bool get isDark => brightness == Brightness.dark;
 
-  /// Text that sits on top of the accent colour (buttons, chips).
-  Color get onAccent => isDark ? backgroundDeep : Colors.white;
+  /// Text that sits on top of the accent colour (buttons, selected chips).
+  ///
+  /// All six accent presets are mid/light tints (relative luminance
+  /// 0.29–0.43), so a near-black foreground clears WCAG AA on every one of
+  /// them (5.9:1 – 8.4:1). White on the default accent is only 3.02:1 — the
+  /// old implementation picked white in light mode and failed AA, while
+  /// keeping the *same* accent on both sides of the process boundary.
+  /// Choosing the foreground by luminance fixes contrast without forking the
+  /// accent between the shell and the player.
+  Color get onAccent => accent.computeLuminance() > 0.18
+      ? const Color(0xFF171717)
+      : Colors.white;
+
+  /// Colour for keyboard focus rings; pair with [SealFocus] geometry.
+  Color get focusRing => accentBright;
 
   SealPalette withAccent(Color value) => copyWith(accent: value);
 
@@ -187,6 +204,44 @@ extension SealThemeContext on BuildContext {
       Theme.of(this).extension<SealPalette>() ?? SealPalette.dark;
 }
 
+/// Typographic scale — the single source of truth for font sizes.
+///
+/// Values intentionally match the sizes that used to be scattered as literals
+/// across `ui/` (99 occurrences, 17 distinct values). Tokenising them here
+/// changes no rendering; it makes the hierarchy maintainable and lets the
+/// player side map `FluTextStyle` onto the same semantic levels.
+abstract final class SealType {
+  static const double displayLarge = 38.0;
+  static const double display = 34.0;
+  static const double headline = 30.0;
+  static const double compactTitle = 32.0;
+  static const double headlineSmall = 28.0;
+  static const double titleLarge = 26.0;
+  static const double title = 24.0;
+  static const double titleSmall = 23.0;
+  static const double appBar = 20.0;
+  static const double section = 18.0;
+  static const double sectionCompact = 16.0;
+  static const double button = 15.0;
+  static const double bodyLarge = 14.0;
+  static const double body = 13.0;
+  static const double bodySmall = 12.5;
+  static const double label = 12.0;
+  static const double caption = 11.0;
+  static const double micro = 10.0;
+
+  static const FontWeight bold = FontWeight.w700;
+  static const FontWeight semiBold = FontWeight.w600;
+  static const FontWeight medium = FontWeight.w500;
+}
+
+/// Geometry for the shared keyboard focus ring.
+abstract final class SealFocus {
+  static const double width = 2.0;
+  static const double inset = 2.0;
+  static const double radius = 3.0;
+}
+
 abstract final class SealSpace {
   static const xs = 4.0;
   static const sm = 8.0;
@@ -219,8 +274,9 @@ ThemeData buildSealTheme({
   Brightness brightness = Brightness.dark,
 }) {
   final dark = brightness == Brightness.dark;
-  // The user's accent is used as-is in dark mode; light mode keeps it too but
-  // its lighter companions come from the light palette.
+  // The user's accent is used as-is on both themes so the shell and the
+  // always-dark player stay in sync; contrast on filled surfaces is handled
+  // by [SealPalette.onAccent] instead of forking the accent colour.
   final seal = (dark ? SealPalette.dark : SealPalette.light).withAccent(accent);
   final scheme = ColorScheme.fromSeed(
     seedColor: accent,
@@ -244,6 +300,7 @@ ThemeData buildSealTheme({
     fontFamily: 'Segoe UI Variable',
     fontFamilyFallback: const ['Microsoft YaHei UI', 'Segoe UI', 'sans-serif'],
     visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
+    focusColor: seal.accent.withValues(alpha: 0.22),
     extensions: [seal],
   );
 
@@ -261,8 +318,8 @@ ThemeData buildSealTheme({
       foregroundColor: seal.textPrimary,
       titleTextStyle: TextStyle(
         color: seal.textPrimary,
-        fontSize: 20,
-        fontWeight: FontWeight.w600,
+        fontSize: SealType.appBar,
+        fontWeight: SealType.semiBold,
       ),
     ),
     cardTheme: CardThemeData(
@@ -291,7 +348,9 @@ ThemeData buildSealTheme({
         borderSide: BorderSide(color: accent, width: 1.5),
       ),
       labelStyle: TextStyle(color: seal.textSecondary),
-      hintStyle: TextStyle(color: seal.textFaint),
+      // Hint text is small; textFaint is tuned for AA on the *fill* colour,
+      // but textSecondary gives a safer margin at 125%/150% scaling.
+      hintStyle: TextStyle(color: seal.textSecondary),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -301,7 +360,10 @@ ThemeData buildSealTheme({
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(SealRadius.control),
         ),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(
+          fontSize: SealType.button,
+          fontWeight: SealType.semiBold,
+        ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -318,7 +380,17 @@ ThemeData buildSealTheme({
       backgroundColor: seal.surfaceHigh,
       selectedColor: accent,
       side: BorderSide(color: seal.divider),
-      labelStyle: TextStyle(color: seal.textSecondary, fontSize: 13),
+      labelStyle: TextStyle(
+        color: seal.textSecondary,
+        fontSize: SealType.body,
+      ),
+      // Without this, M3 derives the selected label colour and the chip can
+      // end up with low-contrast text on the accent fill.
+      secondaryLabelStyle: TextStyle(
+        color: seal.onAccent,
+        fontSize: SealType.body,
+        fontWeight: SealType.semiBold,
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(SealRadius.chip),
       ),

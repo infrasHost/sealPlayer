@@ -1,4 +1,4 @@
-/// A live-TV channel (reference: 电视直播直链播放).
+/// A live-TV channel (direct-stream playback for TV channels).
 ///
 /// Emby channels have no episode list and no versions, so instead of the
 /// detail page they get this small screen: the channel logo, its name and a

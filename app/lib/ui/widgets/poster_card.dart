@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../app/app_state.dart';
 import '../../emby/emby_client.dart';
 import '../../emby/models/base_item.dart';
+import '../../l10n/app_localizations.dart';
 import '../theme.dart';
 import 'media_image.dart';
 
@@ -31,7 +32,7 @@ class RatingBadge extends StatelessWidget {
           style: TextStyle(
             color:
                 compact ? context.seal.textSecondary : context.seal.textPrimary,
-            fontSize: compact ? 12 : 13,
+            fontSize: compact ? SealType.label : SealType.body,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -87,6 +88,7 @@ class PosterCard extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      hoverColor: context.seal.surfaceHover,
       borderRadius: BorderRadius.circular(SealRadius.poster),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,7 +127,7 @@ class PosterCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: context.seal.textPrimary,
-                            fontSize: 10,
+                            fontSize: SealType.micro,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -135,14 +137,17 @@ class PosterCard extends StatelessWidget {
                     Positioned(
                       top: 6,
                       right: 6,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: context.seal.accent,
-                          shape: BoxShape.circle,
+                      child: Tooltip(
+                        message: AppLocalizations.of(context).played,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: context.seal.accent,
+                            shape: BoxShape.circle,
+                          ),
+                          padding: const EdgeInsets.all(2),
+                          child: const Icon(Icons.check,
+                              size: 14, color: Colors.white),
                         ),
-                        padding: const EdgeInsets.all(2),
-                        child: const Icon(Icons.check,
-                            size: 14, color: Colors.white),
                       ),
                     ),
                   if (showRating && item.communityRating != null)
@@ -189,7 +194,7 @@ class PosterCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: context.seal.textPrimary,
-              fontSize: 13,
+              fontSize: SealType.body,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -200,7 +205,7 @@ class PosterCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: context.seal.textFaint,
-                fontSize: 11,
+                fontSize: SealType.caption,
               ),
             ),
         ],

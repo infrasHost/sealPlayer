@@ -13,9 +13,11 @@ import '../app/server_profile.dart';
 import '../emby/emby_client.dart';
 import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
+import 'detail_screen.dart';
 import 'library_screen.dart';
 import 'theme.dart';
 import 'widgets/adaptive_horizontal_scroller.dart';
+import 'widgets/adaptive_state_view.dart';
 import 'widgets/media_image.dart';
 import 'widgets/media_row.dart';
 import 'widgets/page_header.dart';
@@ -173,7 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done &&
             snapshot.data == null) {
-          return const Center(child: CircularProgressIndicator());
+          return const MediaGridSkeleton(itemCount: 10);
         }
         if (snapshot.hasError && snapshot.data == null) {
           return _HomeError(error: snapshot.error!, onRetry: _refresh);
@@ -236,13 +238,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   feed.views.every(
                     (view) => (feed.latestByView[view.id] ?? const []).isEmpty,
                   ))
-                Padding(
-                  padding: const EdgeInsets.all(SealSpace.xxxl),
-                  child: Center(
-                    child: Text(
-                      l10n.noContent,
-                      style: TextStyle(color: context.seal.textSecondary),
-                    ),
+                SizedBox(
+                  height: 320,
+                  child: AdaptiveStateView(
+                    icon: Icons.movie_filter_outlined,
+                    title: l10n.noContent,
+                    message: l10n.emptyAddServer,
+                    actionLabel: l10n.retry,
+                    onAction: _refresh,
+                    compact: true,
                   ),
                 ),
             ],
@@ -335,11 +339,21 @@ class _HomeHeroState extends State<_HomeHero> {
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  MediaImage(
-                    url: backdrop,
-                    headers: widget.client.imageHeaders,
-                    alignment: Alignment.topCenter,
-                    icon: Icons.landscape_outlined,
+                  Hero(
+                    tag: posterHeroTag(item.id),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: 0, end: 1),
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, opacity, child) =>
+                          Opacity(opacity: opacity, child: child),
+                      child: MediaImage(
+                        url: backdrop,
+                        headers: widget.client.imageHeaders,
+                        alignment: Alignment.topCenter,
+                        icon: Icons.landscape_outlined,
+                      ),
+                    ),
                   ),
                   const DecoratedBox(
                     decoration: BoxDecoration(
@@ -380,7 +394,7 @@ class _HomeHeroState extends State<_HomeHero> {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 38,
+                                fontSize: SealType.displayLarge,
                                 height: 1.05,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: -.8,
@@ -391,7 +405,7 @@ class _HomeHeroState extends State<_HomeHero> {
                               _heroMeta(item),
                               style: TextStyle(
                                 color: context.seal.textSecondary,
-                                fontSize: 13,
+                                fontSize: SealType.body,
                               ),
                             ),
                             if (item.overview?.isNotEmpty == true) ...[
@@ -403,7 +417,7 @@ class _HomeHeroState extends State<_HomeHero> {
                                 style: TextStyle(
                                   color: context.seal.textSecondary,
                                   height: 1.55,
-                                  fontSize: 13,
+                                  fontSize: SealType.body,
                                 ),
                               ),
                             ],
@@ -455,6 +469,7 @@ class _HomeHeroState extends State<_HomeHero> {
                 for (var i = 0; i < widget.items.length; i++)
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
                     width: i == _index ? 20 : 6,
                     height: 6,
                     margin: const EdgeInsets.only(right: 6),
@@ -503,7 +518,7 @@ class _LibraryStrip extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 28),
             child: Text(
               l10n.libraries,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: SealType.section, fontWeight: FontWeight.w700),
             ),
           ),
           const SizedBox(height: 12),
@@ -556,7 +571,7 @@ class _LibraryStrip extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 15,
+                                    fontSize: SealType.button,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -586,22 +601,14 @@ class _HomeError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.cloud_off_outlined,
-              size: 48, color: context.seal.textFaint),
-          const SizedBox(height: 14),
-          Text(
-            '${l10n.loadingFailed}: $error',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: context.seal.textSecondary),
-          ),
-          const SizedBox(height: 14),
-          FilledButton(onPressed: onRetry, child: Text(l10n.retry)),
-        ],
-      ),
+    return AdaptiveStateView(
+      icon: Icons.error_outline,
+      title: l10n.errorTitle,
+      message: l10n.errorGeneric,
+      actionLabel: l10n.retry,
+      onAction: onRetry,
+      details: error.toString(),
+      detailsLabel: l10n.errorDetails,
     );
   }
 }

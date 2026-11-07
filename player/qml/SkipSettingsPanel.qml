@@ -31,6 +31,19 @@ Item {
     // values back (not even on an explicit 保存) until the panel is reopened.
     property bool cleared: false
 
+    // Destructive-action confirmation (P3-10) plus a snapshot that lets the
+    // clear be undone while the panel is still open.
+    property bool confirmClear: false
+    property bool undoAvailable: false
+    property bool undoSkipIntro: false
+    property int undoIntroStart: 0
+    property int undoIntroEnd: 90
+    property bool undoSkipOutro: false
+    property int undoOutroDuration: 90
+    property int undoMode: 1
+
+    DesignTokens { id: tokens }
+
     anchors.fill: parent
     visible: open || panel.x < parent.width
     z: 45
@@ -38,6 +51,8 @@ Item {
     onOpenChanged: {
         if (open) {
             cleared = false
+            confirmClear = false
+            undoAvailable = false
             load()
         }
         // Closing (open -> false) is always a cancel: never persist. The only
@@ -71,11 +86,41 @@ Item {
         return m + ":" + (s < 10 ? "0" : "") + s
     }
 
+    function confirmClearConfig() {
+        // Snapshot the manual config before wiping it, so "撤销" can restore it.
+        undoSkipIntro = skipIntro
+        undoIntroStart = introStart
+        undoIntroEnd = introEnd
+        undoSkipOutro = skipOutro
+        undoOutroDuration = outroDuration
+        undoMode = mode
+        if (root.skip) root.skip.clearManualConfig()
+        cleared = true
+        confirmClear = false
+        undoAvailable = true
+        load()
+    }
+
+    function undoClear() {
+        if (root.skip)
+            root.skip.saveManualConfig(
+                undoSkipIntro, undoIntroStart, undoIntroEnd,
+                undoSkipOutro, undoOutroDuration, undoMode)
+        skipIntro = undoSkipIntro
+        introStart = undoIntroStart
+        introEnd = undoIntroEnd
+        skipOutro = undoSkipOutro
+        outroDuration = undoOutroDuration
+        mode = undoMode
+        cleared = false
+        undoAvailable = false
+    }
+
     Rectangle {
         anchors.fill: parent
-        color: "black"
+        color: tokens.scrimColor
         opacity: root.open ? 0.4 : 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         MouseArea {
             anchors.fill: parent
             enabled: root.open
@@ -89,10 +134,10 @@ Item {
         height: parent.height
         anchors.top: parent.top
         x: root.open ? parent.width - width : parent.width
-        color: FluTheme.dark ? Qt.rgba(0.13, 0.13, 0.13, 0.96)
-                             : Qt.rgba(0.96, 0.96, 0.96, 0.96)
+        // Player is intentionally always dark; see docs/protocol.md.
+        color: tokens.panelColor
         Behavior on x {
-            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: tokens.panelSlideDuration; easing.type: Easing.OutCubic }
         }
         MouseArea { anchors.fill: parent }
         Rectangle { width: 1; height: parent.height; color: FluTheme.dividerColor }
@@ -112,6 +157,7 @@ Item {
                 IconButton {
                     iconSource: FluentIcons.ChromeClose
                     iconSize: 14
+                    tip: qsTr("关闭")
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
                     onClicked: root.open = false
@@ -198,31 +244,71 @@ Item {
                         }
                     }
 
-                    RowLayout {
+                    // --- Clear (with confirmation + undo) / save ---------------
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.topMargin: 8
-                        FluButton {
-                            text: qsTr("清除本剧设置")
-                            visible: root.skip && root.skip.hasManualConfig
-                            onClicked: {
-                                root.skip.clearManualConfig()
-                                root.cleared = true
-                                root.load()
+                        spacing: 8
+
+                        // Inline confirmation bar before the destructive wipe.
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            visible: root.confirmClear
+                            FluText {
+                                text: qsTr("确定清除？")
+                                Layout.fillWidth: true
+                                color: FluTheme.fontPrimaryColor
+                            }
+                            FluButton {
+                                text: qsTr("取消")
+                                onClicked: root.confirmClear = false
+                            }
+                            FluFilledButton {
+                                text: qsTr("确定")
+                                onClicked: root.confirmClearConfig()
                             }
                         }
-                        Item { Layout.fillWidth: true }
-                        FluFilledButton {
-                            text: qsTr("保存")
-                            onClicked: {
-                                // The sole write path. After a clear the
-                                // re-seeded server values must not be frozen
-                                // back into the ini.
-                                if (root.skip && !root.cleared) {
-                                    root.skip.saveManualConfig(
-                                        root.skipIntro, root.introStart, root.introEnd,
-                                        root.skipOutro, root.outroDuration, root.mode)
+
+                        // Undo hint offered right after a clear.
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            visible: root.undoAvailable
+                            FluText {
+                                text: qsTr("已清除本剧设置")
+                                Layout.fillWidth: true
+                                color: FluTheme.fontSecondaryColor
+                                font: FluTextStyle.Caption
+                            }
+                            FluButton {
+                                text: qsTr("撤销")
+                                onClicked: root.undoClear()
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 8
+                            FluButton {
+                                text: qsTr("清除本剧设置")
+                                visible: root.skip && root.skip.hasManualConfig
+                                         && !root.confirmClear
+                                onClicked: root.confirmClear = true
+                            }
+                            Item { Layout.fillWidth: true }
+                            FluFilledButton {
+                                text: qsTr("保存")
+                                onClicked: {
+                                    // The sole write path. After a clear the
+                                    // re-seeded server values must not be frozen
+                                    // back into the ini.
+                                    if (root.skip && !root.cleared) {
+                                        root.skip.saveManualConfig(
+                                            root.skipIntro, root.introStart, root.introEnd,
+                                            root.skipOutro, root.outroDuration, root.mode)
+                                    }
+                                    root.open = false
                                 }
-                                root.open = false
                             }
                         }
                     }

@@ -2533,6 +2533,198 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'章节 {number}'**
   String chapterNumber(int number);
+
+  /// No description provided for @viewAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看全部'**
+  String get viewAll;
+
+  /// No description provided for @viewMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多'**
+  String get viewMore;
+
+  /// No description provided for @errorTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'出了点问题'**
+  String get errorTitle;
+
+  /// No description provided for @errorGeneric.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能载入内容，请重试'**
+  String get errorGeneric;
+
+  /// No description provided for @errorDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'技术详情'**
+  String get errorDetails;
+
+  /// No description provided for @emptyAddServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加服务器'**
+  String get emptyAddServer;
+
+  /// No description provided for @emptyClearFilters.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除筛选'**
+  String get emptyClearFilters;
+
+  /// No description provided for @nowPlaying.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在播放'**
+  String get nowPlaying;
+
+  /// No description provided for @selectedItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选'**
+  String get selectedItem;
+
+  /// No description provided for @settingsSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索设置…'**
+  String get settingsSearchHint;
+
+  /// No description provided for @settingsGroupPlayback.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放与渲染'**
+  String get settingsGroupPlayback;
+
+  /// No description provided for @settingsGroupSubtitles.
+  ///
+  /// In zh, this message translates to:
+  /// **'字幕与弹幕'**
+  String get settingsGroupSubtitles;
+
+  /// No description provided for @settingsGroupAdvanced.
+  ///
+  /// In zh, this message translates to:
+  /// **'高级'**
+  String get settingsGroupAdvanced;
+
+  /// No description provided for @settingsGroupGeneral.
+  ///
+  /// In zh, this message translates to:
+  /// **'常规'**
+  String get settingsGroupGeneral;
+
+  /// No description provided for @showAllSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示全部'**
+  String get showAllSettings;
+
+  /// No description provided for @collapseSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get collapseSection;
+
+  /// No description provided for @expandSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开'**
+  String get expandSection;
+
+  /// No description provided for @shortcutSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索'**
+  String get shortcutSearch;
+
+  /// No description provided for @shortcutRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新'**
+  String get shortcutRefresh;
+
+  /// No description provided for @shortcutPlayPause.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放或暂停'**
+  String get shortcutPlayPause;
+
+  /// No description provided for @shortcutToggleSidebar.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换侧栏'**
+  String get shortcutToggleSidebar;
+
+  /// No description provided for @shortcutsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'快捷键'**
+  String get shortcutsTitle;
+
+  /// No description provided for @loginFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录失败'**
+  String get loginFailed;
+
+  /// No description provided for @connectToServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接到你的 Emby 服务器'**
+  String get connectToServer;
+
+  /// No description provided for @enterValidServerAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入有效的服务器地址'**
+  String get enterValidServerAddress;
+
+  /// No description provided for @enterUsername.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入用户名'**
+  String get enterUsername;
+
+  /// No description provided for @recentlyUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近使用'**
+  String get recentlyUsed;
+
+  /// No description provided for @connectAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接'**
+  String get connectAction;
+
+  /// No description provided for @confirmClearTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除本剧设置？'**
+  String get confirmClearTitle;
+
+  /// No description provided for @confirmClearBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'这项操作无法撤销。'**
+  String get confirmClearBody;
+
+  /// No description provided for @confirmAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定'**
+  String get confirmAction;
+
+  /// No description provided for @undo.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤销'**
+  String get undo;
 }
 
 class _AppLocalizationsDelegate

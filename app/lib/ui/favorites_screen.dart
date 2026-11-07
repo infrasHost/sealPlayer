@@ -7,6 +7,7 @@ import '../app/app_state.dart';
 import '../app/server_profile.dart';
 import '../l10n/app_localizations.dart';
 import 'theme.dart';
+import 'widgets/adaptive_state_view.dart';
 import 'widgets/page_header.dart';
 import 'widgets/scoped_media_grid.dart';
 
@@ -57,6 +58,11 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     if (mounted) await _refresh();
   }
 
+  void _clearFavoriteFilter() {
+    if (_category == FavoriteCategory.all) return;
+    _select(FavoriteCategory.all);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -93,6 +99,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                         key: ValueKey('favorites-${category.name}'),
                         label: Text(_label(l10n, category)),
                         selected: category == _category,
+                        checkmarkColor: context.seal.onAccent,
                         onSelected: (_) => _select(category),
                       ),
                     ),
@@ -119,31 +126,32 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
   ) {
     if (snapshot.connectionState != ConnectionState.done &&
         snapshot.data == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const MediaGridSkeleton();
     }
     if (snapshot.hasError && snapshot.data == null) {
-      return Center(
-        child: Text(
-          '${l10n.loadingFailed}: ${snapshot.error}',
-          style: TextStyle(color: context.seal.textSecondary),
-        ),
+      return AdaptiveStateView(
+        icon: Icons.cloud_off_outlined,
+        title: l10n.errorTitle,
+        message: l10n.errorGeneric,
+        actionLabel: l10n.retry,
+        onAction: _refresh,
+        details: snapshot.error.toString(),
+        detailsLabel: l10n.errorDetails,
       );
     }
+    final favoriteFilterActive = _category != FavoriteCategory.all;
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ScopedMediaGrid(
         items: snapshot.data?.items ?? const [],
         onTap: _open,
-        empty: ListView(
-          children: [
-            const SizedBox(height: 180),
-            Center(
-              child: Text(
-                l10n.noContent,
-                style: TextStyle(color: context.seal.textSecondary),
-              ),
-            ),
-          ],
+        empty: AdaptiveStateView(
+          icon: Icons.favorite_border_rounded,
+          title: l10n.noContent,
+          actionLabel: favoriteFilterActive
+              ? l10n.emptyClearFilters
+              : l10n.retry,
+          onAction: favoriteFilterActive ? _clearFavoriteFilter : _refresh,
         ),
       ),
     );

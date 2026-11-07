@@ -211,6 +211,16 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 
 `vo=libmpv` 是不可变协议设置。自定义参数不得覆盖结构化的渲染、硬解、缓存、字幕、语言、代理或证书选项，也不得设置认证 header、Cookie、脚本/配置注入、IPC、输入命令或日志文件。非法键和值会被播放器静默忽略。
 
+### 2.5 播放器主题：恒暗（设计决策）
+
+主壳支持 `system` / `dark` / `light` 三态，**播放器窗口固定为暗色**。这是有意的产品取舍，不是待补齐的功能：
+
+- 播放是暗场场景。顶栏与控制栏的渐变遮罩、侧滑面板、音量/倍速胶囊、字幕与弹幕都按暗场调校；浅色面板叠在视频画面上会破坏沉浸感，也让字幕与画面边界的对比失衡。
+- 因此 `playbackOptions` **不携带** `themeMode` 字段，主壳也不下发亮度。两端只联动 `accentColor` 与 `language`。
+- 主壳处于浅色主题时启动播放器，出现「浅色浏览 → 暗色播放」的切换属**预期行为**。若要缓解，只能在过渡动效或说明文案上处理，不应改成跟随主壳主题。
+- `player/qml/Main.qml` 启动时设置 `FluTheme.darkMode = FluThemeType.Dark` 与 `windowAgent.setWindowAttribute("dark-mode", true)`；QML 中不再保留 `FluTheme.dark ? A : B` 的恒不可达浅色分支。面板圆角、间距与面板色统一由 `player/qml/DesignTokens.qml` 提供，与主壳 `SealRadius` / `SealSpace` 对齐。
+- 若未来推翻此决策，需同步修改本节（新增字段）、`player/qml/Main.qml` 与各面板颜色分支，以及项目级设计上下文。
+
 ---
 
 ## 3. 事件回传 (Player → Shell, via stdout)
