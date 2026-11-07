@@ -151,7 +151,7 @@ Item {
                 Layout.fillWidth: true
                 FluText {
                     text: qsTr("跳过片头片尾")
-                    font: FluTextStyle.Title
+                    font: tokens.title
                     Layout.fillWidth: true
                 }
                 IconButton {
@@ -188,7 +188,7 @@ Item {
                     // --- Intro ------------------------------------------------
                     RowLayout {
                         Layout.fillWidth: true
-                        FluText { text: qsTr("跳过片头"); font: FluTextStyle.BodyStrong; Layout.fillWidth: true }
+                        FluText { text: qsTr("跳过片头"); font: tokens.bodyStrong; Layout.fillWidth: true }
                         FluToggleSwitch {
                             checked: root.skipIntro
                             onClicked: root.skipIntro = checked
@@ -214,7 +214,7 @@ Item {
                     // --- Outro ------------------------------------------------
                     RowLayout {
                         Layout.fillWidth: true
-                        FluText { text: qsTr("跳过片尾"); font: FluTextStyle.BodyStrong; Layout.fillWidth: true }
+                        FluText { text: qsTr("跳过片尾"); font: tokens.bodyStrong; Layout.fillWidth: true }
                         FluToggleSwitch {
                             checked: root.skipOutro
                             onClicked: root.skipOutro = checked
@@ -235,7 +235,7 @@ Item {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 6
-                        FluText { text: qsTr("跳过方式"); font: FluTextStyle.BodyStrong }
+                        FluText { text: qsTr("跳过方式"); font: tokens.bodyStrong }
                         FluComboBox {
                             Layout.fillWidth: true
                             model: [qsTr("显示跳过按钮"), qsTr("自动跳过（5 秒倒计时）")]
@@ -278,7 +278,7 @@ Item {
                                 text: qsTr("已清除本剧设置")
                                 Layout.fillWidth: true
                                 color: FluTheme.fontSecondaryColor
-                                font: FluTextStyle.Caption
+                                font: tokens.caption
                             }
                             FluButton {
                                 text: qsTr("撤销")

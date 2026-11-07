@@ -10,6 +10,8 @@ import FluentUI
 Item {
     id: root
 
+    DesignTokens { id: tokens }
+
     // Injected by Main.qml.
     property var player
     property var tracks
@@ -96,7 +98,7 @@ Item {
                     text: session.seriesName !== "" ? session.seriesName
                                                     : session.episodeTitle
                     color: "white"
-                    font: FluTextStyle.BodyStrong
+                    font: tokens.bodyStrong
                     style: Text.Raised
                     styleColor: "#000000"
                     elide: Text.ElideRight
@@ -106,7 +108,7 @@ Item {
                     visible: session.seriesName !== ""
                     text: session.episodeTitle
                     color: Qt.rgba(1, 1, 1, 0.75)
-                    font: FluTextStyle.Caption
+                    font: tokens.caption
                     style: Text.Raised
                     styleColor: "#000000"
                     elide: Text.ElideRight
@@ -118,7 +120,7 @@ Item {
                 visible: root.player && root.player.bufferSpeed > 0
                 text: root.player ? root.readableRate(root.player.bufferSpeed) : ""
                 color: Qt.rgba(1, 1, 1, 0.6)
-                font: FluTextStyle.Caption
+                font: tokens.caption
                 style: Text.Raised
                 styleColor: "#000000"
                 Layout.alignment: Qt.AlignBottom
@@ -133,7 +135,7 @@ Item {
             FluText {
                 text: root.player ? root.fmt(root.player.position) : "0:00"
                 color: "white"
-                font: FluTextStyle.Caption
+                font: tokens.caption
                 Layout.preferredWidth: 60
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -148,7 +150,7 @@ Item {
             FluText {
                 text: root.player ? root.fmt(root.player.duration) : "0:00"
                 color: "white"
-                font: FluTextStyle.Caption
+                font: tokens.caption
                 Layout.preferredWidth: 60
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -256,7 +258,7 @@ Item {
                     anchors.centerIn: parent
                     text: root.formatSpeed(root.player ? root.player.speed : 1.0)
                     color: "white"
-                    font: FluTextStyle.Caption
+                    font: tokens.caption
                 }
                 MouseArea {
                     id: speedHover

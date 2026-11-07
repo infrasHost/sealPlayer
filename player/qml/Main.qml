@@ -24,6 +24,15 @@ Window {
 
     // Dark Fluent theme with an Emby-blue accent, set before the first frame.
     Component.onCompleted: {
+        // FluentUI's own controls read their QFonts from the FluTextStyle
+        // singleton, which the plugin creates with "Microsoft YaHei". That
+        // plugin is loaded dynamically (the exe cannot link it), so re-point
+        // the four styles our QML consumes from here. Values come from
+        // DesignTokens, so this changes only the family, not the sizes.
+        FluTextStyle.Caption = tokens.caption
+        FluTextStyle.Body = tokens.body
+        FluTextStyle.BodyStrong = tokens.bodyStrong
+        FluTextStyle.Title = tokens.title
         FluTheme.darkMode = FluThemeType.Dark
         // Follow the shell's accent colour when it sent one.
         var accent = session.accentColor
@@ -224,7 +233,7 @@ Window {
                 anchors.verticalCenter: parent.verticalCenter
                 text: player.speed.toFixed(1) + "x"
                 color: "white"
-                font: FluTextStyle.Body
+                font: tokens.body
             }
         }
     }
@@ -292,7 +301,7 @@ Window {
                 anchors.verticalCenter: parent.verticalCenter
                 text: player.volume + "%"
                 color: "white"
-                font: FluTextStyle.Body
+                font: tokens.body
             }
         }
     }

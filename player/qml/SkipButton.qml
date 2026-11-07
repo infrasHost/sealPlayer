@@ -8,6 +8,8 @@ import FluentUI
 Item {
     id: root
 
+    DesignTokens { id: tokens }
+
     readonly property var skip: session.skip
     readonly property bool intro: skip && (skip.state === 1 || skip.state === 2)
     readonly property bool countdown: skip && (skip.state === 2 || skip.state === 4)
@@ -43,7 +45,7 @@ Item {
             id: label
             anchors.centerIn: parent
             color: "white"
-            font: FluTextStyle.BodyStrong
+            font: tokens.bodyStrong
             text: {
                 if (!root.skip) return ""
                 var secs = Math.ceil(root.skip.countdownMs / 1000)

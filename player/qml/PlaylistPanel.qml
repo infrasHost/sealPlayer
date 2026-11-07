@@ -65,7 +65,7 @@ Item {
                 Layout.fillWidth: true
                 FluText {
                     text: qsTr("剧集")
-                    font: FluTextStyle.Title
+                    font: tokens.title
                     color: "white"
                     Layout.fillWidth: true
                 }
@@ -73,7 +73,7 @@ Item {
                     text: (session.playlist.currentIndex + 1) + " / "
                           + session.playlist.count
                     color: Qt.rgba(1, 1, 1, 0.6)
-                    font: FluTextStyle.Caption
+                    font: tokens.caption
                 }
                 IconButton {
                     iconSource: FluentIcons.ChromeClose
@@ -163,7 +163,7 @@ Item {
                             FluText {
                                 Layout.fillWidth: true
                                 text: row.title
-                                font: FluTextStyle.BodyStrong
+                                font: tokens.bodyStrong
                                 color: row.isCurrent ? FluTheme.primaryColor : "white"
                                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                                 maximumLineCount: 2
@@ -173,7 +173,7 @@ Item {
                             // is not identified by colour alone (P2-5).
                             FluText {
                                 text: (row.isCurrent ? qsTr("正在播放") + " · " : "") + row.runtime
-                                font: FluTextStyle.Caption
+                                font: tokens.caption
                                 color: row.isCurrent ? FluTheme.primaryColor
                                                      : Qt.rgba(1, 1, 1, 0.6)
                                 visible: text !== ""

@@ -117,7 +117,7 @@ Item {
                 Layout.fillWidth: true
                 FluText {
                     text: root.primarySub ? qsTr("在线搜索字幕") : qsTr("在线搜索次字幕")
-                    font: FluTextStyle.Title
+                    font: tokens.title
                     Layout.fillWidth: true
                 }
                 IconButton {
@@ -188,7 +188,7 @@ Item {
                     Item { Layout.fillWidth: true }
                     FluText {
                         text: qsTr("字幕由 %1 提供").arg(root.providerName(root.manager ? root.manager.provider : 0))
-                        font: FluTextStyle.Caption
+                        font: tokens.caption
                         color: FluTheme.fontSecondaryColor
                     }
                 }
@@ -327,7 +327,7 @@ Item {
                                 FluText {
                                     Layout.fillWidth: true
                                     text: root.hasText(modelData.title) ? modelData.title : modelData.id
-                                    font: FluTextStyle.BodyStrong
+                                    font: tokens.bodyStrong
                                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                                     maximumLineCount: 2
                                     elide: Text.ElideRight
@@ -336,7 +336,7 @@ Item {
                                     Layout.fillWidth: true
                                     visible: root.hasText(modelData.comments)
                                     text: modelData.comments
-                                    font: FluTextStyle.Caption
+                                    font: tokens.caption
                                     color: FluTheme.fontSecondaryColor
                                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                                     maximumLineCount: 2
@@ -346,21 +346,21 @@ Item {
                                     Layout.fillWidth: true
                                     visible: root.hasText(modelData.subtitleFormat)
                                     text: qsTr("格式：%1").arg(modelData.subtitleFormat)
-                                    font: FluTextStyle.Caption
+                                    font: tokens.caption
                                     color: FluTheme.fontSecondaryColor
                                 }
                                 FluText {
                                     Layout.fillWidth: true
                                     visible: root.hasText(modelData.language)
                                     text: qsTr("语言：%1").arg(modelData.language)
-                                    font: FluTextStyle.Caption
+                                    font: tokens.caption
                                     color: FluTheme.fontSecondaryColor
                                 }
                                 FluText {
                                     Layout.fillWidth: true
                                     visible: modelData.downloadCount > 0
                                     text: qsTr("下载次数：%1").arg(modelData.downloadCount)
-                                    font: FluTextStyle.Caption
+                                    font: tokens.caption
                                     color: FluTheme.fontSecondaryColor
                                 }
                             }
@@ -389,7 +389,7 @@ Item {
                                 Layout.alignment: Qt.AlignHCenter
                                 visible: root.searchState.pagination.isLoadingMore === true
                                 FluProgressRing { Layout.preferredWidth: 16; Layout.preferredHeight: 16; strokeWidth: 2 }
-                                FluText { text: qsTr("正在加载…"); font: FluTextStyle.Caption; color: FluTheme.fontSecondaryColor }
+                                FluText { text: qsTr("正在加载…"); font: tokens.caption; color: FluTheme.fontSecondaryColor }
                             }
                             FluButton {
                                 Layout.alignment: Qt.AlignHCenter
@@ -413,7 +413,7 @@ Item {
                                          && root.searchState.pagination.hasMore !== true
                                          && !root.hasText(root.searchState.pagination.errorMessage)
                                 text: qsTr("没有更多结果")
-                                font: FluTextStyle.Caption
+                                font: tokens.caption
                                 color: FluTheme.fontSecondaryColor
                             }
                         }
@@ -436,7 +436,7 @@ Item {
                         if (root.hasText(r.title)) return r.title
                         return root.hasText(r.id) ? r.id : ""
                     }
-                    font: FluTextStyle.BodyStrong
+                    font: tokens.bodyStrong
                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                     maximumLineCount: 2
                     elide: Text.ElideRight
@@ -480,7 +480,7 @@ Item {
                     Item { Layout.fillWidth: true }
                     FluText {
                         text: qsTr("已选择 %1 个文件").arg(root.selectedFileCount())
-                        font: FluTextStyle.Caption
+                        font: tokens.caption
                         color: FluTheme.fontSecondaryColor
                     }
                 }

@@ -64,7 +64,7 @@ Item {
                 Layout.fillWidth: true
                 FluText {
                     text: qsTr("快捷键")
-                    font: FluTextStyle.Title
+                    font: tokens.title
                     Layout.fillWidth: true
                 }
                 IconButton {
@@ -118,7 +118,7 @@ Item {
                                         id: keyLabel
                                         anchors.centerIn: parent
                                         text: modelData.key
-                                        font: FluTextStyle.Caption
+                                        font: tokens.caption
                                     }
                                 }
                             }
