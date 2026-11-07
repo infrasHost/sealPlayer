@@ -49,7 +49,8 @@ Desktop.ini
 Emby.SDK/
 sampleplayer/
 
-# Local agent workspace notes, design context and AI agent rules (not part of the product)
+# Local agent workspace notes, design context, AI agent rules and review notes (not part of the product)
 .workbuddy/
 .impeccable.md
 AGENTS.md
+UI_REVIEW.md
