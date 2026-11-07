@@ -482,5 +482,7 @@
   "confirmClearTitle": "清除本剧设置？",
   "confirmClearBody": "这项操作无法撤销。",
   "confirmAction": "确定",
-  "undo": "撤销"
+  "undo": "撤销",
+  "aboutFontCredit": "界面字体使用 MiSans 可变字体，版权 © 小米科技有限责任公司所有；本软件未改编字体文件。",
+  "aboutFontLicenseLink": "查看 MiSans 字体知识产权许可协议（官网）"
 }

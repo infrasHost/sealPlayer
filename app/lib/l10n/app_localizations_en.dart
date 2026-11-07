@@ -1417,4 +1417,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get undo => 'Undo';
+
+  @override
+  String get aboutFontCredit =>
+      'This app uses the MiSans variable font. © Xiaomi Inc. All rights reserved. Font files are unmodified.';
+
+  @override
+  String get aboutFontLicenseLink => 'MiSans Font IP License (official site)';
 }

@@ -482,5 +482,7 @@
   "confirmClearTitle": "Clear this show's settings?",
   "confirmClearBody": "This can't be undone.",
   "confirmAction": "Confirm",
-  "undo": "Undo"
+  "undo": "Undo",
+  "aboutFontCredit": "This app uses the MiSans variable font. © Xiaomi Inc. All rights reserved. Font files are unmodified.",
+  "aboutFontLicenseLink": "MiSans Font IP License (official site)"
 }
