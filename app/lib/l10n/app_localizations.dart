@@ -2725,6 +2725,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'撤销'**
   String get undo;
+
+  /// No description provided for @aboutFontCredit.
+  ///
+  /// In zh, this message translates to:
+  /// **'界面字体使用 MiSans 可变字体，版权 © 小米科技有限责任公司所有；本软件未改编字体文件。'**
+  String get aboutFontCredit;
+
+  /// No description provided for @aboutFontLicenseLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看 MiSans 字体知识产权许可协议（官网）'**
+  String get aboutFontLicenseLink;
 }
 
 class _AppLocalizationsDelegate

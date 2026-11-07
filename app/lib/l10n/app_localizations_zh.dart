@@ -1366,4 +1366,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get undo => '撤销';
+
+  @override
+  String get aboutFontCredit =>
+      '界面字体使用 MiSans 可变字体，版权 © 小米科技有限责任公司所有；本软件未改编字体文件。';
+
+  @override
+  String get aboutFontLicenseLink => '查看 MiSans 字体知识产权许可协议（官网）';
 }

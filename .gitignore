@@ -54,3 +54,10 @@ sampleplayer/
 .impeccable.md
 AGENTS.md
 UI_REVIEW.md
+
+# MiSans official zip drop — build-time only, never commit font binaries.
+# Use /* (not the whole directory) so the README exception below still works.
+MiSans Global _ALL/*
+!MiSans Global _ALL/README.md
+# Extracted by tool/prepare_fonts.py before every build; never committed.
+app/assets/fonts/

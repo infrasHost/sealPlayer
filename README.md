@@ -33,6 +33,7 @@
 - 在线字幕、弹幕匹配与 Trakt 同步需在设置中自行填入对应服务的凭据。
 - 登录凭据保存在 Windows 凭据管理器中；备份文件包含账号信息，请妥善保管。
 - 播放内核基于 mpv，界面使用 Qt、FluentUI 与 QWindowKit。本软件为第三方 Emby 客户端，与 Emby 官方无关联。
+- 界面字体使用 MiSans 可变字体，版权 © 小米科技有限责任公司所有，本软件未改编字体文件；字体知识产权许可协议见 https://hyperos.mi.com/font/zh/download/ 。
 
 ## 反馈
 

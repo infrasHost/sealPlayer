@@ -84,7 +84,7 @@ Item {
                 Layout.fillWidth: true
                 FluText {
                     text: qsTr("播放设置")
-                    font: FluTextStyle.Title
+                    font: tokens.title
                     Layout.fillWidth: true
                 }
                 IconButton {
@@ -117,7 +117,7 @@ Item {
                         spacing: 8
                         FluText {
                             text: qsTr("播放速度")
-                            font: FluTextStyle.BodyStrong
+                            font: tokens.bodyStrong
                         }
                         Flow {
                             Layout.fillWidth: true
@@ -140,7 +140,7 @@ Item {
                                         text: modelData.toFixed(2) + "x"
                                         color: parent.active ? "white"
                                                              : FluTheme.fontPrimaryColor
-                                        font: FluTextStyle.Caption
+                                        font: tokens.caption
                                     }
                                     // A check mark in addition to colour / border,
                                     // so the active speed is not conveyed by
@@ -174,11 +174,11 @@ Item {
                                   && session.videoDisplayKind !== "Unknown"
                         FluText {
                             text: qsTr("视频动态范围")
-                            font: FluTextStyle.BodyStrong
+                            font: tokens.bodyStrong
                         }
                         FluText {
                             text: session !== null ? session.videoDisplayKind : ""
-                            font: FluTextStyle.Body
+                            font: tokens.body
                         }
                     }
 
@@ -191,7 +191,7 @@ Item {
                         visible: session.sources.length > 1
                         FluText {
                             text: qsTr("版本")
-                            font: FluTextStyle.BodyStrong
+                            font: tokens.bodyStrong
                         }
                         Repeater {
                             model: session.sources
@@ -235,7 +235,7 @@ Item {
                                             text: modelData.detail
                                             visible: text !== ""
                                             elide: Text.ElideRight
-                                            font: FluTextStyle.Caption
+                                            font: tokens.caption
                                             color: FluTheme.fontSecondaryColor
                                         }
                                     }
@@ -266,7 +266,7 @@ Item {
                         visible: root.tracks && root.tracks.audioTracks.count > 0
                         FluText {
                             text: qsTr("音轨")
-                            font: FluTextStyle.BodyStrong
+                            font: tokens.bodyStrong
                         }
                         Repeater {
                             model: root.tracks ? root.tracks.audioTracks : null
@@ -293,7 +293,7 @@ Item {
                         spacing: 8
                         FluText {
                             text: qsTr("字幕")
-                            font: FluTextStyle.BodyStrong
+                            font: tokens.bodyStrong
                         }
                         Repeater {
                             model: root.tracks ? root.tracks.subtitleTracks : null
@@ -319,7 +319,7 @@ Item {
                             && root.tracks.secondarySubtitleTracks.count > 1
                         FluText {
                             text: qsTr("次字幕")
-                            font: FluTextStyle.BodyStrong
+                            font: tokens.bodyStrong
                         }
                         Repeater {
                             model: root.tracks
@@ -349,7 +349,7 @@ Item {
                         spacing: 8
                         FluText {
                             text: qsTr("字幕")
-                            font: FluTextStyle.BodyStrong
+                            font: tokens.bodyStrong
                             visible: !(root.tracks && root.tracks.audioTracks.count > 0)
                         }
                         Flow {

@@ -2374,6 +2374,31 @@ class _AboutSettingsState extends State<_AboutSettings> {
                     Chip(label: Text('Emby API')),
                   ],
                 ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: 460,
+                  child: Column(
+                    children: [
+                      Text(
+                        l10n.aboutFontCredit,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: SealType.caption,
+                          color: context.seal.textSecondary,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => launchUrl(
+                          Uri.parse('https://hyperos.mi.com/font/zh/download/'),
+                        ),
+                        child: Text(
+                          l10n.aboutFontLicenseLink,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 28),
                 const _UpdateCheckRow(),
               ],

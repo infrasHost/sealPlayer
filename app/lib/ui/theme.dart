@@ -2,6 +2,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'seal_fonts.dart';
+
 /// Dark palette constants. Widgets should read colours through
 /// `context.seal` (a [SealPalette]) so the light theme can swap them; these
 /// statics remain for the dark [SealPalette] and for `const` fallbacks.
@@ -297,8 +299,8 @@ ThemeData buildSealTheme({
     scaffoldBackgroundColor: seal.background,
     canvasColor: seal.background,
     dividerColor: seal.divider,
-    fontFamily: 'Segoe UI Variable',
-    fontFamilyFallback: const ['Microsoft YaHei UI', 'Segoe UI', 'sans-serif'],
+    fontFamily: SealFont.primary,
+    fontFamilyFallback: SealFont.fallbacks,
     visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
     focusColor: seal.accent.withValues(alpha: 0.22),
     extensions: [seal],

@@ -87,7 +87,7 @@ Item {
                 FluText {
                     text: root.page === 0 ? qsTr("搜索弹幕")
                         : (root.page === 1 ? qsTr("选择剧集") : qsTr("匹配结果"))
-                    font: FluTextStyle.Title
+                    font: tokens.title
                     Layout.fillWidth: true
                 }
                 IconButton {
@@ -127,7 +127,7 @@ Item {
                          && root.page !== 2
                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                 color: FluTheme.fontSecondaryColor
-                font: FluTextStyle.Caption
+                font: tokens.caption
                 text: qsTr("尚未配置弹幕接口凭据，请在「弹幕」设置中填写 AppId 与 AppSecret。")
             }
 
@@ -223,7 +223,7 @@ Item {
                             FluText {
                                 Layout.fillWidth: true
                                 text: modelData.animeTitle
-                                font: FluTextStyle.BodyStrong
+                                font: tokens.bodyStrong
                                 elide: Text.ElideRight
                             }
                             RowLayout {
@@ -231,14 +231,14 @@ Item {
                                 spacing: 8
                                 FluText {
                                     text: modelData.typeDescription
-                                    font: FluTextStyle.Caption
+                                    font: tokens.caption
                                     color: FluTheme.fontSecondaryColor
                                 }
                                 FluText {
                                     text: qsTr("共 %1 集")
                                           .arg(String(modelData.episodeCount !== undefined
                                                      ? modelData.episodeCount : 0))
-                                    font: FluTextStyle.Caption
+                                    font: tokens.caption
                                     color: FluTheme.fontSecondaryColor
                                 }
                             }
@@ -283,7 +283,7 @@ Item {
                             text: modelData.episodeTitle !== ""
                                   ? modelData.episodeTitle
                                   : modelData.episodeNumber
-                            font: FluTextStyle.Body
+                            font: tokens.body
                             elide: Text.ElideRight
                         }
                     }
@@ -324,13 +324,13 @@ Item {
                             FluText {
                                 Layout.fillWidth: true
                                 text: modelData.animeTitle
-                                font: FluTextStyle.BodyStrong
+                                font: tokens.bodyStrong
                                 elide: Text.ElideRight
                             }
                             FluText {
                                 Layout.fillWidth: true
                                 text: modelData.episodeTitle
-                                font: FluTextStyle.Caption
+                                font: tokens.caption
                                 color: FluTheme.fontSecondaryColor
                                 elide: Text.ElideRight
                             }

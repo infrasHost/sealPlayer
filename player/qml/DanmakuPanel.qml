@@ -72,7 +72,7 @@ Item {
                 Layout.fillWidth: true
                 FluText {
                     text: qsTr("弹幕")
-                    font: FluTextStyle.Title
+                    font: tokens.title
                     Layout.fillWidth: true
                 }
                 IconButton {
@@ -91,7 +91,7 @@ Item {
                 visible: root.manager && root.manager.commentCount > 0
                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                 color: FluTheme.fontSecondaryColor
-                font: FluTextStyle.Caption
+                font: tokens.caption
                 // QML's String.arg() takes one argument at a time.
                 text: qsTr("已加载 %1 条弹幕 · %2")
                       .arg(String(root.manager ? root.manager.commentCount : 0))
@@ -118,7 +118,7 @@ Item {
                         Layout.fillWidth: true
                         FluText {
                             text: qsTr("显示弹幕")
-                            font: FluTextStyle.BodyStrong
+                            font: tokens.bodyStrong
                             Layout.fillWidth: true
                         }
                         FluToggleSwitch {
@@ -208,7 +208,7 @@ Item {
                         Layout.fillWidth: true
                         FluText {
                             text: qsTr("粗体")
-                            font: FluTextStyle.BodyStrong
+                            font: tokens.bodyStrong
                             Layout.fillWidth: true
                         }
                         FluToggleSwitch {
@@ -222,7 +222,7 @@ Item {
                         Layout.fillWidth: true
                         FluText {
                             text: qsTr("合并重复弹幕")
-                            font: FluTextStyle.BodyStrong
+                            font: tokens.bodyStrong
                             Layout.fillWidth: true
                         }
                         FluToggleSwitch {
@@ -238,7 +238,7 @@ Item {
                         spacing: 6
                         FluText {
                             text: qsTr("弹幕简繁体转换")
-                            font: FluTextStyle.BodyStrong
+                            font: tokens.bodyStrong
                         }
                         FluComboBox {
                             Layout.fillWidth: true
@@ -261,12 +261,12 @@ Item {
                         spacing: 6
                         FluText {
                             text: qsTr("弹幕接口")
-                            font: FluTextStyle.BodyStrong
+                            font: tokens.bodyStrong
                         }
                         FluText {
                             Layout.fillWidth: true
                             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                            font: FluTextStyle.Caption
+                            font: tokens.caption
                             color: FluTheme.fontSecondaryColor
                             text: qsTr("dandanplay 需要 AppId 与 AppSecret，请在 dandanplay 开放平台申请后填写；留空时只能使用本地弹幕文件。")
                         }
@@ -383,7 +383,7 @@ Item {
         spacing: 4
         RowLayout {
             Layout.fillWidth: true
-            FluText { text: label; font: FluTextStyle.BodyStrong; Layout.fillWidth: true }
+            FluText { text: label; font: tokens.bodyStrong; Layout.fillWidth: true }
             FluText { text: display; color: FluTheme.fontSecondaryColor }
         }
         FluSlider {

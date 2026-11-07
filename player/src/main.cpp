@@ -12,7 +12,10 @@
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QDebug>
 #include <QDir>
+#include <QFont>
+#include <QFontDatabase>
 #include <QTextStream>
 #include <QLocale>
 #include <QTranslator>
@@ -23,6 +26,82 @@
 using namespace seal;
 
 namespace {
+
+// Primary bundled font family. Must stay in sync with
+// app/lib/ui/seal_fonts.dart (SealFont.primary) and player/qml/DesignTokens.qml;
+// a mismatch anywhere silently falls back to the system font.
+constexpr auto kMiSansFamily = "MiSans VF";
+
+struct BundledFont {
+    const char* file;
+    const char* family;
+};
+
+// Stable file names written by tool/prepare_fonts.py (staged to <exe>/fonts/),
+// paired with the exact families from the font name tables. Note the
+// Traditional Chinese family uses a lower-case 's': "Misans TC VF".
+constexpr BundledFont kBundledFonts[] = {
+    {"MiSansVF.ttf", kMiSansFamily},
+    {"MiSansLatinVF.ttf", "MiSans Latin VF"},
+    {"MiSansTCVF.ttf", "Misans TC VF"},
+};
+
+// Register the three bundled variable fonts from <exe>/fonts/ and verify that
+// DirectWrite exposes their families. Failures are diagnostic-only (never
+// fatal) so the player keeps its system-font fallback. Returns true when all
+// three fonts were accepted by QFontDatabase.
+bool registerBundledFonts() {
+    const QString fontsDir =
+        QDir(QCoreApplication::applicationDirPath())
+            .filePath(QStringLiteral("fonts"));
+    int loaded = 0;
+    int expected = 0;
+    for (const BundledFont& font : kBundledFonts) {
+        ++expected;
+        const QString path =
+            QDir(fontsDir).filePath(QString::fromUtf8(font.file));
+        if (QFontDatabase::addApplicationFont(path) < 0) {
+            qWarning() << "sealPlayer-player: failed to register bundled font"
+                       << path << "(falling back to system fonts)";
+        } else {
+            ++loaded;
+        }
+    }
+
+    // addApplicationFont() reports success for the file, not for a specific
+    // family; a backend/named-instance mismatch would leave the family absent.
+    const QStringList families = QFontDatabase::families();
+    for (const BundledFont& font : kBundledFonts) {
+        if (!families.contains(QString::fromUtf8(font.family))) {
+            qWarning() << "sealPlayer-player: bundled font family not found"
+                       << font.family;
+        }
+    }
+    return loaded == expected;
+}
+
+// Single entry point: opt-out -> register/verify -> set the default font.
+// Must run before engine.load() so QML sees the families on first read.
+void configureBundledFonts() {
+    // SEALPLAYER_USE_BUNDLED_FONTS=0 is the one-switch rollback (e.g. font
+    // licence revoked or validation failed): skip registration and the default
+    // font change, falling back entirely to system fonts. Enabled by default.
+    if (qEnvironmentVariableIsSet("SEALPLAYER_USE_BUNDLED_FONTS") &&
+        qEnvironmentVariable("SEALPLAYER_USE_BUNDLED_FONTS") ==
+            QByteArrayLiteral("0")) {
+        return;
+    }
+    if (!registerBundledFonts()) {
+        qWarning() << "sealPlayer-player: not all bundled MiSans VF fonts "
+                      "loaded; Qt will fall back to system fonts";
+    }
+    // A Qt 6 Window/Item has no font property, and a QML Text without an
+    // explicit family inherits QGuiApplication::font(). This is what gives
+    // DanmakuItem.qml (which only sets pixelSize/bold) the bundled face.
+    // FluentUI's own controls are re-pointed from QML in Main.qml: that plugin
+    // is loaded dynamically and cannot be linked into this executable.
+    QGuiApplication::setFont(QFont(QString::fromUtf8(kMiSansFamily)));
+}
 
 // Print a fatal reason to stderr and return a non-zero exit code.
 int fail(const QString& reason) {
@@ -45,6 +124,14 @@ int main(int argc, char* argv[]) {
     // it explicitly so Windows does not auto-select QtQuick.Controls.Windows
     // and turn an optional native style module into a package dependency.
     qputenv("QT_QUICK_CONTROLS_STYLE", QByteArrayLiteral("Basic"));
+#ifdef Q_OS_WIN
+    // Windows' default GDI font backend cannot address variable font axes.
+    // Use DirectWrite so Qt can select the bundled MiSans VF named instances.
+    // This only affects the player child process: it does not change the
+    // Flutter host shell, nor mpv subtitles (mpv renders those via libass).
+    qputenv("QT_QPA_PLATFORM",
+            QByteArrayLiteral("windows:fontengine=directwrite"));
+#endif
     // QWindowKit's frameless effects (and a clean rounded window) need an alpha
     // channel on the surface.
     QQuickWindow::setDefaultAlphaBuffer(true);
@@ -130,6 +217,11 @@ int main(int argc, char* argv[]) {
     if (!parser.value(danmakuFileOpt).isEmpty()) {
         session->setDanmakuFile(parser.value(danmakuFileOpt));
     }
+
+    // --- bundled MiSans VF fonts -------------------------------------------
+    // Register before the QML engine is created so QML sees the families on
+    // first read. SEALPLAYER_USE_BUNDLED_FONTS=0 disables all of it.
+    configureBundledFonts();
 
     // --- QML engine ---------------------------------------------------------
     // MpvPlayer is a QQuickFramebufferObject and must be instantiated inside

@@ -54,3 +54,14 @@ flutter:
     # The reporter script is injected into the player process at launch.
     - ../player/scripts/reporter.lua
     - windows/runner/resources/app_icon.ico
+    - assets/fonts/NOTICE.txt
+  fonts:
+    - family: MiSans VF
+      fonts:
+        - asset: assets/fonts/MiSansVF.ttf
+    - family: MiSans Latin VF
+      fonts:
+        - asset: assets/fonts/MiSansLatinVF.ttf
+    - family: Misans TC VF
+      fonts:
+        - asset: assets/fonts/MiSansTCVF.ttf

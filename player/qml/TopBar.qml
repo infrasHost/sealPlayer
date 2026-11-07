@@ -12,6 +12,8 @@ import FluentUI
 Item {
     id: root
 
+    DesignTokens { id: tokens }
+
     // The QWindowKit WindowAgent (already set up on the window by Main.qml).
     property var windowAgent
     // Title shown in the centre.
@@ -68,7 +70,7 @@ Item {
             Layout.alignment: Qt.AlignVCenter
             text: root.mediaTitle
             color: Qt.rgba(1, 1, 1, 0.95)
-            font: FluTextStyle.BodyStrong
+            font: tokens.bodyStrong
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
         }

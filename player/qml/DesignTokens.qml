@@ -24,4 +24,13 @@ QtObject {
     readonly property color scrimColor: "black"
     readonly property int panelSlideDuration: 220
     readonly property int chromeDuration: 200
+
+    // Typography. Sizes mirror FluentUI's FluTextStyle so switching the family
+    // introduces no visual jump; SealType in app/lib/ui/theme.dart is the
+    // semantic counterpart on the shell side.
+    readonly property string fontFamily: "MiSans VF"
+    readonly property font caption: Qt.font({ family: fontFamily, pixelSize: 12 })
+    readonly property font body: Qt.font({ family: fontFamily, pixelSize: 13 })
+    readonly property font bodyStrong: Qt.font({ family: fontFamily, pixelSize: 13, weight: Font.DemiBold })
+    readonly property font title: Qt.font({ family: fontFamily, pixelSize: 28, weight: Font.DemiBold })
 }

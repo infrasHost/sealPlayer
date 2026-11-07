@@ -8,6 +8,8 @@ import FluentUI
 Item {
     id: root
 
+    DesignTokens { id: tokens }
+
     // Driven by Main.qml from the MpvPlayer state.
     property bool active: false
     property string label: qsTr("正在加载…")
@@ -36,7 +38,7 @@ Item {
             Layout.alignment: Qt.AlignHCenter
             text: root.label
             color: "white"
-            font: FluTextStyle.Body
+            font: tokens.body
         }
     }
 }

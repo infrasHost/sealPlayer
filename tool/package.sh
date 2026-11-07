@@ -46,6 +46,15 @@ echo " sealPlayer packaging -> $DIST"
 echo " version: v$VERSION · $GIT_COMMIT"
 echo "=========================================="
 
+# --- 0. Prepare bundled MiSans VF fonts -----------------------------------
+# The official zips live in "MiSans Global _ALL/" and are never committed.
+# pubspec.yaml references the extracted files, so this must run before both
+# the Flutter build and the player build. A missing/invalid archive is fatal
+# (fail loud instead of silently shipping a system-font build).
+echo "=== [0/5] Prepare bundled fonts ==="
+cd "$ROOT"
+python tool/prepare_fonts.py
+
 # --- 1. Build and test the Qt/libmpv player (Release) ---------------------
 echo "=== [1/5] Configure + build player ==="
 "$CMAKE" -S "$ROOT/player" -B "$ROOT/player/build" \
@@ -91,6 +100,15 @@ if [ ! -f "$DIST/player/sealPlayer-player.exe" ]; then
   mkdir -p "$DIST/player"
   cp -r "$PLAYER_OUT"/. "$DIST/player/"
 fi
+# The Qt player loads the bundled MiSans VF fonts from <exe>/fonts/. The shell
+# gets its own copies via data/flutter_assets (declared in pubspec.yaml), so
+# stage a second set for the child process. Both are produced by [0/5].
+mkdir -p "$DIST/player/fonts"
+cp "$ROOT/app/assets/fonts/MiSansVF.ttf" \
+   "$ROOT/app/assets/fonts/MiSansLatinVF.ttf" \
+   "$ROOT/app/assets/fonts/MiSansTCVF.ttf" \
+   "$ROOT/app/assets/fonts/NOTICE.txt" \
+   "$DIST/player/fonts/"
 # Drop debug artifacts we don't ship.
 find "$DIST" -name '*.pdb' -delete 2>/dev/null || true
 find "$DIST" -name '*.exp' -delete 2>/dev/null || true
@@ -123,6 +141,19 @@ check "player/QWKCore.dll"
 check "player/QWKQuick.dll"
 check "player/Qt6Widgets.dll"
 check "player/qml/FluentUI/fluentuiplugin.dll"
+# Bundled MiSans VF fonts for the player subprocess.
+check "player/fonts/MiSansVF.ttf"
+check "player/fonts/MiSansLatinVF.ttf"
+check "player/fonts/MiSansTCVF.ttf"
+check "player/fonts/NOTICE.txt"
+# The shell's font assets are staged by Flutter itself; verify by name rather
+# than by a hard-coded path, which the toolchain is free to change.
+FONT_COUNT=$(find "$DIST/data/flutter_assets" -type f -name 'MiSans*VF.ttf' 2>/dev/null | wc -l)
+if [ "$FONT_COUNT" -ne 3 ]; then
+  echo "FATAL: expected 3 bundled MiSans VF fonts in data/flutter_assets, found $FONT_COUNT"
+  exit 1
+fi
+echo "OK   data/flutter_assets bundled fonts (3)"
 # Reverse check: the Flutter CMake install step (and the fallback copy above)
 # must not leak any test executable into the distributable. Fail hard if one
 # slips through, so a broken exclusion rule can't silently ship test binaries.
