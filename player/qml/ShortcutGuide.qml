@@ -9,6 +9,8 @@ Item {
 
     property bool open: false
 
+    DesignTokens { id: tokens }
+
     anchors.fill: parent
     visible: open
     z: 60
@@ -33,7 +35,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "black"
+        color: tokens.scrimColor
         opacity: 0.45
         MouseArea {
             anchors.fill: parent
@@ -45,9 +47,9 @@ Item {
         anchors.centerIn: parent
         width: Math.min(440, parent.width - 40)
         height: Math.min(content.implicitHeight + 40, parent.height - 40)
-        radius: 10
-        color: FluTheme.dark ? Qt.rgba(0.13, 0.13, 0.13, 0.98)
-                             : Qt.rgba(0.97, 0.97, 0.97, 0.98)
+        radius: tokens.radiusDialog
+        // Player is intentionally always dark; see docs/protocol.md.
+        color: tokens.panelColor
         border.width: 1
         border.color: FluTheme.dividerColor
         MouseArea { anchors.fill: parent }
@@ -68,6 +70,7 @@ Item {
                 IconButton {
                     iconSource: FluentIcons.ChromeClose
                     iconSize: 14
+                    tip: qsTr("关闭")
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
                     onClicked: root.open = false
@@ -106,9 +109,9 @@ Item {
                                 Rectangle {
                                     implicitWidth: Math.max(keyLabel.implicitWidth + 20, 84)
                                     implicitHeight: 30
-                                    radius: 6
-                                    color: FluTheme.dark ? Qt.rgba(1, 1, 1, 0.06)
-                                                         : Qt.rgba(0, 0, 0, 0.03)
+                                    radius: tokens.radiusChip
+                                    // Player is intentionally always dark; see docs/protocol.md.
+                                    color: Qt.rgba(1, 1, 1, 0.06)
                                     border.width: 1
                                     border.color: FluTheme.dividerColor
                                     FluText {

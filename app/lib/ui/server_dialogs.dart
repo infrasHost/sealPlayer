@@ -182,7 +182,7 @@ class _ServerLoginDialogState extends State<_ServerLoginDialog> {
                                   : l10n.addServerDescription,
                               style: TextStyle(
                                 color: context.seal.textSecondary,
-                                fontSize: 13,
+                                fontSize: SealType.body,
                               ),
                             ),
                           ],
@@ -273,7 +273,7 @@ class _ServerLoginDialogState extends State<_ServerLoginDialog> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: context.seal.warning,
-                        fontSize: 12,
+                        fontSize: SealType.label,
                       ),
                     ),
                   ],
@@ -475,7 +475,7 @@ class _EditServerDialogState extends State<_EditServerDialog> {
             ),
             Text(
               l10n.serverRoutesDescription,
-              style: TextStyle(color: context.seal.textSecondary, fontSize: 12),
+              style: TextStyle(color: context.seal.textSecondary, fontSize: SealType.label),
             ),
             for (var i = 0; i < _routes.length; i++) ...[
               const SizedBox(height: SealSpace.sm),

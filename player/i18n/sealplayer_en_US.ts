@@ -143,6 +143,31 @@
         <source>播放设置</source>
         <translation>Playback settings</translation>
     </message>
+    <message>
+        <location filename="../qml/ControlBar.qml" line="176"/>
+        <source>快退</source>
+        <translation>Rewind</translation>
+    </message>
+    <message>
+        <location filename="../qml/ControlBar.qml" line="208"/>
+        <source>快进</source>
+        <translation>Fast forward</translation>
+    </message>
+    <message>
+        <location filename="../qml/ControlBar.qml" line="227"/>
+        <source>静音</source>
+        <translation>Mute</translation>
+    </message>
+    <message>
+        <location filename="../qml/ControlBar.qml" line="292"/>
+        <source>字幕轨道</source>
+        <translation>Subtitle track</translation>
+    </message>
+    <message>
+        <location filename="../qml/ControlBar.qml" line="329"/>
+        <source>更多</source>
+        <translation>More</translation>
+    </message>
 </context>
 <context>
     <name>DanmakuPanel</name>
@@ -288,6 +313,11 @@
         <source>所有文件 (*)</source>
         <translation>All files (*)</translation>
     </message>
+    <message>
+        <location filename="../qml/DanmakuPanel.qml" line="81"/>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
 </context>
 <context>
     <name>DanmakuSearchPanel</name>
@@ -348,6 +378,14 @@
     </message>
 </context>
 <context>
+    <name>IconButton</name>
+    <message>
+        <location filename="../qml/IconButton.qml" line="36"/>
+        <source>（已禁用）</source>
+        <translation> (disabled)</translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <location filename="../qml/Main.qml" line="19"/>
@@ -388,6 +426,26 @@
         <location filename="../qml/Main.qml" line="320"/>
         <source>正在缓冲…</source>
         <translation>Buffering…</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="401"/>
+        <source>请重试，或返回主程序重新打开本片。</source>
+        <translation>Please retry, or reopen this title from the main app.</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="408"/>
+        <source>请在「在线搜索字幕」中重试，或检查网络与 API 配置。</source>
+        <translation>Retry from online subtitle search, or check your network and API settings.</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="418"/>
+        <source>请在「弹幕」面板中重试，或检查接口凭据。</source>
+        <translation>Retry from the danmaku panel, or check the API credentials.</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="431"/>
+        <source>请重试截图，或检查保存目录权限。</source>
+        <translation>Retry the screenshot, or check the save folder permissions.</translation>
     </message>
 </context>
 <context>
@@ -535,6 +593,11 @@
         <source>下载所选</source>
         <translation>Download selected</translation>
     </message>
+    <message>
+        <location filename="../qml/OnlineSubtitlePanel.qml" line="126"/>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
 </context>
 <context>
     <name>PlaylistPanel</name>
@@ -542,6 +605,16 @@
         <location filename="../qml/PlaylistPanel.qml" line="64"/>
         <source>剧集</source>
         <translation>Episodes</translation>
+    </message>
+    <message>
+        <location filename="../qml/PlaylistPanel.qml" line="81"/>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <location filename="../qml/PlaylistPanel.qml" line="175"/>
+        <source>正在播放</source>
+        <translation>Now playing</translation>
     </message>
 </context>
 <context>
@@ -629,6 +702,11 @@
     <message>
         <source>字幕延迟</source>
         <translation type="vanished">Subtitle delay</translation>
+    </message>
+    <message>
+        <location filename="../qml/SettingsPanel.qml" line="93"/>
+        <source>关闭</source>
+        <translation>Close</translation>
     </message>
 </context>
 <context>
@@ -725,6 +803,11 @@
         <source>快捷键</source>
         <translation>Shortcuts</translation>
     </message>
+    <message>
+        <location filename="../qml/ShortcutGuide.qml" line="73"/>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
 </context>
 <context>
     <name>SkipButton</name>
@@ -810,6 +893,36 @@
         <location filename="../qml/SkipSettingsPanel.qml" line="228"/>
         <source>用当前位置</source>
         <translation>Use current position</translation>
+    </message>
+    <message>
+        <location filename="../qml/SkipSettingsPanel.qml" line="160"/>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <location filename="../qml/SkipSettingsPanel.qml" line="258"/>
+        <source>确定清除？</source>
+        <translation>Clear settings?</translation>
+    </message>
+    <message>
+        <location filename="../qml/SkipSettingsPanel.qml" line="263"/>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <location filename="../qml/SkipSettingsPanel.qml" line="267"/>
+        <source>确定</source>
+        <translation>Confirm</translation>
+    </message>
+    <message>
+        <location filename="../qml/SkipSettingsPanel.qml" line="278"/>
+        <source>已清除本剧设置</source>
+        <translation>Settings cleared</translation>
+    </message>
+    <message>
+        <location filename="../qml/SkipSettingsPanel.qml" line="284"/>
+        <source>撤销</source>
+        <translation>Undo</translation>
     </message>
 </context>
 <context>
@@ -903,6 +1016,11 @@
         <location filename="../qml/SubtitleStylePanel.qml" line="245"/>
         <source>完成</source>
         <translation>Done</translation>
+    </message>
+    <message>
+        <location filename="../qml/SubtitleStylePanel.qml" line="109"/>
+        <source>关闭</source>
+        <translation>Close</translation>
     </message>
 </context>
 <context>

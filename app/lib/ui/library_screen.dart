@@ -14,6 +14,7 @@ import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
 import 'theme.dart';
 import 'widgets/adaptive_horizontal_scroller.dart';
+import 'widgets/adaptive_state_view.dart';
 import 'widgets/media_image.dart';
 import 'widgets/page_header.dart';
 import 'widgets/scoped_media_grid.dart';
@@ -684,13 +685,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (_views.isEmpty || session == null) {
-            return Center(
-              child: Text(
-                _error == null
-                    ? l10n.noLibraries
-                    : '${l10n.loadingFailed}: $_error',
-                style: TextStyle(color: context.seal.textSecondary),
-              ),
+            return AdaptiveStateView(
+              icon: _error == null
+                  ? Icons.video_library_outlined
+                  : Icons.cloud_off_outlined,
+              title: _error == null ? l10n.noLibraries : l10n.errorTitle,
+              message: _error == null ? null : l10n.errorGeneric,
+              actionLabel: l10n.retry,
+              onAction: _refresh,
+              details: _error?.toString(),
+              detailsLabel: l10n.errorDetails,
             );
           }
           return Column(
@@ -777,17 +781,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget _body(AppLocalizations l10n, EmbyClient? client) {
     if (_isFacetRoot) {
       if (_facetsLoading && _facets.isEmpty) {
-        return const Center(child: CircularProgressIndicator());
+        return const MediaGridSkeleton();
       }
       if (_error != null && _facets.isEmpty) {
-        return _ErrorMessage(error: _error!);
+        return _ErrorMessage(error: _error!, onRetry: _refresh);
       }
       if (_facets.isEmpty) {
-        return Center(
-          child: Text(
-            l10n.noContent,
-            style: TextStyle(color: context.seal.textSecondary),
-          ),
+        return AdaptiveStateView(
+          icon: Icons.category_outlined,
+          title: l10n.noContent,
+          actionLabel: l10n.retry,
+          onAction: _refresh,
         );
       }
       return _FacetGrid(
@@ -800,10 +804,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
       );
     }
     if (_loading && _items.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const MediaGridSkeleton();
     }
     if (_error != null && _items.isEmpty) {
-      return _ErrorMessage(error: _error!);
+      return _ErrorMessage(error: _error!, onRetry: _refresh);
     }
     return Stack(
       children: [
@@ -812,6 +816,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
           items: _items,
           showServerBadge: false,
           posterWidth: _posterWidth,
+          empty: _filters.hasActive
+              ? AdaptiveStateView(
+                  icon: Icons.filter_alt_off_outlined,
+                  title: l10n.noContent,
+                  actionLabel: l10n.emptyClearFilters,
+                  onAction: () =>
+                      _applyFilter(const _LibraryFilterState()),
+                )
+              : null,
         ),
         if (_loadingMore)
           const Positioned(
@@ -862,6 +875,7 @@ class _LibraryTabs extends StatelessWidget {
             return InkWell(
               key: ValueKey('library-tab-${tab.$1.name}'),
               onTap: () => onSelected(tab.$1),
+              hoverColor: context.seal.surfaceHover,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Column(
@@ -873,13 +887,14 @@ class _LibraryTabs extends StatelessWidget {
                         color: active
                             ? context.seal.textPrimary
                             : context.seal.textSecondary,
-                        fontSize: 15,
+                        fontSize: SealType.button,
                         fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                       ),
                     ),
                     const SizedBox(height: 12),
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 150),
+                      curve: Curves.easeOutCubic,
                       width: active ? 30 : 0,
                       height: 3,
                       decoration: BoxDecoration(
@@ -960,14 +975,14 @@ class _LibraryToolbar extends StatelessWidget {
                 const SizedBox(width: 9),
                 Text(
                   _sortLabel(l10n, sort),
-                  style: const TextStyle(fontSize: 15),
+                  style: const TextStyle(fontSize: SealType.button),
                 ),
                 const SizedBox(width: 7),
                 Text(
                   ascending ? '↑' : '↓',
                   style: TextStyle(
                     color: context.seal.textSecondary,
-                    fontSize: 18,
+                    fontSize: SealType.section,
                   ),
                 ),
               ],
@@ -994,7 +1009,7 @@ class _LibraryToolbar extends StatelessWidget {
             key: const ValueKey('library-count'),
             style: TextStyle(
               color: context.seal.textPrimary,
-              fontSize: 14,
+              fontSize: SealType.bodyLarge,
             ),
           ),
         ],
@@ -1090,7 +1105,7 @@ class _CategoryCount extends StatelessWidget {
           child: Text(
             '$total ${l10n.items}',
             key: const ValueKey('library-count'),
-            style: const TextStyle(fontSize: 14),
+            style: const TextStyle(fontSize: SealType.bodyLarge),
           ),
         ),
       ),
@@ -1122,7 +1137,7 @@ class _FacetBreadcrumb extends StatelessWidget {
             facet.name,
             style: TextStyle(
               color: context.seal.textSecondary,
-              fontSize: 14,
+              fontSize: SealType.bodyLarge,
             ),
           ),
         ],
@@ -1189,6 +1204,7 @@ class _FacetCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
         onTap: onTap,
+        hoverColor: context.seal.surfaceHover,
         borderRadius: BorderRadius.circular(SealRadius.poster),
         child: Column(
           children: [
@@ -1211,7 +1227,7 @@ class _FacetCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+              style: const TextStyle(fontSize: SealType.button, fontWeight: FontWeight.w500),
             ),
           ],
         ),
@@ -1297,7 +1313,7 @@ class _LibraryFilterDialogState extends State<_LibraryFilterDialog> {
               Text(
                 l10n.filter,
                 style: const TextStyle(
-                  fontSize: 30,
+                  fontSize: SealType.headline,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1337,10 +1353,10 @@ class _LibraryFilterDialogState extends State<_LibraryFilterDialog> {
                             Padding(
                               padding: const EdgeInsets.only(bottom: 16),
                               child: Text(
-                                '${l10n.loadingFailed}: ${snapshot.error}',
+                                l10n.errorGeneric,
                                 style: TextStyle(
                                   color: context.seal.warning,
-                                  fontSize: 12,
+                                  fontSize: SealType.label,
                                 ),
                               ),
                             ),
@@ -1444,7 +1460,7 @@ class _LibraryFilterDialogState extends State<_LibraryFilterDialog> {
                               l10n.staleCacheNotice,
                               style: TextStyle(
                                 color: context.seal.warning,
-                                fontSize: 12,
+                                fontSize: SealType.label,
                               ),
                             ),
                           ],
@@ -1500,18 +1516,22 @@ class _FilterDropdown<T extends Object> extends StatelessWidget {
 }
 
 class _ErrorMessage extends StatelessWidget {
-  const _ErrorMessage({required this.error});
+  const _ErrorMessage({required this.error, required this.onRetry});
 
   final Object error;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Center(
-      child: Text(
-        '${l10n.loadingFailed}: $error',
-        style: TextStyle(color: context.seal.textSecondary),
-      ),
+    return AdaptiveStateView(
+      icon: Icons.cloud_off_outlined,
+      title: l10n.errorTitle,
+      message: l10n.errorGeneric,
+      actionLabel: l10n.retry,
+      onAction: onRetry,
+      details: error.toString(),
+      detailsLabel: l10n.errorDetails,
     );
   }
 }

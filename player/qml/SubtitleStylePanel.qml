@@ -15,19 +15,22 @@ Item {
 
     readonly property var style: session.subtitleStyle
 
+    DesignTokens { id: tokens }
+
     anchors.fill: parent
     visible: open || panel.x < parent.width
     z: 45
 
     onOpenChanged: {
+        // Intentional: closing is the save point for live style edits.
         if (!open && style && style.dirty) style.save()
     }
 
     Rectangle {
         anchors.fill: parent
-        color: "black"
+        color: tokens.scrimColor
         opacity: root.open ? 0.4 : 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         MouseArea {
             anchors.fill: parent
             enabled: root.open
@@ -41,10 +44,10 @@ Item {
         height: parent.height
         anchors.top: parent.top
         x: root.open ? parent.width - width : parent.width
-        color: FluTheme.dark ? Qt.rgba(0.13, 0.13, 0.13, 0.96)
-                             : Qt.rgba(0.96, 0.96, 0.96, 0.96)
+        // Player is intentionally always dark; see docs/protocol.md.
+        color: tokens.panelColor
         Behavior on x {
-            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: tokens.panelSlideDuration; easing.type: Easing.OutCubic }
         }
         MouseArea { anchors.fill: parent }
         Rectangle { width: 1; height: parent.height; color: FluTheme.dividerColor }
@@ -66,8 +69,9 @@ Item {
                 Rectangle {
                     Layout.preferredWidth: 72
                     Layout.preferredHeight: 26
-                    radius: 5
-                    color: FluTheme.dark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(0, 0, 0, 0.05)
+                    radius: tokens.radiusControl
+                    // Player is intentionally always dark; see docs/protocol.md.
+                    color: Qt.rgba(1, 1, 1, 0.05)
                     border.width: 1
                     border.color: FluTheme.dividerColor
                     Row {
@@ -80,9 +84,10 @@ Item {
                                 required property bool modelData
                                 width: 33
                                 height: 20
-                                radius: 4
+                                radius: tokens.radiusControl
+                                // Player is intentionally always dark; see docs/protocol.md.
                                 color: root.primary === modelData
-                                       ? (FluTheme.dark ? Qt.rgba(1, 1, 1, 0.12) : "white")
+                                       ? Qt.rgba(1, 1, 1, 0.12)
                                        : "transparent"
                                 FluText {
                                     anchors.centerIn: parent
@@ -101,6 +106,7 @@ Item {
                 IconButton {
                     iconSource: FluentIcons.ChromeClose
                     iconSize: 14
+                    tip: qsTr("关闭")
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
                     onClicked: root.open = false

@@ -34,6 +34,8 @@ Item {
         ? (manager.provider === providerAssrt ? manager.assrtConfigured : manager.openSubtitlesConfigured)
         : false
 
+    DesignTokens { id: tokens }
+
     anchors.fill: parent
     visible: open || panel.x < parent.width
     z: 46
@@ -82,9 +84,9 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "black"
+        color: tokens.scrimColor
         opacity: root.open ? 0.4 : 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         MouseArea {
             anchors.fill: parent
             enabled: root.open && !root.downloading
@@ -98,10 +100,10 @@ Item {
         height: parent.height
         anchors.top: parent.top
         x: root.open ? parent.width - width : parent.width
-        color: FluTheme.dark ? Qt.rgba(0.13, 0.13, 0.13, 0.96)
-                             : Qt.rgba(0.96, 0.96, 0.96, 0.96)
+        // Player is intentionally always dark; see docs/protocol.md.
+        color: tokens.panelColor
         Behavior on x {
-            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: tokens.panelSlideDuration; easing.type: Easing.OutCubic }
         }
         MouseArea { anchors.fill: parent }
         Rectangle { width: 1; height: parent.height; color: FluTheme.dividerColor }
@@ -121,6 +123,7 @@ Item {
                 IconButton {
                     iconSource: FluentIcons.ChromeClose
                     iconSize: 14
+                    tip: qsTr("关闭")
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
                     enabled: !root.downloading
@@ -172,13 +175,12 @@ Item {
                         delegate: FluButton {
                             readonly property bool selected: root.manager && root.manager.provider === modelData.value
                             text: modelData.text
+                            // Player is intentionally always dark; see docs/protocol.md.
                             normalColor: selected ? FluTheme.primaryColor
-                                                  : (FluTheme.dark ? Qt.rgba(62 / 255, 62 / 255, 62 / 255, 1)
-                                                                   : Qt.rgba(254 / 255, 254 / 255, 254 / 255, 1))
+                                                  : Qt.rgba(62 / 255, 62 / 255, 62 / 255, 1)
                             hoverColor: selected ? FluTheme.primaryColor
-                                                 : (FluTheme.dark ? Qt.rgba(68 / 255, 68 / 255, 68 / 255, 1)
-                                                                  : Qt.rgba(246 / 255, 246 / 255, 246 / 255, 1))
-                            textColor: selected ? (FluTheme.dark ? Qt.rgba(0, 0, 0, 1) : Qt.rgba(1, 1, 1, 1))
+                                                 : Qt.rgba(68 / 255, 68 / 255, 68 / 255, 1)
+                            textColor: selected ? Qt.rgba(0, 0, 0, 1)
                                                 : FluTheme.fontPrimaryColor
                             onClicked: if (root.manager) root.manager.updateProvider(modelData.value)
                         }
@@ -283,10 +285,11 @@ Item {
                     delegate: Rectangle {
                         width: resultList.width
                         height: row.implicitHeight + 20
-                        radius: 6
+                        radius: tokens.radiusChip
+                        // Player is intentionally always dark; see docs/protocol.md.
                         color: rowArea.containsMouse
-                               ? (FluTheme.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
-                               : (FluTheme.dark ? Qt.rgba(1, 1, 1, 0.04) : Qt.rgba(0, 0, 0, 0.03))
+                               ? Qt.rgba(1, 1, 1, 0.08)
+                               : Qt.rgba(1, 1, 1, 0.04)
 
                         RowLayout {
                             id: row
@@ -297,8 +300,9 @@ Item {
                             Rectangle {
                                 Layout.preferredWidth: 48
                                 Layout.preferredHeight: 64
-                                radius: 4
-                                color: FluTheme.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.08)
+                                radius: tokens.radiusControl
+                                // Player is intentionally always dark; see docs/protocol.md.
+                                color: Qt.rgba(1, 1, 1, 0.08)
                                 clip: true
                                 FluIcon {
                                     anchors.centerIn: parent
@@ -493,9 +497,10 @@ Item {
                     delegate: Rectangle {
                         width: fileList.width
                         height: Math.max(fileRow.implicitHeight + 20, 48)
+                        // Player is intentionally always dark; see docs/protocol.md.
                         color: index % 2 === 0
-                               ? (FluTheme.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.035))
-                               : (FluTheme.dark ? Qt.rgba(1, 1, 1, 0.025) : Qt.rgba(0, 0, 0, 0.015))
+                               ? Qt.rgba(1, 1, 1, 0.06)
+                               : Qt.rgba(1, 1, 1, 0.025)
                         RowLayout {
                             id: fileRow
                             anchors.fill: parent

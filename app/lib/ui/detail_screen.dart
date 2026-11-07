@@ -18,8 +18,14 @@ import 'formatters.dart';
 import 'item_list_screen.dart';
 import 'theme.dart';
 import 'widgets/adaptive_horizontal_scroller.dart';
+import 'widgets/adaptive_state_view.dart';
 import 'widgets/media_image.dart';
 import 'widgets/poster_card.dart';
+
+/// Stable tag for the poster shared-element (Hero) transition between the
+/// home, series and detail pages. Keyed by item id so it survives list
+/// reordering and stays unique within a route.
+String posterHeroTag(String itemId) => 'seal-poster-$itemId';
 
 class DetailScreen extends StatefulWidget {
   const DetailScreen({super.key, required this.item, this.serverId});
@@ -201,9 +207,9 @@ class _DetailScreenState extends State<DetailScreen> {
           _prepared = prepared;
           _selection = selection;
         });
-      } catch (error) {
+      } catch (_) {
         if (!mounted) return;
-        _message('${AppLocalizations.of(context).noPlayback}: $error');
+        _message(AppLocalizations.of(context).noPlayback);
         return;
       }
     }
@@ -219,7 +225,7 @@ class _DetailScreenState extends State<DetailScreen> {
         _message(
           result.stderr.isNotEmpty
               ? result.stderr
-              : 'Player exited with code ${result.exitCode}',
+              : AppLocalizations.of(context).errorGeneric,
         );
       }
     } catch (error) {
@@ -255,7 +261,7 @@ class _DetailScreenState extends State<DetailScreen> {
         _message(
           result.stderr.isNotEmpty
               ? result.stderr
-              : 'Player exited with code ${result.exitCode}',
+              : AppLocalizations.of(context).errorGeneric,
         );
       }
       if (mounted) await _load();
@@ -473,11 +479,18 @@ class _DetailHero extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        MediaImage(
-          url: backdrop,
-          headers: client.imageHeaders,
-          alignment: Alignment.topCenter,
-          icon: Icons.landscape_outlined,
+        TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          builder: (context, opacity, child) =>
+              Opacity(opacity: opacity, child: child),
+          child: MediaImage(
+            url: backdrop,
+            headers: client.imageHeaders,
+            alignment: Alignment.topCenter,
+            icon: Icons.landscape_outlined,
+          ),
         ),
         DecoratedBox(
           decoration: BoxDecoration(
@@ -571,6 +584,11 @@ class _DetailBody extends StatelessWidget {
     final source = prepared == null || selection == null
         ? null
         : prepared!.source(selection!.mediaSourceId);
+    // Keep poster Hero tags unique within this route: the main poster and
+    // every recommendation card share one id-based tag namespace.
+    final seen = <String>{item.id};
+    final similarItems = similar.where((e) => seen.add(e.id)).toList();
+    final moreFromItems = moreFrom.where((e) => seen.add(e.id)).toList();
     return Padding(
       padding: const EdgeInsets.fromLTRB(34, 0, 34, 56),
       child: Column(
@@ -629,8 +647,8 @@ class _DetailBody extends StatelessWidget {
                 borderRadius: BorderRadius.circular(SealRadius.card),
               ),
               child: Text(
-                detailError.toString(),
-                style: TextStyle(color: context.seal.warning, fontSize: 12),
+                l10n.errorGeneric,
+                style: TextStyle(color: context.seal.warning, fontSize: SealType.label),
               ),
             ),
           if (item.overview?.isNotEmpty == true) ...[
@@ -642,7 +660,7 @@ class _DetailBody extends StatelessWidget {
                 item.overview!,
                 style: TextStyle(
                   color: context.seal.textSecondary,
-                  fontSize: 14,
+                  fontSize: SealType.bodyLarge,
                   height: 1.68,
                 ),
               ),
@@ -668,7 +686,7 @@ class _DetailBody extends StatelessWidget {
               onTap: onPerson,
             ),
           ],
-          if (similar.isNotEmpty) ...[
+          if (similarItems.isNotEmpty) ...[
             const SizedBox(height: 30),
             _SectionTitle(l10n.similar),
             const SizedBox(height: 12),
@@ -678,21 +696,27 @@ class _DetailBody extends StatelessWidget {
                 builder: (context, controller) => ListView.separated(
                   controller: controller,
                   scrollDirection: Axis.horizontal,
-                  itemCount: similar.length,
+                  itemCount: similarItems.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 14),
                   itemBuilder: (context, index) => SizedBox(
                     width: 132,
-                    child: PosterCard(
-                      item: similar[index],
-                      client: client,
-                      onTap: () => onSimilar(similar[index]),
+                    child: Hero(
+                      tag: posterHeroTag(similarItems[index].id),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: PosterCard(
+                          item: similarItems[index],
+                          client: client,
+                          onTap: () => onSimilar(similarItems[index]),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
           ],
-          if (moreFrom.isNotEmpty) ...[
+          if (moreFromItems.isNotEmpty) ...[
             const SizedBox(height: 30),
             _SectionTitle(l10n.moreFrom(moreFromLabel)),
             const SizedBox(height: 12),
@@ -702,15 +726,21 @@ class _DetailBody extends StatelessWidget {
                 builder: (context, controller) => ListView.separated(
                   controller: controller,
                   scrollDirection: Axis.horizontal,
-                  itemCount: moreFrom.length,
+                  itemCount: moreFromItems.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 14),
                   itemBuilder: (context, index) => SizedBox(
                     width: 132,
-                    child: PosterCard(
-                      key: ValueKey('more-from-${moreFrom[index].id}'),
-                      item: moreFrom[index],
-                      client: client,
-                      onTap: () => onSimilar(moreFrom[index]),
+                    child: Hero(
+                      tag: posterHeroTag(moreFromItems[index].id),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: PosterCard(
+                          key: ValueKey('more-from-${moreFromItems[index].id}'),
+                          item: moreFromItems[index],
+                          client: client,
+                          onTap: () => onSimilar(moreFromItems[index]),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -764,22 +794,27 @@ class _Poster extends StatelessWidget {
   final EmbyClient client;
 
   @override
-  Widget build(BuildContext context) => Container(
-        key: const ValueKey('detail-poster'),
-        width: 190,
-        height: 285,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(SealRadius.poster),
-          boxShadow: const [
-            BoxShadow(
-                color: Colors.black54, blurRadius: 24, offset: Offset(0, 8)),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(SealRadius.poster),
-          child: MediaImage(
-            url: client.primaryImageUrl(item, maxHeight: 680),
-            headers: client.imageHeaders,
+  Widget build(BuildContext context) => Hero(
+        tag: posterHeroTag(item.id),
+        child: Container(
+          key: const ValueKey('detail-poster'),
+          width: 190,
+          height: 285,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(SealRadius.poster),
+            boxShadow: const [
+              BoxShadow(
+                  color: Colors.black54,
+                  blurRadius: 24,
+                  offset: Offset(0, 8)),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(SealRadius.poster),
+            child: MediaImage(
+              url: client.primaryImageUrl(item, maxHeight: 680),
+              headers: client.imageHeaders,
+            ),
           ),
         ),
       );
@@ -844,7 +879,7 @@ class _Summary extends StatelessWidget {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: compactTitle ? 24 : 32,
+            fontSize: compactTitle ? SealType.title : 32,
             height: compactTitle ? 1.05 : 1.08,
             fontWeight: FontWeight.w700,
             letterSpacing: -.5,
@@ -856,7 +891,7 @@ class _Summary extends StatelessWidget {
             item.taglines.first,
             style: TextStyle(
               color: context.seal.textSecondary,
-              fontSize: 14,
+              fontSize: SealType.bodyLarge,
               fontStyle: FontStyle.italic,
             ),
           ),
@@ -1118,7 +1153,7 @@ class _SelectionMenu<T> extends StatelessWidget {
                 '$label · ${selected.isEmpty ? '' : selected.first.value}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12),
+                style: const TextStyle(fontSize: SealType.label),
               ),
             ),
             const SizedBox(width: 5),
@@ -1159,7 +1194,7 @@ class _MetaLine extends StatelessWidget {
           RatingBadge(rating: item.communityRating!),
         Text(
           parts.join('  ·  '),
-          style: TextStyle(color: context.seal.textSecondary, fontSize: 13),
+          style: TextStyle(color: context.seal.textSecondary, fontSize: SealType.body),
         ),
       ],
     );
@@ -1238,7 +1273,7 @@ class _ChapterRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: SealType.label,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -1246,7 +1281,7 @@ class _ChapterRow extends StatelessWidget {
                       formatRuntime(l10n, chapter.startPositionTicks),
                       style: TextStyle(
                         color: context.seal.textFaint,
-                        fontSize: 10,
+                        fontSize: SealType.micro,
                       ),
                     ),
                   ],
@@ -1314,7 +1349,7 @@ class _PeopleRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                            fontSize: 11, fontWeight: FontWeight.w500),
+                            fontSize: SealType.caption, fontWeight: FontWeight.w500),
                       ),
                       if (person.role?.isNotEmpty == true)
                         Text(
@@ -1323,7 +1358,7 @@ class _PeopleRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                              color: context.seal.textFaint, fontSize: 10),
+                              color: context.seal.textFaint, fontSize: SealType.micro),
                         ),
                     ],
                   ),
@@ -1394,7 +1429,7 @@ class _MediaInfo extends StatelessWidget {
               children: [
                 Text(
                   value.$1,
-                  style: TextStyle(color: context.seal.textFaint, fontSize: 10),
+                  style: TextStyle(color: context.seal.textFaint, fontSize: SealType.micro),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -1402,7 +1437,7 @@ class _MediaInfo extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w500),
+                      fontSize: SealType.label, fontWeight: FontWeight.w500),
                 ),
               ],
             ),
@@ -1419,7 +1454,7 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
         text,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        style: const TextStyle(fontSize: SealType.section, fontWeight: FontWeight.w700),
       );
 }
 
@@ -1428,16 +1463,19 @@ class _Unavailable extends StatelessWidget {
   final Object? error;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(),
-        body: Center(
-          child: Text(
-            '${AppLocalizations.of(context).loadingFailed}\n${error ?? ''}',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: context.seal.textSecondary),
-          ),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Scaffold(
+      appBar: AppBar(),
+      body: AdaptiveStateView(
+        icon: Icons.error_outline,
+        title: l10n.errorTitle,
+        message: l10n.errorGeneric,
+        details: error?.toString(),
+        detailsLabel: l10n.errorDetails,
+      ),
+    );
+  }
 }
 
 String _formatBytes(int bytes) {
@@ -1485,7 +1523,7 @@ class _ProgressDialogState extends State<_ProgressDialog> {
             Text(
               '${_percent.round()}% · ${formatRuntime(l10n, ticks)}',
               key: const ValueKey('progress-readout'),
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: SealType.sectionCompact, fontWeight: FontWeight.w600),
             ),
             Slider(
               key: const ValueKey('progress-slider'),

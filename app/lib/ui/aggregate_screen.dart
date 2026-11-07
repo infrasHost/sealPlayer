@@ -8,8 +8,10 @@ import '../app/server_profile.dart';
 import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
 import 'library_screen.dart';
+import 'server_dialogs.dart';
 import 'theme.dart';
 import 'widgets/adaptive_horizontal_scroller.dart';
+import 'widgets/adaptive_state_view.dart';
 import 'widgets/media_image.dart';
 import 'widgets/page_header.dart';
 
@@ -158,18 +160,23 @@ class _AggregateScreenState extends State<AggregateScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     if (snapshot.hasError && snapshot.data == null) {
-      return _AggregateEmpty(
+      return AdaptiveStateView(
         icon: Icons.cloud_off_outlined,
-        message: '${l10n.loadingFailed}: ${snapshot.error}',
-        onRetry: _refresh,
+        title: l10n.errorTitle,
+        message: l10n.errorGeneric,
+        actionLabel: l10n.retry,
+        onAction: _refresh,
+        details: snapshot.error.toString(),
+        detailsLabel: l10n.errorDetails,
       );
     }
     final groups = snapshot.data?.groups ?? const <_ServerLibraries>[];
     if (groups.isEmpty) {
-      return _AggregateEmpty(
+      return AdaptiveStateView(
         icon: Icons.dns_outlined,
-        message: l10n.noServers,
-        onRetry: _refresh,
+        title: l10n.noServers,
+        actionLabel: l10n.addServer,
+        onAction: () => showAddServerDialog(context),
       );
     }
     return RefreshIndicator(
@@ -216,12 +223,19 @@ class _ServerLibrarySection extends StatelessWidget {
       children: [
         Row(
           children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: statusColor,
-                shape: BoxShape.circle,
+            Tooltip(
+              message: group.stale || group.failed
+                  ? l10n.loadingFailed
+                  : group.session.isOnline
+                      ? l10n.connected
+                      : l10n.offline,
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: statusColor,
+                  shape: BoxShape.circle,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -231,7 +245,7 @@ class _ServerLibrarySection extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 23,
+                  fontSize: SealType.titleSmall,
                   height: 1.15,
                   fontWeight: FontWeight.w700,
                 ),
@@ -254,7 +268,7 @@ class _ServerLibrarySection extends StatelessWidget {
                 '${group.libraries.length} ${l10n.libraries}',
                 style: TextStyle(
                   color: context.seal.textFaint,
-                  fontSize: 12,
+                  fontSize: SealType.label,
                 ),
               ),
           ],
@@ -338,6 +352,7 @@ class _LibraryCard extends StatelessWidget {
       label: '${session.profile.displayName} · ${library.name}',
       child: InkWell(
         onTap: onTap,
+        hoverColor: context.seal.surfaceHover,
         borderRadius: BorderRadius.circular(SealRadius.card),
         child: Column(
           children: [
@@ -375,7 +390,7 @@ class _LibraryCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: context.seal.textPrimary,
-                fontSize: 15,
+                fontSize: SealType.button,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -409,7 +424,7 @@ class _StatusPill extends StatelessWidget {
           children: [
             Icon(icon, size: 14, color: color),
             const SizedBox(width: 5),
-            Text(label, style: TextStyle(color: color, fontSize: 11)),
+            Text(label, style: TextStyle(color: color, fontSize: SealType.caption)),
           ],
         ),
       );
@@ -433,42 +448,9 @@ class _ServerMessage extends StatelessWidget {
           message,
           style: TextStyle(
             color: context.seal.textSecondary,
-            fontSize: 13,
+            fontSize: SealType.body,
           ),
         ),
       );
 }
 
-class _AggregateEmpty extends StatelessWidget {
-  const _AggregateEmpty({
-    required this.icon,
-    required this.message,
-    required this.onRetry,
-  });
-
-  final IconData icon;
-  final String message;
-  final Future<void> Function() onRetry;
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 42, color: context.seal.textFaint),
-            const SizedBox(height: 12),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: context.seal.textSecondary),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded),
-              label: Text(AppLocalizations.of(context).retry),
-            ),
-          ],
-        ),
-      );
-}

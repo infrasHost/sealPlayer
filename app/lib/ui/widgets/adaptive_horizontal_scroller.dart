@@ -218,6 +218,8 @@ class _EdgeScrollControl extends StatelessWidget {
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 140),
         reverseDuration: const Duration(milliseconds: 100),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeOutCubic,
         transitionBuilder: (child, animation) => FadeTransition(
           opacity: animation,
           child: ScaleTransition(

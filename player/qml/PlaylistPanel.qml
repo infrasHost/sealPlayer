@@ -13,6 +13,8 @@ Item {
     // Uses the `session` (PlaybackSession) context property directly.
     property bool open: false
 
+    DesignTokens { id: tokens }
+
     anchors.fill: parent
     visible: open || panel.x < parent.width
     z: 40
@@ -23,9 +25,9 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "black"
+        color: tokens.scrimColor
         opacity: root.open ? 0.3 : 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         MouseArea {
             anchors.fill: parent
             enabled: root.open
@@ -39,10 +41,11 @@ Item {
         height: parent.height
         anchors.top: parent.top
         x: root.open ? parent.width - width : parent.width
-        color: Qt.rgba(0, 0, 0, 0.82)
+        // Player is intentionally always dark; see docs/protocol.md.
+        color: tokens.panelColor
 
         Behavior on x {
-            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: tokens.panelSlideDuration; easing.type: Easing.OutCubic }
         }
 
         MouseArea { anchors.fill: parent }
@@ -75,6 +78,7 @@ Item {
                 IconButton {
                     iconSource: FluentIcons.ChromeClose
                     iconSize: 14
+                    tip: qsTr("关闭")
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
                     onClicked: root.open = false
@@ -103,7 +107,7 @@ Item {
 
                     width: list.width
                     height: 84
-                    radius: 8
+                    radius: tokens.radiusCard
                     color: rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.10)
                          : (isCurrent ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
 
@@ -116,7 +120,7 @@ Item {
                         Rectangle {
                             Layout.preferredWidth: 128
                             Layout.preferredHeight: 72
-                            radius: 6
+                            radius: tokens.radiusChip
                             color: Qt.rgba(1, 1, 1, 0.08)
                             clip: true
 
@@ -165,8 +169,10 @@ Item {
                                 maximumLineCount: 2
                                 elide: Text.ElideRight
                             }
+                            // A textual "now playing" marker so the current row
+                            // is not identified by colour alone (P2-5).
                             FluText {
-                                text: row.runtime
+                                text: (row.isCurrent ? qsTr("正在播放") + " · " : "") + row.runtime
                                 font: FluTextStyle.Caption
                                 color: row.isCurrent ? FluTheme.primaryColor
                                                      : Qt.rgba(1, 1, 1, 0.6)

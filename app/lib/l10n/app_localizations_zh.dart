@@ -1270,4 +1270,100 @@ class AppLocalizationsZh extends AppLocalizations {
   String chapterNumber(int number) {
     return '章节 $number';
   }
+
+  @override
+  String get viewAll => '查看全部';
+
+  @override
+  String get viewMore => '更多';
+
+  @override
+  String get errorTitle => '出了点问题';
+
+  @override
+  String get errorGeneric => '没能载入内容，请重试';
+
+  @override
+  String get errorDetails => '技术详情';
+
+  @override
+  String get emptyAddServer => '添加服务器';
+
+  @override
+  String get emptyClearFilters => '清除筛选';
+
+  @override
+  String get nowPlaying => '正在播放';
+
+  @override
+  String get selectedItem => '已选';
+
+  @override
+  String get settingsSearchHint => '搜索设置…';
+
+  @override
+  String get settingsGroupPlayback => '播放与渲染';
+
+  @override
+  String get settingsGroupSubtitles => '字幕与弹幕';
+
+  @override
+  String get settingsGroupAdvanced => '高级';
+
+  @override
+  String get settingsGroupGeneral => '常规';
+
+  @override
+  String get showAllSettings => '显示全部';
+
+  @override
+  String get collapseSection => '收起';
+
+  @override
+  String get expandSection => '展开';
+
+  @override
+  String get shortcutSearch => '搜索';
+
+  @override
+  String get shortcutRefresh => '刷新';
+
+  @override
+  String get shortcutPlayPause => '播放或暂停';
+
+  @override
+  String get shortcutToggleSidebar => '切换侧栏';
+
+  @override
+  String get shortcutsTitle => '快捷键';
+
+  @override
+  String get loginFailed => '登录失败';
+
+  @override
+  String get connectToServer => '连接到你的 Emby 服务器';
+
+  @override
+  String get enterValidServerAddress => '请输入有效的服务器地址';
+
+  @override
+  String get enterUsername => '请输入用户名';
+
+  @override
+  String get recentlyUsed => '最近使用';
+
+  @override
+  String get connectAction => '连接';
+
+  @override
+  String get confirmClearTitle => '清除本剧设置？';
+
+  @override
+  String get confirmClearBody => '这项操作无法撤销。';
+
+  @override
+  String get confirmAction => '确定';
+
+  @override
+  String get undo => '撤销';
 }

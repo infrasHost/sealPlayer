@@ -15,6 +15,7 @@ import 'detail_screen.dart';
 import 'formatters.dart';
 import 'theme.dart';
 import 'widgets/adaptive_horizontal_scroller.dart';
+import 'widgets/adaptive_state_view.dart';
 import 'widgets/media_image.dart';
 import 'widgets/poster_card.dart';
 
@@ -154,6 +155,8 @@ class _SeriesScreenState extends State<SeriesScreen> {
                   if (_loading) const LinearProgressIndicator(),
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeOutCubic,
                     child: _selectedSeason == null
                         ? _Overview(
                             key: const ValueKey('overview'),
@@ -243,11 +246,18 @@ class _SeriesHero extends StatelessWidget {
   Widget build(BuildContext context) => Stack(
         fit: StackFit.expand,
         children: [
-          MediaImage(
-            url: client.backdropUrl(series, maxWidth: 1600),
-            headers: client.imageHeaders,
-            alignment: Alignment.topCenter,
-            icon: Icons.live_tv_outlined,
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            builder: (context, opacity, child) =>
+                Opacity(opacity: opacity, child: child),
+            child: MediaImage(
+              url: client.backdropUrl(series, maxWidth: 1600),
+              headers: client.imageHeaders,
+              alignment: Alignment.topCenter,
+              icon: Icons.live_tv_outlined,
+            ),
           ),
           DecoratedBox(
             decoration: BoxDecoration(
@@ -310,15 +320,18 @@ class _Overview extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                SizedBox(
-                  key: const ValueKey('series-poster'),
-                  width: 176,
-                  height: 264,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(SealRadius.poster),
-                    child: MediaImage(
-                      url: client.primaryImageUrl(series, maxHeight: 620),
-                      headers: client.imageHeaders,
+                Hero(
+                  tag: posterHeroTag(series.id),
+                  child: SizedBox(
+                    key: const ValueKey('series-poster'),
+                    width: 176,
+                    height: 264,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(SealRadius.poster),
+                      child: MediaImage(
+                        url: client.primaryImageUrl(series, maxHeight: 620),
+                        headers: client.imageHeaders,
+                      ),
                     ),
                   ),
                 ),
@@ -332,7 +345,7 @@ class _Overview extends StatelessWidget {
                         Text(
                           series.name,
                           style: const TextStyle(
-                            fontSize: 34,
+                            fontSize: SealType.display,
                             height: 1.08,
                             fontWeight: FontWeight.w700,
                           ),
@@ -358,8 +371,8 @@ class _Overview extends StatelessWidget {
             if (error != null) ...[
               const SizedBox(height: 18),
               Text(
-                error.toString(),
-                style: TextStyle(color: context.seal.warning, fontSize: 12),
+                l10n.errorGeneric,
+                style: TextStyle(color: context.seal.warning, fontSize: SealType.label),
               ),
             ],
             if (nextUp != null) ...[
@@ -382,7 +395,7 @@ class _Overview extends StatelessWidget {
                   series.overview!,
                   style: TextStyle(
                     color: context.seal.textSecondary,
-                    fontSize: 14,
+                    fontSize: SealType.bodyLarge,
                     height: 1.65,
                   ),
                 ),
@@ -474,6 +487,7 @@ class _SeasonEpisodesState extends State<_SeasonEpisodes> {
         key!.currentContext!,
         alignment: 0.2,
         duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
       );
     }
   }
@@ -506,12 +520,12 @@ class _SeasonEpisodesState extends State<_SeasonEpisodes> {
           const SizedBox(height: 8),
           Text(
             season.name,
-            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: SealType.headlineSmall, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 5),
           Text(
             l10n.episodeCount(episodes.length),
-            style: TextStyle(color: context.seal.textSecondary, fontSize: 12),
+            style: TextStyle(color: context.seal.textSecondary, fontSize: SealType.label),
           ),
           if (loading) ...[
             const SizedBox(height: 20),
@@ -519,14 +533,26 @@ class _SeasonEpisodesState extends State<_SeasonEpisodes> {
           ],
           if (error != null && episodes.isEmpty && !loading) ...[
             const SizedBox(height: 22),
-            Text(error.toString(),
-                style: TextStyle(color: context.seal.warning)),
+            SizedBox(
+              height: 300,
+              child: AdaptiveStateView(
+                icon: Icons.error_outline,
+                title: l10n.errorTitle,
+                message: l10n.errorGeneric,
+                details: error.toString(),
+                detailsLabel: l10n.errorDetails,
+                compact: true,
+              ),
+            ),
           ] else if (episodes.isEmpty && !loading) ...[
-            const SizedBox(height: 70),
-            Center(
-              child: Text(
-                l10n.noEpisodes,
-                style: TextStyle(color: context.seal.textSecondary),
+            const SizedBox(height: 40),
+            SizedBox(
+              height: 260,
+              child: AdaptiveStateView(
+                icon: Icons.video_library_outlined,
+                title: l10n.noEpisodes,
+                message: l10n.emptyAddServer,
+                compact: true,
               ),
             ),
           ] else ...[
@@ -585,12 +611,15 @@ class _NextUpCard extends StatelessWidget {
                 width: 190,
                 child: AspectRatio(
                   aspectRatio: 16 / 9,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(SealRadius.card),
-                    child: MediaImage(
-                      url: client.primaryImageUrl(episode, maxWidth: 420),
-                      headers: client.imageHeaders,
-                      icon: Icons.smart_display_outlined,
+                  child: Hero(
+                    tag: posterHeroTag(episode.id),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(SealRadius.card),
+                      child: MediaImage(
+                        url: client.primaryImageUrl(episode, maxWidth: 420),
+                        headers: client.imageHeaders,
+                        icon: Icons.smart_display_outlined,
+                      ),
                     ),
                   ),
                 ),
@@ -605,7 +634,7 @@ class _NextUpCard extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w600),
+                          fontSize: SealType.button, fontWeight: FontWeight.w600),
                     ),
                     if (episode.overview?.isNotEmpty == true) ...[
                       const SizedBox(height: 6),
@@ -615,7 +644,7 @@ class _NextUpCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: context.seal.textSecondary,
-                          fontSize: 12,
+                          fontSize: SealType.label,
                           height: 1.4,
                         ),
                       ),
@@ -682,10 +711,13 @@ class _EpisodeRow extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      MediaImage(
-                        url: client.primaryImageUrl(episode, maxWidth: 420),
-                        headers: client.imageHeaders,
-                        icon: Icons.smart_display_outlined,
+                      Hero(
+                        tag: posterHeroTag(episode.id),
+                        child: MediaImage(
+                          url: client.primaryImageUrl(episode, maxWidth: 420),
+                          headers: client.imageHeaders,
+                          icon: Icons.smart_display_outlined,
+                        ),
                       ),
                       if (progress != null && progress > 0 && progress < 100)
                         Positioned(
@@ -713,14 +745,14 @@ class _EpisodeRow extends StatelessWidget {
                         ? episode.name
                         : '${episode.indexNumber}. ${episode.name}',
                     style: const TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.w600),
+                        fontSize: SealType.button, fontWeight: FontWeight.w600),
                   ),
                   if (episode.runTimeTicks != null) ...[
                     const SizedBox(height: 3),
                     Text(
                       formatRuntime(l10n, episode.runTimeTicks!),
                       style: TextStyle(
-                          color: context.seal.textFaint, fontSize: 11),
+                          color: context.seal.textFaint, fontSize: SealType.caption),
                     ),
                   ],
                   if (episode.overview?.isNotEmpty == true) ...[
@@ -731,7 +763,7 @@ class _EpisodeRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: context.seal.textSecondary,
-                        fontSize: 12,
+                        fontSize: SealType.label,
                         height: 1.42,
                       ),
                     ),
@@ -768,7 +800,7 @@ class _SeriesMeta extends StatelessWidget {
           RatingBadge(rating: series.communityRating!),
         Text(
           parts.join(' · '),
-          style: TextStyle(color: context.seal.textSecondary, fontSize: 13),
+          style: TextStyle(color: context.seal.textSecondary, fontSize: SealType.body),
         ),
       ],
     );
@@ -816,7 +848,7 @@ class _SeriesPeople extends StatelessWidget {
                       person.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11),
+                      style: const TextStyle(fontSize: SealType.caption),
                     ),
                     if (person.role?.isNotEmpty == true)
                       Text(
@@ -824,7 +856,7 @@ class _SeriesPeople extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            color: context.seal.textFaint, fontSize: 10),
+                            color: context.seal.textFaint, fontSize: SealType.micro),
                       ),
                   ],
                 ),
@@ -842,7 +874,7 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
         text,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        style: const TextStyle(fontSize: SealType.section, fontWeight: FontWeight.w700),
       );
 }
 

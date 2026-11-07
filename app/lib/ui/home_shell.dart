@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
@@ -31,6 +32,23 @@ enum ShellDestination {
   libraries,
   search,
   settings
+}
+
+/// Shell-level keyboard actions. Playback shortcuts (Space / arrows / F / M)
+/// live in the player process; these only navigate the Flutter shell so the
+/// two halves never compete for the same key.
+enum _ShellAction {
+  focusSearch,
+  back,
+  refresh,
+  toggleSidebar,
+  help,
+  home,
+  favorites,
+  aggregate,
+  libraries,
+  search,
+  settings,
 }
 
 /// One shared horizontal inset for every sidebar block. Keeping the nav items,
@@ -96,6 +114,7 @@ class _HomeShellState extends State<HomeShell> {
   late final _ShellRouteObserver _routeObserver;
   bool _libraryPageActive = false;
   bool _serverPromptOpen = false;
+  bool _sidebarForcedCollapsed = false;
   String _searchQuery = '';
 
   @override
@@ -156,6 +175,74 @@ class _HomeShellState extends State<HomeShell> {
     });
   }
 
+  void _handleShellAction(_ShellAction action) {
+    switch (action) {
+      case _ShellAction.focusSearch:
+        _openDestination(ShellDestination.search);
+        return;
+      case _ShellAction.back:
+        _navigatorKey.currentState?.maybePop();
+        return;
+      case _ShellAction.refresh:
+        _openDestination(_destination);
+        return;
+      case _ShellAction.toggleSidebar:
+        setState(() => _sidebarForcedCollapsed = !_sidebarForcedCollapsed);
+        return;
+      case _ShellAction.help:
+        _showShortcutHelp();
+        return;
+      case _ShellAction.home:
+        _openDestination(ShellDestination.home);
+        return;
+      case _ShellAction.favorites:
+        _openDestination(ShellDestination.favorites);
+        return;
+      case _ShellAction.aggregate:
+        _openDestination(ShellDestination.aggregate);
+        return;
+      case _ShellAction.libraries:
+        _openDestination(ShellDestination.libraries);
+        return;
+      case _ShellAction.search:
+        _openDestination(ShellDestination.search);
+        return;
+      case _ShellAction.settings:
+        _openDestination(ShellDestination.settings);
+        return;
+    }
+  }
+
+  void _showShortcutHelp() {
+    final l10n = AppLocalizations.of(context);
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.shortcutsTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text('Ctrl + F   ${l10n.shortcutSearch}'),
+            Text('Ctrl + R   ${l10n.shortcutRefresh}'),
+            Text('Ctrl + B   ${l10n.shortcutToggleSidebar}'),
+            Text('Alt + \u2190 / Esc   ${l10n.back}'),
+            Text('Ctrl + 1..6   ${l10n.home} / ${l10n.favorites} / '
+                '${l10n.aggregate} / ${l10n.libraries} / ${l10n.search} / '
+                '${l10n.settings}'),
+            Text('Ctrl + /   ${l10n.shortcutsTitle}'),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(l10n.confirmAction),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _openDestination(ShellDestination destination, {String query = ''}) {
     _searchQuery = query;
     setState(() => _destination = destination);
@@ -170,12 +257,28 @@ class _HomeShellState extends State<HomeShell> {
   Route<void> _rootRoute(ShellDestination destination, {String query = ''}) =>
       PageRouteBuilder<void>(
         settings: RouteSettings(name: '/${destination.name}'),
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
+        transitionDuration: const Duration(milliseconds: 160),
+        reverseTransitionDuration: const Duration(milliseconds: 160),
         pageBuilder: (_, __, ___) => _DestinationHost(
           destination: destination,
           searchQuery: query,
         ),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.012),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
       );
 
   Future<void> _switchServer(ServerSession session) async {
@@ -224,11 +327,40 @@ class _HomeShellState extends State<HomeShell> {
     final app = context.watch<AppState>();
     _ensureOnboarding(app);
     _announceUpdate(app);
-    return Scaffold(
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final collapsed =
-              constraints.maxWidth < SealLayout.collapseBreakpoint;
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+            () => _handleShellAction(_ShellAction.focusSearch),
+        const SingleActivator(LogicalKeyboardKey.keyR, control: true):
+            () => _handleShellAction(_ShellAction.refresh),
+        const SingleActivator(LogicalKeyboardKey.keyB, control: true):
+            () => _handleShellAction(_ShellAction.toggleSidebar),
+        const SingleActivator(LogicalKeyboardKey.slash, control: true):
+            () => _handleShellAction(_ShellAction.help),
+        const SingleActivator(LogicalKeyboardKey.escape):
+            () => _handleShellAction(_ShellAction.back),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true):
+            () => _handleShellAction(_ShellAction.back),
+        const SingleActivator(LogicalKeyboardKey.digit1, control: true):
+            () => _handleShellAction(_ShellAction.home),
+        const SingleActivator(LogicalKeyboardKey.digit2, control: true):
+            () => _handleShellAction(_ShellAction.favorites),
+        const SingleActivator(LogicalKeyboardKey.digit3, control: true):
+            () => _handleShellAction(_ShellAction.aggregate),
+        const SingleActivator(LogicalKeyboardKey.digit4, control: true):
+            () => _handleShellAction(_ShellAction.libraries),
+        const SingleActivator(LogicalKeyboardKey.digit5, control: true):
+            () => _handleShellAction(_ShellAction.search),
+        const SingleActivator(LogicalKeyboardKey.digit6, control: true):
+            () => _handleShellAction(_ShellAction.settings),
+      },
+      child: FocusTraversalGroup(
+        child: Scaffold(
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final collapsed =
+                  constraints.maxWidth < SealLayout.collapseBreakpoint ||
+                  _sidebarForcedCollapsed;
           final sidebarWidth = collapsed
               ? SealLayout.collapsedSidebarWidth
               : SealLayout.sidebarWidth;
@@ -283,6 +415,8 @@ class _HomeShellState extends State<HomeShell> {
             ),
           );
         },
+      ),
+        ),
       ),
     );
   }
@@ -340,7 +474,7 @@ class _ServerUnavailable extends StatelessWidget {
             const SizedBox(height: 18),
             Text(
               session == null ? l10n.noServers : l10n.reauthRequired,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: SealType.appBar, fontWeight: FontWeight.w600),
             ),
             if (session != null) ...[
               const SizedBox(height: 8),
@@ -451,7 +585,7 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> {
                         const Text(
                           'SealPlayer',
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: SealType.button,
                             fontWeight: FontWeight.w700,
                             letterSpacing: .2,
                           ),
@@ -906,7 +1040,7 @@ class _DockServerLabel extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style:
-                    TextStyle(fontSize: 12, color: context.seal.textSecondary),
+                    TextStyle(fontSize: SealType.label, color: context.seal.textSecondary),
               ),
             ),
           ],
@@ -968,14 +1102,14 @@ class _DockServerLabel extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontSize: 12.5, fontWeight: FontWeight.w600),
+                      fontSize: SealType.bodySmall, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   statusText,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: statusColor, fontSize: 10),
+                  style: TextStyle(color: statusColor, fontSize: SealType.micro),
                 ),
               ],
             ),
@@ -1092,7 +1226,7 @@ class _ServerListPanel extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             child: Text(
               l10n.noServers,
-              style: TextStyle(fontSize: 12, color: context.seal.textFaint),
+              style: TextStyle(fontSize: SealType.label, color: context.seal.textFaint),
             ),
           ),
         for (var i = 0; i < sessions.length; i++) ...[
@@ -1188,7 +1322,7 @@ class _ServerOrderDialog extends StatelessWidget {
           children: [
             Text(
               l10n.sortServersHint,
-              style: TextStyle(fontSize: 12, color: context.seal.textSecondary),
+              style: TextStyle(fontSize: SealType.label, color: context.seal.textSecondary),
             ),
             const SizedBox(height: 12),
             SizedBox(
@@ -1227,7 +1361,7 @@ class _ServerOrderDialog extends StatelessWidget {
                       profile.displayName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13),
+                      style: const TextStyle(fontSize: SealType.body),
                     ),
                     trailing: profile.isPrivate
                         ? Tooltip(
@@ -1289,7 +1423,7 @@ class _DockActionTile extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: color),
+                  style: TextStyle(fontSize: SealType.label, color: color),
                 ),
               ),
             ],
@@ -1390,7 +1524,7 @@ class _ServerTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: SealType.body,
                         fontWeight:
                             selected ? FontWeight.w600 : FontWeight.w500,
                       ),
@@ -1398,7 +1532,7 @@ class _ServerTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       statusText,
-                      style: TextStyle(color: statusColor, fontSize: 10),
+                      style: TextStyle(color: statusColor, fontSize: SealType.micro),
                     ),
                   ],
                 ),
@@ -1478,7 +1612,7 @@ class _ServerTile extends StatelessWidget {
                             candidate.url,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 10),
+                            style: const TextStyle(fontSize: SealType.micro),
                           ),
                         ),
                       ),
@@ -1554,7 +1688,7 @@ class _SidebarItem extends StatelessWidget {
                   label,
                   style: TextStyle(
                     color: color,
-                    fontSize: 13,
+                    fontSize: SealType.body,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),

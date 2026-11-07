@@ -25,6 +25,8 @@ Item {
     // Ask Main.qml to open the match panel.
     signal matchRequested()
 
+    DesignTokens { id: tokens }
+
     anchors.fill: parent
     visible: open || panel.x < parent.width
     z: 46
@@ -37,9 +39,9 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "black"
+        color: tokens.scrimColor
         opacity: root.open ? 0.4 : 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         MouseArea {
             anchors.fill: parent
             enabled: root.open
@@ -53,10 +55,10 @@ Item {
         height: parent.height
         anchors.top: parent.top
         x: root.open ? parent.width - width : parent.width
-        color: FluTheme.dark ? Qt.rgba(0.13, 0.13, 0.13, 0.96)
-                             : Qt.rgba(0.96, 0.96, 0.96, 0.96)
+        // Player is intentionally always dark; see docs/protocol.md.
+        color: tokens.panelColor
         Behavior on x {
-            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: tokens.panelSlideDuration; easing.type: Easing.OutCubic }
         }
         MouseArea { anchors.fill: parent }
         Rectangle { width: 1; height: parent.height; color: FluTheme.dividerColor }
@@ -76,6 +78,7 @@ Item {
                 IconButton {
                     iconSource: FluentIcons.ChromeClose
                     iconSize: 14
+                    tip: qsTr("关闭")
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
                     onClicked: root.open = false

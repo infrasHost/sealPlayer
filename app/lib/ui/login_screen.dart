@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import '../app/app_state.dart';
 import '../app/server_history.dart';
+import '../l10n/app_localizations.dart';
 import 'theme.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -42,6 +43,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit(AppState app) async {
     if (!_formKey.currentState!.validate()) return;
+    final l10n = AppLocalizations.of(context);
     final ok = await app.login(
       _server.text.trim(),
       _user.text.trim(),
@@ -50,7 +52,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
     if (!ok) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(app.lastError ?? '登录失败')),
+        SnackBar(content: Text(app.lastError ?? l10n.loginFailed)),
       );
     }
     // On success the root widget swaps in the shell automatically.
@@ -64,6 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final app = context.watch<AppState>();
     return Scaffold(
       body: Center(
@@ -81,13 +84,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   'sealPlayer',
                   style: TextStyle(
                     color: context.seal.textPrimary,
-                    fontSize: 30,
+                    fontSize: SealType.headline,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: SealSpace.xs),
                 Text(
-                  '连接到你的 Emby 服务器',
+                  l10n.connectToServer,
                   style: TextStyle(color: context.seal.textSecondary),
                 ),
                 const SizedBox(height: SealSpace.xxl),
@@ -97,32 +100,33 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       TextFormField(
                         controller: _server,
-                        decoration: const InputDecoration(
-                          labelText: '服务器地址',
+                        decoration: InputDecoration(
+                          labelText: l10n.serverAddress,
                           hintText: 'http://host:8096',
-                          prefixIcon: Icon(Icons.dns_outlined),
+                          prefixIcon: const Icon(Icons.dns_outlined),
                         ),
                         validator: (v) => (v == null || !v.startsWith('http'))
-                            ? '请输入有效的服务器地址'
+                            ? l10n.enterValidServerAddress
                             : null,
                       ),
                       const SizedBox(height: SealSpace.md),
                       TextFormField(
                         controller: _user,
-                        decoration: const InputDecoration(
-                          labelText: '用户名',
-                          prefixIcon: Icon(Icons.person_outline),
+                        decoration: InputDecoration(
+                          labelText: l10n.username,
+                          prefixIcon: const Icon(Icons.person_outline),
                         ),
-                        validator: (v) =>
-                            (v == null || v.isEmpty) ? '请输入用户名' : null,
+                        validator: (v) => (v == null || v.isEmpty)
+                            ? l10n.enterUsername
+                            : null,
                       ),
                       const SizedBox(height: SealSpace.md),
                       TextFormField(
                         controller: _pass,
                         obscureText: true,
-                        decoration: const InputDecoration(
-                          labelText: '密码',
-                          prefixIcon: Icon(Icons.lock_outline),
+                        decoration: InputDecoration(
+                          labelText: l10n.password,
+                          prefixIcon: const Icon(Icons.lock_outline),
                         ),
                         onFieldSubmitted: (_) => _submit(app),
                       ),
@@ -138,7 +142,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   child: CircularProgressIndicator(
                                       strokeWidth: 2, color: Colors.white),
                                 )
-                              : const Text('连接'),
+                              : Text(l10n.connectAction),
                         ),
                       ),
                     ],
@@ -149,10 +153,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      '最近使用',
+                      l10n.recentlyUsed,
                       style: TextStyle(
                         color: context.seal.textSecondary,
-                        fontSize: 13,
+                        fontSize: SealType.body,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -188,6 +192,7 @@ class _HistoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Card(
       margin: const EdgeInsets.only(bottom: SealSpace.sm),
       child: ListTile(
@@ -195,18 +200,24 @@ class _HistoryTile extends StatelessWidget {
         leading: Icon(Icons.history, color: context.seal.textSecondary),
         title: Text(
           entry.username,
-          style: TextStyle(color: context.seal.textPrimary, fontSize: 14),
+          style: TextStyle(
+            color: context.seal.textPrimary,
+            fontSize: SealType.bodyLarge,
+          ),
         ),
         subtitle: Text(
           entry.serverUrl,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: context.seal.textFaint, fontSize: 12),
+          style: TextStyle(
+            color: context.seal.textFaint,
+            fontSize: SealType.label,
+          ),
         ),
         trailing: IconButton(
           icon: const Icon(Icons.close, size: 18),
           color: context.seal.textFaint,
-          tooltip: '移除',
+          tooltip: l10n.remove,
           onPressed: onForget,
         ),
       ),

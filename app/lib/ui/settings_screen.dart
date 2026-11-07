@@ -56,9 +56,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final stacked = constraints.maxWidth < 900;
+              final compactNav =
+                  constraints.maxWidth < SealLayout.collapseBreakpoint;
               final selector = _CategorySelector(
                 selected: _page,
                 horizontal: stacked,
+                compactNav: compactNav,
                 onSelected: (value) => setState(() => _page = value),
               );
               final panel = _SettingsPanel(page: _page);
@@ -90,16 +93,19 @@ class _CategorySelector extends StatelessWidget {
   const _CategorySelector({
     required this.selected,
     required this.horizontal,
+    required this.compactNav,
     required this.onSelected,
   });
 
   final _SettingsPage selected;
   final bool horizontal;
+  final bool compactNav;
   final ValueChanged<_SettingsPage> onSelected;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final accent = Theme.of(context).colorScheme.primary;
     final entries = <(_SettingsPage, IconData, String)>[
       (_SettingsPage.general, Icons.tune_rounded, l10n.general),
       (_SettingsPage.media, Icons.video_library_outlined, l10n.mediaLibrary),
@@ -112,27 +118,94 @@ class _CategorySelector extends StatelessWidget {
       (_SettingsPage.about, Icons.info_outline_rounded, l10n.about),
     ];
     if (horizontal) {
+      // The nine chips stay in a horizontal scroller (its 280ms edge
+      // animation is untouched) so they never squeeze; on narrow windows a
+      // "More" menu additionally exposes every category without scrolling.
       return SizedBox(
         height: 54,
-        child: AdaptiveHorizontalScroller(
-          compactControls: true,
-          builder: (context, controller) => ListView.separated(
-            controller: controller,
-            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-            scrollDirection: Axis.horizontal,
-            itemCount: entries.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 6),
-            itemBuilder: (context, index) {
-              final entry = entries[index];
-              return ChoiceChip(
-                avatar: Icon(entry.$2, size: 17),
-                label: Text(entry.$3),
-                selected: selected == entry.$1,
-                showCheckmark: false,
-                onSelected: (_) => onSelected(entry.$1),
-              );
-            },
-          ),
+        child: Row(
+          children: [
+            Expanded(
+              child: AdaptiveHorizontalScroller(
+                compactControls: true,
+                builder: (context, controller) => ListView.separated(
+                  controller: controller,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: entries.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 6),
+                  itemBuilder: (context, index) {
+                    final entry = entries[index];
+                    final isSelected = selected == entry.$1;
+                    return ChoiceChip(
+                      avatar: Icon(entry.$2, size: 17),
+                      // Non-colour redundancy for selection: a check glyph
+                      // on top of the theme's semi-bold selected label
+                      // (chipTheme.secondaryLabelStyle is left untouched).
+                      label: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isSelected)
+                            Icon(
+                              Icons.check_rounded,
+                              size: 14,
+                              color: context.seal.onAccent,
+                            ),
+                          if (isSelected) const SizedBox(width: 4),
+                          Text(entry.$3),
+                        ],
+                      ),
+                      selected: isSelected,
+                      showCheckmark: false,
+                      onSelected: (_) => onSelected(entry.$1),
+                    );
+                  },
+                ),
+              ),
+            ),
+            if (compactNav)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: PopupMenuButton<_SettingsPage>(
+                  tooltip: l10n.viewMore,
+                  onSelected: onSelected,
+                  itemBuilder: (context) => [
+                    for (final entry in entries)
+                      PopupMenuItem<_SettingsPage>(
+                        value: entry.$1,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(entry.$2, size: 18),
+                            const SizedBox(width: 10),
+                            Text(entry.$3),
+                            if (selected == entry.$1) ...[
+                              const SizedBox(width: 10),
+                              Icon(Icons.check_rounded,
+                                  size: 16, color: accent),
+                            ],
+                          ],
+                        ),
+                      ),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.more_horiz_rounded, size: 20),
+                        const SizedBox(width: 4),
+                        Text(
+                          l10n.viewMore,
+                          style: const TextStyle(fontSize: SealType.label),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       );
     }
@@ -144,13 +217,41 @@ class _CategorySelector extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 4),
             child: ListTile(
               selected: selected == entry.$1,
-              selectedTileColor:
-                  Theme.of(context).colorScheme.primary.withValues(alpha: .13),
+              selectedTileColor: accent.withValues(alpha: .13),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(SealRadius.card),
               ),
-              leading: Icon(entry.$2, size: 20),
-              title: Text(entry.$3, style: const TextStyle(fontSize: 13)),
+              // Non-colour redundancy: a leading indicator bar, a heavier
+              // label and a trailing check mark all mark the selected row.
+              leading: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 3,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: selected == entry.$1
+                          ? accent
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Icon(entry.$2, size: 20),
+                ],
+              ),
+              title: Text(
+                entry.$3,
+                style: TextStyle(
+                  fontSize: SealType.body,
+                  fontWeight: selected == entry.$1
+                      ? SealType.semiBold
+                      : FontWeight.normal,
+                ),
+              ),
+              trailing: selected == entry.$1
+                  ? Icon(Icons.check_rounded, size: 18, color: accent)
+                  : null,
               onTap: () => onSelected(entry.$1),
             ),
           ),
@@ -339,7 +440,7 @@ class _MediaSettingsState extends State<_MediaSettings> {
           l10n.enabledLibrariesDescription,
           style: TextStyle(
             color: context.seal.textSecondary,
-            fontSize: 12,
+            fontSize: SealType.label,
           ),
         ),
         const SizedBox(height: 9),
@@ -686,6 +787,17 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
   TextEditingController? _subtitleBorderColor;
   TextEditingController? _subtitleShadowColor;
 
+  // Search + collapsible group state (P2-7). Group 0 ("播放与渲染") is the
+  // only one expanded on first open; the other three keep their headers
+  // visible and expand on demand.
+  final TextEditingController _searchController = TextEditingController();
+  final List<GlobalKey> _sectionKeys =
+      List<GlobalKey>.generate(9, (_) => GlobalKey());
+  final Set<int> _expandedGroups = {0};
+  Timer? _searchDebounce;
+  String _query = '';
+  bool _showAll = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -729,6 +841,8 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
     _audioLanguage?.dispose();
     _subtitleLanguage?.dispose();
     _secondaryLanguage?.dispose();
@@ -739,6 +853,126 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
     _subtitleBorderColor?.dispose();
     _subtitleShadowColor?.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) setState(() => _query = value.trim());
+    });
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() => _query = '');
+  }
+
+  void _toggleGroup(int g) {
+    setState(() {
+      _showAll = false;
+      if (_expandedGroups.contains(g)) {
+        _expandedGroups.remove(g);
+      } else {
+        _expandedGroups.add(g);
+      }
+    });
+  }
+
+  void _toggleShowAll() => setState(() => _showAll = !_showAll);
+
+  /// Anchor: reveal the section's group and scroll its heading into view.
+  void _jumpToSection(int section, int group) {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() {
+      _query = '';
+      _showAll = false;
+      _expandedGroups.add(group);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _sectionKeys[section].currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(
+          target,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+  }
+
+  Widget _buildSearchBar(AppLocalizations l10n) => Padding(
+        padding: const EdgeInsets.fromLTRB(2, SealSpace.md, 2, SealSpace.sm),
+        child: TextField(
+          controller: _searchController,
+          onChanged: _onSearchChanged,
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+            hintText: l10n.settingsSearchHint,
+            suffixIcon: _query.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: l10n.cancel,
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: _clearSearch,
+                  ),
+          ),
+        ),
+      );
+
+  Widget _buildAnchorBar(
+    AppLocalizations l10n,
+    List<String> sectionTitles,
+    List<List<int>> groupRanges,
+  ) {
+    int groupOf(int i) =>
+        groupRanges.indexWhere((range) => range.contains(i));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 0, 2, SealSpace.sm),
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < sectionTitles.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(right: SealSpace.sm),
+                      child: ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(
+                          sectionTitles[i],
+                          style: const TextStyle(fontSize: SealType.label),
+                        ),
+                        onPressed: () => _jumpToSection(i, groupOf(i)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: SealSpace.sm),
+          // No Tooltip here: the button already shows this exact label.
+          // Duplicating it caused a long single-line tooltip to overflow in
+          // narrow overlays.
+          OutlinedButton.icon(
+            key: const ValueKey('show-all-settings'),
+            onPressed: _toggleShowAll,
+            icon: Icon(
+              _showAll ? Icons.unfold_less_rounded : Icons.unfold_more_rounded,
+              size: 16,
+            ),
+            label: Text(
+              _showAll ? l10n.collapseSection : l10n.showAllSettings,
+              style: const TextStyle(fontSize: SealType.label),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   static final _colorPattern = RegExp(r'^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$');
@@ -796,8 +1030,46 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
     final style = player.subtitleStyle;
     Future<void> updateStyle(SubtitleStyle next) =>
         update(player.copyWith(subtitleStyle: next));
-    return _SettingsList(
-      children: [
+
+    // Nine sub-sections, grouped into four collapsible clusters so the page
+    // no longer opens as one ~630-line wall of settings. Every sub-section
+    // widget below is kept verbatim; only the surrounding container changes.
+    final sectionTitles = <String>[
+      l10n.playbackAndRendering,
+      l10n.languageAndTracks,
+      l10n.directLinkPlayback,
+      l10n.audioSubtitleAndCache,
+      l10n.subtitleStyle,
+      l10n.externalPlayers,
+      l10n.onlineSubtitles,
+      l10n.customMpvConfig,
+      l10n.advanced,
+    ];
+    // Consecutive ranges in the original order, so no setting is moved.
+    const groupRanges = <List<int>>[
+      [0, 1, 2], // 播放与渲染 (default expanded)
+      [3, 4], // 字幕与弹幕
+      [5, 6], // 常规
+      [7, 8], // 高级
+    ];
+    final groupTitles = <String>[
+      l10n.settingsGroupPlayback,
+      l10n.settingsGroupSubtitles,
+      l10n.settingsGroupGeneral,
+      l10n.settingsGroupAdvanced,
+    ];
+    final query = _query.trim().toLowerCase();
+    bool groupMatches(int g) {
+      if (query.isEmpty) return true;
+      if (groupTitles[g].toLowerCase().contains(query)) return true;
+      return groupRanges[g]
+          .any((i) => sectionTitles[i].toLowerCase().contains(query));
+    }
+
+    bool groupExpanded(int g) =>
+        _showAll || query.isNotEmpty || _expandedGroups.contains(g);
+
+    final allWidgets = <Widget>[
         _SectionTitle(l10n.playbackAndRendering),
         _SettingsCard(
           children: [
@@ -805,22 +1077,25 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
               title: l10n.hardwareDecode,
               subtitle: l10n.hardwareDecodeDescription,
               value: player.hardwareDecode,
-              values: const [
-                DropdownMenuItem(
+              values: [
+                const DropdownMenuItem(
                   value: HardwareDecodeMode.autoSafe,
+                  // mpv value kept verbatim; the setting's subtitle explains it.
                   child: Text('auto-safe'),
                 ),
-                DropdownMenuItem(
+                const DropdownMenuItem(
                   value: HardwareDecodeMode.autoCopySafe,
+                  // mpv value kept verbatim; the setting's subtitle explains it.
                   child: Text('auto-copy-safe'),
                 ),
-                DropdownMenuItem(
+                const DropdownMenuItem(
                   value: HardwareDecodeMode.d3d11vaCopy,
+                  // mpv value kept verbatim; the setting's subtitle explains it.
                   child: Text('d3d11va-copy'),
                 ),
                 DropdownMenuItem(
                   value: HardwareDecodeMode.off,
-                  child: Text('Off'),
+                  child: Text(l10n.off),
                 ),
               ],
               onChanged: (value) => update(
@@ -1251,7 +1526,7 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
                     l10n.customMpvOptionsDescription,
                     style: TextStyle(
                       color: context.seal.textSecondary,
-                      fontSize: 12,
+                      fontSize: SealType.label,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -1261,7 +1536,7 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
                     maxLines: 8,
                     style: const TextStyle(
                       fontFamily: 'Cascadia Mono',
-                      fontSize: 12,
+                      fontSize: SealType.label,
                     ),
                     decoration: const InputDecoration(
                       hintText: 'deband=yes\nvideo-sync=display-resample',
@@ -1277,7 +1552,7 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
                           ),
                           style: TextStyle(
                             color: context.seal.textFaint,
-                            fontSize: 11,
+                            fontSize: SealType.caption,
                           ),
                         ),
                       ),
@@ -1295,6 +1570,34 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
             ),
           ],
         ),
+    ];
+
+    return _SettingsList(
+      children: [
+        _buildSearchBar(l10n),
+        _buildAnchorBar(l10n, sectionTitles, groupRanges),
+        for (var g = 0; g < groupRanges.length; g++)
+          if (groupMatches(g))
+            _CollapsibleSettingsGroup(
+              key: ValueKey('player-group-$g'),
+              title: groupTitles[g],
+              sectionCount: groupRanges[g].length,
+              expanded: groupExpanded(g),
+              expandLabel: l10n.expandSection,
+              collapseLabel: l10n.collapseSection,
+              onToggle: () => _toggleGroup(g),
+              children: [
+                for (var i = groupRanges[g].first;
+                    i <= groupRanges[g].last;
+                    i++) ...[
+                  KeyedSubtree(
+                    key: _sectionKeys[i],
+                    child: allWidgets[i * 2],
+                  ),
+                  allWidgets[i * 2 + 1],
+                ],
+              ],
+            ),
       ],
     );
   }
@@ -1307,6 +1610,106 @@ List<DropdownMenuItem<String>> _assOverrideItems(AppLocalizations l10n) => [
       DropdownMenuItem(value: 'force', child: Text(l10n.assOverrideForce)),
       DropdownMenuItem(value: 'strip', child: Text(l10n.assOverrideStrip)),
     ];
+
+/// A collapsible cluster of settings sections. The header is always visible;
+/// the body expands/collapses with a short easeOutCubic animation.
+class _CollapsibleSettingsGroup extends StatelessWidget {
+  const _CollapsibleSettingsGroup({
+    super.key,
+    required this.title,
+    required this.sectionCount,
+    required this.expanded,
+    required this.expandLabel,
+    required this.collapseLabel,
+    required this.onToggle,
+    required this.children,
+  });
+
+  final String title;
+  final int sectionCount;
+  final bool expanded;
+  final String expandLabel;
+  final String collapseLabel;
+  final VoidCallback onToggle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final seal = context.seal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, SealSpace.lg, 2, SealSpace.sm),
+          child: InkWell(
+            onTap: onToggle,
+            borderRadius: BorderRadius.circular(SealRadius.control),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: SealSpace.sm,
+                vertical: SealSpace.sm,
+              ),
+              child: Row(
+                children: [
+                  // Non-colour cue for the expanded state.
+                  Container(
+                    width: 3,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: expanded ? seal.accent : seal.divider,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: SealSpace.md),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        color: seal.textPrimary,
+                        fontSize: SealType.appBar,
+                        fontWeight: SealType.bold,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '$sectionCount',
+                    style: TextStyle(
+                      color: seal.textFaint,
+                      fontSize: SealType.caption,
+                    ),
+                  ),
+                  const SizedBox(width: SealSpace.sm),
+                  Tooltip(
+                    message: expanded ? collapseLabel : expandLabel,
+                    child: Icon(
+                      expanded
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      size: 20,
+                      color: seal.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: expanded
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                )
+              : const SizedBox.shrink(),
+        ),
+        const SizedBox(height: SealSpace.sm),
+      ],
+    );
+  }
+}
 
 class _InteractionSettings extends StatelessWidget {
   const _InteractionSettings();
@@ -1413,7 +1816,7 @@ class _NetworkSettingsState extends State<_NetworkSettings> {
                   Text(
                     l10n.httpProxyDescription,
                     style: TextStyle(
-                        color: context.seal.textSecondary, fontSize: 12),
+                        color: context.seal.textSecondary, fontSize: SealType.label),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -1626,7 +2029,7 @@ class _BackupSettingsState extends State<_BackupSettings> {
         const SizedBox(height: 9),
         Text(
           l10n.backupPrivacyNote,
-          style: TextStyle(color: context.seal.textSecondary, fontSize: 12),
+          style: TextStyle(color: context.seal.textSecondary, fontSize: SealType.label),
         ),
       ],
     );
@@ -1899,7 +2302,7 @@ class _LogSettingsState extends State<_LogSettings> {
           l10n.playerLogPrivacyNote,
           style: TextStyle(
             color: context.seal.textSecondary,
-            fontSize: 12,
+            fontSize: SealType.label,
           ),
         ),
       ],
@@ -1940,7 +2343,7 @@ class _AboutSettingsState extends State<_AboutSettings> {
                 const SizedBox(height: 18),
                 const Text(
                   'SealPlayer',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+                  style: TextStyle(fontSize: SealType.title, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 5),
                 FutureBuilder<AppBuildInfo>(
@@ -2223,7 +2626,7 @@ class _OnlineSubtitleSettingState extends State<_OnlineSubtitleSetting> {
           padding: const EdgeInsets.fromLTRB(16, 13, 16, 0),
           child: Text(
             l10n.onlineSubtitlesDescription,
-            style: TextStyle(color: context.seal.textSecondary, fontSize: 12),
+            style: TextStyle(color: context.seal.textSecondary, fontSize: SealType.label),
           ),
         ),
         _TextSetting(
@@ -2308,7 +2711,7 @@ class _ImportedFontsSettingState extends State<_ImportedFontsSetting> {
                 leading: const Icon(Icons.text_fields_rounded, size: 18),
                 title: Text(
                   p.basename(font.path),
-                  style: const TextStyle(fontSize: 13),
+                  style: const TextStyle(fontSize: SealType.body),
                 ),
                 trailing: IconButton(
                   tooltip: l10n.remove,
@@ -2343,13 +2746,20 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(2, 18, 2, 9),
+        // Matches detail_screen.dart: 18/w600. Extra top/bottom breathing
+        // room (SealSpace) keeps the larger heading from feeling cramped.
+        padding: const EdgeInsets.fromLTRB(
+          2,
+          SealSpace.xl,
+          2,
+          SealSpace.md,
+        ),
         child: Text(
           text,
           style: TextStyle(
             color: context.seal.textSecondary,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+            fontSize: SealType.section,
+            fontWeight: SealType.semiBold,
           ),
         ),
       );
@@ -2411,7 +2821,7 @@ class _SwitchSetting extends StatelessWidget {
             : Text(
                 subtitle!,
                 style:
-                    TextStyle(color: context.seal.textSecondary, fontSize: 12),
+                    TextStyle(color: context.seal.textSecondary, fontSize: SealType.label),
               ),
         value: value,
         onChanged: onChanged,
@@ -2506,7 +2916,7 @@ class _SliderSetting extends StatelessWidget {
                       valueLabel,
                       textAlign: TextAlign.end,
                       style: TextStyle(
-                          color: context.seal.textSecondary, fontSize: 12),
+                          color: context.seal.textSecondary, fontSize: SealType.label),
                     ),
                   ),
                 ],
@@ -2591,12 +3001,12 @@ class _SettingLabels extends StatelessWidget {
         children: [
           Text(title,
               style:
-                  const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                  const TextStyle(fontSize: SealType.bodyLarge, fontWeight: FontWeight.w500)),
           if (subtitle != null) ...[
             const SizedBox(height: 3),
             Text(
               subtitle!,
-              style: TextStyle(color: context.seal.textSecondary, fontSize: 12),
+              style: TextStyle(color: context.seal.textSecondary, fontSize: SealType.label),
             ),
           ],
         ],
@@ -2817,7 +3227,7 @@ class _TraktSettingsState extends State<_TraktSettings> {
                   l10n.traktReauthRequired,
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.error,
-                    fontSize: 12,
+                    fontSize: SealType.label,
                   ),
                 ),
               ),
@@ -2912,7 +3322,7 @@ class _TraktLoginDialogState extends State<_TraktLoginDialog> {
           SelectableText(
             widget.code.userCode,
             style: const TextStyle(
-              fontSize: 26,
+              fontSize: SealType.titleLarge,
               fontWeight: FontWeight.w600,
               letterSpacing: 4,
             ),
@@ -2929,7 +3339,7 @@ class _TraktLoginDialogState extends State<_TraktLoginDialog> {
               Text(
                 l10n.traktWaitingForApproval,
                 style:
-                    TextStyle(color: context.seal.textSecondary, fontSize: 12),
+                    TextStyle(color: context.seal.textSecondary, fontSize: SealType.label),
               ),
             ],
           ),
@@ -3022,7 +3432,7 @@ class _MpvConfigSettingState extends State<_MpvConfigSetting> {
           const SizedBox(height: 5),
           Text(
             l10n.customMpvConfigDescription,
-            style: TextStyle(color: context.seal.textSecondary, fontSize: 12),
+            style: TextStyle(color: context.seal.textSecondary, fontSize: SealType.label),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -3033,7 +3443,7 @@ class _MpvConfigSettingState extends State<_MpvConfigSetting> {
             maxLines: 14,
             style: const TextStyle(
               fontFamily: 'Cascadia Mono',
-              fontSize: 12,
+              fontSize: SealType.label,
             ),
             decoration: const InputDecoration(
               hintText: 'volume-max=130\nvideo-sync=display-resample',

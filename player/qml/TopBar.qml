@@ -135,6 +135,7 @@ Item {
             anchors.centerIn: parent
             iconSource: cap.iconSource
             iconSize: 12
+            // Player is intentionally always dark; see docs/protocol.md.
             iconColor: cap.active ? FluTheme.primaryColor : Qt.rgba(1, 1, 1, 0.95)
         }
         MouseArea {

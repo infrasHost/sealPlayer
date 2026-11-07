@@ -31,6 +31,8 @@ Item {
         onAccepted: if (root.tracks) root.tracks.addLocalSubtitle(selectedFile, secondary)
     }
 
+    DesignTokens { id: tokens }
+
     anchors.fill: parent
     visible: open || panel.x < parent.width
     z: 40
@@ -38,9 +40,9 @@ Item {
     // Dim + click-catch scrim.
     Rectangle {
         anchors.fill: parent
-        color: "black"
+        color: tokens.scrimColor
         opacity: root.open ? 0.4 : 0
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         MouseArea {
             anchors.fill: parent
             enabled: root.open
@@ -55,11 +57,11 @@ Item {
         height: parent.height
         anchors.top: parent.top
         x: root.open ? parent.width - width : parent.width
-        color: FluTheme.dark ? Qt.rgba(0.13, 0.13, 0.13, 0.96)
-                             : Qt.rgba(0.96, 0.96, 0.96, 0.96)
+        // Player is intentionally always dark; see docs/protocol.md.
+        color: tokens.panelColor
 
         Behavior on x {
-            NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: tokens.panelSlideDuration; easing.type: Easing.OutCubic }
         }
 
         // Swallow clicks so they don't reach the scrim.
@@ -88,6 +90,7 @@ Item {
                 IconButton {
                     iconSource: FluentIcons.ChromeClose
                     iconSize: 14
+                    tip: qsTr("关闭")
                     width: 32
                     height: 32
                     onClicked: root.open = false
@@ -127,7 +130,7 @@ Item {
                                         && Math.abs(root.player.speed - modelData) < 0.01
                                     width: 56
                                     height: 32
-                                    radius: 6
+                                    radius: tokens.radiusChip
                                     color: active ? FluTheme.primaryColor
                                                   : FluTheme.itemNormalColor
                                     border.width: active ? 0 : 1
@@ -138,6 +141,18 @@ Item {
                                         color: parent.active ? "white"
                                                              : FluTheme.fontPrimaryColor
                                         font: FluTextStyle.Caption
+                                    }
+                                    // A check mark in addition to colour / border,
+                                    // so the active speed is not conveyed by
+                                    // colour alone (P2-5).
+                                    FluIcon {
+                                        anchors.right: parent.right
+                                        anchors.top: parent.top
+                                        anchors.margins: 2
+                                        iconSource: FluentIcons.CheckMark
+                                        iconSize: 10
+                                        iconColor: "white"
+                                        visible: parent.active
                                     }
                                     MouseArea {
                                         anchors.fill: parent
@@ -188,7 +203,7 @@ Item {
 
                                 Layout.fillWidth: true
                                 implicitHeight: col.implicitHeight + 14
-                                radius: 6
+                                radius: tokens.radiusChip
                                 enabled: !session.switching
                                 color: sourceMouse.containsMouse
                                     ? FluTheme.itemHoverColor : "transparent"
@@ -377,7 +392,7 @@ Item {
         signal picked()
 
         implicitHeight: 38
-        radius: 6
+        radius: tokens.radiusChip
         color: mouse.containsMouse ? FluTheme.itemHoverColor : "transparent"
 
         RowLayout {

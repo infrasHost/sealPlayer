@@ -58,7 +58,7 @@ T.Slider {
         radius: 7
         color: "white"
         scale: control.pressed ? 0.9 : (control.hovered || hover.hovered ? 1.15 : 1)
-        Behavior on scale { NumberAnimation { duration: 120 } }
+        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
     }
 
     background: Item {

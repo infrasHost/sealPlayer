@@ -173,6 +173,7 @@ Item {
             IconButton {
                 iconSource: FluentIcons.SkipBack10
                 iconColor: "white"
+                tip: qsTr("快退")
                 onClicked: if (root.player)
                     root.player.seekRelative(-session.seekBackwardSeconds)
             }
@@ -204,6 +205,7 @@ Item {
             IconButton {
                 iconSource: FluentIcons.SkipForward30
                 iconColor: "white"
+                tip: qsTr("快进")
                 onClicked: if (root.player)
                     root.player.seekRelative(session.seekForwardSeconds)
             }
@@ -222,6 +224,7 @@ Item {
                 iconSource: root.player && root.player.muted
                     ? FluentIcons.Mute : FluentIcons.Volume
                 iconColor: "white"
+                tip: qsTr("静音")
                 onClicked: if (root.player) root.player.muted = !root.player.muted
             }
 
@@ -286,6 +289,7 @@ Item {
                 visible: !root.compact
                 iconSource: FluentIcons.CC
                 iconColor: "white"
+                tip: qsTr("字幕轨道")
                 onClicked: root.settingsRequested()
             }
 
@@ -312,6 +316,7 @@ Item {
                 visible: !root.compact
                 iconSource: FluentIcons.Settings
                 iconColor: "white"
+                tip: qsTr("播放设置")
                 onClicked: root.settingsRequested()
             }
 
@@ -321,6 +326,7 @@ Item {
                 visible: root.compact
                 iconSource: FluentIcons.More
                 iconColor: "white"
+                tip: qsTr("更多")
                 onClicked: moreMenu.open()
                 FluMenu {
                     id: moreMenu

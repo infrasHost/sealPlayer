@@ -111,6 +111,8 @@ Window {
         anchors.fill: parent
     }
 
+    DesignTokens { id: tokens }
+
     // Whether the transient chrome (top + bottom bars) is showing.
     property bool chromeVisible: true
 
@@ -259,7 +261,7 @@ Window {
         }
         opacity: root.chromeVisible ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Behavior on opacity { NumberAnimation { duration: tokens.chromeDuration; easing.type: Easing.OutCubic } }
         onBackRequested: root.close()
         topmost: root.topmost
         onTopmostToggled: root.topmost = !root.topmost
@@ -307,7 +309,7 @@ Window {
         }
         opacity: root.chromeVisible ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Behavior on opacity { NumberAnimation { duration: tokens.chromeDuration; easing.type: Easing.OutCubic } }
         onSettingsRequested: settings.open = true
         onPlaylistRequested: playlist.open = true
         onDanmakuRequested: danmakuPanel.open = true
@@ -383,6 +385,10 @@ Window {
     }
 
     // Surface switch failures (PlaybackInfo errors) without leaving the player.
+    // FluInfoBar hides its close button whenever duration > 0, so every message
+    // uses duration 0 and is dismissed explicitly. Errors carry an actionable
+    // retry hint in the third `moremsg` argument because FluInfoBar offers no
+    // action button of its own.
     FluInfoBar {
         id: infoBar
         root: root
@@ -391,34 +397,38 @@ Window {
         target: session
         function onLastErrorChanged() {
             if (session.lastError !== "")
-                infoBar.showError(session.lastError, 5000)
+                infoBar.showError(session.lastError, 0,
+                                  qsTr("请重试，或返回主程序重新打开本片。"))
         }
     }
     Connections {
         target: session.onlineSubtitles
         function onDownloadFailed(message) {
-            infoBar.showError(qsTr("字幕下载失败: %1").arg(message), 5000)
+            infoBar.showError(qsTr("字幕下载失败: %1").arg(message), 0,
+                              qsTr("请在「在线搜索字幕」中重试，或检查网络与 API 配置。"))
         }
         function onSubtitleDownloadCompleted(count) {
-            infoBar.showSuccess(qsTr("已添加 %1 个字幕").arg(count), 3000)
+            infoBar.showSuccess(qsTr("已添加 %1 个字幕").arg(count), 0)
         }
     }
     Connections {
         target: session.danmaku
         function onErrorOccurred(message) {
-            infoBar.showError(qsTr("弹幕: %1").arg(message), 5000)
+            infoBar.showError(qsTr("弹幕: %1").arg(message), 0,
+                              qsTr("请在「弹幕」面板中重试，或检查接口凭据。"))
         }
         function onInfoMessage(message) {
-            infoBar.showSuccess(message, 3000)
+            infoBar.showSuccess(message, 0)
         }
     }
     Connections {
         target: player
         function onScreenshotSaved(path) {
-            infoBar.showSuccess(qsTr("截图已保存: %1").arg(path), 4000)
+            infoBar.showSuccess(qsTr("截图已保存: %1").arg(path), 0)
         }
         function onScreenshotFailed() {
-            infoBar.showError(qsTr("截图保存失败"), 4000)
+            infoBar.showError(qsTr("截图保存失败"), 0,
+                              qsTr("请重试截图，或检查保存目录权限。"))
         }
     }
 

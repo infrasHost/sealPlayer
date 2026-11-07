@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../app/app_state.dart';
 import '../../app/server_profile.dart';
+import '../../l10n/app_localizations.dart';
 import '../detail_screen.dart';
 import '../item_list_screen.dart';
 import '../series_screen.dart';
@@ -61,7 +62,7 @@ class ScopedMediaGrid extends StatelessWidget {
       return empty ??
           Center(
             child: Text(
-              '这里还没有内容',
+              AppLocalizations.of(context).noContent,
               style: TextStyle(color: context.seal.textSecondary),
             ),
           );

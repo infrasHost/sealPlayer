@@ -1321,4 +1321,100 @@ class AppLocalizationsEn extends AppLocalizations {
   String chapterNumber(int number) {
     return 'Chapter $number';
   }
+
+  @override
+  String get viewAll => 'View all';
+
+  @override
+  String get viewMore => 'More';
+
+  @override
+  String get errorTitle => 'Something went wrong';
+
+  @override
+  String get errorGeneric => 'Couldn\'t load this content. Please try again.';
+
+  @override
+  String get errorDetails => 'Technical details';
+
+  @override
+  String get emptyAddServer => 'Add a server';
+
+  @override
+  String get emptyClearFilters => 'Clear filters';
+
+  @override
+  String get nowPlaying => 'Now playing';
+
+  @override
+  String get selectedItem => 'Selected';
+
+  @override
+  String get settingsSearchHint => 'Search settings…';
+
+  @override
+  String get settingsGroupPlayback => 'Playback & rendering';
+
+  @override
+  String get settingsGroupSubtitles => 'Subtitles & danmaku';
+
+  @override
+  String get settingsGroupAdvanced => 'Advanced';
+
+  @override
+  String get settingsGroupGeneral => 'General';
+
+  @override
+  String get showAllSettings => 'Show all';
+
+  @override
+  String get collapseSection => 'Collapse';
+
+  @override
+  String get expandSection => 'Expand';
+
+  @override
+  String get shortcutSearch => 'Search';
+
+  @override
+  String get shortcutRefresh => 'Refresh';
+
+  @override
+  String get shortcutPlayPause => 'Play or pause';
+
+  @override
+  String get shortcutToggleSidebar => 'Toggle sidebar';
+
+  @override
+  String get shortcutsTitle => 'Keyboard shortcuts';
+
+  @override
+  String get loginFailed => 'Sign-in failed';
+
+  @override
+  String get connectToServer => 'Connect to your Emby server';
+
+  @override
+  String get enterValidServerAddress => 'Enter a valid server address';
+
+  @override
+  String get enterUsername => 'Please enter your username';
+
+  @override
+  String get recentlyUsed => 'Recently used';
+
+  @override
+  String get connectAction => 'Connect';
+
+  @override
+  String get confirmClearTitle => 'Clear this show\'s settings?';
+
+  @override
+  String get confirmClearBody => 'This can\'t be undone.';
+
+  @override
+  String get confirmAction => 'Confirm';
+
+  @override
+  String get undo => 'Undo';
 }
