@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 
@@ -497,13 +498,33 @@ class PlaybackService {
         finish();
       },
     );
+    // Never pause() this subscription: it is backed by the child's stdout OS
+    // pipe. Pausing stops draining that pipe, and once the pipe buffer fills,
+    // the player's fwrite/fflush(stdout) blocks - on the GUI thread for C++
+    // business events and on mpv's thread for reporter.lua. The visible result
+    // is a frozen window stuck on "buffering" while an Emby report is in
+    // flight. Keep dispatch sequential (an item-changed swap must finish before
+    // following events reach the new reporter), but serialise through an
+    // in-memory queue so the pipe is always read.
+    final pendingEvents = Queue<PlayerEvent>();
+    var draining = false;
+    Future<void> drainEvents() async {
+      if (draining) return;
+      draining = true;
+      while (pendingEvents.isNotEmpty) {
+        final event = pendingEvents.removeFirst();
+        try {
+          await _dispatch(event);
+        } catch (error, stack) {
+          debugPrint('player event dispatch failed: $error\n$stack');
+        }
+      }
+      draining = false;
+    }
+
     eventSub.onData((event) {
-      eventSub.pause();
-      _dispatch(event)
-          .catchError((Object error) {
-            debugPrint('player event dispatch failed: $error');
-          })
-          .whenComplete(eventSub.resume);
+      pendingEvents.add(event);
+      drainEvents();
     });
 
     // Keep only the tail of stderr so enabling mpv debug logging cannot grow
