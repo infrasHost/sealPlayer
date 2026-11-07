@@ -43,6 +43,15 @@ if ($NoPub) {
 }
 
 Write-Host "Building SealPlayer v$version+$buildNumber · $gitCommit"
+
+# pubspec.yaml declares the bundled MiSans VF fonts as assets; they are
+# build-time artifacts (never committed) and must exist before flutter build.
+# See "MiSans Global _ALL/README.md" for how to obtain the official zips.
+& python (Join-Path $repoRoot 'tool/prepare_fonts.py')
+if ($LASTEXITCODE -ne 0) {
+    throw 'Bundled MiSans fonts are missing; see "MiSans Global _ALL/README.md".'
+}
+
 Push-Location $appRoot
 try {
     & flutter @flutterArgs
