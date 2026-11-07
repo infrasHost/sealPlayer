@@ -100,11 +100,14 @@ qt_add_executable(sealPlayer-player
     src/render_contract.h
 )
 
-qt_add_qml_module(sealPlayer-player
-    URI SealPlayer
-    VERSION 1.0
-    QML_FILES
+# Every qml/*.qml must be listed here. qt_add_qml_module only compiles the
+# files in QML_FILES into the qrc; a QML file that exists on disk but is not
+# listed is invisible to the runtime engine and fails with "<Type> is not a
+# type" when another QML tries to instantiate it. DesignTokens.qml was missed
+# this way once, which prevented the player from loading its QML root at all.
+set(SEALPLAYER_QML_FILES
         qml/Main.qml
+        qml/DesignTokens.qml
         qml/ControlBar.qml
         qml/TopBar.qml
         qml/SettingsPanel.qml
@@ -122,6 +125,23 @@ qt_add_qml_module(sealPlayer-player
         qml/DanmakuItem.qml
         qml/DanmakuPanel.qml
         qml/DanmakuSearchPanel.qml
+)
+file(GLOB _sealplayer_qml_on_disk CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml")
+foreach(_src IN LISTS _sealplayer_qml_on_disk)
+    file(RELATIVE_PATH _rel "${CMAKE_CURRENT_SOURCE_DIR}" "${_src}")
+    list(FIND SEALPLAYER_QML_FILES "${_rel}" _idx)
+    if(_idx EQUAL -1)
+        message(FATAL_ERROR
+            "QML file ${_rel} is not listed in SEALPLAYER_QML_FILES; "
+            "it would be missing from the qrc at runtime.")
+    endif()
+endforeach()
+
+qt_add_qml_module(sealPlayer-player
+    URI SealPlayer
+    VERSION 1.0
+    QML_FILES ${SEALPLAYER_QML_FILES}
 )
 
 qt_add_lrelease(
