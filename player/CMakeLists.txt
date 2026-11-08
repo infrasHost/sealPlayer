@@ -136,6 +136,17 @@ foreach(_src IN LISTS _sealplayer_qml_on_disk)
             "QML file ${_rel} is not listed in SEALPLAYER_QML_FILES; "
             "it would be missing from the qrc at runtime.")
     endif()
+    # Guard against the panel-flash regression: visibility must be an explicit
+    # state, never derived from panel.x. The x Behaviour animates from a stale
+    # position on startup / resize, so `visible: open || panel.x < ...` painted
+    # every closed panel for ~220 ms (the z=47 search panel was on top).
+    file(STRINGS "${_src}" _flash_lines
+        REGEX "^[ \t]*visible: open .*panel[.]x")
+    if(_flash_lines)
+        message(FATAL_ERROR
+            "QML file ${_rel} derives panel visibility from panel.x; "
+            "use `visible: open || closing` with a closeTimer instead.")
+    endif()
 endforeach()
 
 qt_add_qml_module(sealPlayer-player

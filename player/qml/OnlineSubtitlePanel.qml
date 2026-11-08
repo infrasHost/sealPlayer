@@ -12,6 +12,8 @@ Item {
     id: root
 
     property bool open: false
+    // True only while the slide-out animation is running.
+    property bool closing: false
     // true: add as the main subtitle, false: as the secondary subtitle.
     property bool primarySub: true
 
@@ -37,10 +39,22 @@ Item {
     DesignTokens { id: tokens }
 
     anchors.fill: parent
-    visible: open || panel.x < parent.width
+    // Explicit visibility: deriving it from panel.x made closed panels
+    // flash for ~220 ms on startup / resize, when the x Behaviour
+    // animates from a stale position. `closing` keeps the slide-out
+    // painted; the slide animation itself is unchanged.
+    visible: open || closing
+    Timer {
+        id: closeTimer
+        interval: tokens.panelSlideDuration
+        onTriggered: root.closing = false
+    }
     z: 46
 
     onOpenChanged: {
+        root.closing = !open
+        if (open) closeTimer.stop()
+        else closeTimer.restart()
         if (open && manager) {
             manager.prepareForCurrentPlayback(session.subtitleSearchKeyword)
             keywordBox.text = manager.keyword
