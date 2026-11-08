@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -1957,9 +1958,26 @@ void main() {
     expect(find.text('服务器离线时不能修改收藏或观看状态'), findsOneWidget);
   });
 
-  testWidgets('detail more menu marks progress and removes from resume',
+  testWidgets(
+      'detail more menu marks progress, removes from resume and copies a direct link',
       (tester) async {
     _useDesktopView(tester, size: const Size(1400, 1200));
+    // Intercept Clipboard.setData: the direct link must exist only as
+    // ClipboardData.text, never in a SnackBar or a log line.
+    String? clipboardText;
+    tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+      'flutter/platform',
+      (message) async {
+        final codec = SystemChannels.platform.codec;
+        final call = codec.decodeMethodCall(message!);
+        if (call.method == 'Clipboard.setData') {
+          clipboardText = (call.arguments as Map)['text'] as String?;
+        }
+        return codec.encodeSuccessEnvelope(null);
+      },
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMessageHandler('flutter/platform', null));
     final writes = <RequestOptions>[];
     var hidden = false;
     final adapter = StubHttpAdapter((request) {
@@ -1974,6 +1992,17 @@ void main() {
           'Name': 'Movie',
           'Type': 'Movie',
           'RunTimeTicks': 36000000000, // 1h
+          // Non-empty MediaSources let PlaybackService.prepare() return a
+          // PreparedPlayback without an extra PlaybackInfo request.
+          'MediaSources': [
+            {
+              'Id': 'source-1',
+              'Container': 'mkv',
+              'Path': '/media/movie.mkv',
+              'SupportsDirectPlay': true,
+              'SupportsDirectStream': true,
+            },
+          ],
           'UserData': {
             'PlaybackPositionTicks': hidden ? 0 : 18000000000, // 30m
             'LastPlayedDate': '2026-09-10T12:00:00.0000000Z',
@@ -1983,7 +2012,7 @@ void main() {
       return emptyItems();
     });
     final state = AppState.test(
-      sessions: [_session('a', 'Server A', adapter)],
+      sessions: [_session('a', 'Server A', adapter, playback: true)],
     );
 
     await tester.pumpWidget(
@@ -2035,6 +2064,29 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('detail-more-actions')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('detail-remove-resume')), findsNothing);
+
+    // The copy entry is unconditional: it works even now that the other two
+    // entries are gated, and writes a real stream URL to the clipboard.
+    // Let the previous "removed from resume" SnackBar expire first:
+    // ScaffoldMessenger queues SnackBars, so the copy hint would otherwise
+    // stay off screen.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('detail-copy-direct-link')));
+    await tester.pumpAndSettle();
+    expect(clipboardText, isNotNull);
+    expect(clipboardText, startsWith('http'));
+    expect(clipboardText, contains('api_key='));
+    // Fixed hint only — the URL (with its token) must never be echoed back.
+    expect(find.text('已复制媒体直链（含访问令牌，请勿外传）'), findsOneWidget);
+    for (final element in find
+        .descendant(of: find.byType(SnackBar), matching: find.byType(Text))
+        .evaluate()) {
+      final text = (element.widget as Text).data ?? '';
+      expect(text.contains('http'), isFalse);
+      expect(text.contains('api_key'), isFalse);
+      expect(text.contains(clipboardText!), isFalse);
+    }
   });
 
   testWidgets('detail hides last watched date when the preference is off',
@@ -2247,7 +2299,7 @@ void main() {
     expect(find.text('本季中没有第 99 集'), findsOneWidget);
   });
 
-  testWidgets('external player settings toggle detail-page buttons',
+  testWidgets('external player UI is gone from detail and settings pages',
       (tester) async {
     _useDesktopView(tester, size: const Size(1400, 1200));
     final adapter = StubHttpAdapter((request) {
@@ -2260,7 +2312,8 @@ void main() {
       sessions: [_session('a', 'Server A', adapter, playback: true)],
     );
 
-    // Off by default: no external buttons on the detail page.
+    // Detail page: the external-mpv button and its whole preference branch
+    // no longer exist; there is nothing left to enable.
     await tester.pumpWidget(
       _app(
         state: state,
@@ -2272,66 +2325,118 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('play-external-mpv')), findsNothing);
+    expect(find.text('使用外部 mpv 播放'), findsNothing);
 
-    // Player settings: enable mpv, set its path, enable the proxy switch.
+    // Player settings: no external-player section and none of its controls.
     await tester.pumpWidget(_app(state: state, home: const SettingsScreen()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('播放器').first);
     await tester.pumpAndSettle();
-    // P2-7: player settings are grouped and collapsed by default. Expand all
-    // groups so deep-linked controls exist in the widget tree.
     await tester.tap(find.byKey(const ValueKey('show-all-settings')));
     await tester.pumpAndSettle();
-    // The settings panel's own ListView (not the category sidebar).
-    final settingsList = _settingsPanelList();
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('external-mpv-enabled')),
-      200,
-      scrollable: settingsList,
-    );
-    await tester.pumpAndSettle();
+    expect(find.text('外部播放器'), findsNothing);
+    expect(find.byKey(const ValueKey('external-mpv-enabled')), findsNothing);
     expect(find.byKey(const ValueKey('external-mpv-path')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('external-mpv-enabled')));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('external-mpv-path')),
-      200,
-      scrollable: settingsList,
-    );
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('external-mpv-path')),
-      r'D:\mpv\mpv.exe',
-    );
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('external-mpv-proxy')),
-      200,
-      scrollable: settingsList,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('external-mpv-proxy')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('external-mpv-proxy')), findsNothing);
+  });
 
-    final external = state.preferences.externalPlayers;
-    expect(external.mpvEnabled, isTrue);
-    expect(external.mpvPath, r'D:\mpv\mpv.exe');
-    expect(external.mpvUseSystemProxy, isTrue);
-
-    // Detail page now offers external mpv.
+  testWidgets('more menu opens and copies a direct link without a runtime',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1400, 1200));
+    String? clipboardText;
+    tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+      'flutter/platform',
+      (message) async {
+        final codec = SystemChannels.platform.codec;
+        final call = codec.decodeMethodCall(message!);
+        if (call.method == 'Clipboard.setData') {
+          clipboardText = (call.arguments as Map)['text'] as String?;
+        }
+        return codec.encodeSuccessEnvelope(null);
+      },
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMessageHandler('flutter/platform', null));
+    final adapter = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Users/user/Items/item')) {
+        return {
+          'Id': 'item',
+          'Name': 'No Runtime',
+          'Type': 'Movie',
+          // No RunTimeTicks: the whole menu used to be gated on this field.
+          'MediaSources': [
+            {
+              'Id': 'source-1',
+              'Container': 'mkv',
+              'SupportsDirectPlay': true,
+              'SupportsDirectStream': true,
+            },
+          ],
+        };
+      }
+      return emptyItems();
+    });
+    final state = AppState.test(
+      sessions: [_session('a', 'Server A', adapter, playback: true)],
+    );
     await tester.pumpWidget(
       _app(
         state: state,
         home: DetailScreen(
-          key: const ValueKey('detail-again'),
-          item: BaseItem(id: 'item', name: 'Movie', type: 'Movie'),
+          item: BaseItem(id: 'item', name: 'No Runtime', type: 'Movie'),
           serverId: 'a',
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('使用外部 mpv 播放'), findsOneWidget);
+
+    // The trigger is now unconditional; only the two write actions are gated.
+    expect(find.byKey(const ValueKey('detail-more-actions')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('detail-more-actions')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('detail-mark-progress')), findsNothing);
+    expect(find.byKey(const ValueKey('detail-remove-resume')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('detail-copy-direct-link')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('detail-copy-direct-link')));
+    await tester.pumpAndSettle();
+    expect(clipboardText, startsWith('http'));
+    expect(clipboardText, contains('api_key='));
+    expect(find.text('已复制媒体直链（含访问令牌，请勿外传）'), findsOneWidget);
+  });
+
+  testWidgets('player settings anchors cover every section without gaps',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1280, 900));
+    final state = AppState.test();
+    await tester.pumpWidget(_app(state: state, home: const SettingsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('播放器').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('show-all-settings')));
+    await tester.pumpAndSettle();
+
+    // One ActionChip per section: eight after the external-player section was
+    // removed. This is the UI-visible equivalent of
+    // _sectionKeys.length == sectionTitles.length (both are private).
+    final anchors = find.byType(ActionChip);
+    expect(anchors, findsNWidgets(8));
+    // Snapshot the callbacks: a jump collapses groups and rebuilds the list,
+    // so re-running the finder between taps would miss widgets.
+    final chips =
+        anchors.evaluate().map((e) => e.widget as ActionChip).toList();
+
+    // Driving every anchor exercises _jumpToSection(i, groupOf(i)): a stale
+    // groupRanges or a short _sectionKeys would index allWidgets[i * 2] /
+    // _sectionKeys[i] out of range, which surfaces as a test exception.
+    for (final chip in chips) {
+      chip.onPressed!();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets(

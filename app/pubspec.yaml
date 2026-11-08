@@ -41,7 +41,6 @@ dependencies:
   # tools, unlike flutter/foundation).
   meta: ^1.15.0
   package_info_plus: ^9.0.1
-  win32_registry: ^2.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -51,8 +50,6 @@ flutter:
   generate: true
   uses-material-design: true
   assets:
-    # The reporter script is injected into the player process at launch.
-    - ../player/scripts/reporter.lua
     - windows/runner/resources/app_icon.ico
     - assets/fonts/NOTICE.txt
   fonts:

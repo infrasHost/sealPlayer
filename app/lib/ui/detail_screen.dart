@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -12,7 +13,6 @@ import '../emby/emby_client.dart';
 import '../emby/models/base_item.dart';
 import '../emby/models/media_source_info.dart';
 import '../l10n/app_localizations.dart';
-import '../player/external_player.dart';
 import '../player/prepared_playback.dart';
 import 'formatters.dart';
 import 'item_list_screen.dart';
@@ -239,47 +239,29 @@ class _DetailScreenState extends State<DetailScreen> {
     }
   }
 
-  /// Reference: 使用外部 mpv 播放 — resumes from the saved position.
-  Future<void> _playExternal(ExternalPlayerKind kind) async {
-    final app = context.read<AppState>();
-    final session = _session(app);
+  /// Copies the direct media stream URL to the system clipboard. The URL is
+  /// only ever handed to [ClipboardData.text]: it must never appear in a
+  /// SnackBar, log line or error detail (protocol §2.3 / app_logs redaction).
+  Future<void> _copyDirectLink() async {
     final l10n = AppLocalizations.of(context);
-    if (session == null || !session.isOnline || session.playback == null) {
-      _message(l10n.staleCacheNotice);
-      return;
-    }
+    final client = _session(context.read<AppState>())?.client;
     final prepared = _prepared;
     final selection = _selection;
-    if (prepared == null || selection == null) {
-      _message(l10n.noPlayback);
+    // Do not use PreparedPlayback.source(id): its firstWhere throws when the
+    // current selection no longer matches a loaded media source.
+    final source = (prepared == null || selection == null)
+        ? null
+        : prepared.mediaSources
+            .where((s) => s.id == selection.mediaSourceId)
+            .firstOrNull;
+    if (client == null || source == null) {
+      _message(l10n.directLinkUnavailable);
       return;
     }
-    setState(() => _launching = true);
-    try {
-      final result = await session.playback!.playExternal(
-        prepared,
-        selection: selection,
-        kind: kind,
-      );
-      if (!result.ok && mounted) {
-        final l10n = AppLocalizations.of(context);
-        // Prefer the structured, redacted reason from playback-error over raw
-        // stderr, and always point at the always-on diagnostic log.
-        final detail = result.lastPlaybackError ?? result.stderr;
-        _message(
-          detail.isNotEmpty
-              ? '$detail\n${l10n.playbackFailedHint}'
-              : l10n.errorGeneric,
-        );
-      }
-      if (mounted) await _load();
-    } on ExternalPlayerNotFound catch (error) {
-      if (mounted) _message(l10n.externalPlayerNotFound(error.executable));
-    } catch (error) {
-      if (mounted) _message(error.toString());
-    } finally {
-      if (mounted) setState(() => _launching = false);
-    }
+    final url = client.buildStreamUrl(_item.id, source);
+    await Clipboard.setData(ClipboardData(text: url));
+    if (!mounted) return;
+    _message(l10n.directLinkCopiedHint);
   }
 
   Future<void> _toggleFavorite() async {
@@ -390,7 +372,7 @@ class _DetailScreenState extends State<DetailScreen> {
                   detailError: _error,
                   onPlay: () => _play(resume: false),
                   onResume: () => _play(resume: true),
-                  onPlayExternal: _playExternal,
+                  onCopyDirectLink: _copyDirectLink,
                   onFavorite: _toggleFavorite,
                   onPlayed: _togglePlayed,
                   onSource: _selectSource,
@@ -545,7 +527,7 @@ class _DetailBody extends StatelessWidget {
     required this.detailError,
     required this.onPlay,
     required this.onResume,
-    required this.onPlayExternal,
+    required this.onCopyDirectLink,
     required this.onFavorite,
     required this.onPlayed,
     required this.onSource,
@@ -577,7 +559,7 @@ class _DetailBody extends StatelessWidget {
   final Object? detailError;
   final VoidCallback onPlay;
   final VoidCallback onResume;
-  final ValueChanged<ExternalPlayerKind> onPlayExternal;
+  final VoidCallback onCopyDirectLink;
   final VoidCallback onFavorite;
   final VoidCallback onPlayed;
   final ValueChanged<String> onSource;
@@ -621,7 +603,7 @@ class _DetailBody extends StatelessWidget {
                   updatingPlayed: updatingPlayed,
                   onPlay: onPlay,
                   onResume: onResume,
-                  onPlayExternal: onPlayExternal,
+                  onCopyDirectLink: onCopyDirectLink,
                   onFavorite: onFavorite,
                   onPlayed: onPlayed,
                   onRemoveFromResume: onRemoveFromResume,
@@ -842,7 +824,7 @@ class _Summary extends StatelessWidget {
     required this.updatingPlayed,
     required this.onPlay,
     required this.onResume,
-    required this.onPlayExternal,
+    required this.onCopyDirectLink,
     required this.onFavorite,
     required this.onPlayed,
     required this.onSource,
@@ -865,7 +847,7 @@ class _Summary extends StatelessWidget {
   final bool updatingPlayed;
   final VoidCallback onPlay;
   final VoidCallback onResume;
-  final ValueChanged<ExternalPlayerKind> onPlayExternal;
+  final VoidCallback onCopyDirectLink;
   final VoidCallback onFavorite;
   final VoidCallback onPlayed;
   final ValueChanged<String> onSource;
@@ -876,8 +858,6 @@ class _Summary extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final resumeTicks = item.userData?.playbackPositionTicks ?? 0;
     final compactTitle = item.displayTitle.runes.length > 34;
-    final external = context.watch<AppState>().preferences.externalPlayers;
-    final canPlay = session.isOnline && !launching && selection != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -944,16 +924,6 @@ class _Summary extends StatelessWidget {
                   '${l10n.resume} · ${formatRuntime(l10n, resumeTicks)}',
                 ),
               ),
-            // Reference: button for the user's own mpv.
-            if (external.mpvEnabled)
-              OutlinedButton.icon(
-                key: const ValueKey('play-external-mpv'),
-                onPressed: canPlay
-                    ? () => onPlayExternal(ExternalPlayerKind.mpv)
-                    : null,
-                icon: const Icon(Icons.open_in_new_rounded),
-                label: Text(l10n.playWithExternalMpv),
-              ),
             _ActionButton(
               active: favorite,
               busy: updatingFavorite,
@@ -973,32 +943,37 @@ class _Summary extends StatelessWidget {
               onPressed: onPlayed,
             ),
             // Less common write actions (reference: item context menu).
-            if (item.runTimeTicks != null)
-              MenuAnchor(
-                menuChildren: [
+            MenuAnchor(
+              menuChildren: [
+                if (item.runTimeTicks != null)
                   MenuItemButton(
                     key: const ValueKey('detail-mark-progress'),
                     onPressed: onMarkProgress,
                     child: Text(l10n.markProgress),
                   ),
-                  if (resumeTicks > 0)
-                    MenuItemButton(
-                      key: const ValueKey('detail-remove-resume'),
-                      onPressed: onRemoveFromResume,
-                      child: Text(l10n.removeFromResume),
-                    ),
-                ],
-                builder: (context, controller, _) => OutlinedButton.icon(
-                  key: const ValueKey('detail-more-actions'),
-                  onPressed: session.isOnline
-                      ? () => controller.isOpen
-                          ? controller.close()
-                          : controller.open()
-                      : null,
-                  icon: const Icon(Icons.more_horiz_rounded),
-                  label: Text(l10n.moreActions),
+                if (resumeTicks > 0)
+                  MenuItemButton(
+                    key: const ValueKey('detail-remove-resume'),
+                    onPressed: onRemoveFromResume,
+                    child: Text(l10n.removeFromResume),
+                  ),
+                MenuItemButton(
+                  key: const ValueKey('detail-copy-direct-link'),
+                  onPressed: onCopyDirectLink,
+                  child: Text(l10n.copyMediaDirectLink),
                 ),
+              ],
+              builder: (context, controller, _) => OutlinedButton.icon(
+                key: const ValueKey('detail-more-actions'),
+                onPressed: session.isOnline
+                    ? () => controller.isOpen
+                        ? controller.close()
+                        : controller.open()
+                    : null,
+                icon: const Icon(Icons.more_horiz_rounded),
+                label: Text(l10n.moreActions),
               ),
+            ),
           ],
         ),
         if (prepared != null && selection != null && source != null) ...[

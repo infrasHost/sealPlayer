@@ -1,10 +1,10 @@
 # sealPlayer 功能路线图
 
-与参考实现（`sampleplayer/`，HillsLite.exe + HillsPlayer.exe）逐项对比的功能对照清单（32 项均已实现 ✅）。
+与参考实现（`sampleplayer/`，HillsLite.exe + HillsPlayer.exe）逐项对比的功能对照清单（31 项已实现 ✅，#22 已移除 ⛔）。
 依据：从 `HillsPlayer.exe` qrc 中解出的 32 个 QML 源文件、两个二进制的字符串表，以及
 `app/` / `player/` 现有代码。Anime4K 明确不做，不在本表内。
 
-图例：**P0** 核心播放流程 · **P1** 常用体验 · **P2** 增值功能 · **P3** 边缘功能 · ✅ 已完成
+图例：**P0** 核心播放流程 · **P1** 常用体验 · **P2** 增值功能 · **P3** 边缘功能 · ✅ 已完成 · ⛔ 已移除
 
 ---
 
@@ -64,7 +64,7 @@
 | 19 ✅ | P2 | **私密服务器** | 隐藏/显示 | 编辑服务器"私密服务器"开关；侧栏眼睛按钮显示/隐藏私密服务器（隐藏时不在列表、聚合页、搜索中出现，活动服务器被隐藏则切到首个可见） |
 | 20 ✅ | P2 | **备份与还原** | 本地 / WebDAV，含所有服务器账号密码，可选本机设置 | 设置新增「备份与还原」页：备份 JSON（`sealPlayerBackup-<时间>.json`，含所有服务器 profile + 访问令牌，本应用不保存密码故备份令牌；「同时备份本机设置」开关决定是否附带 AppPreferences）；本地备份/还原走文件对话框；WebDAV 配置对话框（地址/用户名/密码/文件路径，默认 `/sealPlayer/sealPlayerBackup.json`，校验地址格式）→ `MKCOL` 建目录 + `PUT` 覆盖上传 / `GET` 下载；还原前提示「还原将覆盖当前已存在的服务器」，还原后重连（令牌失效则标记需重新登录）；页脚提示「备份数据包含所有服务器帐号及凭据信息」 |
 | 21 ✅ | P3 | **Trakt 同步** | 已看状态同步、登录/登出 | 设置新增「Trakt」页：开关（**支持Trakt同步**）、客户端 ID（在 trakt.tv/oauth/applications 创建的应用；Trakt 已弃用桌面端的 client secret，故只填 ID）、**已观看阈值**（%，参考 `traktWatchedThreshold`）；登录走 OAuth 设备码流程：`POST auth.trakt.tv/oauth/device/code` 取短码 → 用户在浏览器 `trakt.tv/activate` 输入 → 轮询 `POST auth.trakt.tv/oauth/device/token`（按 HTTP 状态区分待授权 400 / 已授权 200 / 已被拒 418 / 已过期 410 / 太快 429），令牌写进系统安全存储（`sealplayer.trakt.tokens`），**登出 Trakt** 时 `oauth/revoke` 并清除（确认弹窗「确定要注销 Trakt 吗」）；播放结束（含播放器自行切集时按旧条目的结束位置判断）若观看比例 ≥ 阈值则 `POST api.trakt.tv/sync/history` 推送 movies/shows/episodes，用 Emby 的 Imdb/Tmdb/Tvdb provider id （Trakt 按 trakt→imdb→tmdb→tvdb 依次匹配，单集只需自身 id）；Trakt 解析不到的 id 会在响应 `not_found` 中回报，视为推送失败。与参考实现不同：参考把 `addTraktHistory` 放在播放器侧，我们放在主壳侧（主壳才拿得到条目的 provider id 与 Trakt 凭据），故 IPC 负载不变 |
-| 22 ✅ | P2 | **外部播放器** | PotPlayer / 外部 mpv 路径、外部 mpv 套用系统代理、详情页显示按钮 | 仅做外部 mpv（PotPlayer 按用户决定不适配）：设置「外部播放器」开关/路径（空则走 PATH）/系统代理开关；详情页「使用外部 mpv 播放」按钮；`--script=` 注入同一份 reporter.lua，`HILLS_MPV_EVENT` 复用 PlaybackReporter 上报；`--start/--aid/--sid/--sub-file/--force-media-title/--http-proxy`（应用代理优先，否则读注册表 Internet Settings） |
+| 22 ⛔ | P2 | **外部播放器（已移除）** | PotPlayer / 外部 mpv 路径、外部 mpv 套用系统代理、详情页显示按钮 | 曾仅做外部 mpv（PotPlayer 按用户决定不适配）：设置开关/路径/系统代理、详情页「使用外部 mpv 播放」按钮，以 `--script=` 注入同一份 reporter.lua 复用 `HILLS_MPV_EVENT` 上报。因事件链路收口到内置 C++ `ShellReporter`、要移除明文 Lua 脚本，而外部 mpv 必须继续携带 Lua，故整体移除；主壳不再声明 reporter.lua asset、不再依赖 `win32_registry`。编号保留作为参考对照索引，不是 backlog |
 | 23 ✅ | P3 | 自定义 `mpv.conf` | 在编辑器中打开、整份注入 | 设置「播放器」页新增 **自定义 mpv.conf** 编辑器（存到 `<app support>/config/mpv.conf`）＋「在编辑器中打开」按钮（用系统默认程序打开同一文件，外部改完回来重新进页面即可看到）；主壳把该文件路径随负载下发（`playbackOptions.mpvConfig`），播放器在 `mpv_initialize()` 之前用 mpv 的 `include` **整份注入**（mpv 只在初始化时读配置文件，所以必须在播放器对象创建前交给它）；于是任意 mpv 选项都能手写。主壳的结构化选项（硬解 / 渲染 / 字幕 / 缓存 / 代理 / 证书）经 libmpv API 以命令行优先级设置，仍然压过配置文件，`vo=libmpv` 渲染协议也不可被覆盖；文件不存在或为空时不注入。白名单式 `extraMpvOptions` 保留，二者并存。原生测试 `player/tests/mpv_config_include_test.cpp`（独立目标 `sealPlayer-player-mpv-tests`，直接驱动 libmpv 核心）验证：文件里的选项在 `mpv_initialize()` 前生效、未知选项不阻断初始化、文件缺失时静默忽略 |
 | 24 ✅ | P1 | **自定义字幕字体与默认样式** | 导入 TTF → `sub-fonts-dir`；颜色/描边色/阴影/粗体/ASS 覆盖 | 设置页"已导入字体"导入/删除 → `<support>/fonts`，随 `subFontsDir` 下发；默认样式全部可设（参考播放器仅用 `sub-font`，无 fonts-dir，此处按 mpv 文档实现） |
 | 25 ✅ | P1 | **更新检查** | "发现新版本 / 请更新后继续使用" | GitHub Releases `releases/latest` 语义化版本比较；启动时检查（可关）+ 关于页手动检查/查看发布页；无后端故不做强制更新 |
@@ -72,7 +72,7 @@
 | 27 ✅ | P1 | **演职人员页** | 点击 cast → 该人作品列表 | 详情页 cast 可点，进入 `ItemListScreen(Person)`（PersonIds 递归查询） |
 | 28 ✅ | P2 | **收藏页分类** | 电影/剧集/单集/合集/演职人员/频道/视频 | 收藏页分类筛选条（全部 + 7 类）；演职人员走 `/Persons?IsFavorite`，频道走 `/LiveTv/Channels?IsFavorite` |
 | 29 ✅ | P2 | **首页每日推荐** | 可按分级/类型过滤 | 首页顶部横幅改为每日推荐：`SortBy=Random` 抽取未观看电影/剧集，按日期键缓存（当天不重抽）；设置「每日推荐」开关 + 「每日推荐过滤」多行文本（分级或类型，逐行），命中的影片不进入推荐 |
-| 30 ✅ | P2 | 详情页小功能 | 跳转到指定集数、显示上次观看日期、标记观看进度、从"继续观看"移除、"更多来自 X" | 季页「跳转到指定集数」按钮（滚动并高亮该行）；详情页元信息行显示上次观看日期（设置「显示上次观看日期」可关）；「更多」菜单：标记观看进度（百分比滑杆 → `Sessions/Playing/Stopped`）、从继续观看移除（`Items/{id}/HideFromResume?Hide=true`）；「更多来自 X」横栏（单集 → 同季其余集；其它 → 首个制作公司 `StudioIds` 的电影/剧集） |
+| 30 ✅ | P2 | 详情页小功能 | 跳转到指定集数、显示上次观看日期、标记观看进度、从"继续观看"移除、"更多来自 X" | 季页「跳转到指定集数」按钮（滚动并高亮该行）；详情页元信息行显示上次观看日期（设置「显示上次观看日期」可关）；「更多」菜单：标记观看进度（百分比滑杆 → `Sessions/Playing/Stopped`）、从继续观看移除（`Items/{id}/HideFromResume?Hide=true`）、复制媒体直链（任意媒体可用，链接只写入剪贴板、不回显）；「更多来自 X」横栏（单集 → 同季其余集；其它 → 首个制作公司 `StudioIds` 的电影/剧集） |
 | 31 ✅ | P1 | **主题模式** | 深/浅/跟随系统 | `themeMode` 偏好（深色/浅色/跟随系统）；`SealPalette` ThemeExtension + `context.seal`，浅色调色板；主题色两种模式均生效 |
 | 32 ✅ | P3 | 边缘功能 | 电视直播 / strm 直链、磁盘视频缓存、HTTP/2 开关 | **电视直播**：频道条目（Emby `Type` = `TvChannel`）不再进详情页，而是新的直播页（台标 + 播放按钮）；主壳用 `POST /Items/{Id}/PlaybackInfo`（`AutoOpenLiveStream=true`）让服务器打开直播流，**电视直播直链播放**开关决定播频道的 `DirectStreamUrl`（直链）还是服务器端（`/LiveTv/LiveStreamFiles/{LiveStreamId}/stream.{container}`，无 `LiveStreamId` 时用 `/LiveTv/Channels/{Id}/stream`）；直播没有剧集列表，播放器不加载 playlist。**strm 直链**：`.strm` 条目（媒体源 `Container` = `strm` 或路径以 `.strm` 结尾）在**strm 直链播放**开启时播服务器给出的 `DirectStreamUrl`，关闭时由服务器代理（`/Videos/{Id}/stream`，`.strm` 不带容器后缀）。**磁盘视频缓存**：设置里可把解复用缓存写入磁盘（mpv `cache-on-disk=yes` + `demuxer-cache-dir` + `demuxer-cache-unlink-files=whendone`，Windows 上缓存文件播放期间被占用不能提前删除），上限即 `demuxer-max-bytes`，并提供“清空磁盘缓存”。**HTTP/2**：播放器自己的 Emby 请求允许协商 HTTP/2（Qt `Http2AllowedAttribute`），主壳侧开关在「设置 → 网络」。限制：媒体流由 mpv 拉取，FFmpeg 的 HTTP 协议没有 HTTP/2 选项、本构建也未链接 libcurl，所以流本身仍是 HTTP/1.1（参考实现靠 `rhttp` 走 HTTP/2）；Dart 侧 HTTP 客户端同理仍为 HTTP/1.1 |
 
@@ -89,6 +89,7 @@
 
 ## 四、明确不做
 
+- 外部播放器（#22，参考实现为 PotPlayer / 外部 mpv）：随 ShellReporter 收口整体移除，只保留内置播放器
 - Anime4K 超分（参考实现为 Pro 功能，GLSL shader 集）
 - 移动端专属：Exo 播放器、Material You、手势控制、传感器方向、画中画、电量显示
 - 内购 / Pro 解锁

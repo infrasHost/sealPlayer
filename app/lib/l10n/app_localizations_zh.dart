@@ -204,42 +204,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get assrtTokenDescription => 'assrt.net 提供的 32 位 Token；配额为每分钟 20 次请求';
 
   @override
-  String get externalPlayers => '外部播放器';
+  String get copyMediaDirectLink => '复制媒体直链';
 
   @override
-  String get enableExternalMpv => '开启外部 mpv 播放器';
+  String get directLinkCopiedHint => '已复制媒体直链（含访问令牌，请勿外传）';
 
   @override
-  String get enableExternalMpvDescription => '开启后详情页中将会显示外部 mpv 播放器按钮';
-
-  @override
-  String get externalMpvPath => '外部 mpv 播放器位置';
-
-  @override
-  String get externalMpvUseSystemProxy => '外部 mpv 使用系统代理';
-
-  @override
-  String get externalMpvUseSystemProxyDescription => '启动外部 mpv 时将套用当前系统代理';
-
-  @override
-  String get externalPlayerPathDescription => '未选择则使用环境变量位置';
-
-  @override
-  String get externalPlayerPathHint => 'C:\\path\\to\\player.exe';
-
-  @override
-  String get selectExternalMpvPath => '选择外部 mpv 播放器位置';
-
-  @override
-  String get browse => '浏览';
-
-  @override
-  String get playWithExternalMpv => '使用外部 mpv 播放';
-
-  @override
-  String externalPlayerNotFound(String executable) {
-    return '未找到外部播放器：$executable，请在设置中指定其位置';
-  }
+  String get directLinkUnavailable => '当前媒体没有可用的直链';
 
   @override
   String get markProgress => '标记为已观看进度';

@@ -792,7 +792,7 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
   // visible and expand on demand.
   final TextEditingController _searchController = TextEditingController();
   final List<GlobalKey> _sectionKeys =
-      List<GlobalKey>.generate(9, (_) => GlobalKey());
+      List<GlobalKey>.generate(8, (_) => GlobalKey());
   final Set<int> _expandedGroups = {0};
   Timer? _searchDebounce;
   String _query = '';
@@ -1031,7 +1031,7 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
     Future<void> updateStyle(SubtitleStyle next) =>
         update(player.copyWith(subtitleStyle: next));
 
-    // Nine sub-sections, grouped into four collapsible clusters so the page
+    // Eight sub-sections, grouped into four collapsible clusters so the page
     // no longer opens as one ~630-line wall of settings. Every sub-section
     // widget below is kept verbatim; only the surrounding container changes.
     final sectionTitles = <String>[
@@ -1040,7 +1040,6 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
       l10n.directLinkPlayback,
       l10n.audioSubtitleAndCache,
       l10n.subtitleStyle,
-      l10n.externalPlayers,
       l10n.onlineSubtitles,
       l10n.customMpvConfig,
       l10n.advanced,
@@ -1049,8 +1048,8 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
     const groupRanges = <List<int>>[
       [0, 1, 2], // 播放与渲染 (default expanded)
       [3, 4], // 字幕与弹幕
-      [5, 6], // 常规
-      [7, 8], // 高级
+      [5], // 常规
+      [6, 7], // 高级
     ];
     final groupTitles = <String>[
       l10n.settingsGroupPlayback,
@@ -1503,8 +1502,6 @@ class _PlayerSettingsState extends State<_PlayerSettings> {
             ],
           ],
         ),
-        _SectionTitle(l10n.externalPlayers),
-        const _SettingsCard(children: [_ExternalPlayersSetting()]),
         _SectionTitle(l10n.onlineSubtitles),
         const _SettingsCard(children: [_OnlineSubtitleSetting()]),
         _SectionTitle(l10n.customMpvConfig),
@@ -2470,139 +2467,6 @@ class _UpdateCheckRow extends StatelessWidget {
                   ? Theme.of(context).colorScheme.primary
                   : context.seal.textSecondary,
             ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// Font files copied into the app's fonts folder; the player loads them via
-/// mpv `sub-fonts-dir`, so any of their family names works in the font field.
-/// Reference: 外部播放器 — enable switch, executable location and the
-/// system-proxy switch for external mpv.
-class _ExternalPlayersSetting extends StatefulWidget {
-  const _ExternalPlayersSetting();
-
-  @override
-  State<_ExternalPlayersSetting> createState() =>
-      _ExternalPlayersSettingState();
-}
-
-class _ExternalPlayersSettingState extends State<_ExternalPlayersSetting> {
-  TextEditingController? _mpvPath;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final external = context.read<AppState>().preferences.externalPlayers;
-    _mpvPath ??= TextEditingController(text: external.mpvPath);
-  }
-
-  @override
-  void dispose() {
-    _mpvPath?.dispose();
-    super.dispose();
-  }
-
-  Future<void> _update(
-    ExternalPlayerPreferences Function(ExternalPlayerPreferences) change,
-  ) async {
-    final app = context.read<AppState>();
-    final prefs = app.preferences;
-    await app.updatePreferences(
-      prefs.copyWith(externalPlayers: change(prefs.externalPlayers)),
-    );
-  }
-
-  Future<void> _browse(TextEditingController controller,
-      ValueChanged<String> apply, String title) async {
-    final result = await FilePicker.pickFiles(
-      dialogTitle: title,
-      type: FileType.custom,
-      allowedExtensions: const ['exe'],
-    );
-    final path = result?.paths.whereType<String>().firstOrNull;
-    if (path == null) return;
-    controller.text = path;
-    apply(path);
-  }
-
-  Widget _pathRow({
-    required Key key,
-    required String title,
-    required TextEditingController controller,
-    required String browseTitle,
-    required ValueChanged<String> onChanged,
-  }) {
-    final l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-      child: Row(
-        children: [
-          Expanded(
-            child: _SettingLabels(
-              title: title,
-              subtitle: l10n.externalPlayerPathDescription,
-            ),
-          ),
-          const SizedBox(width: 18),
-          SizedBox(
-            width: 260,
-            child: TextField(
-              key: key,
-              controller: controller,
-              onSubmitted: onChanged,
-              onEditingComplete: () => onChanged(controller.text),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: l10n.externalPlayerPathHint,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            tooltip: l10n.browse,
-            icon: const Icon(Icons.folder_open_rounded, size: 19),
-            onPressed: () => _browse(controller, onChanged, browseTitle),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final external = context.watch<AppState>().preferences.externalPlayers;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SwitchSetting(
-          key: const ValueKey('external-mpv-enabled'),
-          title: l10n.enableExternalMpv,
-          subtitle: l10n.enableExternalMpvDescription,
-          value: external.mpvEnabled,
-          onChanged: (value) => _update((e) => e.copyWith(mpvEnabled: value)),
-        ),
-        if (external.mpvEnabled) ...[
-          const _SettingsDivider(),
-          _pathRow(
-            key: const ValueKey('external-mpv-path'),
-            title: l10n.externalMpvPath,
-            controller: _mpvPath!,
-            browseTitle: l10n.selectExternalMpvPath,
-            onChanged: (value) =>
-                _update((e) => e.copyWith(mpvPath: value.trim())),
-          ),
-          const _SettingsDivider(),
-          _SwitchSetting(
-            key: const ValueKey('external-mpv-proxy'),
-            title: l10n.externalMpvUseSystemProxy,
-            subtitle: l10n.externalMpvUseSystemProxyDescription,
-            value: external.mpvUseSystemProxy,
-            onChanged: (value) =>
-                _update((e) => e.copyWith(mpvUseSystemProxy: value)),
           ),
         ],
       ],

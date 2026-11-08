@@ -14,7 +14,6 @@ import 'package:sealplayer/app/app_preferences.dart';
 import 'package:sealplayer/emby/emby_auth.dart';
 import 'package:sealplayer/emby/emby_client.dart';
 import 'package:sealplayer/emby/models/base_item.dart';
-import 'package:sealplayer/player/external_player.dart';
 import 'package:sealplayer/player/playback_service.dart';
 import 'package:sealplayer/player/player_launcher.dart';
 import 'package:sealplayer/player/prepared_playback.dart';
@@ -169,8 +168,10 @@ class _NoSourcesAdapter implements HttpClientAdapter {
 }
 
 /// Answers PlaybackInfo with a source the server would normally transcode:
-/// neither DirectPlay nor DirectStream is supported, only a TranscodingUrl
-/// (and a direct HLS link). Used to prove we force Static=true instead.
+/// neither DirectPlay nor DirectStream is supported, and it offers both a
+/// TranscodingUrl and a direct HLS link. Used to prove the shell never asks
+/// for transcoding and ships the source metadata verbatim — the player then
+/// ignores those URLs and pulls the original file (docs/protocol.md §5.1).
 class _TranscodeOnlyAdapter implements HttpClientAdapter {
   final List<_Call> calls = [];
 
@@ -248,28 +249,6 @@ EmbyClient _client(HttpClientAdapter adapter) {
 }
 
 String _ev(Map<String, Object?> json) => 'HILLS_MPV_EVENT:${jsonEncode(json)}';
-
-/// Stands in for the spawned external player process.
-class _FakeProcess implements Process {
-  final out = StreamController<List<int>>();
-  final exit = Completer<int>();
-
-  @override
-  Stream<List<int>> get stdout => out.stream;
-  @override
-  Stream<List<int>> get stderr => const Stream.empty();
-  @override
-  Future<int> get exitCode => exit.future;
-  @override
-  int get pid => 4242;
-  @override
-  IOSink get stdin => throw UnimplementedError();
-  @override
-  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
-    if (!exit.isCompleted) exit.complete(-1);
-    return true;
-  }
-}
 
 BaseItem _channel() =>
     BaseItem(id: 'ch-1', name: 'News', type: 'TvChannel');
@@ -526,104 +505,6 @@ void main() {
     expect(config.containsKey('serverRoutes'), isFalse);
   });
 
-  test('external mpv gets the reporter script, tracks and drives reporting',
-      () async {
-    final adapter = _EmbyAdapter();
-    final dir = await Directory.systemTemp.createTemp('seal-ext-');
-    addTearDown(() => dir.delete(recursive: true));
-    final process = _FakeProcess();
-    String? exe;
-    List<String>? args;
-    final launched = Completer<void>();
-    final launcher = ExternalPlayerLauncher(
-      tempDir: dir,
-      loadReporterScript: () async => '-- reporter',
-      startProcess: (e, a) async {
-        exe = e;
-        args = a;
-        launched.complete();
-        return process;
-      },
-    );
-    final service = PlaybackService(
-      client: _client(adapter),
-      launcher: _FakeLauncher(),
-      externalLauncher: launcher,
-      externalPreferences: () => const ExternalPlayerPreferences(
-        mpvEnabled: true,
-        mpvPath: r'D:\mpv\mpv.exe',
-      ),
-      networkPreferences: () =>
-          const NetworkPreferences(httpProxy: 'http://127.0.0.1:7890'),
-    );
-    final item = BaseItem(
-      id: 'movie-1',
-      name: 'Film',
-      type: 'Movie',
-      userData: UserItemData.fromJson({'PlaybackPositionTicks': 600000000}),
-    );
-    final prepared = await service.prepare(item);
-    final resultFuture = service.playExternal(
-      prepared,
-      selection: const PlaybackSelection(
-        mediaSourceId: 'src-1',
-        audioStreamIndex: 1,
-        subtitleStreamIndex: 2,
-      ),
-      kind: ExternalPlayerKind.mpv,
-    );
-    await launched.future;
-    expect(exe, r'D:\mpv\mpv.exe');
-    expect(args, isNotNull);
-    expect(args, contains('--force-media-title=Film'));
-    expect(args, contains('--start=60.000'));
-    expect(args, contains('--aid=1'));
-    // External subtitle: loads after the (zero) embedded ones and is fetched
-    // by URL with the token.
-    expect(args, contains('--sid=1'));
-    expect(
-      args!.where((a) => a.startsWith('--sub-file=http://test.local/Videos/'
-          'movie-1/src-1/Subtitles/2/Stream.srt')),
-      hasLength(1),
-    );
-    expect(args, contains('--http-proxy=http://127.0.0.1:7890'));
-    final script = args!.singleWhere((a) => a.startsWith('--script='));
-    expect(File(script.substring('--script='.length)).readAsStringSync(),
-        '-- reporter');
-    expect(
-        args!.last, startsWith('http://test.local/Videos/movie-1/stream.mkv'));
-    expect(args!.last, contains('api_key=t'));
-
-    process.out
-      ..add(utf8.encode('${_ev({'event': 'file-loaded', 'time_pos': 60.0})}\n'))
-      ..add(utf8.encode('${_ev({'event': 'pause', 'paused': true})}\n'))
-      ..add(utf8.encode('${_ev({
-            'event': 'end-file',
-            'reason': 'quit',
-            'time_pos': 95.0
-          })}\n'));
-    await process.out.close();
-    // The reporter drains the buffered events before the exit is observed.
-    while (!adapter.calls.any((c) => c.path.endsWith('/Playing/Stopped'))) {
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-    process.exit.complete(0);
-    final result = await resultFuture;
-    expect(result.ok, isTrue);
-
-    final reports = adapter.calls
-        .where((c) => c.path.startsWith('/Sessions/Playing'))
-        .map((c) => '${c.path}'
-            '${c.path.endsWith('Stopped') ? ' ${c.body?['PositionTicks']}' : ''}')
-        .toList();
-    expect(reports, [
-      '/Sessions/Playing',
-      '/Sessions/Playing/Progress',
-      '/Sessions/Playing/Stopped 950000000',
-    ]);
-    expect(adapter.calls.first.path, endsWith('/PlaybackInfo'));
-  });
-
   test('never transcode: no media sources fails with an actionable message',
       () async {
     final service = PlaybackService(
@@ -647,49 +528,21 @@ void main() {
     );
   });
 
-  test('never transcode: a source without direct support forces Static=true',
+  test('never transcode: a server-supplied transcode URL is never adopted',
       () async {
     final adapter = _TranscodeOnlyAdapter();
-    final dir = await Directory.systemTemp.createTemp('seal-static-');
-    addTearDown(() => dir.delete(recursive: true));
-    final process = _FakeProcess();
-    List<String>? args;
-    final launched = Completer<void>();
-    final launcher = ExternalPlayerLauncher(
-      tempDir: dir,
-      loadReporterScript: () async => '-- reporter',
-      startProcess: (e, a) async {
-        args = a;
-        launched.complete();
-        return process;
-      },
-    );
+    final launcher = _FakeLauncher();
     final service = PlaybackService(
       client: _client(adapter),
-      launcher: _FakeLauncher(),
-      externalLauncher: launcher,
-      externalPreferences: () => const ExternalPlayerPreferences(
-        mpvEnabled: true,
-        mpvPath: r'D:\mpv\mpv.exe',
-      ),
-      networkPreferences: () =>
-          const NetworkPreferences(httpProxy: 'http://127.0.0.1:7890'),
+      launcher: launcher,
     );
     final item = BaseItem(id: 'movie-1', name: 'Film', type: 'Movie');
     final prepared = await service.prepare(item);
-    final resultFuture = service.playExternal(
+    final resultFuture = service.playPrepared(
       prepared,
       selection: const PlaybackSelection(mediaSourceId: 'src-1'),
     );
-    await launched.future;
-
-    // The server's transcode / HLS direct URLs are ignored: we pull the
-    // original file bytes with Static=true instead.
-    final url = args!.last;
-    expect(url, contains('Static=true'));
-    expect(url, isNot(contains('master.m3u8')));
-    expect(url, isNot(contains('cdn.example')));
-    expect(url, startsWith('http://test.local/Videos/movie-1/stream.mkv'));
+    final payload = await launcher.launched.future;
 
     // Both PlaybackInfo requests (prepare + resolve) ask never to transcode.
     final infoCalls =
@@ -699,20 +552,36 @@ void main() {
       expect(call.body?['EnableTranscoding'], isFalse);
     }
 
-    process.out
-      ..add(utf8.encode('${_ev({'event': 'file-loaded', 'time_pos': 0})}\n'))
-      ..add(utf8.encode('${_ev({'event': 'pause', 'paused': true})}\n'))
-      ..add(utf8.encode('${_ev({
-            'event': 'end-file',
-            'reason': 'quit',
-            'time_pos': 0.0
-          })}\n'));
-    await process.out.close();
-    // The reporter drains the buffered events before the exit is observed.
-    while (!adapter.calls.any((c) => c.path.endsWith('/Playing/Stopped'))) {
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-    process.exit.complete(0);
+    // The device profile advertises no transcoding capability. MediaSources
+    // are forwarded verbatim (protocol §2.3) — including the server's
+    // TranscodingUrl — but the shell never resolves any of them into a
+    // playback URL of its own. The player ignores those URLs and pulls the
+    // original file with Static=true (protocol §5.1).
+    final profile = payload.playerConfig.deviceProfile;
+    expect(profile?['TranscodingProfiles'] ?? const [], isEmpty);
+    final sources = payload.playbackData.mediaSources;
+    expect(sources, hasLength(1));
+    expect(sources.single.id, 'src-1');
+    expect(sources.single.transcodingUrl, isNotNull);
+    expect(sources.single.directStreamUrl, isNotNull);
+    expect(
+      payload.playbackData.toJson().keys.where(
+          (key) => key.toLowerCase().contains('url')),
+      isEmpty,
+      reason: 'the payload must not carry a resolved playback URL',
+    );
+    final fallback = _client(adapter).buildStreamUrl(
+      item.id,
+      sources.single,
+      forceStatic: true,
+    );
+    expect(fallback, contains('Static=true'));
+    expect(fallback, startsWith('http://test.local/Videos/movie-1/stream.mkv'));
+    expect(fallback, isNot(contains('master.m3u8')));
+    expect(fallback, isNot(contains('cdn.example')));
+
+    await launcher.stdout.close();
+    launcher.exit.complete(0);
     final result = await resultFuture;
     expect(result.ok, isTrue);
   });

@@ -211,45 +211,15 @@ class AppLocalizationsEn extends AppLocalizations {
       '32-character token from assrt.net; 20 requests per minute';
 
   @override
-  String get externalPlayers => 'External players';
+  String get copyMediaDirectLink => 'Copy media direct link';
 
   @override
-  String get enableExternalMpv => 'Enable external mpv';
+  String get directLinkCopiedHint =>
+      'Media direct link copied (contains access token; do not share)';
 
   @override
-  String get enableExternalMpvDescription =>
-      'Shows an external mpv button on the detail page';
-
-  @override
-  String get externalMpvPath => 'External mpv location';
-
-  @override
-  String get externalMpvUseSystemProxy => 'External mpv uses the system proxy';
-
-  @override
-  String get externalMpvUseSystemProxyDescription =>
-      'Applies the current system proxy when launching external mpv';
-
-  @override
-  String get externalPlayerPathDescription =>
-      'Leave empty to use the executable found on PATH';
-
-  @override
-  String get externalPlayerPathHint => 'C:\\path\\to\\player.exe';
-
-  @override
-  String get selectExternalMpvPath => 'Select the external mpv executable';
-
-  @override
-  String get browse => 'Browse';
-
-  @override
-  String get playWithExternalMpv => 'Play with external mpv';
-
-  @override
-  String externalPlayerNotFound(String executable) {
-    return 'External player not found: $executable. Set its location in Settings.';
-  }
+  String get directLinkUnavailable =>
+      'No direct link is available for this media';
 
   @override
   String get markProgress => 'Mark watched progress';

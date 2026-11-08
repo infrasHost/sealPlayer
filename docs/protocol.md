@@ -357,7 +357,7 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 
 - **请求侧**：主壳 `prepare()` 与 `_resolvePlayback()`、播放器 `EmbyApi::postPlaybackInfo()` 全部发送 `EnableTranscoding=false`；`DeviceProfile.TranscodingProfiles` 为空数组（保留空键以兼容部分服务端），`DirectPlayProfiles` 不声明容器/编码限制（省略字段即通配），`pgssub` / `dvdsub` 声明为 `External` 由 mpv 自行渲染，不要求服务端烧录。
 - **URL 侧**：主壳 `EmbyClient::buildStreamUrl()` 与播放器 `EmbyStream::buildPlaybackUrl()` 都**不再采用** `MediaSources[].TranscodingUrl`。当服务器判定 `SupportsDirectPlay` / `SupportsDirectStream` 均为 false 时，客户端强制自拼 `/Videos/{Id}/stream.{Container}?Static=true&MediaSourceId=...&api_key=...&DeviceId=...`（并带 `PlaySessionId` / `StartTimeTicks`），把原始字节交给 libmpv 解码；`playMethod` 报 `DirectPlay`。
-- **流缓冲**：播放器固定下发 `stream-buffer-size=32MiB`，列入 `protectedOptions()` / `_reservedMpvOptions`，外部播放器同样带该参数。某些 mp4 把视频与音轨交错存放在相距数 MiB 的位置，mpv 默认 128 KiB 的 AVIO 缓冲会让每次跨区间读包都变成一次新的 HTTP Range 请求，导致 `paused-for-cache` 永远不结束；加大流缓冲让这些 seek 在缓冲内命中，且不影响时间轴拖动。取证与判读见 `docs/troubleshooting.md §3`。
+- **流缓冲**：播放器固定下发 `stream-buffer-size=32MiB`，列入 `protectedOptions()` / `_reservedMpvOptions`。某些 mp4 把视频与音轨交错存放在相距数 MiB 的位置，mpv 默认 128 KiB 的 AVIO 缓冲会让每次跨区间读包都变成一次新的 HTTP Range 请求，导致 `paused-for-cache` 永远不结束；加大流缓冲让这些 seek 在缓冲内命中，且不影响时间轴拖动。取证与判读见 `docs/troubleshooting.md §3`。
 - **空源兜底**：`PlaybackInfo` 返回空 `MediaSources` 时，回退到 `prepare()` 已取得的源列表 / 启动负载里的全部 `MediaSources`，以便仍能拿到 `MediaSourceId`；两者皆空才报明确错误。
 - **失败提示**：播放器内经 `FluInfoBar` 给出「服务器未提供可直连的原始文件；本播放器已禁用转码」的明确原因，主壳复用既有错误文案展示结果。
 - **唯一例外**：`TvChannel` 直播流由服务端打开，仍发送 `EnableTranscoding=true` 与 `AutoOpenLiveStream=true`，并保留 `LiveTv` 专用 URL 分支；`.strm` 直链不经过服务端转码，行为不变。
@@ -368,7 +368,7 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 - **数据来源**：主壳 `MediaStream` 完整透传 Emby 视频流的 `VideoRange` / `VideoType` / `Profile` / `DvProfile` / `DvVersion` / `Level` / `BitDepth` / `PixelFormat` / `Color*` / `CodecTag` / `ExtendedVideoType` / `ExtendedVideoSubType` / `ExtendedVideoSubTypeDescription`。`StartupPayload` 通过 `MediaSourceInfo.toJson()` 重序列化，未建模的字段会永久丢失，改字段时两端必须同步。
 - **默认策略（可用性优先）**：`render_contract.cpp::detectDisplayKind()` 识别服务器真实写法 `VideoRange="DolbyVision"` 及 `ExtendedVideo*`；`isPureDolbyVision()` 只在明确证据（Profile 5 / `dvhe.05` / 描述含 "no HDR"）下判为「无 HDR10 兼容层的纯 DV」。**只有纯 DV 且 `doviSoftwareDecode=true` 才 `hwdec=no`**：`DoviProfile81` / "Profile 8.1 (HDR10 compatible)" 这类带基线的 DV、HDR10、SDR 一律沿用 `hardwareDecode`。元数据缺失或含糊时默认硬解，避免把能正常播放的 4K HEVC 推入软解导致缓冲超时。
 - **播放器内开关**：`PlaybackSession.decodeMode` (`"HW"` / `"SW"`) 暴露到控制栏，以**文字**（不只靠颜色）显示当前生效解码器；点击 `toggleDecodeMode()` 经 mpv 可写属性 `hwdec` 即时切换（实测 `hwdec-current` 在 `d3d11va-copy` 与 `no` 之间立即变化，无需 reload；`video-reload` 命令在该版本不可用也无必要）。选择仅作用于本次播放器进程，跨集/版本保留，不回写主壳偏好；`playback-error.hwdec` 记录实际生效值。换集时由 `applyDecodeMode()` 统一重设，也修复了旧版 `hwdec=no` 不复位的问题。
-- **网络容错**：`network-timeout=30` 与 `stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=31`。`reconnect*` 属 FFmpeg **流/协议层**，参考实现的 `demuxer-lavf-o` 会让 mpv 报 `Could not set AVOption reconnect='1'` 并静默忽略；两者均列入 `protectedOptions()` / `_reservedMpvOptions`，外部播放器同步。
+- **网络容错**：`network-timeout=30` 与 `stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=31`。`reconnect*` 属 FFmpeg **流/协议层**，参考实现的 `demuxer-lavf-o` 会让 mpv 报 `Could not set AVOption reconnect='1'` 并静默忽略；两者均列入 `protectedOptions()` / `_reservedMpvOptions`。
 
 ## 6. 主壳侧功能 (不影响本协议)
 

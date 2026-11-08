@@ -43,6 +43,20 @@ void main() {
       expect(decoded.toJson(), original.toJson());
     });
 
+    test('legacy externalPlayers data is ignored and never written back', () {
+      // fromJson is a whitelist read with no schema version, so a preference
+      // file saved by an older build is accepted without throwing and the
+      // removed key is dropped on the next full save (toJson).
+      final decoded = AppPreferences.fromJson({
+        'externalPlayers': {
+          'mpvEnabled': true,
+          'mpvPath': r'D:\mpv\mpv.exe',
+          'mpvUseSystemProxy': true,
+        },
+      });
+      expect(decoded.toJson().containsKey('externalPlayers'), isFalse);
+    });
+
     test('rendering policy round trips and reaches the player options', () {
       const player = PlayerPreferences(
         displayPriority: DisplayPriority.dolbyVision,

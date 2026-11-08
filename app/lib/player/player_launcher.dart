@@ -26,18 +26,6 @@ import 'startup_payload.dart';
 class PlayerProcess {
   PlayerProcess._(Process process, this._payloadFile)
       : _process = process,
-        _tempFiles = const [],
-        onKill = null {
-    _initControllers();
-    _attach(process);
-  }
-
-  /// A user-installed external player (mpv / PotPlayer) started by
-  /// ExternalPlayerLauncher; [tempFiles] are removed once it exits.
-  PlayerProcess.external(Process process, {List<File> tempFiles = const []})
-      : _process = process,
-        _payloadFile = null,
-        _tempFiles = tempFiles,
         onKill = null {
     _initControllers();
     _attach(process);
@@ -64,8 +52,7 @@ class PlayerProcess {
     required Future<int> exitCode,
     this.onKill,
   })  : _process = null,
-        _payloadFile = null,
-        _tempFiles = const [] {
+        _payloadFile = null {
     _initControllers();
     _stdoutSub = stdoutLines.listen(_lines.add, onError: _lines.addError);
     _stderrSub =
@@ -75,7 +62,6 @@ class PlayerProcess {
 
   final Process? _process;
   final File? _payloadFile;
-  final List<File> _tempFiles;
 
   /// Fake-only hook invoked by [kill].
   final void Function()? onKill;
@@ -126,12 +112,11 @@ class PlayerProcess {
 
   Future<void> _bestEffortDelete() async {
     final payload = _payloadFile;
-    for (final file in [if (payload != null) payload, ..._tempFiles]) {
-      try {
-        if (await file.exists()) await file.delete();
-      } catch (_) {
-        // Player normally deletes it; ignore races.
-      }
+    if (payload == null) return;
+    try {
+      if (await payload.exists()) await payload.delete();
+    } catch (_) {
+      // Player normally deletes it; ignore races.
     }
   }
 

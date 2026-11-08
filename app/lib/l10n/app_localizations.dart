@@ -482,77 +482,23 @@ abstract class AppLocalizations {
   /// **'assrt.net 提供的 32 位 Token；配额为每分钟 20 次请求'**
   String get assrtTokenDescription;
 
-  /// No description provided for @externalPlayers.
+  /// No description provided for @copyMediaDirectLink.
   ///
   /// In zh, this message translates to:
-  /// **'外部播放器'**
-  String get externalPlayers;
+  /// **'复制媒体直链'**
+  String get copyMediaDirectLink;
 
-  /// No description provided for @enableExternalMpv.
+  /// No description provided for @directLinkCopiedHint.
   ///
   /// In zh, this message translates to:
-  /// **'开启外部 mpv 播放器'**
-  String get enableExternalMpv;
+  /// **'已复制媒体直链（含访问令牌，请勿外传）'**
+  String get directLinkCopiedHint;
 
-  /// No description provided for @enableExternalMpvDescription.
+  /// No description provided for @directLinkUnavailable.
   ///
   /// In zh, this message translates to:
-  /// **'开启后详情页中将会显示外部 mpv 播放器按钮'**
-  String get enableExternalMpvDescription;
-
-  /// No description provided for @externalMpvPath.
-  ///
-  /// In zh, this message translates to:
-  /// **'外部 mpv 播放器位置'**
-  String get externalMpvPath;
-
-  /// No description provided for @externalMpvUseSystemProxy.
-  ///
-  /// In zh, this message translates to:
-  /// **'外部 mpv 使用系统代理'**
-  String get externalMpvUseSystemProxy;
-
-  /// No description provided for @externalMpvUseSystemProxyDescription.
-  ///
-  /// In zh, this message translates to:
-  /// **'启动外部 mpv 时将套用当前系统代理'**
-  String get externalMpvUseSystemProxyDescription;
-
-  /// No description provided for @externalPlayerPathDescription.
-  ///
-  /// In zh, this message translates to:
-  /// **'未选择则使用环境变量位置'**
-  String get externalPlayerPathDescription;
-
-  /// No description provided for @externalPlayerPathHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'C:\\path\\to\\player.exe'**
-  String get externalPlayerPathHint;
-
-  /// No description provided for @selectExternalMpvPath.
-  ///
-  /// In zh, this message translates to:
-  /// **'选择外部 mpv 播放器位置'**
-  String get selectExternalMpvPath;
-
-  /// No description provided for @browse.
-  ///
-  /// In zh, this message translates to:
-  /// **'浏览'**
-  String get browse;
-
-  /// No description provided for @playWithExternalMpv.
-  ///
-  /// In zh, this message translates to:
-  /// **'使用外部 mpv 播放'**
-  String get playWithExternalMpv;
-
-  /// No description provided for @externalPlayerNotFound.
-  ///
-  /// In zh, this message translates to:
-  /// **'未找到外部播放器：{executable}，请在设置中指定其位置'**
-  String externalPlayerNotFound(String executable);
+  /// **'当前媒体没有可用的直链'**
+  String get directLinkUnavailable;
 
   /// No description provided for @markProgress.
   ///

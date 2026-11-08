@@ -5,13 +5,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 
 import '../emby/emby_auth.dart';
 import '../emby/emby_client.dart';
 import '../emby/models/base_item.dart';
-import '../player/external_player.dart';
 import '../player/player_launcher.dart';
 import '../player/playback_service.dart';
 import '../trakt/trakt_service.dart';
@@ -466,11 +464,6 @@ class AppState extends ChangeNotifier {
         launcher: PlayerLauncher(executablePath: _resolvePlayerPath()),
         preferences: () => _preferences.player,
         networkPreferences: () => _preferences.network,
-        externalPreferences: () => _preferences.externalPlayers,
-        externalLauncher: ExternalPlayerLauncher(
-          loadReporterScript: () =>
-              rootBundle.loadString(ExternalPlayerLauncher.reporterAsset),
-        ),
         language: () => switch (_preferences.localeMode) {
           AppLocaleMode.zh => 'zh_CN',
           AppLocaleMode.en => 'en_US',
