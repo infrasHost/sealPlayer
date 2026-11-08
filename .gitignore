@@ -27,6 +27,10 @@ player/third_party/mpv/*.dll
 player/third_party/mpv/*.lib
 player/third_party/mpv/*.a
 
+# Python helper scripts (tool/record_lua_baseline.py)
+__pycache__/
+*.pyc
+
 # Packaging output / local logs
 dist/
 *.log

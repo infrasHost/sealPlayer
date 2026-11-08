@@ -523,11 +523,29 @@ InitialTrackSelection initialTrackSelection(const QJsonObject& mediaSource,
     };
 }
 
+QByteArray wrapEvent(const QJsonObject& event) {
+    return QByteArrayLiteral("HILLS_MPV_EVENT:") +
+           QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+}
+
+QString endFileReasonString(int mpvReasonCode) {
+    // mpv_end_file_reason (mpv/client.h): EOF=0, STOP=2, QUIT=3, ERROR=4,
+    // REDIRECT=5. The shell parses `reason` with _asString and treats
+    // `error` as a failed stop, so this must stay a string.
+    switch (mpvReasonCode) {
+    case 0: return QStringLiteral("eof");
+    case 2: return QStringLiteral("stop");
+    case 3: return QStringLiteral("quit");
+    case 4: return QStringLiteral("error");
+    case 5: return QStringLiteral("redirect");
+    default: return QStringLiteral("unknown");
+    }
+}
+
 QByteArray trackEventLine(const QString& eventName, int embyIndex) {
     const QJsonObject event{{QStringLiteral("event"), eventName},
                             {QStringLiteral("emby_index"), embyIndex}};
-    return QByteArrayLiteral("HILLS_MPV_EVENT:") +
-           QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+    return wrapEvent(event);
 }
 
 QByteArray itemChangedEventLine(const ItemChange& change) {
@@ -542,8 +560,7 @@ QByteArray itemChangedEventLine(const ItemChange& change) {
         {QStringLiteral("audio_index"), change.audioStreamIndex},
         {QStringLiteral("subtitle_index"), change.subtitleStreamIndex},
     };
-    return QByteArrayLiteral("HILLS_MPV_EVENT:") +
-           QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+    return wrapEvent(event);
 }
 
 QByteArray settingsChangedEventLine(const QJsonObject& settings) {
@@ -551,8 +568,7 @@ QByteArray settingsChangedEventLine(const QJsonObject& settings) {
         {QStringLiteral("event"), QStringLiteral("settings-changed")},
         {QStringLiteral("settings"), settings},
     };
-    return QByteArrayLiteral("HILLS_MPV_EVENT:") +
-           QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+    return wrapEvent(event);
 }
 
 QByteArray routeChangedEventLine(const QString& routeId, const QString& url) {
@@ -561,8 +577,97 @@ QByteArray routeChangedEventLine(const QString& routeId, const QString& url) {
         {QStringLiteral("route_id"), routeId},
         {QStringLiteral("url"), url},
     };
-    return QByteArrayLiteral("HILLS_MPV_EVENT:") +
-           QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+    return wrapEvent(event);
+}
+
+QByteArray startFileEventLine(const StartFileEvent& data) {
+    QJsonObject event;
+    event.insert(QStringLiteral("event"), QStringLiteral("start-file"));
+    // No `reason` key: mpv_event_start_file only carries playlist_entry_id,
+    // and the Lua start-file handler never emitted one.
+    if (data.hasEntryId) {
+        event.insert(QStringLiteral("playlist_entry_id"), data.entryId);
+    }
+    event.insert(QStringLiteral("playlist_pos"), data.playlistPos);
+    return wrapEvent(event);
+}
+
+QByteArray fileLoadedEventLine(const FileLoadedEvent& data) {
+    const QJsonObject event{
+        {QStringLiteral("event"), QStringLiteral("file-loaded")},
+        {QStringLiteral("playlist_pos"), data.playlistPos},
+        {QStringLiteral("time_pos"), data.timePos},
+        {QStringLiteral("media_title"), data.mediaTitle},
+        {QStringLiteral("path"), data.path},
+    };
+    return wrapEvent(event);
+}
+
+QByteArray seekEventLine(const SeekEvent& data) {
+    const QJsonObject event{
+        {QStringLiteral("event"), QStringLiteral("seek")},
+        {QStringLiteral("playlist_pos"), data.playlistPos},
+        {QStringLiteral("time_pos"), data.timePos},
+    };
+    return wrapEvent(event);
+}
+
+QByteArray endFileEventLine(const EndFileEvent& data) {
+    QJsonObject event;
+    event.insert(QStringLiteral("event"), QStringLiteral("end-file"));
+    if (data.hasEntryId) {
+        event.insert(QStringLiteral("playlist_entry_id"), data.entryId);
+    }
+    event.insert(QStringLiteral("playlist_pos"), data.playlistPos);
+    event.insert(QStringLiteral("reason"),
+                 endFileReasonString(data.reasonCode));
+    // Lua's `error = event.error` is a human-readable string that is simply
+    // absent when nil. Keep both the type and the omission rule.
+    if (!data.errorString.isEmpty()) {
+        event.insert(QStringLiteral("error"), data.errorString);
+    }
+    event.insert(QStringLiteral("time_pos"), data.timePos);
+    return wrapEvent(event);
+}
+
+QByteArray timePosEventLine(const TimePosEvent& data) {
+    const QJsonObject event{
+        {QStringLiteral("event"), QStringLiteral("time-pos")},
+        {QStringLiteral("playlist_pos"), data.playlistPos},
+        {QStringLiteral("time_pos"), data.timePos},
+    };
+    return wrapEvent(event);
+}
+
+QByteArray pauseEventLine(const PauseEvent& data) {
+    const QJsonObject event{
+        {QStringLiteral("event"), QStringLiteral("pause")},
+        {QStringLiteral("playlist_pos"), data.playlistPos},
+        {QStringLiteral("paused"), data.paused},
+    };
+    return wrapEvent(event);
+}
+
+QByteArray speedEventLine(const SpeedEvent& data) {
+    const QJsonObject event{
+        {QStringLiteral("event"), QStringLiteral("speed")},
+        {QStringLiteral("playlist_pos"), data.playlistPos},
+        {QStringLiteral("speed"), data.speed},
+    };
+    return wrapEvent(event);
+}
+
+QByteArray windowChangedEventLine(int x, int y, int width, int height,
+                                  bool maximized) {
+    const QJsonObject event{
+        {QStringLiteral("event"), QStringLiteral("window-changed")},
+        {QStringLiteral("x"), x},
+        {QStringLiteral("y"), y},
+        {QStringLiteral("width"), width},
+        {QStringLiteral("height"), height},
+        {QStringLiteral("maximized"), maximized},
+    };
+    return wrapEvent(event);
 }
 
 QString redactUrl(const QString& url) {
@@ -693,8 +798,7 @@ QByteArray playbackErrorEventLine(const PlaybackError& error) {
     }
     event.insert(QStringLiteral("time_pos"), error.timePos);
     event.insert(QStringLiteral("duration"), error.duration);
-    return QByteArrayLiteral("HILLS_MPV_EVENT:") +
-           QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+    return wrapEvent(event);
 }
 
 int playlistIndexOf(const QJsonArray& items, const QJsonObject& current) {

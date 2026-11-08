@@ -301,6 +301,21 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 - **UI**：播放器在 `lastError` 非空且仍处于加载/缓冲态时把 `BusyOverlay` 的转圈替换为原因文字；`MPV_EVENT_END_FILE` 复位 `loading`，避免无限转圈。主壳在播放失败提示里优先展示 `playback-error.message` 并指向诊断日志。
 - **不上报**：`playback-error` 在 `PlaybackReporter` 的穷尽 switch 中为 no-op，**不映射**到任何 Emby `Sessions/Playing*` 调用，也不会被当作 `end-file` 的失败 Stopped。
 
+### 3.4 事件对拍工具与基线
+
+主壳 `PlayerEvent.tryParse` 对字段漂移极其宽容：键名/类型写错不会抛异常，只会被 `_asXxx` 静默转成 `null`，表现为「进度停更 / 失败不再上报 / 连播失效」而 `flutter test` 仍全绿。因此任何改动本协议的行为都必须先固化基线再做对拍。
+
+| 工具 | 作用 |
+|---|---|
+| `app/tool/event_parity.dart` | 常驻工具，真启动播放器采集本协议的 stdout 行并归一化。`--record` 写基线（**只能在确认当前实现就是标准答案、且改造之前**）、`--compare` 只读比对、`--watch` 打印事件流 |
+| `app/tool/parity/live_baseline.jsonl` | 两集连播场景下的归一化事件骨架（严格有序的生命周期事件 + 环境事件形状 + `time-pos` 形状） |
+| `tool/record_lua_baseline.py` | 用 `ctypes` 驱动 `dist/player/libmpv-2.dll` 加载 `scripts/reporter.lua`，采集 7 类原始事件的字段级 golden；输出 `app/tool/parity/unit_baseline.json`，由 CMake 复制到契约测试 exe 目录 |
+| `app/tool/parity/README.md` | 重录规则、归一化口径与人工冒烟清单（环境禁止 UI Automation，播放交互必须人工点） |
+
+比对**不做朴素逐行 diff**：`time-pos` 在节流后行数会骤降。工具把事件分成严格有序的生命周期事件、只比「出现过哪些、长什么样」的环境事件、以及单独校验形状与行率的 `time-pos`。行率断言 `count <= (T/100ms).ceil()+2` 由 `--compare --enforce-rate` 开启，只在 100ms 节流上线后使用；普通 `--compare` 不施行，否则改造前的高频输出必然误报。
+
+> 注意与 §4 的区别：本节的 100ms 是**播放器 → 主壳**的 stdout `time-pos` 行率；§4 的 ~10s 是**主壳 → Emby** 的 Progress 上报节流，两者是不同层的独立节流。
+
 ---
 
 ## 4. 主壳 → Emby 上报映射
