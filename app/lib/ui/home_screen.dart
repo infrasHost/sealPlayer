@@ -312,13 +312,35 @@ class _HomeHeroState extends State<_HomeHero> {
     if (!widget.session.isOnline || service == null || _launching) return;
     setState(() => _launching = true);
     try {
-      await service.play(
+      final result = await service.play(
         scoped.item,
         startTicks: scoped.item.userData?.playbackPositionTicks ?? 0,
       );
+      if (!result.ok && mounted) {
+        _showPlaybackError(result.stderr.trim());
+      }
+    } catch (error) {
+      // prepare()/PlaybackInfo can fail before the player even launches (for
+      // example when the server offers no direct-play source at all). Surface
+      // that too instead of leaving the button silently unresponsive.
+      if (mounted) _showPlaybackError(error.toString());
     } finally {
       if (mounted) setState(() => _launching = false);
     }
+  }
+
+  void _showPlaybackError(String detail) {
+    final l10n = AppLocalizations.of(context);
+    final message = detail.isEmpty
+        ? '${l10n.errorTitle}: ${l10n.errorGeneric}'
+        : '${l10n.errorTitle}: ${l10n.errorGeneric}\n'
+            '${l10n.errorDetails}: $detail';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 4),
+      ),
+    );
   }
 
   @override

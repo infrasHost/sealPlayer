@@ -1031,4 +1031,11 @@
         <translation>Back</translation>
     </message>
 </context>
+<context>
+    <name>PlaybackSession</name>
+    <message>
+        <source>服务器未提供可直连的原始文件；本播放器已禁用转码，请在 Emby 服务端检查该媒体的直连权限或原始文件可用性</source>
+        <translation>The server did not provide a directly playable original file. Transcoding is disabled in this player; check the media's direct-play permission or the availability of the original file on the Emby server.</translation>
+    </message>
+</context>
 </TS>

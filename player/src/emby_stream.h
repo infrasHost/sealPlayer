@@ -31,6 +31,13 @@ struct PlaybackUrlPolicy {
     bool tvChannelDirectLink = false;
     /// The item is a live-TV channel (Emby "TvChannel").
     bool liveChannel = false;
+    /// Ordinary library item: never transcode. When the server offers no
+    /// direct path, force a Static=true original-file URL and never fall back
+    /// to a TranscodingUrl. Live TV keeps this false (unchanged behaviour).
+    bool forceDirectPlay = false;
+    /// PlaySessionId / start offset appended to the self-built Static URL.
+    QString playSessionId;
+    double startSeconds = 0.0;
 };
 
 /// Builds Emby stream / subtitle URLs from the chosen MediaSource.
@@ -46,10 +53,13 @@ public:
     static QJsonObject pickSource(const QJsonArray& sources,
                                   const QString& mediaSourceId);
 
-    /// Absolute playback URL for [source]. Prefers a server-provided
-    /// DirectStreamUrl / TranscodingUrl; otherwise builds
-    /// /Videos/{itemId}/stream.{container}. [playMethodOut] receives
-    /// "DirectPlay" | "DirectStream" | "Transcode".
+    /// Absolute playback URL for [source]. Never transcodes: it uses a
+    /// server-provided DirectStreamUrl, or builds
+    /// /Videos/{itemId}/stream.{container} with Static=true (original bytes,
+    /// DirectPlay). A TranscodingUrl is always ignored. When
+    /// [policy.forceDirectPlay] is set and no direct path is available, the
+    /// Static=true original-file URL is forced. [playMethodOut] receives
+    /// "DirectPlay" | "DirectStream"; live TV keeps its dedicated URL branch.
     ///
     /// [policy] decides whether a `.strm` source or a live-TV channel is
     /// played through its direct URL.

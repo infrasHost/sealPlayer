@@ -137,7 +137,7 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 ```
 
 - `playerConfig` 用 camelCase (自定义)。`deviceProfile` 供播放器自行发起 PlaybackInfo
-  (换集 / 换版本) 时使用; 缺失时播放器只发送 `UserId` + `IsPlayback`。
+  (换集 / 换版本 / 换线路) 时使用; 缺失时播放器只发送 `UserId` + `IsPlayback`。两端共用主壳下发的这一个对象, 播放器不再自行维护能力清单。
 - `playerConfig.serverRoutes` / `selectedRouteId` (可选): 同一服务器的全部地址 (主地址 id 为 `""`,
   排第一) 与 `embyServerUrl` 对应的 id。只有一条地址时主壳不下发。播放器右键菜单提供
   "服务器线路" 子菜单; 切换时把 API / 流 / 字幕 / 图片 URL 全部改到新地址, 用当前
@@ -153,7 +153,8 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 - 电视直播 (`playbackData.Item.Type == "TvChannel"`): 主壳用
   `POST /Items/{Id}/PlaybackInfo` (`AutoOpenLiveStream=true`) 让服务器打开直播流，
   负载里只带这一个媒体源。播放器据 `tvChannelDirectLinkPlay` 决定走直链还是服务器端；
-  直播没有剧集列表，`playbackData.Episodes` 为空。
+  直播没有剧集列表，`playbackData.Episodes` 为空。**直播是「永不转码」的唯一例外**：
+  这类流由服务端提供，其 PlaybackInfo 仍显式发送 `EnableTranscoding=true`（见 §5.1）。
 - Ticks 单位: 100 纳秒 (秒 × 10,000,000),与 Emby 一致。
 
 ### 2.4 `playbackOptions` 约束
@@ -219,6 +220,7 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 - 因此 `playbackOptions` **不携带** `themeMode` 字段，主壳也不下发亮度。两端只联动 `accentColor` 与 `language`。
 - 主壳处于浅色主题时启动播放器，出现「浅色浏览 → 暗色播放」的切换属**预期行为**。若要缓解，只能在过渡动效或说明文案上处理，不应改成跟随主壳主题。
 - `player/qml/Main.qml` 启动时设置 `FluTheme.darkMode = FluThemeType.Dark` 与 `windowAgent.setWindowAttribute("dark-mode", true)`；QML 中不再保留 `FluTheme.dark ? A : B` 的恒不可达浅色分支。面板圆角、间距与面板色统一由 `player/qml/DesignTokens.qml` 提供，与主壳 `SealRadius` / `SealSpace` 对齐。
+- **启动时序**：`Main.qml` 根 `Window` 以 `visible: false` 创建，在 `Component.onCompleted` 内先完成 `windowAgent.setup()`（无边框接管）、`dark-mode`、标题栏注册、窗口位置/尺寸与全屏恢复，再用 `Qt.callLater` 于下一事件循环迭代置 `visible = true`。`color: "black"` 作为场景图清屏色，首帧即为不透明黑。若窗口在 QML 加载完成时就显示，`setup()` 改 window flags 触发 Qt 重建 HWND 会短暂露出原生标题栏与未绘制的白色客户区。
 - 若未来推翻此决策，需同步修改本节（新增字段）、`player/qml/Main.qml` 与各面板颜色分支，以及项目级设计上下文。
 
 ---
@@ -302,9 +304,20 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 | 请求 | 时机 |
 |---|---|
 | `GET /Shows/{SeriesId}/Episodes?UserId=&Fields=Chapters,…&EnableImageTypes=Primary,Backdrop,Thumb,Logo&ImageTypeLimit=1` | 启动后刷新整部剧的列表 |
-| `POST /Items/{Id}/PlaybackInfo` `{UserId, DeviceProfile, MaxStreamingBitrate, IsPlayback:true, StartTimeTicks?}` | 换集 / 换版本 |
+| `POST /Items/{Id}/PlaybackInfo` `{UserId, DeviceProfile, MaxStreamingBitrate, IsPlayback:true, AutoOpenLiveStream:true, EnableDirectPlay:true, EnableDirectStream:true, EnableTranscoding:false, StartTimeTicks?}` | 换集 / 换版本 / 换线路 |
 
-进度上报 (`Sessions/Playing*`) 仍完全由主壳负责。
+`EnableTranscoding` 恒为 `false`（唯一例外见 §5.1 直播）。进度上报 (`Sessions/Playing*`) 仍完全由主壳负责。
+
+### 5.1 永不转码（设计约定）
+
+本播放器只播放媒体原始文件，**任何情况下都不请求服务端转码**。这是产品级取舍，不是可关闭的设置项。
+
+- **请求侧**：主壳 `prepare()` 与 `_resolvePlayback()`、播放器 `EmbyApi::postPlaybackInfo()` 全部发送 `EnableTranscoding=false`；`DeviceProfile.TranscodingProfiles` 为空数组（保留空键以兼容部分服务端），`DirectPlayProfiles` 不声明容器/编码限制（省略字段即通配），`pgssub` / `dvdsub` 声明为 `External` 由 mpv 自行渲染，不要求服务端烧录。
+- **URL 侧**：主壳 `EmbyClient::buildStreamUrl()` 与播放器 `EmbyStream::buildPlaybackUrl()` 都**不再采用** `MediaSources[].TranscodingUrl`。当服务器判定 `SupportsDirectPlay` / `SupportsDirectStream` 均为 false 时，客户端强制自拼 `/Videos/{Id}/stream.{Container}?Static=true&MediaSourceId=...&api_key=...&DeviceId=...`（并带 `PlaySessionId` / `StartTimeTicks`），把原始字节交给 libmpv 解码；`playMethod` 报 `DirectPlay`。
+- **空源兜底**：`PlaybackInfo` 返回空 `MediaSources` 时，回退到 `prepare()` 已取得的源列表 / 启动负载里的全部 `MediaSources`，以便仍能拿到 `MediaSourceId`；两者皆空才报明确错误。
+- **失败提示**：播放器内经 `FluInfoBar` 给出「服务器未提供可直连的原始文件；本播放器已禁用转码」的明确原因，主壳复用既有错误文案展示结果。
+- **唯一例外**：`TvChannel` 直播流由服务端打开，仍发送 `EnableTranscoding=true` 与 `AutoOpenLiveStream=true`，并保留 `LiveTv` 专用 URL 分支；`.strm` 直链不经过服务端转码，行为不变。
+- **已知代价**：`Static=true` 要求账号具备原始文件直连/下载权限，远程或反向代理环境可能受限；受编码或权限限制的媒体将无法播放。此代价已确认接受，不做转码回退。
 
 ## 6. 主壳侧功能 (不影响本协议)
 

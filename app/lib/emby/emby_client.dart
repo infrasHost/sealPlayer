@@ -668,6 +668,10 @@ class EmbyClient {
   /// (making it absolute and appending the token if requested). Otherwise
   /// builds `/Videos/{ItemId}/stream.{Container}` with [staticStream] toggling
   /// `Static` (true = DirectPlay original bytes, false = DirectStream remux).
+  ///
+  /// [forceStatic] is the "never transcode" fallback: it skips the direct-link
+  /// branch entirely and always builds a self-proxied URL with `Static=true`,
+  /// i.e. the original file bytes handed straight to mpv.
   String buildStreamUrl(
     String itemId,
     MediaSourceInfo source, {
@@ -675,12 +679,17 @@ class EmbyClient {
     String? playSessionId,
     int? startTimeTicks,
     bool preferDirectLink = true,
+    bool forceStatic = false,
   }) {
     final direct = source.directStreamUrl;
     // A `.strm` item only plays through its direct URL when the user asked
     // for it (reference: strm直链播放); otherwise the server proxies the
-    // file, which is what every server understands.
-    if (direct != null && direct.isNotEmpty && (preferDirectLink || !source.isStrm)) {
+    // file, which is what every server understands. forceStatic bypasses this
+    // branch so a server-supplied direct/transcode URL is never used.
+    if (!forceStatic &&
+        direct != null &&
+        direct.isNotEmpty &&
+        (preferDirectLink || !source.isStrm)) {
       final base = _absolute(direct);
       final query = <String, String>{};
       // Only our own Emby server may receive the access token. A third-party
@@ -698,7 +707,7 @@ class EmbyClient {
     }
     final container = source.container ?? 'mp4';
     final query = <String, String>{
-      'Static': staticStream.toString(),
+      'Static': forceStatic ? 'true' : staticStream.toString(),
       'MediaSourceId': source.id,
       'api_key': _credentials.token,
       'DeviceId': _credentials.deviceId,
@@ -738,14 +747,6 @@ class EmbyClient {
       if (source.id.isNotEmpty) 'MediaSourceId': source.id,
       if (playSessionId != null) 'PlaySessionId': playSessionId,
     });
-  }
-
-  /// Absolute transcoding URL. [MediaSourceInfo.transcodingUrl] is a
-  /// server-relative path with codecs/PlaySessionId/token already baked in.
-  String? buildTranscodingUrl(MediaSourceInfo source) {
-    final url = source.transcodingUrl;
-    if (url == null || url.isEmpty) return null;
-    return _absolute(url);
   }
 
   /// Absolute external-subtitle URL for a subtitle [MediaStream].

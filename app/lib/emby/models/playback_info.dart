@@ -22,7 +22,7 @@ class PlaybackInfoRequest {
     this.deviceProfile,
     this.enableDirectPlay = true,
     this.enableDirectStream = true,
-    this.enableTranscoding = true,
+    this.enableTranscoding = false,
     this.allowVideoStreamCopy = true,
     this.allowAudioStreamCopy = true,
     this.isPlayback = true,

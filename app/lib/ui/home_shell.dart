@@ -259,6 +259,12 @@ class _HomeShellState extends State<HomeShell> {
         settings: RouteSettings(name: '/${destination.name}'),
         transitionDuration: const Duration(milliseconds: 160),
         reverseTransitionDuration: const Duration(milliseconds: 160),
+        // Destination pages have no Scaffold of their own. Without an opaque
+        // layer the route removed by pushAndRemoveUntil keeps painting beneath
+        // the fade-in for the whole transition, so the previous page bleeds
+        // through. The ColoredBox sits OUTSIDE FadeTransition: the background
+        // is fully painted at t=0 and only the content fades / slides in.
+        opaque: true,
         pageBuilder: (_, __, ___) => _DestinationHost(
           destination: destination,
           searchQuery: query,
@@ -268,14 +274,17 @@ class _HomeShellState extends State<HomeShell> {
             parent: animation,
             curve: Curves.easeOutCubic,
           );
-          return FadeTransition(
-            opacity: curved,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.012),
-                end: Offset.zero,
-              ).animate(curved),
-              child: child,
+          return ColoredBox(
+            color: context.seal.background,
+            child: FadeTransition(
+              opacity: curved,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.012),
+                  end: Offset.zero,
+                ).animate(curved),
+                child: child,
+              ),
             ),
           );
         },

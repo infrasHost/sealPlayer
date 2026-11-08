@@ -159,7 +159,10 @@ void EmbyApi::postPlaybackInfo(const QString& itemId,
     body.insert(QStringLiteral("AutoOpenLiveStream"), true);
     body.insert(QStringLiteral("EnableDirectPlay"), true);
     body.insert(QStringLiteral("EnableDirectStream"), true);
-    body.insert(QStringLiteral("EnableTranscoding"), true);
+    // Ordinary library items are never transcoded. The request-merge loop
+    // below is the escape hatch: a caller may explicitly re-enable it
+    // (used to isolate live TV).
+    body.insert(QStringLiteral("EnableTranscoding"), false);
     for (auto it = request.begin(); it != request.end(); ++it) {
         if (!it.value().isNull() && !it.value().isUndefined()) {
             body.insert(it.key(), it.value());
