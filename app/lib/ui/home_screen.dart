@@ -317,7 +317,14 @@ class _HomeHeroState extends State<_HomeHero> {
         startTicks: scoped.item.userData?.playbackPositionTicks ?? 0,
       );
       if (!result.ok && mounted) {
-        _showPlaybackError(result.stderr.trim());
+        final parts = <String>[
+          if (result.lastPlaybackError != null &&
+              result.lastPlaybackError!.isNotEmpty)
+            result.lastPlaybackError!,
+          if (result.stderr.trim().isNotEmpty) result.stderr.trim(),
+          AppLocalizations.of(context).playbackFailedHint,
+        ];
+        _showPlaybackError(parts.join('\n'));
       }
     } catch (error) {
       // prepare()/PlaybackInfo can fail before the player even launches (for

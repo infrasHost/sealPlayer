@@ -2305,6 +2305,14 @@ class _LogSettingsState extends State<_LogSettings> {
             fontSize: SealType.label,
           ),
         ),
+        const SizedBox(height: SealSpace.sm),
+        Text(
+          l10n.diagnosticLogNote,
+          style: TextStyle(
+            color: context.seal.textSecondary,
+            fontSize: SealType.label,
+          ),
+        ),
       ],
     );
   }

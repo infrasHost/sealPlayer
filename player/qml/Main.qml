@@ -343,6 +343,10 @@ Window {
         anchors.fill: parent
         active: player.loading || player.buffering
         label: player.loading ? qsTr("正在加载…") : qsTr("正在缓冲…")
+        // While the loading state is still up, replace the spinner with the
+        // structured failure reason. Once loading clears (END_FILE now resets
+        // it), FluInfoBar carries the same message over the video.
+        errorText: (player.loading || player.buffering) ? session.lastError : ""
     }
 
     // --- Settings overlay (slides in from the right) -----------------------

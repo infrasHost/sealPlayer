@@ -318,6 +318,8 @@
   "playerLogEnabled": "播放器日志",
   "playerLogEnabledDescription": "开启后每次播放都会在日志目录写入一份 mpv 调试日志",
   "playerLogPrivacyNote": "播放器日志包含隐私数据（媒体地址、访问令牌），分享前请注意。",
+  "diagnosticLogNote": "每次播放都会在日志目录写入一份精简诊断日志，记录加载与失败原因；访问令牌已自动隐去。",
+  "playbackFailedHint": "失败原因已写入诊断日志，可在「设置 → 日志」中查看。",
   "aboutDescription": "面向 Windows 的多服务器 Emby 客户端，使用 Flutter 桌面外壳与 Qt / libmpv 原生播放器。",
   "details": "详情",
   "noLibraries": "没有可用的媒体库",

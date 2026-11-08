@@ -1916,6 +1916,18 @@ abstract class AppLocalizations {
   /// **'播放器日志包含隐私数据（媒体地址、访问令牌），分享前请注意。'**
   String get playerLogPrivacyNote;
 
+  /// No description provided for @diagnosticLogNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次播放都会在日志目录写入一份精简诊断日志，记录加载与失败原因；访问令牌已自动隐去。'**
+  String get diagnosticLogNote;
+
+  /// No description provided for @playbackFailedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'失败原因已写入诊断日志，可在「设置 → 日志」中查看。'**
+  String get playbackFailedHint;
+
   /// No description provided for @aboutDescription.
   ///
   /// In zh, this message translates to:

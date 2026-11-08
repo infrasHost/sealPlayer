@@ -988,6 +988,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Player logs contain stream URLs and your access token. Share them with care.';
 
   @override
+  String get diagnosticLogNote =>
+      'Every playback writes a compact diagnostic log with load and failure details; access tokens are removed automatically.';
+
+  @override
+  String get playbackFailedHint =>
+      'The failure reason was written to the diagnostic log. Open Settings → Logs to view it.';
+
+  @override
   String get aboutDescription =>
       'A multi-server Emby client for Windows with a Flutter desktop shell and a native Qt / libmpv player.';
 

@@ -943,6 +943,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playerLogPrivacyNote => '播放器日志包含隐私数据（媒体地址、访问令牌），分享前请注意。';
 
   @override
+  String get diagnosticLogNote => '每次播放都会在日志目录写入一份精简诊断日志，记录加载与失败原因；访问令牌已自动隐去。';
+
+  @override
+  String get playbackFailedHint => '失败原因已写入诊断日志，可在「设置 → 日志」中查看。';
+
+  @override
   String get aboutDescription =>
       '面向 Windows 的多服务器 Emby 客户端，使用 Flutter 桌面外壳与 Qt / libmpv 原生播放器。';
 
