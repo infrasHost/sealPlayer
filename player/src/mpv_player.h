@@ -77,6 +77,13 @@ public:
     /// called before the first loadFile().
     Q_INVOKABLE void setVideoWindow(QObject* window);
 
+    /// Native mode: detach mpv from the video window (vo=null) while that
+    /// window still exists. Must run before the window is destroyed: mpv's
+    /// render thread owns a child of it, and tearing the parent down first
+    /// deadlocks the GUI thread against that thread. Idempotent; also run by
+    /// destroyMpv() as a fallback.
+    Q_INVOKABLE void releaseVideoOutput();
+
     // QQuickFramebufferObject
     Renderer* createRenderer() const override;
     /// Synchronised teardown point: frees the mpv render context and detaches
@@ -248,6 +255,7 @@ private:
     bool m_loading = false;
     bool m_buffering = false;
     bool m_nativeVideo = false;
+    bool m_videoReleased = false;
     double m_bufferPos = 0.0;
     double m_bufferSpeed = 0.0;
     int m_videoAspect = 0;

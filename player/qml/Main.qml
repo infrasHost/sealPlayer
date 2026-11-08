@@ -119,6 +119,14 @@ Window {
         id: windowAgent
     }
 
+    // Native video mode: mpv must let go of the video window before Qt
+    // destroys it, or closing deadlocks (see MpvPlayer::releaseVideoOutput).
+    onClosing: player.releaseVideoOutput()
+    Connections {
+        target: Qt.application
+        function onAboutToQuit() { player.releaseVideoOutput() }
+    }
+
     // The libmpv player. Compatibility mode: it is also the video surface
     // (OpenGL render API inside this scene graph). Native mode: it renders
     // nothing and mpv draws (vo=gpu-next) into nativeLayers' video window.

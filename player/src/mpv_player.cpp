@@ -19,6 +19,11 @@
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
 #include <QWindow>
+#include <QElapsedTimer>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 #include <QJsonValue>
 
 #include <mpv/client.h>
@@ -162,6 +167,35 @@ void MpvPlayer::setPendingNativeVideo(bool native) {
     g_pendingNativeVideo = native;
 }
 
+void MpvPlayer::releaseVideoOutput() {
+    if (!m_nativeVideo || m_videoReleased || m_mpv == nullptr) return;
+    m_videoReleased = true;
+    // Asynchronous on purpose: destroying mpv's child window sends messages
+    // to its parent, which this (GUI) thread owns. A synchronous call would
+    // block this thread while mpv waits for it. Wait for the reply while
+    // still letting Windows deliver those sent messages (PeekMessage does).
+    // Events read here are dropped; this only runs while shutting down.
+    constexpr uint64_t kReplyId = 0x5ea1c105e;
+    const char* none = "null";
+    if (mpv_set_property_async(m_mpv, kReplyId, "vo", MPV_FORMAT_STRING,
+                               &none) < 0) {
+        return;
+    }
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < 3000) {
+#ifdef Q_OS_WIN
+        MSG msg;
+        PeekMessageW(&msg, nullptr, 0, 0, PM_NOREMOVE);
+#endif
+        const mpv_event* event = mpv_wait_event(m_mpv, 0.02);
+        if (event->event_id == MPV_EVENT_SET_PROPERTY_REPLY &&
+            event->reply_userdata == kReplyId) {
+            break;
+        }
+    }
+}
+
 void MpvPlayer::setVideoWindow(QObject* window) {
     auto* qwindow = qobject_cast<QWindow*>(window);
     if (!m_nativeVideo || m_mpv == nullptr || qwindow == nullptr) return;
@@ -280,6 +314,8 @@ void MpvPlayer::destroyMpv() {
     if (m_mpv != nullptr) {
         mpv_set_wakeup_callback(m_mpv, nullptr, nullptr);
     }
+    // 1b. Native mode: drop the video output first (see releaseVideoOutput).
+    releaseVideoOutput();
     // 2. Detach the render update callback (it captures a raw MpvPlayer*)
     //    and free the render context. libmpv requires every render context
     //    to be freed before the core is destroyed. At teardown mpv tolerates
