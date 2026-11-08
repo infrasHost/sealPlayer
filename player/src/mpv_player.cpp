@@ -193,6 +193,16 @@ MpvPlayer::MpvPlayer(QQuickItem* parent) : QQuickFramebufferObject(parent) {
         }
     }
 
+    // Network resilience (reference: FUN_1401a86b0.c:87-98) is established
+    // before mpv_initialize() and deliberately comes AFTER the user's
+    // mpv.conf, so the structured values win over the file. The same options
+    // are re-applied by applyPlaybackOptions() before each loadfile.
+    mpv_set_option_string(m_mpv, "network-timeout", "30");
+    mpv_set_option_string(
+        m_mpv, "demuxer-lavf-o",
+        "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,"
+        "reconnect_delay_max=31");
+
     // Route mpv wakeups to the Qt thread via a queued slot.
     mpv_set_wakeup_callback(m_mpv, &MpvPlayer::onMpvWakeup, this);
 

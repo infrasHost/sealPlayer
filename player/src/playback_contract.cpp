@@ -72,6 +72,9 @@ const QSet<QString>& protectedOptions() {
         QStringLiteral("slang"),
         QStringLiteral("http-proxy"),
         QStringLiteral("tls-verify"),
+        QStringLiteral("network-timeout"),
+        QStringLiteral("demuxer-lavf-o"),
+        QStringLiteral("user-agent"),
         QStringLiteral("http-header-fields"),
         QStringLiteral("cookies"),
         QStringLiteral("cookies-file"),
@@ -149,6 +152,18 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
                  QStringLiteral("75MiB"));
     appendOption(out, QStringLiteral("sub-auto"), QStringLiteral("fuzzy"));
     appendOption(out, QStringLiteral("keep-open"), QStringLiteral("yes"));
+
+    // Network resilience, mirroring the reference player's pre-initialize
+    // options (FUN_1401a86b0.c:87-98). Without a timeout and FFmpeg-level
+    // reconnect, a stalled HTTP original-file stream leaves mpv in
+    // paused-for-cache forever instead of recovering.
+    appendOption(out, QStringLiteral("network-timeout"), QStringLiteral("30"));
+    appendOption(out, QStringLiteral("demuxer-lavf-o"),
+                 QStringLiteral("reconnect=1,reconnect_streamed=1,"
+                                "reconnect_on_network_error=1,"
+                                "reconnect_delay_max=31"));
+    appendOption(out, QStringLiteral("user-agent"),
+                 QStringLiteral("sealPlayer/Windows"));
 
     const QString hwdec =
         options.value(QStringLiteral("hardwareDecode")).toString();

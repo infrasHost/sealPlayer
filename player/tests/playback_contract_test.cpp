@@ -74,6 +74,10 @@ private slots:
     void urlSummarySplitsHostPathAndNonSecretQuery();
     void errorEventLineCarriesDiagnostics();
     void videoDiagnosticsReportsWhichFieldsArePresent();
+    void ordinaryItemPrefixesDirectStreamUrlWithEmby();
+    void missingDirectStreamUrlBuildsStaticUrlWithETag();
+    void networkResilienceOptionsAreStructuredAndProtected();
+    void externalHttpPathIsPlayedVerbatimWhenEnabled();
 };
 
 void PlaybackContractTest::startupParsesPlaybackOptions() {
@@ -1156,6 +1160,132 @@ void PlaybackContractTest::videoDiagnosticsReportsWhichFieldsArePresent() {
     // The shell's MediaStream model drops DvProfile. The diagnostic must make
     // that absence explicit instead of silently looking like "not DoVi".
     QVERIFY(!present.contains(QStringLiteral("DvProfile")));
+}
+
+void PlaybackContractTest::ordinaryItemPrefixesDirectStreamUrlWithEmby() {
+    const QJsonObject ordinary{
+        {QStringLiteral("Id"), QStringLiteral("source")},
+        {QStringLiteral("Container"), QStringLiteral("mp4")},
+        {QStringLiteral("Path"), QStringLiteral("/media/movie.mp4")},
+        {QStringLiteral("SupportsDirectPlay"), true},
+    };
+    EmbyStream stream(QStringLiteral("https://media.example"),
+                      QStringLiteral("token"), QStringLiteral("device"));
+
+    // Relative DirectStreamUrl: serverUrl + /emby + path.
+    QJsonObject relative = ordinary;
+    relative.insert(
+        QStringLiteral("DirectStreamUrl"),
+        QStringLiteral("/videos/68285/original.mp4?api_key=abc"));
+    QCOMPARE(stream.buildPlaybackUrl(QStringLiteral("68285"), relative,
+                                     nullptr),
+             QStringLiteral("https://media.example/emby/videos/68285/"
+                            "original.mp4?api_key=abc"));
+
+    // Same-origin absolute URL: insert the segment after the origin.
+    QJsonObject sameOrigin = ordinary;
+    sameOrigin.insert(
+        QStringLiteral("DirectStreamUrl"),
+        QStringLiteral("https://media.example/videos/68285/original.mp4"
+                       "?api_key=abc"));
+    QCOMPARE(stream.buildPlaybackUrl(QStringLiteral("68285"), sameOrigin,
+                                     nullptr),
+             QStringLiteral("https://media.example/emby/videos/68285/"
+                            "original.mp4?api_key=abc"));
+
+    // A third-party CDN is not behind the Emby reverse proxy: untouched.
+    QJsonObject thirdParty = ordinary;
+    thirdParty.insert(QStringLiteral("DirectStreamUrl"),
+                      QStringLiteral("https://cdn.example/movie.mp4"));
+    QCOMPARE(stream.buildPlaybackUrl(QStringLiteral("68285"), thirdParty,
+                                     nullptr),
+             QStringLiteral("https://cdn.example/movie.mp4"));
+
+    // A server URL that already ends in /emby must not be doubled.
+    EmbyStream subPath(QStringLiteral("https://media.example/emby"),
+                       QStringLiteral("token"), QStringLiteral("device"));
+    QCOMPARE(subPath.buildPlaybackUrl(QStringLiteral("68285"), relative,
+                                      nullptr),
+             QStringLiteral("https://media.example/emby/videos/68285/"
+                            "original.mp4?api_key=abc"));
+}
+
+void PlaybackContractTest::missingDirectStreamUrlBuildsStaticUrlWithETag() {
+    EmbyStream stream(QStringLiteral("https://media.example"),
+                      QStringLiteral("token"), QStringLiteral("device"));
+    QJsonObject source{
+        {QStringLiteral("Id"), QStringLiteral("source")},
+        {QStringLiteral("Container"), QStringLiteral("mp4")},
+        {QStringLiteral("Path"), QStringLiteral("/media/movie.mp4")},
+        {QStringLiteral("SupportsDirectPlay"), true},
+        {QStringLiteral("ETag"), QStringLiteral("abc123")},
+    };
+    const QString url = stream.buildPlaybackUrl(
+        QStringLiteral("68285"), source, nullptr);
+    QVERIFY(url.startsWith(QStringLiteral(
+        "https://media.example/Videos/68285/stream.mp4?")));
+    QVERIFY(url.contains(QStringLiteral("Static=true")));
+    QVERIFY(url.contains(QStringLiteral("Tag=abc123")));
+    QVERIFY(url.contains(QStringLiteral("api_key=token")));
+
+    // An empty ETag must not leave a dangling "Tag=" parameter.
+    source.remove(QStringLiteral("ETag"));
+    QVERIFY(!stream.buildPlaybackUrl(QStringLiteral("68285"), source, nullptr)
+                 .contains(QStringLiteral("Tag=")));
+}
+
+void PlaybackContractTest::networkResilienceOptionsAreStructuredAndProtected() {
+    QJsonObject custom{
+        {QStringLiteral("network-timeout"), QStringLiteral("OVERRIDE")},
+        {QStringLiteral("demuxer-lavf-o"), QStringLiteral("OVERRIDE")},
+        {QStringLiteral("user-agent"), QStringLiteral("OVERRIDE")},
+    };
+    QJsonObject options;
+    options.insert(QStringLiteral("extraMpvOptions"), custom);
+    const QVector<MpvOption> built = buildPlaybackMpvOptions(options);
+
+    QCOMPARE(lastOptionValue(built, QStringLiteral("network-timeout"))
+                 .toString(),
+             QStringLiteral("30"));
+    QCOMPARE(lastOptionValue(built, QStringLiteral("demuxer-lavf-o"))
+                 .toString(),
+             QStringLiteral("reconnect=1,reconnect_streamed=1,"
+                            "reconnect_on_network_error=1,"
+                            "reconnect_delay_max=31"));
+    QCOMPARE(
+        lastOptionValue(built, QStringLiteral("user-agent")).toString(),
+        QStringLiteral("sealPlayer/Windows"));
+    for (const MpvOption& option : built) {
+        QVERIFY(option.value.toString() != QStringLiteral("OVERRIDE"));
+    }
+    QVERIFY(isProtectedMpvOption(QStringLiteral("network-timeout")));
+    QVERIFY(isProtectedMpvOption(QStringLiteral("demuxer-lavf-o")));
+    QVERIFY(isProtectedMpvOption(QStringLiteral("user-agent")));
+}
+
+void PlaybackContractTest::externalHttpPathIsPlayedVerbatimWhenEnabled() {
+    EmbyStream stream(QStringLiteral("https://media.example"),
+                      QStringLiteral("token"), QStringLiteral("device"));
+    const QJsonObject source{
+        {QStringLiteral("Id"), QStringLiteral("source")},
+        {QStringLiteral("Container"), QStringLiteral("mp4")},
+        {QStringLiteral("Path"), QStringLiteral("https://cdn.example/live.mkv")},
+        {QStringLiteral("SupportsDirectPlay"), true},
+        {QStringLiteral("DirectStreamUrl"),
+         QStringLiteral("/videos/68285/original.mp4")},
+    };
+    QVERIFY(EmbyStream::isExternalHttpSource(source));
+
+    PlaybackUrlPolicy policy;
+    policy.strmDirectLink = true;
+    QCOMPARE(stream.buildPlaybackUrl(QStringLiteral("68285"), source, nullptr,
+                                     policy),
+             QStringLiteral("https://cdn.example/live.mkv"));
+
+    // With the switch off the reference falls through to DirectStreamUrl.
+    QCOMPARE(stream.buildPlaybackUrl(QStringLiteral("68285"), source, nullptr),
+             QStringLiteral(
+                 "https://media.example/emby/videos/68285/original.mp4"));
 }
 
 QTEST_APPLESS_MAIN(PlaybackContractTest)

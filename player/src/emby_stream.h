@@ -31,9 +31,10 @@ struct PlaybackUrlPolicy {
     bool tvChannelDirectLink = false;
     /// The item is a live-TV channel (Emby "TvChannel").
     bool liveChannel = false;
-    /// Ordinary library item: never transcode. When the server offers no
-    /// direct path, force a Static=true original-file URL and never fall back
-    /// to a TranscodingUrl. Live TV keeps this false (unchanged behaviour).
+    /// Ordinary library item: never transcode. Kept for callers that still
+    /// describe the product policy; buildPlaybackUrl() itself no longer needs
+    /// it because a Static=true original-file URL is now built unconditionally
+    /// whenever the server supplies no DirectStreamUrl. Live TV keeps it false.
     bool forceDirectPlay = false;
     /// PlaySessionId / start offset appended to the self-built Static URL.
     QString playSessionId;
@@ -53,13 +54,18 @@ public:
     static QJsonObject pickSource(const QJsonArray& sources,
                                   const QString& mediaSourceId);
 
-    /// Absolute playback URL for [source]. Never transcodes: it uses a
-    /// server-provided DirectStreamUrl, or builds
-    /// /Videos/{itemId}/stream.{container} with Static=true (original bytes,
-    /// DirectPlay). A TranscodingUrl is always ignored. When
-    /// [policy.forceDirectPlay] is set and no direct path is available, the
-    /// Static=true original-file URL is forced. [playMethodOut] receives
-    /// "DirectPlay" | "DirectStream"; live TV keeps its dedicated URL branch.
+    /// Absolute playback URL for [source]. Mirrors the reference player's
+    /// FUN_140186a90 branch order (see docs/protocol.md §5.1):
+    ///   1. live TV keeps its dedicated /LiveTv URL branch;
+    ///   2. an http(s) MediaSource Path with the direct-link switch is played
+    ///      verbatim (external link);
+    ///   3. a `.strm` source follows DirectStreamUrl when the switch is on;
+    ///   4. an ordinary library item with a DirectStreamUrl prefixes it with
+    ///      the reference's `/emby` reverse-proxy segment;
+    ///   5. otherwise it self-builds
+    ///      /Videos/{itemId}/stream.{container}?Static=true&...&Tag={ETag}.
+    /// A TranscodingUrl is NEVER used (product policy: never transcode).
+    /// [playMethodOut] receives "DirectPlay" | "DirectStream".
     ///
     /// [policy] decides whether a `.strm` source or a live-TV channel is
     /// played through its direct URL.
@@ -70,6 +76,11 @@ public:
     /// True for a `.strm` source: the server file only points at another
     /// media URL.
     static bool isStrmSource(const QJsonObject& source);
+
+    /// True when MediaSource.Path itself is an external http(s) URL. The
+    /// reference player returns such a Path verbatim when its direct-link
+    /// switch is on (FUN_140186a90.c:43-62, 114-115).
+    static bool isExternalHttpSource(const QJsonObject& source);
 
     /// Absolute external-subtitle URL for a subtitle track.
     QString buildSubtitleUrl(const QString& itemId, const QString& mediaSourceId,
@@ -95,6 +106,11 @@ public:
     const QString& accessToken() const { return m_accessToken; }
 
 private:
+    /// `serverUrl + "/emby" + DirectStreamUrl`, the reference player's
+    /// `%1/emby%2` template. Avoids duplicating `/emby` when serverUrl already
+    /// ends with it, and inserts the segment after the origin when the server
+    /// handed out an absolute URL instead of a relative one.
+    QString embyPrefixedUrl(const QString& urlOrPath) const;
     QString absolute(const QString& urlOrPath) const;
     /// Absolute [url]; the token is appended only when the source asks for it
     /// AND the URL points back at the Emby server (a third-party direct link
