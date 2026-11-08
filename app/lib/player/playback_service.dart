@@ -458,10 +458,10 @@ class PlaybackService {
     );
     // Never pause() this subscription: it is backed by the child's stdout OS
     // pipe. Pausing stops draining that pipe, and once the pipe buffer fills,
-    // the player's fwrite/fflush(stdout) blocks - on the GUI thread for C++
-    // business events and on mpv's thread for reporter.lua. The visible result
-    // is a frozen window stuck on "buffering" while an Emby report is in
-    // flight. Keep dispatch sequential (an item-changed swap must finish before
+    // the player's single ShellReporter (GUI thread) blocks in
+    // fwrite/fflush(stdout). The visible result is a frozen window stuck on
+    // "buffering" while an Emby report is in flight. Keep dispatch sequential
+    // (an item-changed swap must finish before
     // following events reach the new reporter), but serialise through an
     // in-memory queue so the pipe is always read.
     final pendingEvents = Queue<PlayerEvent>();

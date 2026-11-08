@@ -142,7 +142,7 @@ QByteArray settingsChangedEventLine(const QJsonObject& settings);
 QByteArray routeChangedEventLine(const QString& routeId, const QString& url);
 
 // --- raw mpv lifecycle events ------------------------------------------------
-// These were emitted by scripts/reporter.lua until the ShellReporter
+// These were emitted by the retired Lua reporter until the ShellReporter
 // consolidation (docs/protocol.md §3). The encoders are pure: mpv handles,
 // event structs and mpv_error_string stay in MpvPlayer, which links libmpv;
 // the contract test target deliberately does not.
@@ -212,6 +212,27 @@ QByteArray windowChangedEventLine(int x, int y, int width, int height,
 /// _asString and playback_reporter.dart compares it to "error", so writing
 /// the numeric code would silently disable failed-stop reporting.
 QString endFileReasonString(int mpvReasonCode);
+
+/// Snapshot of the two mpv playlist position properties. `has*` distinguishes
+/// "property unavailable" from a real value: the retired Lua reporter's
+/// mp.get_property_number(name, default) only falls back on the former.
+struct PlaylistPositions {
+    bool hasPlaylistPos = false;
+    qint64 playlistPos = -1;
+    bool hasPlayingPos = false;
+    qint64 playingPos = -1;
+};
+
+/// B group (file-loaded / seek / time-pos / pause / speed): `playlist-pos`
+/// wins when it is a valid (>= 0) index, otherwise `playlist-playing-pos`,
+/// otherwise -1. This is the retired Lua reporter's read_playlist_pos().
+int playlistPosForEvent(const PlaylistPositions& positions);
+
+/// A group (start-file / end-file): `playlist-playing-pos` wins whenever the
+/// property exists (even when its value is -1), otherwise the B-group result.
+/// This is `mp.get_property_number("playlist-playing-pos",
+/// read_playlist_pos())` in the retired Lua reporter.
+int playlistPosForBoundary(const PlaylistPositions& positions);
 
 // --- diagnostics (docs/protocol.md §3.3) ------------------------------------
 

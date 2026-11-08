@@ -8,7 +8,10 @@
 
 #include "emby_stream.h"
 #include "playback_contract.h"
+#include "shell_reporter.h"
 #include "startup_data.h"
+
+#include <memory>
 // Full definitions required: these are exposed via Q_PROPERTY, so moc must see
 // the complete types when registering the pointer meta-types.
 #include "danmaku_manager.h"
@@ -92,10 +95,12 @@ class PlaybackSession : public QObject {
     Q_PROPERTY(QString decodeMode READ decodeMode NOTIFY decodeModeChanged)
 
 public:
-    /// [startup] is the validated payload; [reporterScriptPath] is the absolute
-    /// path to reporter.lua next to the executable.
-    PlaybackSession(StartupData startup, QString reporterScriptPath,
-                    QObject* parent = nullptr);
+    /// [startup] is the validated payload. The session owns the single stdout
+    /// writer; main() installs it on MpvPlayer before the QML engine loads.
+    PlaybackSession(StartupData startup, QObject* parent = nullptr);
+
+    /// Non-owning access for MpvPlayer::setPendingShellReporter().
+    ShellReporter* reporter() const { return m_reporter.get(); }
 
     /// Whether URL resolution succeeded. If false, [errorMessage] explains why
     /// and the process should exit non-zero.
@@ -214,7 +219,6 @@ private:
                    const InitialTrackSelection& selection, bool announce);
     void setSwitching(bool switching);
     void setLastError(const QString& error);
-    void writeStdoutLine(const QByteArray& line);
     /// Collect the shared, redacted context for a `playback-error` line
     /// (URL / source / render policy / video metadata). Pure observation.
     PlaybackError makePlaybackError() const;
@@ -226,7 +230,7 @@ private:
     void armLoadWatchdog();
 
     StartupData m_startup;
-    QString m_reporterScriptPath;
+    std::unique_ptr<ShellReporter> m_reporter;
     EmbyStream m_stream;
     EmbyApi* m_api = nullptr;
 

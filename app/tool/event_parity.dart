@@ -179,13 +179,20 @@ bool _jsonEqual(dynamic a, dynamic b) {
 }
 
 /// 返回两个 norm 第一个不符的字段名；完全相同返回 null。
+/// JSON 只有一种数字类型：`1` 与 `1.5` 对主壳的 `_asDouble` 完全等价。
+/// 基线是改造前 Lua 采的，某个 time_pos 恰好是整数；改成 C++ 后同一时刻
+/// 读到的可能是小数。只归一化这个子类型差异，字符串/布尔/对象/数组/键
+/// 集合的严格比对全部保留（reason 被写成 int 仍会被抓到）。
+String _canonicalType(String? type) =>
+    (type == 'int' || type == 'num') ? 'number' : (type ?? '<missing>');
+
 String? _normDiff(Map<String, dynamic> a, Map<String, dynamic> b) {
   if (_eventOf(a) != _eventOf(b)) return 'event';
   final shapeA = _stringMap(a['shape']);
   final shapeB = _stringMap(b['shape']);
   final shapeKeys = <String>{...shapeA.keys, ...shapeB.keys}.toList()..sort();
   for (final key in shapeKeys) {
-    if (shapeA[key] != shapeB[key]) return key;
+    if (_canonicalType(shapeA[key]) != _canonicalType(shapeB[key])) return key;
   }
   final Map<String, dynamic> valuesA =
       (a['values'] as Map<String, dynamic>?) ?? <String, dynamic>{};

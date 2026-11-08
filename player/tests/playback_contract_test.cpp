@@ -92,6 +92,9 @@ private slots:
     void reporterFlushesPendingTimePosBeforeOtherEvents();
     void reporterThrottlesTimePosAndKeepsTheNewestValue();
     void reporterFlushesPendingTimePosOnDestruction();
+    // PR3 wiring: the two playlist_pos priority rules and end-file error.
+    void playlistPosPriorityMatchesTheRetiredLuaRules();
+    void endFileErrorIsAStringAndReasonIsMapped();
 };
 
 void PlaybackContractTest::startupParsesPlaybackOptions() {
@@ -1654,7 +1657,7 @@ QString eventNameOf(const QByteArray& line) {
     return decodeAnyEvent(line).value(QStringLiteral("event")).toString();
 }
 
-/// Golden lines recorded from scripts/reporter.lua by
+/// Golden lines recorded from the retired Lua reporter by
 /// tool/record_lua_baseline.py before the C++ writer replaced it. Staged next
 /// to the test exe by player/CMakeLists.txt (CTest WORKING_DIRECTORY).
 QJsonObject readUnitBaseline() {
@@ -1920,4 +1923,73 @@ void PlaybackContractTest::reporterFlushesPendingTimePosOnDestruction() {
                  .value(QStringLiteral("time_pos"))
                  .toDouble(),
              2.0);
+}
+
+void PlaybackContractTest::playlistPosPriorityMatchesTheRetiredLuaRules() {
+    // B group: playlist-pos (>= 0) wins. A group: playlist-playing-pos wins
+    // whenever the property exists.
+    PlaylistPositions both;
+    both.hasPlaylistPos = true;
+    both.playlistPos = 2;
+    both.hasPlayingPos = true;
+    both.playingPos = 1;
+    QCOMPARE(playlistPosForEvent(both), 2);
+    QCOMPARE(playlistPosForBoundary(both), 1);
+
+    PlaylistPositions onlyPlaylist;
+    onlyPlaylist.hasPlaylistPos = true;
+    onlyPlaylist.playlistPos = 3;
+    QCOMPARE(playlistPosForEvent(onlyPlaylist), 3);
+    QCOMPARE(playlistPosForBoundary(onlyPlaylist), 3);
+
+    PlaylistPositions onlyPlaying;
+    onlyPlaying.hasPlayingPos = true;
+    onlyPlaying.playingPos = 1;
+    QCOMPARE(playlistPosForEvent(onlyPlaying), 1);
+    QCOMPARE(playlistPosForBoundary(onlyPlaying), 1);
+
+    // A negative playlist-pos is invalid, so the B group falls back.
+    PlaylistPositions negative;
+    negative.hasPlaylistPos = true;
+    negative.playlistPos = -1;
+    negative.hasPlayingPos = true;
+    negative.playingPos = 4;
+    QCOMPARE(playlistPosForEvent(negative), 4);
+    QCOMPARE(playlistPosForBoundary(negative), 4);
+
+    // mp.get_property_number does NOT substitute its default for a real -1:
+    // start-file / end-file must report -1 even though playlist-pos is 5.
+    PlaylistPositions playingIsMinusOne;
+    playingIsMinusOne.hasPlaylistPos = true;
+    playingIsMinusOne.playlistPos = 5;
+    playingIsMinusOne.hasPlayingPos = true;
+    playingIsMinusOne.playingPos = -1;
+    QCOMPARE(playlistPosForEvent(playingIsMinusOne), 5);
+    QCOMPARE(playlistPosForBoundary(playingIsMinusOne), -1);
+
+    QCOMPARE(playlistPosForEvent(PlaylistPositions{}), -1);
+    QCOMPARE(playlistPosForBoundary(PlaylistPositions{}), -1);
+}
+
+void PlaybackContractTest::endFileErrorIsAStringAndReasonIsMapped() {
+    EndFileEvent data;
+    data.hasEntryId = true;
+    data.entryId = 7;
+    data.playlistPos = 0;
+    data.reasonCode = 4; // MPV_END_FILE_REASON_ERROR
+    data.errorString = QStringLiteral("loading failed");
+    data.timePos = 12.5;
+    const QJsonObject decoded = decodeAnyEvent(endFileEventLine(data));
+    QCOMPARE(decoded.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("error"));
+    QVERIFY(decoded.value(QStringLiteral("error")).isString());
+    QCOMPARE(decoded.value(QStringLiteral("error")).toString(),
+             QStringLiteral("loading failed"));
+    QCOMPARE(decoded.value(QStringLiteral("playlist_entry_id")).toInt(), 7);
+    QCOMPARE(decoded.value(QStringLiteral("time_pos")).toDouble(), 12.5);
+
+    // No error key at all when mpv reports success.
+    data.errorString.clear();
+    QVERIFY(!decodeAnyEvent(endFileEventLine(data))
+                 .contains(QStringLiteral("error")));
 }

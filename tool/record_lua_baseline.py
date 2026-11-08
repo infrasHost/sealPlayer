@@ -26,15 +26,23 @@ Python 3.13 都链接 UCRT，共享同一个 ``stdout`` FILE*），两边会互�
 ``sys.stderr``），只靠 Lua 自己的 ``io.stdout:flush()`` 落盘；驱动结束后恢复 fd 1，
 再从临时文件里只挑出以 ``HILLS_MPV_EVENT:`` 开头的行。
 
-只能在改造前录制
-----------------
-一旦 Lua reporter 被 C++ 编码器替换，注入的脚本不再产生这些原始行，本脚本就再也
-录不到真实 Lua 输出。因此 golden 必须在改造前一次性录好并纳入版本控制；之后 C++
-单元测试加载这份 JSON，与自身编码结果逐字节比对。本脚本只依赖标准库。
+一次性历史录制器（当前仓库已退役 Lua）
+--------------------------------------
+Lua reporter 现已被 C++ ``ShellReporter`` 取代，仓库里不再有
+``player/scripts/reporter.lua``，因此**默认参数已无法直接运行**。golden 已在改造前
+一次性录好并纳入版本控制，C++ 契约测试加载这份 JSON 与自身编码结果逐字段比对。
+脚本保留下来是为了给基线留一份可复现的出处；若确实需要重放，先从 git 历史取出
+旧脚本，再用 ``--script`` 显式指定路径：
+
+    git show e678c87:player/scripts/reporter.lua > /tmp/retired_reporter.lua
+    python tool/record_lua_baseline.py --script /tmp/retired_reporter.lua
+
+本脚本只依赖标准库。录制完成请同时核对 ``app/tool/parity/unit_baseline.json``
+的 ``assertions`` 全为 true，且契约测试仍通过。
 
 用法（仓库根运行）::
 
-    python tool/record_lua_baseline.py
+    python tool/record_lua_baseline.py --script <retired reporter.lua>
     python tool/record_lua_baseline.py --dll <...> --script <...> --media <...> --out <...>
 """
 
@@ -272,6 +280,12 @@ def main(argv=None) -> int:
     for label, p in (("dll", dll), ("script", script), ("media", media)):
         if not p.exists():
             log(f"ERROR missing {label}: {p.as_posix()}")
+            if label == "script":
+                log("The Lua reporter was retired in favour of the C++ "
+                    "ShellReporter. To replay the baseline, restore the old "
+                    "script from git history and pass --script explicitly: "
+                    "git show e678c87:player/scripts/reporter.lua > /tmp/"
+                    "retired_reporter.lua")
             return 1
     log(f"dll    = {dll.as_posix()}")
     log(f"script = {script.as_posix()}")

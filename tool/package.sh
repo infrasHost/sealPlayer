@@ -8,7 +8,7 @@
 #   └─ player/                   # Qt/libmpv player subprocess + its runtime
 #      ├─ sealPlayer-player.exe
 #      ├─ libmpv-2.dll, libcrypto-3-x64.dll, Qt6*.dll, platforms/, ...
-#      └─ scripts/reporter.lua
+#      └─ qml/, i18n/, fonts/
 #
 # The shell locates the player at player/sealPlayer-player.exe next to its own
 # exe (see AppState._resolvePlayerPath). Run this whole script in ONE shell
@@ -118,6 +118,18 @@ find "$DIST" -name '*.lib' -delete 2>/dev/null || true
 # Drop it here; the reverse check in step 5 still fails the build if anything
 # unexpected remains.
 find "$DIST" -type f -iname '*test*.exe' -delete 2>/dev/null || true
+# The Lua event reporter is gone: install(DIRECTORY ...) also never deletes
+# stale files, so an older incremental build tree could still ship a copied
+# Lua reporter. The player loads no scripts, so drop the directory.
+rm -rf "$DIST/player/scripts"
+# Fail loudly if any Lua script still made it into the release payload.
+# Capture first (no pipe: with `set -o pipefail`, grep -q closing the pipe
+# early would make find fail with SIGPIPE and mask the real match).
+LUA_LEFT="$(find "$DIST" -type f -iname '*.lua' -print -quit 2>/dev/null || true)"
+if [ -n "$LUA_LEFT" ]; then
+  echo "FAIL  unexpected Lua script in dist/: $LUA_LEFT"
+  exit 1
+fi
 
 # --- 5. Verify the distributable layout -----------------------------------
 echo "=== [5/5] Verify dist/ ==="
@@ -132,7 +144,6 @@ check "player/libcrypto-3-x64.dll"
 check "player/Qt6Core.dll"
 check "player/Qt6Quick.dll"
 check "player/platforms/qwindows.dll"
-check "player/scripts/reporter.lua"
 check "player/i18n/sealplayer_en_US.qm"
 check "player/i18n/sealplayer_zh_CN.qm"
 # Frameless-window + Fluent UI runtime (staged by the player's CMake POST_BUILD,

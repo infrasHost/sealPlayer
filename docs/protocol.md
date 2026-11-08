@@ -227,7 +227,11 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 
 ## 3. 事件回传 (Player → Shell, via stdout)
 
-播放器子进程通过注入 mpv 的 lua 脚本 (`scripts/reporter.lua`) 向 **stdout 逐行**输出事件。
+播放器子进程由 **C++ `ShellReporter`**（`player/src/shell_reporter.*`）在 GUI 线程**单一写者**向 stdout 逐行输出事件。早期版本靠注入 mpv 的 Lua 脚本产生原始事件、另有 C++ 内的编码器与一处手拼 JSON 共三处写者；现已全部收口：编码是 `playback_contract.cpp` 的纯函数 `*EventLine()`，`ShellReporter` 只负责 `fwrite`+`fflush`、节流与写出顺序。
+
+- **单写者**：mpv 事件经 `mpv_set_wakeup_callback` → `QueuedConnection` 回到 GUI 线程，与业务事件同线程写 stdout，不再有 mpv 线程 / GUI 线程无锁共写一个 FD 的隐患。
+- **写出顺序**：写任何非 `time-pos` 事件前先补发待发的 `time-pos`（`emitLine()` 前置 flush），析构也补发。否则 `end-file` 会先于更早采样的位置到达主壳，`PositionTicks` / `Stopped` 时序倒挂。
+- **`time-pos` 节流 100ms（≤10Hz）**：窗口内只保留最新值，窗口关闭后的下一个 `time-pos`、任何其它事件或析构时补发。这是**播放器 → 主壳**的 stdout 行率，与 §4 的「主壳 → Emby Progress ~10s」是两层独立节流。
 
 ### 3.1 行格式
 
@@ -235,9 +239,10 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 ```
 
-- 前缀固定为 `HILLS_MPV_EVENT:` (沿用参考实现,便于对拍)。
+- 前缀固定为 `HILLS_MPV_EVENT:` (沿用参考实现,便于对拍)，由 `wrapEvent()` 统一拼装紧凑 JSON 与 `'\n'`。
 - 前缀之后是一行 JSON,含 `event` 字段标识类型。
 - 主壳按行读取 stdout,匹配前缀的行才解析;其余 stdout 行 (mpv 日志等) 忽略或转调试日志。
+- 可选字段用「不插入该 key」表示（对齐原 Lua `utils.format_json` 对 nil 的省略），不写 `null`/`-1` 占位。
 
 ### 3.2 事件类型
 
@@ -257,12 +262,14 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 | `settings-changed` | 用户在播放器内改了需要持久化的设置 (字幕样式面板关闭时、音量变化后 ~0.8s) | `settings`: `playbackOptions` 子集 (`subtitleFontSize`, `subtitleBorderSize`, `subtitle*`, `secondarySubtitle*`, `volume`) |
 | `window-changed` | 窗口移动/缩放/最大化后 ~0.6s (全屏、最小化时不发) | `x`, `y`, `width`, `height`, `maximized` |
 | `route-changed` | 用户在播放器内切换服务器线路 (紧接着会有 `item-changed`) | `route_id`, `url` |
-| `playback-error` | 加载/URL/解码失败，或每次 `loadfile` 的基线快照 (C++ 直接打印，见 §3.3) | `stage`, `code`, `message`, `url`, `video`, `display_kind`, `hwdec`, … |
+| `playback-error` | 加载/URL/解码失败，或每次 `loadfile` 的基线快照 (见 §3.3) | `stage`, `code`, `message`, `url`, `video`, `display_kind`, `hwdec`, … |
+
+`playlist_pos` 有**两套优先级**（复刻原 Lua）：`start-file` / `end-file` 用 `playlist-playing-pos` 优先、取不到才回退；其余五类原始事件用 `playlist-pos`（要求 ≥0）优先、`playlist-playing-pos` 回退、最终 `-1`。纯函数 `playlistPosForBoundary()` / `playlistPosForEvent()` 定义该规则并有契约测试。`playlist_entry_id` 无效时整键省略。
 
 主壳把 `settings-changed` 合并进 PlayerPreferences，`window-changed` 存为 `windowGeometry`，下次启动原样下发；
 收到 `route-changed` 后把该服务器会话切到同一线路 (重建 EmbyClient)，之后的浏览与上报走同一地址。
 
-`item-changed` 由 C++ 侧直接打印 (不经 lua)，其 `play_session_id` 来自播放器自己向
+`item-changed` 由 `ShellReporter` 输出，其 `play_session_id` 来自播放器自己向
 `POST /Items/{Id}/PlaybackInfo` 拿到的新会话。它**先于**旧文件的 `end-file` 发出，主壳收到后应:
 1. 对旧 reporter 立即发 `Stopped` (用最后已知位置) 并弃用；
 2. 用事件字段新建 reporter；新 reporter 在收到自己的 `file-loaded` 之前**忽略** `end-file`
@@ -271,7 +278,7 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 播放到文件末尾时的行为 (沿用参考实现): 列表中有下一集 → 自动切换；没有 → 播放器退出 (exit 0)。
 若在已知时长 90% 之前就收到 EOF，视为网络中断，按当前位置重新加载，最多 5 次后以 exit 4 退出。
 
-`end-file` 的 `reason` 取 mpv 语义: `eof` (正常播完) / `stop` (手动停止) / `quit` / `error` / `redirect`。
+`end-file` 的 `reason` 是**字符串**，取 mpv 语义: `eof` (正常播完) / `stop` (手动停止) / `quit` / `error` / `redirect` / 未知 `unknown`。C API 给的是 `mpv_end_file_reason` 整数枚举（0/2/3/4/5），由 `endFileReasonString()` 映射；**不可**直接写整数——主壳 `_asString` 解析、`playback_reporter.dart` 判 `reason == 'error'`，写成数字会让失败停止静默失效。`error` 同理是 `mpv_error_string()` 的**字符串**，仅非 0 时出现。
 
 `time_pos` 单位为秒 (double)。主壳换算 ticks 时 `PositionTicks = round(time_pos * 1e7)`。
 
@@ -279,7 +286,7 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 
 播放器卡在「正在加载／正在缓冲」而进程不退出时，主壳的 stderr 尾部缓冲 (200 行) 永远不会交付，用户也看不到任何原因。`playback-error` 与默认诊断日志专门解决这一点：
 
-- **事件来源**：`playback-error` **只由 C++ `PlaybackSession` 直接打印**（与 `item-changed` / `window-changed` 同路径，经 `writeStdoutLine()`），不经 lua；`reporter.lua` 只在 `end-file` 上补 `event.error`。同一 stdout 串行写，主壳仍是单消费者（`Queue` + drain，**不得 `pause()`**）。
+- **事件来源**：包括 `playback-error` 在内的全部 15 类事件都经 `ShellReporter` 单一写者输出（`playback-error` 由 `PlaybackSession` 组装并调用 `reportPlaybackError()`）；`end-file.error` 由 `mpv_error_string()` 在 `MpvPlayer` 内生成后交给编码器。同一 stdout 串行写，主壳仍是单消费者（`Queue` + drain，**不得 `pause()`**）。
 - **触发点**：URL 构造失败 / PlaybackInfo 失败 / 无可直连源；每次 `loadfile` 前的 `load_started` 基线快照；每次异常 `end-file`；重试 5 次后放弃；以及 15 秒加载看门狗（若当时 `paused-for-cache` 为真记为 `buffer_timeout`）。看门狗与失败事件**只上报与提示**：不重新加载、不退出、不改任何 mpv 选项；迟到的 `file-loaded` 会清空提示。
 - **字段**（snake_case，缺失字段省略）：
 
@@ -309,10 +316,10 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 |---|---|
 | `app/tool/event_parity.dart` | 常驻工具，真启动播放器采集本协议的 stdout 行并归一化。`--record` 写基线（**只能在确认当前实现就是标准答案、且改造之前**）、`--compare` 只读比对、`--watch` 打印事件流 |
 | `app/tool/parity/live_baseline.jsonl` | 两集连播场景下的归一化事件骨架（严格有序的生命周期事件 + 环境事件形状 + `time-pos` 形状） |
-| `tool/record_lua_baseline.py` | 用 `ctypes` 驱动 `dist/player/libmpv-2.dll` 加载 `scripts/reporter.lua`，采集 7 类原始事件的字段级 golden；输出 `app/tool/parity/unit_baseline.json`，由 CMake 复制到契约测试 exe 目录 |
+| `tool/record_lua_baseline.py` | **一次性历史录制器**：改造前用 `ctypes` 驱动 `dist/player/libmpv-2.dll` 加载当时随包附带的 Lua 脚本，采集 7 类原始事件的字段级 golden；输出 `app/tool/parity/unit_baseline.json`，由 CMake 复制到契约测试 exe 目录。脚本退役后不能再直接重录，如需重放可从 git 历史取出旧脚本并用 `--script` 指定 |
 | `app/tool/parity/README.md` | 重录规则、归一化口径与人工冒烟清单（环境禁止 UI Automation，播放交互必须人工点） |
 
-比对**不做朴素逐行 diff**：`time-pos` 在节流后行数会骤降。工具把事件分成严格有序的生命周期事件、只比「出现过哪些、长什么样」的环境事件、以及单独校验形状与行率的 `time-pos`。行率断言 `count <= (T/100ms).ceil()+2` 由 `--compare --enforce-rate` 开启，只在 100ms 节流上线后使用；普通 `--compare` 不施行，否则改造前的高频输出必然误报。
+比对**不做朴素逐行 diff**：`time-pos` 在节流后行数会骤降。工具把事件分成严格有序的生命周期事件、只比「出现过哪些、长什么样」的环境事件、以及单独校验形状与行率的 `time-pos`。JSON 只有一种数字类型，比对时把 `int` / `num` 统一成 `number`：基线里某个 `time_pos` 恰好是整数而 C++ 读到小数属正常时序差异；字符串 / 布尔 / 对象 / 数组 / 键集合仍严格比对，`reason` 被误写成整数依然会被抓到。行率断言 `count <= (T/100ms).ceil()+2` 由 `--compare --enforce-rate` 开启，**当前实现已上线 100ms 节流，日常验证应带此开关**；改造前的高频输出不能用它。
 
 > 注意与 §4 的区别：本节的 100ms 是**播放器 → 主壳**的 stdout `time-pos` 行率；§4 的 ~10s 是**主壳 → Emby** 的 Progress 上报节流，两者是不同层的独立节流。
 

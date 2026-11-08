@@ -41,10 +41,11 @@ CLIP="$(cygpath -w /d/Git/sealPlayer/.claude/tmp/clip4s.mp4)"
 # 1) 改造前：录基线（唯一会写基线文件的模式）
 dart run tool/event_parity.dart --record  "$EXE" "$CLIP"
 
-# 2) 改造后：只读基线、自动比对。全部通过打印 PARITY_OK（退出码 0）
-#    PR1/PR2（节流还没上线）用普通形式；PR3 起追加 --enforce-rate
-dart run tool/event_parity.dart --compare "$EXE" "$CLIP"
+# 2) 日常验证：只读基线、自动比对。全部通过打印 PARITY_OK（退出码 0）
+#    当前实现已上线 100ms 节流，正常应带 --enforce-rate；
+#    只有回到改造前（高频 stdout）的旧 exe 才用不带开关的普通形式。
 dart run tool/event_parity.dart --compare "$EXE" "$CLIP" --enforce-rate
+# dart run tool/event_parity.dart --compare "$EXE" "$CLIP"
 
 # 3) 人肉观察：打印归一化事件流，不读写基线，退出码 0
 dart run tool/event_parity.dart --watch   "$EXE" "$CLIP"
@@ -85,7 +86,10 @@ dart run tool/event_parity.dart --watch   "$EXE" "$CLIP"
 - `shape`：事件里**所有 key → JSON 类型**（`num`/`int`/`bool`/`string`/`object`/
   `array`/`null`），key 排序后输出。这是「字段存在性 + 类型」的指纹，字段被删、
   改名、类型写错都会被它抓到。注意 Dart 里 `int` 也是 `num`，判定统一按「值是 int
-  就记 int」，保证前后两侧口径一致。
+  就记 int」，保证前后两侧口径一致；**比对时**再把 `int` 与 `num` 统一成 `number`
+  （JSON 只有一种数字类型，主壳 `_asDouble` 也一视同仁）。基线里某个 `time_pos`
+  恰好是整数、C++ 读到小数属正常时序差异，不该报假阳性；字符串 / 布尔 /
+  对象 / 数组 / 键集合仍严格比对，所以 `reason` 被误写成整数一样会被抓到。
 - `values`：只保留**语义字段**的原值做精确比对：`event`、`reason`、`paused`、
   `code`、`stage`、`display_kind`、`play_method`、`error`（存在才写）。
 - 所有写进基线的值都先**脱敏**：`api_key=` / `token=` / `X-Emby-Token` /
@@ -155,10 +159,10 @@ count(time-pos) <= (T / 100).ceil() + 2
 即 100ms 最多一行，再留 2 行余量。超了就报
 `PARITY_FAILED TIMEPOS_RATE count=<n> budget=<b>`。
 
-**为什么行率断言要单独开关**：PR1 / PR2 的验证门也会跑 `--compare`，但那时
+**为什么行率断言是单独开关**：PR1 / PR2 的验证门也会跑 `--compare`，但那时
 100ms 节流还没上线，stdout 本来就是高频的，拿未来的标准去卡旧实现必然误报。
-所以普通 `--compare` 只做字段/顺序/形状比对；**只有 PR3 节流上线后**才用
-`--compare ... --enforce-rate` 追加行率校验。
+普通 `--compare` 只做字段/顺序/形状比对；**PR3 节流上线之后**日常验证一律用
+`--compare ... --enforce-rate` 追加行率校验（当前仓库即此状态）。
 
 无论哪个模式都会检查：本次至少有 1 行 `time-pos`（否则 `TIMEPOS_MISSING`）、
 所有 `time-pos` 都落在「首个 `file-loaded` 之后」、其 norm 与基线 `time_pos`

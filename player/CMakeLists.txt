@@ -188,15 +188,6 @@ target_link_libraries(sealPlayer-player PRIVATE
     QWindowKit::Quick
     "${MPV_LIBRARY}")
 
-# Copy the reporter script and libmpv runtime next to the exe.
-add_custom_command(TARGET sealPlayer-player POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory
-        "$<TARGET_FILE_DIR:sealPlayer-player>/scripts"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/reporter.lua"
-        "$<TARGET_FILE_DIR:sealPlayer-player>/scripts/reporter.lua"
-    COMMENT "Copying reporter.lua next to the player executable")
-
 # libmpv-2.dll must sit beside the exe at runtime.
 file(GLOB MPV_RUNTIME_DLLS "${MPV_DIR}/*.dll" "${MPV_DIR}/bin/*.dll")
 foreach(_dll ${MPV_RUNTIME_DLLS})
@@ -304,7 +295,7 @@ if(BUILD_TESTING)
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${_dll}" "$<TARGET_FILE_DIR:sealPlayer-player-tests>/")
     endforeach()
-    # Golden lines recorded from scripts/reporter.lua before the C++ writer
+    # Golden lines recorded from the retired Lua reporter before the C++ writer
     # replaced it (tool/record_lua_baseline.py). Staged next to the test exe
     # because the CTest WORKING_DIRECTORY is that directory.
     add_custom_command(TARGET sealPlayer-player-tests POST_BUILD

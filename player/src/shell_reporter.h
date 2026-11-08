@@ -33,7 +33,7 @@ public:
     using Writer = std::function<void(const QByteArray&)>;
 
     /// fwrite(line, 1, n, stdout) + fflush(stdout) — byte-identical to the
-    /// retired PlaybackSession::writeStdoutLine().
+    /// retired inline writer in PlaybackSession.
     static Writer defaultStdoutWriter();
 
     explicit ShellReporter(QObject* parent = nullptr,
@@ -45,7 +45,7 @@ public:
     void setTimePosIntervalMs(int ms);
     int timePosIntervalMs() const { return m_intervalMs; }
 
-    // Seven raw mpv lifecycle events (previously scripts/reporter.lua).
+    // Seven raw mpv lifecycle events (previously the retired Lua reporter).
     void reportStartFile(const StartFileEvent& event);
     void reportFileLoaded(const FileLoadedEvent& event);
     void reportSeek(const SeekEvent& event);
@@ -54,7 +54,7 @@ public:
     void reportPause(const PauseEvent& event);
     void reportSpeed(const SpeedEvent& event);
 
-    // Application-level events (previously PlaybackSession::writeStdoutLine).
+    // Application-level events (previously written inline by PlaybackSession).
     void reportTrack(const QString& eventName, int embyIndex);
     void reportItemChanged(const ItemChange& change);
     void reportSettingsChanged(const QJsonObject& settings);

@@ -1,5 +1,5 @@
-/// Parses the `HILLS_MPV_EVENT:` lines emitted by the player process (via the
-/// injected reporter.lua) into typed Dart events. See docs/protocol.md §3.
+/// Parses the `HILLS_MPV_EVENT:` lines emitted by the player process (from its
+/// single C++ ShellReporter) into typed Dart events. See docs/protocol.md §3.
 ///
 /// The player writes one compact JSON object per line, prefixed with
 /// [kEventPrefix]. Non-matching stdout lines (mpv logs) are ignored.
@@ -7,11 +7,11 @@ library;
 
 import 'dart:convert';
 
-/// The line prefix reporter.lua uses. Kept identical to the reference impl so
+/// The line prefix ShellReporter uses. Kept identical to the reference impl so
 /// the two can be diffed.
 const String kEventPrefix = 'HILLS_MPV_EVENT:';
 
-/// The kind of player event, matching reporter.lua's `event` field.
+/// The kind of player event, matching ShellReporter's `event` field.
 enum PlayerEventKind {
   startFile('start-file'),
   fileLoaded('file-loaded'),
@@ -120,7 +120,7 @@ class PlayerEvent {
   /// load_failed_giveup. `load_started` is the baseline snapshot.
   final String? code;
 
-  /// mpv's end-file error (C++ int stringified, or reporter.lua's string).
+  /// mpv's end-file error (ShellReporter stringifies mpv_error_string()).
   final String? mpvError;
 
   /// Redacted, user-facing explanation; never contains an access token.

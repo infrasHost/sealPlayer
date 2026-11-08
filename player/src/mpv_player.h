@@ -8,10 +8,14 @@
 
 #include <QtQml/qqmlregistration.h>
 
+#include "playback_contract.h"
+
 struct mpv_handle;
 struct mpv_render_context;
 
 namespace seal {
+
+class ShellReporter;
 
 /// libmpv wrapper exposed to QML as a QQuickFramebufferObject item.
 ///
@@ -21,9 +25,9 @@ namespace seal {
 /// this item (see MpvRenderer in the .cpp).
 ///
 /// Control surface (properties / invokables) is consumed by qml/ControlBar.qml
-/// and qml/TrackMenu.qml. Playback events for the shell are emitted by the
-/// injected reporter.lua over stdout, NOT from here — this class only drives
-/// local playback + UI state.
+/// and qml/TrackMenu.qml. Playback events for the shell are forwarded from the
+/// mpv event queue to the single ShellReporter on the Qt thread; this class
+/// never writes stdout itself (docs/protocol.md §3).
 class MpvPlayer : public QQuickFramebufferObject {
     Q_OBJECT
     QML_ELEMENT
@@ -53,6 +57,12 @@ public:
     /// exists (reference: 自定义 mpv.conf).
     static void setPendingConfigFile(const QString& path);
 
+    /// The QML-created MpvPlayer must own the same single stdout writer as
+    /// PlaybackSession, including for property-change events that mpv queues
+    /// during construction (before attachPlayer() runs). main() installs it
+    /// before the QML engine loads Main.qml. Non-owning; outlives this item.
+    static void setPendingShellReporter(ShellReporter* reporter);
+
     // QQuickFramebufferObject
     Renderer* createRenderer() const override;
     /// Synchronised teardown point: frees the mpv render context and detaches
@@ -77,10 +87,6 @@ public:
     /// range.
     void applyRenderOptions(const QJsonObject& options,
                             const QJsonObject& mediaSource);
-
-    /// Inject the reporter.lua script (stdout event stream). [scriptPath] is an
-    /// absolute path next to the executable.
-    void loadReporterScript(const QString& scriptPath);
 
     /// Set an HTTP header field string for network streams, e.g.
     /// "X-Emby-Token: <token>". Applied via the `http-header-fields` option.
@@ -204,7 +210,15 @@ private:
     void setProperty(const QString& name, const QVariant& value);
     void observeProperties();
 
+    /// Property reads used only to fill the raw event payloads. Returns the
+    /// `has*` flags that distinguish a missing property from a valid -1, so
+    /// the two playlist_pos priority rules stay pure and unit-testable.
+    PlaylistPositions readPlaylistPositions() const;
+    double timePosOrZero() const;
+    QString stringPropertyOrEmpty(const char* name) const;
+
     mpv_handle* m_mpv = nullptr;
+    ShellReporter* m_reporter = nullptr;
     mpv_render_context* m_renderCtx = nullptr;
 
     double m_duration = 0.0;

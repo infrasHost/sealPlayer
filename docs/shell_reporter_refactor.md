@@ -155,3 +155,23 @@ mpv 内核
 3. `event_parity --compare --enforce-rate` = `PARITY_OK`；`time-pos` 行率 ≤ ~10Hz。
 4. 主壳收到的 15 类事件与改造前逐字段等价（对拍 + 人工冒烟清单）。
 5. `docs/protocol.md` §3 准确描述单一 C++ 写者，并区分 100ms 与 10s 两层节流。
+
+## 6. 实施状态与两处偏离
+
+PR1 / PR2 / PR3 均已落地（分支 `refactor/shell-reporter-parity`）。验收第 1 条的
+「grep 归零」现在按**代码与构建配置**口径执行：`player/src/`、`player/CMakeLists.txt`、
+`tool/package.sh`、`app/lib/` 中已无 `reporter.lua` / `loadReporterScript` /
+`reporterScriptPath` / `m_reporterScriptPath` / `writeStdoutLine`。本设计文档、
+`tool/record_lua_baseline.py`（一次性历史录制器）、`app/tool/parity/unit_baseline.json`
+的 `source` 字段仍保留旧文件名作为**基线出处**，属于有意保留的历史信息。
+
+两处与原设计的偏离：
+
+1. **节流不用 `QTimer`**。`QTEST_APPLESS_MAIN` 下 `QTimer::singleShot` 会报
+   `QBasicTimer can only be used with threads started with QThread` 且不触发。改为
+   「窗口内只留最新值；窗口关闭后的下一个 `time-pos`、任何其它事件（`emitLine()`
+   前置 flush）或析构时补发」，行为更确定，也不依赖事件循环。
+2. **对拍允许 JSON 数字子类型互换**。基线是 Lua 采的，某些 `time_pos` 恰好是整数；
+   C++ 在稍晚的时刻读到小数。JSON 只有一种数字类型、主壳 `_asDouble` 也一视同仁，
+   故比对时把 `int` / `num` 统一成 `number`。字符串 / 布尔 / 对象 / 数组 / 键集合
+   仍严格比对，`reason` 误写成整数照样会被 `FIELD_SHAPE_MISMATCH` 抓到。

@@ -670,6 +670,22 @@ QByteArray windowChangedEventLine(int x, int y, int width, int height,
     return wrapEvent(event);
 }
 
+int playlistPosForEvent(const PlaylistPositions& p) {
+    if (p.hasPlaylistPos && p.playlistPos >= 0) {
+        return static_cast<int>(p.playlistPos);
+    }
+    if (p.hasPlayingPos) return static_cast<int>(p.playingPos);
+    return -1;
+}
+
+int playlistPosForBoundary(const PlaylistPositions& p) {
+    // mp.get_property_number only substitutes its default when the property
+    // is *unavailable*, not when the value happens to be -1. Keep that exact
+    // asymmetry: start-file / end-file report -1 in that case.
+    if (p.hasPlayingPos) return static_cast<int>(p.playingPos);
+    return playlistPosForEvent(p);
+}
+
 QString redactUrl(const QString& url) {
     const int queryStart = url.indexOf(QLatin1Char('?'));
     if (queryStart < 0) return url;
