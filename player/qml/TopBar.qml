@@ -16,6 +16,13 @@ Item {
 
     // The QWindowKit WindowAgent (already set up on the window by Main.qml).
     property var windowAgent
+    // The top-level window the caption buttons act on. In native video mode
+    // this bar lives in a child overlay window, so Window.window would be the
+    // overlay rather than the player window.
+    property var hostWindow: root.Window.window
+    // Native video mode: QWindowKit cannot hit-test a bar that lives in a
+    // child window, so dragging / double-click-maximize is done here.
+    property bool manualDrag: false
     // Title shown in the centre.
     property string mediaTitle: ""
 
@@ -33,7 +40,7 @@ Item {
     // setup() first, and a child's Component.onCompleted runs before the parent's,
     // so we cannot do this in our own onCompleted.
     function registerWithAgent() {
-        if (!windowAgent)
+        if (!windowAgent || manualDrag)
             return
         windowAgent.setTitleBar(root)
         windowAgent.setSystemButton(WindowAgent.Minimize, minButton)
@@ -41,6 +48,21 @@ Item {
         windowAgent.setSystemButton(WindowAgent.Close, closeButton)
         windowAgent.setHitTestVisible(backButton, true)
         windowAgent.setHitTestVisible(pinButton, true)
+    }
+
+    // Drag fallback for native video mode (see manualDrag). Declared before
+    // the buttons so they stay on top and keep their own clicks.
+    MouseArea {
+        anchors.fill: parent
+        enabled: root.manualDrag
+        acceptedButtons: Qt.LeftButton
+        onPressed: if (root.hostWindow) root.hostWindow.startSystemMove()
+        onDoubleClicked: {
+            var w = root.hostWindow
+            if (!w) return
+            if (w.visibility === Window.Maximized) w.showNormal()
+            else w.showMaximized()
+        }
     }
 
     // Gradient scrim so white text/icons stay legible over bright video.
@@ -90,15 +112,15 @@ Item {
             CaptionButton {
                 id: minButton
                 iconSource: FluentIcons.ChromeMinimize
-                onClicked: root.Window.window.showMinimized()
+                onClicked: root.hostWindow.showMinimized()
             }
             CaptionButton {
                 id: maxButton
-                iconSource: root.Window.window
-                    && root.Window.window.visibility === Window.Maximized
+                iconSource: root.hostWindow
+                    && root.hostWindow.visibility === Window.Maximized
                     ? FluentIcons.ChromeRestore : FluentIcons.ChromeMaximize
                 onClicked: {
-                    var w = root.Window.window
+                    var w = root.hostWindow
                     if (w.visibility === Window.Maximized)
                         w.showNormal()
                     else

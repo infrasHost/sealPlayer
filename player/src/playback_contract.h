@@ -58,6 +58,18 @@ QString normalizeAssOverride(const QString& value);
 QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
                                            const QJsonObject& mediaSource = QJsonObject());
 
+/// True unless the user picked the "compatibility" renderer preset: video is
+/// then drawn by vo=gpu-next (libplacebo, Direct3D 11) into a native child
+/// window (`wid`), which is what applies Dolby Vision reshaping (Profile 5,
+/// Profile 7 FEL). "compatibility" keeps the legacy OpenGL render API
+/// (vo=libmpv, inside the Qt Quick scene). Fixed for the process lifetime.
+bool usesNativeVideoOutput(const QJsonObject& options);
+
+/// RenderPreferences::fromOptions() adjusted for the video output in use
+/// (the Dolby Vision software-decode workaround only applies to vo=libmpv).
+struct RenderPreferences;
+RenderPreferences renderPreferencesFor(const QJsonObject& options);
+
 /// Number of embedded audio tracks when [mediaSource] should be played with
 /// its audio read through a second connection to the same URL, else 0.
 /// Only mp4 / m4v / mov qualify: their audio and video samples can sit many

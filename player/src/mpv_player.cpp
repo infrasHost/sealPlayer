@@ -18,6 +18,7 @@
 #include <QQuickItem>
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
+#include <QWindow>
 #include <QJsonValue>
 
 #include <mpv/client.h>
@@ -96,6 +97,8 @@ private:
     void ensureRenderContext() {
         if (m_player.isNull() || m_player->handle() == nullptr) return;
         if (m_player->renderContext() != nullptr) return;
+        // vo=gpu-next draws into its own window; a render context would fail.
+        if (m_player->nativeVideo()) return;
 
         mpv_opengl_init_params glInit{getProcAddress, nullptr};
         // QQuickFramebufferObject drives rendering through its own update and
@@ -151,7 +154,23 @@ QString g_pendingConfigFile;
 // pause/speed notifications that the retired Lua reporter used to emit.
 ShellReporter* g_pendingShellReporter = nullptr;
 
+bool g_pendingNativeVideo = false;
+
 } // namespace
+
+void MpvPlayer::setPendingNativeVideo(bool native) {
+    g_pendingNativeVideo = native;
+}
+
+void MpvPlayer::setVideoWindow(QObject* window) {
+    auto* qwindow = qobject_cast<QWindow*>(window);
+    if (!m_nativeVideo || m_mpv == nullptr || qwindow == nullptr) return;
+    // winId() creates the native handle if needed. The handle survives Qt
+    // re-parenting it into the WindowContainer and QWindowKit recreating the
+    // top-level HWND, so mpv keeps drawing into the same child window.
+    int64_t wid = static_cast<int64_t>(qwindow->winId());
+    mpv_set_option(m_mpv, "wid", MPV_FORMAT_INT64, &wid);
+}
 
 void MpvPlayer::setPendingConfigFile(const QString& path) {
     g_pendingConfigFile = path;
@@ -163,6 +182,7 @@ void MpvPlayer::setPendingShellReporter(ShellReporter* reporter) {
 
 MpvPlayer::MpvPlayer(QQuickItem* parent) : QQuickFramebufferObject(parent) {
     m_reporter = g_pendingShellReporter;
+    m_nativeVideo = g_pendingNativeVideo;
     // QQuickWindow::setPersistentGraphics/SceneGraph are GUI-thread-only and
     // must be set before the window first renders. createRenderer() runs on
     // the scene-graph render thread and must never touch the window, so set
@@ -181,9 +201,15 @@ MpvPlayer::MpvPlayer(QQuickItem* parent) : QQuickFramebufferObject(parent) {
         throw std::runtime_error("Failed to create mpv instance");
     }
 
-    // The render protocol is immutable and must be established before mpv is
-    // initialized. It is intentionally not exposed to custom options.
-    mpv_set_option_string(m_mpv, "vo", "libmpv");
+    // The video output is fixed for the process and established before mpv
+    // is initialized. It is intentionally not exposed to custom options.
+    if (m_nativeVideo) {
+        mpv_set_option_string(m_mpv, "vo", "gpu-next");
+        mpv_set_option_string(m_mpv, "gpu-context", "d3d11");
+        mpv_set_option_string(m_mpv, "gpu-api", "d3d11");
+    } else {
+        mpv_set_option_string(m_mpv, "vo", "libmpv");
+    }
 
     // Opt-in native diagnostics for package smoke tests and support logs.
     // Keep normal launches quiet: ShellReporter owns the stdout protocol,
@@ -301,7 +327,7 @@ void MpvPlayer::applyPlaybackOptions(const QJsonObject& options,
 void MpvPlayer::applyRenderOptions(const QJsonObject& options,
                                    const QJsonObject& mediaSource) {
     for (const MpvOption& option :
-         buildRenderMpvOptions(RenderPreferences::fromOptions(options),
+         buildRenderMpvOptions(renderPreferencesFor(options),
                                detectDisplayKind(mediaSource), mediaSource)) {
         setOption(option.name, option.value);
     }

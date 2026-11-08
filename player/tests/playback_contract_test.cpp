@@ -161,9 +161,22 @@ void PlaybackContractTest::mapsStructuredOptionsAndBlocksProtectedCustomOptions(
     };
 
     const QVector<MpvOption> mapped = buildPlaybackMpvOptions(options);
+    // Default (non-compatibility) presets draw with gpu-next into a native
+    // window; a custom "vo" can never replace it.
     QCOMPARE(lastOptionValue(mapped, QStringLiteral("vo")).toString(),
-             QStringLiteral("libmpv"));
+             QStringLiteral("gpu-next"));
+    QCOMPARE(lastOptionValue(mapped, QStringLiteral("gpu-context")).toString(),
+             QStringLiteral("d3d11"));
     QCOMPARE(optionCount(mapped, QStringLiteral("vo")), 1);
+    QVERIFY(usesNativeVideoOutput(options));
+
+    QJsonObject compatibility = options;
+    compatibility.insert(QStringLiteral("rendererPreset"),
+                         QStringLiteral("compatibility"));
+    QVERIFY(!usesNativeVideoOutput(compatibility));
+    QCOMPARE(lastOptionValue(buildPlaybackMpvOptions(compatibility),
+                             QStringLiteral("vo")).toString(),
+             QStringLiteral("libmpv"));
     QCOMPARE(lastOptionValue(mapped, QStringLiteral("hwdec")).toString(),
              QStringLiteral("d3d11va-copy"));
     QCOMPARE(lastOptionValue(mapped, QStringLiteral("scale")).toString(),
@@ -1085,14 +1098,26 @@ void PlaybackContractTest::renderPolicyDetectsDynamicRangeAndMapsToMpvOptions() 
     QCOMPARE(parsed.passthrough, HdrPassthrough::On);
     QVERIFY(!parsed.doviSoftwareDecode);
 
-    // --- the Dolby Vision override wins over the hardware decoder setting ---
+    // --- legacy render API: the pure-DV override wins over hwdec ----------
+    const QJsonObject pureDvSource =
+        source(videoStream(QStringLiteral("DV"), QStringLiteral("DolbyVision"),
+                           QStringLiteral("dvhe.05.06")));
     const QVector<MpvOption> mapped = buildPlaybackMpvOptions(
         QJsonObject{{QStringLiteral("hardwareDecode"),
-                     QStringLiteral("auto-safe")}},
-        source(videoStream(QStringLiteral("DV"), QStringLiteral("DolbyVision"),
-                           QStringLiteral("dvhe.05.06"))));
+                     QStringLiteral("auto-safe")},
+                    {QStringLiteral("rendererPreset"),
+                     QStringLiteral("compatibility")}},
+        pureDvSource);
     QCOMPARE(lastOptionValue(mapped, QStringLiteral("hwdec")).toString(),
              QStringLiteral("no"));
+    // gpu-next reshapes Dolby Vision itself, hardware-decoded too.
+    const QJsonObject nativeOptions{
+        {QStringLiteral("hardwareDecode"), QStringLiteral("auto-safe")}};
+    QCOMPARE(lastOptionValue(buildPlaybackMpvOptions(nativeOptions,
+                                                     pureDvSource),
+                             QStringLiteral("hwdec")).toString(),
+             QStringLiteral("auto-safe"));
+    QVERIFY(!renderPreferencesFor(nativeOptions).doviSoftwareDecode);
     // An SDR item keeps the user's hardware decoder setting.
     const QVector<MpvOption> mappedSdr = buildPlaybackMpvOptions(
         QJsonObject{{QStringLiteral("hardwareDecode"),
