@@ -16,6 +16,9 @@ void main() {
       expect(preferences.player.holdSpeed, 2.0);
       expect(preferences.network.httpProxy, isEmpty);
       expect(preferences.network.ignoreCertificateErrors, isFalse);
+      // The full mpv debug log stays opt-in: the always-on diagnostic log is
+      // separate and must not silently start collecting access tokens.
+      expect(preferences.player.mpvLogEnabled, isFalse);
     });
 
     test('round trips all structured settings', () {
@@ -175,6 +178,17 @@ saturation=1.1
         'audio-delay=0.15',
       ].join('\n');
       expect(parseSafeMpvOptions(source), {'audio-delay': '0.15'});
+    });
+
+    test('blocks the structured network resilience options', () {
+      expect(
+        parseSafeMpvOptions(
+          'network-timeout=1\nstream-lavf-o=reconnect=0\n'
+          'demuxer-lavf-o=reconnect=0\n'
+          'user-agent=evil\nstream-buffer-size=1KiB\naudio-delay=0.15',
+        ),
+        {'audio-delay': '0.15'},
+      );
     });
   });
 

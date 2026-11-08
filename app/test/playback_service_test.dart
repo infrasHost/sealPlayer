@@ -886,4 +886,130 @@ void main() {
     final result = await resultFuture.timeout(const Duration(seconds: 5));
     expect(result.ok, isTrue);
   });
+
+  test('stderr and playback-error are written to a redacted diagnostic log '
+      'while the process is still running', () async {
+    final temp = await Directory.systemTemp.createTemp('seal-diag-');
+    addTearDown(() => temp.delete(recursive: true));
+    final adapter = _EmbyAdapter();
+    final launcher = _FakeLauncher();
+    final service = PlaybackService(
+      client: _client(adapter),
+      launcher: launcher,
+      diagnosticDirectory: () async => temp,
+    );
+
+    final resultFuture = service.play(_episode());
+    await launcher.launched.future;
+
+    // The log must exist before any event arrives, so the sink is armed.
+    File? logFile;
+    for (var i = 0; i < 60; i++) {
+      final files = temp.listSync().whereType<File>().toList();
+      if (files.isNotEmpty) {
+        logFile = files.first;
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(logFile, isNotNull,
+        reason: 'the diagnostic log must be created at session start');
+
+    launcher.stderr
+        .add('failed to open ?api_key=SECRET123&DeviceId=abcdefgh');
+    launcher.stdout.add(_ev({
+      'event': 'playback-error',
+      'stage': 'load',
+      'code': 'load_timeout',
+      'message': '加载超时；详情见诊断日志。',
+      'url': 'https://emby.test/stream.mkv?api_key=SECRET123',
+    }));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    final content = logFile!.readAsStringSync();
+    expect(content, contains('[stderr]'));
+    expect(content, contains('[playback-error]'));
+    expect(content, isNot(contains('SECRET123')));
+    expect(content, contains('api_key=***'));
+    // No exitCode yet: an exit-only stderr buffer would have lost all of this.
+    expect(launcher.exit.isCompleted, isFalse);
+
+    await launcher.stdout.close();
+    await launcher.stderr.close();
+    launcher.exit.complete(0);
+    final result = await resultFuture.timeout(const Duration(seconds: 3));
+    expect(result.diagnosticLogPath, logFile.path);
+    expect(result.lastPlaybackError, '加载超时；详情见诊断日志。');
+    expect(result.stderr, isNot(contains('SECRET123')));
+  });
+
+  test('playback-error is recorded but never forwarded to the reporter',
+      () async {
+    final temp = await Directory.systemTemp.createTemp('seal-diag-');
+    addTearDown(() => temp.delete(recursive: true));
+    final adapter = _EmbyAdapter();
+    final launcher = _FakeLauncher();
+    final service = PlaybackService(
+      client: _client(adapter),
+      launcher: launcher,
+      diagnosticDirectory: () async => temp,
+    );
+    final errors = <Object>[];
+    service.onPlaybackError = errors.add;
+
+    final resultFuture = service.play(_episode());
+    await launcher.launched.future;
+    launcher.stdout.add(_ev({
+      'event': 'playback-error',
+      'stage': 'end-file',
+      'code': 'end_file_error',
+      'message': 'bad source',
+    }));
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+
+    expect(errors, hasLength(1));
+    expect(
+      adapter.calls.where((c) => c.path.startsWith('/Sessions/Playing')),
+      isEmpty,
+      reason: 'diagnostics must not look like an Emby session event',
+    );
+
+    await launcher.stdout.close();
+    await launcher.stderr.close();
+    launcher.exit.complete(0);
+    final result = await resultFuture.timeout(const Duration(seconds: 3));
+    expect(result.lastPlaybackError, 'bad source');
+  });
+
+  test('stdout keeps draining when a playback-error arrives during a slow '
+      'Emby report', () async {
+    final temp = await Directory.systemTemp.createTemp('seal-diag-');
+    addTearDown(() => temp.delete(recursive: true));
+    final adapter = _EmbyAdapter()
+      ..reportDelay = const Duration(milliseconds: 300);
+    final launcher = _FakeLauncher();
+    final service = PlaybackService(
+      client: _client(adapter),
+      launcher: launcher,
+      diagnosticDirectory: () async => temp,
+    );
+
+    final resultFuture = service.play(_episode());
+    await launcher.launched.future;
+    launcher.stdout.add(_ev({'event': 'file-loaded', 'time_pos': 0}));
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    launcher.stdout.add(_ev({
+      'event': 'playback-error',
+      'code': 'load_timeout',
+      'message': 'timeout',
+    }));
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(launcher.stdout.isPaused, isFalse);
+
+    await launcher.stdout.close();
+    await launcher.stderr.close();
+    launcher.exit.complete(0);
+    final result = await resultFuture.timeout(const Duration(seconds: 5));
+    expect(result.ok, isTrue);
+  });
 }

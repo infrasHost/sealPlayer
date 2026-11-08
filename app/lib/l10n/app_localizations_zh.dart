@@ -705,7 +705,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get doviSoftwareDecode => '杜比视界软解修正颜色';
 
   @override
-  String get doviSoftwareDecodeDescription => '开启后配合软解可修正杜比视界颜色';
+  String get doviSoftwareDecodeDescription =>
+      '无 HDR10 兼容层的纯杜比视界片源优先软解修正颜色；其余保持硬解，可在播放器内切换 HW/SW';
 
   @override
   String get startFullscreen => '默认全屏播放';
@@ -941,6 +942,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get playerLogPrivacyNote => '播放器日志包含隐私数据（媒体地址、访问令牌），分享前请注意。';
+
+  @override
+  String get diagnosticLogNote => '每次播放都会在日志目录写入一份精简诊断日志，记录加载与失败原因；访问令牌已自动隐去。';
+
+  @override
+  String get playbackFailedHint => '失败原因已写入诊断日志，可在「设置 → 日志」中查看。';
 
   @override
   String get aboutDescription =>

@@ -21,6 +21,7 @@ private slots:
     void anUnknownOptionInTheUserConfigDoesNotBreakInit();
     void aMissingConfigFileIsIgnored();
     void anEmptyHeaderListClearsTheRequestHeaders();
+    void networkResilienceOptionsApplyBeforeInit();
 };
 
 namespace {
@@ -141,6 +142,30 @@ void MpvConfigIncludeTest::anEmptyHeaderListClearsTheRequestHeaders() {
     QCOMPARE(node.format, static_cast<mpv_format>(MPV_FORMAT_NODE_ARRAY));
     QCOMPARE(node.u.list->num, 0);
 
+    mpv_terminate_destroy(mpv);
+}
+
+void MpvConfigIncludeTest::networkResilienceOptionsApplyBeforeInit() {
+    // The reference player sets these before mpv_initialize(); make sure our
+    // headless core accepts them at that point and keeps the value.
+    mpv_handle* mpv = createHeadlessCore();
+    QVERIFY(mpv);
+    QCOMPARE(mpv_set_option_string(mpv, "network-timeout", "30"), 0);
+    // reconnect* belongs to the stream/protocol layer. demuxer-lavf-o is
+    // accepted as an option string too, but mpv logs "Could not set AVOption
+    // reconnect='1'" when the stream is opened and silently ignores it.
+    QCOMPARE(mpv_set_option_string(
+                 mpv, "stream-lavf-o",
+                 "reconnect=1,reconnect_streamed=1,"
+                 "reconnect_on_network_error=1,reconnect_delay_max=31"),
+             0);
+    QCOMPARE(mpv_initialize(mpv), 0);
+
+    int64_t timeout = 0;
+    QCOMPARE(mpv_get_property(mpv, "network-timeout", MPV_FORMAT_INT64,
+                              &timeout),
+             0);
+    QCOMPARE(timeout, 30);
     mpv_terminate_destroy(mpv);
 }
 

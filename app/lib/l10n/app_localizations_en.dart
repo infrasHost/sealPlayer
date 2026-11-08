@@ -737,7 +737,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get doviSoftwareDecodeDescription =>
-      'Decodes Dolby Vision in software so the colors come out right';
+      'Pure Dolby Vision without an HDR10 base layer prefers software decoding to fix colors; other titles keep hardware decoding. Switch HW/SW inside the player';
 
   @override
   String get startFullscreen => 'Start playback fullscreen';
@@ -986,6 +986,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get playerLogPrivacyNote =>
       'Player logs contain stream URLs and your access token. Share them with care.';
+
+  @override
+  String get diagnosticLogNote =>
+      'Every playback writes a compact diagnostic log with load and failure details; access tokens are removed automatically.';
+
+  @override
+  String get playbackFailedHint =>
+      'The failure reason was written to the diagnostic log. Open Settings → Logs to view it.';
 
   @override
   String get aboutDescription =>

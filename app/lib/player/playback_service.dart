@@ -4,9 +4,12 @@ library;
 
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../app/app_logs.dart';
 import '../app/app_preferences.dart';
 import '../emby/emby_auth.dart';
 import '../emby/emby_client.dart';
@@ -23,10 +26,24 @@ import 'prepared_playback.dart';
 import 'startup_payload.dart';
 
 class PlaybackResult {
-  const PlaybackResult({required this.exitCode, this.error, this.stderr = ''});
+  const PlaybackResult({
+    required this.exitCode,
+    this.error,
+    this.stderr = '',
+    this.diagnosticLogPath,
+    this.lastPlaybackError,
+  });
   final int exitCode;
   final Object? error;
+
+  /// Already redacted: secret query values never reach a SnackBar.
   final String stderr;
+
+  /// Redacted diagnostic log written during this session, when available.
+  final String? diagnosticLogPath;
+
+  /// Last structured `playback-error` message, for an actionable UI hint.
+  final String? lastPlaybackError;
   bool get ok => exitCode == 0 && error == null;
 }
 
@@ -56,6 +73,7 @@ class PlaybackService {
     this.language,
     this.accentColor,
     this.logDirectory,
+    this.diagnosticDirectory,
     this.fontsDirectory,
     this.mpvConfigPath,
     this.cacheDirectory,
@@ -93,6 +111,11 @@ class PlaybackService {
   /// Folder the player writes mpv logs into when `mpvLogEnabled` is set.
   final Future<String?> Function()? logDirectory;
 
+  /// Folder for the always-on, redacted diagnostic log. Injectable so pure
+  /// Dart tests can point it at a temporary directory; defaults to
+  /// [AppLogs.playerDirectory].
+  final Future<Directory> Function()? diagnosticDirectory;
+
   /// Folder with user-imported subtitle fonts (mpv `sub-fonts-dir`).
   final Future<String?> Function()? fontsDirectory;
 
@@ -127,6 +150,16 @@ class PlaybackService {
   bool get isPlaying => _current != null;
   void Function(Object error)? onReportError;
   void Function(PlayerEvent event)? onPlayerEvent;
+
+  /// A structured `playback-error` arrived. Diagnostics only: the shell may
+  /// surface the message, but must not treat it as an Emby session event.
+  void Function(PlayerEvent event)? onPlaybackError;
+
+  /// Writes one redacted line to the current session's diagnostic log. Set by
+  /// [_runSession] for the lifetime of the process, then cleared.
+  void Function(String line)? _diagnosticSink;
+  String? _diagnosticLogPath;
+  String? _lastPlaybackErrorMessage;
 
   /// The user changed player-side settings (subtitle appearance) during
   /// playback; the shell persists them into [PlayerPreferences].
@@ -523,6 +556,42 @@ class PlaybackService {
     required Stream<PlayerEvent> events,
     required Future<int> exitCode,
   }) async {
+    // Always-on, redacted diagnostic log. Lines are appended synchronously
+    // while the process is alive: a player stuck on "buffering" never reaches
+    // its exitCode, so the old in-memory stderr tail would lose the only
+    // evidence. Setup itself is deferred until after both subscriptions exist
+    // (see below) so awaiting a directory can never delay draining stdout.
+    File? diagnosticLog;
+    int diagnosticBytes = 0;
+    int diagnosticLines = 0;
+    final pendingDiagnosticLines = <String>[];
+
+    void appendDiagnostic(String text) {
+      final safe = AppLogs.redactSecrets(text);
+      if (diagnosticLog == null) {
+        if (pendingDiagnosticLines.length < 50) {
+          pendingDiagnosticLines.add(safe);
+        }
+        return;
+      }
+      if (diagnosticLines >= AppLogs.maxDiagnosticLines ||
+          diagnosticBytes >= AppLogs.maxDiagnosticBytes) {
+        return;
+      }
+      try {
+        diagnosticLog.writeAsStringSync('$safe\n',
+            mode: FileMode.append, flush: true);
+        diagnosticBytes += safe.length + 1;
+        diagnosticLines += 1;
+      } catch (_) {
+        // Diagnostics must never break playback.
+      }
+    }
+
+    _lastPlaybackErrorMessage = null;
+    _diagnosticLogPath = null;
+    _diagnosticSink = appendDiagnostic;
+
     // Events are dispatched sequentially so an item-changed swap completes
     // before the following events reach the new reporter.
     final done = Completer<void>();
@@ -568,15 +637,39 @@ class PlaybackService {
     });
 
     // Keep only the tail of stderr so enabling mpv debug logging cannot grow
-    // the buffer without bound; delivery order is preserved.
+    // the buffer without bound; delivery order is preserved. Every line is
+    // also redacted and appended to the diagnostic log immediately, because
+    // a stuck player may never exit and flush that tail.
     const maxStderrLines = 200;
     final stderrBuf = <String>[];
     final stderrSub = process.stderrLines.listen((line) {
-      stderrBuf.add(line);
+      final safe = AppLogs.redactSecrets(line);
+      stderrBuf.add(safe);
       if (stderrBuf.length > maxStderrLines) {
         stderrBuf.removeRange(0, stderrBuf.length - maxStderrLines);
       }
+      appendDiagnostic('[stderr] $safe');
     });
+
+    // Both stdout and stderr subscriptions are live now, so awaiting the log
+    // directory can no longer delay draining the child's OS pipes. Lines that
+    // arrived in the meantime are replayed from the small pending buffer.
+    try {
+      final dir = await (diagnosticDirectory?.call() ??
+          AppLogs.playerDirectory());
+      await AppLogs.rotateDiagnosticLogs(dir);
+      diagnosticLog = AppLogs.diagnosticLogFile(dir, DateTime.now());
+      _diagnosticLogPath = diagnosticLog.path;
+      appendDiagnostic('[session] playback started');
+      for (final line in pendingDiagnosticLines) {
+        appendDiagnostic(line);
+      }
+      pendingDiagnosticLines.clear();
+    } catch (_) {
+      diagnosticLog = null;
+      _diagnosticSink = null;
+    }
+
     Object? error;
     int code;
     try {
@@ -597,10 +690,14 @@ class PlaybackService {
     }
     _current = null;
     await afterExit?.call();
+    appendDiagnostic('[session] player exited with code $code');
+    _diagnosticSink = null;
     return PlaybackResult(
       exitCode: code,
       error: error,
       stderr: stderrBuf.join('\n').trim(),
+      diagnosticLogPath: _diagnosticLogPath,
+      lastPlaybackError: _lastPlaybackErrorMessage,
     );
   }
 
@@ -626,6 +723,10 @@ class PlaybackService {
 
   Future<void> _dispatch(PlayerEvent event) async {
     onPlayerEvent?.call(event);
+    if (event.kind == PlayerEventKind.playbackError) {
+      _recordPlaybackError(event);
+      return;
+    }
     if (event.kind == PlayerEventKind.itemChanged) {
       await _switchReporter(event);
       return;
@@ -645,6 +746,18 @@ class PlaybackService {
       return;
     }
     await _reporter?.handle(event);
+  }
+
+  /// Persist a structured `playback-error` and remember its message. This is
+  /// deliberately local file IO only: no Emby calls, so a slow server report
+  /// can never stall the stdout consumer (the backpressure regression guard).
+  void _recordPlaybackError(PlayerEvent event) {
+    final message = event.message;
+    if (message != null && message.isNotEmpty) {
+      _lastPlaybackErrorMessage = message;
+    }
+    onPlaybackError?.call(event);
+    _diagnosticSink?.call('[playback-error] ${jsonEncode(event.raw)}');
   }
 
   /// The player switched to another item (next episode / other version). Close

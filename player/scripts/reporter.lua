@@ -54,6 +54,9 @@ mp.register_event("end-file", function(event)
         playlist_entry_id = event.playlist_entry_id,
         playlist_pos = mp.get_property_number("playlist-playing-pos", read_playlist_pos()),
         reason = event.reason,
+        -- mpv exposes the human-readable failure here; a nil value is simply
+        -- omitted by format_json. The shell keeps it for diagnostics only.
+        error = event.error,
         time_pos = mp.get_property_number("time-pos", 0)
     })
 end)

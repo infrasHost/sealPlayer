@@ -7,6 +7,9 @@
 #include <QJsonValue>
 #include <QRegularExpression>
 #include <QSet>
+#include <QStringList>
+#include <QUrl>
+#include <QUrlQuery>
 
 #include "render_contract.h"
 
@@ -44,6 +47,7 @@ const QSet<QString>& protectedOptions() {
         // Structured cache, audio, subtitle, language and network controls.
         QStringLiteral("cache"),
         QStringLiteral("cache-secs"),
+        QStringLiteral("stream-buffer-size"),
         QStringLiteral("demuxer-max-bytes"),
         QStringLiteral("demuxer-max-back-bytes"),
         QStringLiteral("cache-on-disk"),
@@ -69,6 +73,10 @@ const QSet<QString>& protectedOptions() {
         QStringLiteral("slang"),
         QStringLiteral("http-proxy"),
         QStringLiteral("tls-verify"),
+        QStringLiteral("network-timeout"),
+        QStringLiteral("stream-lavf-o"),
+        QStringLiteral("demuxer-lavf-o"),
+        QStringLiteral("user-agent"),
         QStringLiteral("http-header-fields"),
         QStringLiteral("cookies"),
         QStringLiteral("cookies-file"),
@@ -147,6 +155,31 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
     appendOption(out, QStringLiteral("sub-auto"), QStringLiteral("fuzzy"));
     appendOption(out, QStringLiteral("keep-open"), QStringLiteral("yes"));
 
+    // Network resilience, mirroring the reference player's pre-initialize
+    // options (FUN_1401a86b0.c:87-98). reconnect* are FFmpeg *stream*
+    // (AVIO/protocol) options, not demuxer options: the reference used
+    // demuxer-lavf-o and mpv logged "Could not set AVOption reconnect='1'",
+    // so those values never took effect. stream-lavf-o is the correct layer
+    // (verified against the bundled libmpv: no AVOption error on open).
+    appendOption(out, QStringLiteral("network-timeout"), QStringLiteral("30"));
+    appendOption(out, QStringLiteral("stream-lavf-o"),
+                 QStringLiteral("reconnect=1,reconnect_streamed=1,"
+                                "reconnect_on_network_error=1,"
+                                "reconnect_delay_max=31"));
+    appendOption(out, QStringLiteral("user-agent"),
+                 QStringLiteral("sealPlayer/Windows"));
+
+    // Some mp4 files interleave their video and audio samples several MiB
+    // apart. With mpv's default 128 KiB AVIO buffer, reading them in timeline
+    // order makes ffmpeg issue a new HTTP Range request for every small
+    // back-and-forth seek (~86 requests / 60 s on a 4K HDR sample), so the
+    // demuxer never fills its cache and playback stays in paused-for-cache
+    // forever. A 32 MiB stream buffer keeps those seeks inside the buffer
+    // (8 requests instead of 86, first frame in ~3 s) while still allowing
+    // normal timeline seeking. See docs/troubleshooting.md.
+    appendOption(out, QStringLiteral("stream-buffer-size"),
+                 QStringLiteral("32MiB"));
+
     const QString hwdec =
         options.value(QStringLiteral("hardwareDecode")).toString();
     static const QSet<QString> allowedHwdec{
@@ -184,11 +217,13 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
     }
 
     // Rendering policy (HDR / Dolby Vision). It comes after the generic
-    // presets because a Dolby Vision stream overrides the hardware decoder
-    // (software decoding keeps the RPU metadata and fixes the colors).
+    // presets because a *pure* Dolby Vision stream (no HDR10 base layer)
+    // overrides the hardware decoder: software decoding keeps the RPU
+    // metadata and fixes the colors. DV with an HDR10-compatible base layer
+    // keeps the user's hardwareDecode setting.
     for (const MpvOption& option :
          buildRenderMpvOptions(RenderPreferences::fromOptions(options),
-                               detectDisplayKind(mediaSource))) {
+                               detectDisplayKind(mediaSource), mediaSource)) {
         appendOption(out, option.name, option.value);
     }
 
@@ -526,6 +561,138 @@ QByteArray routeChangedEventLine(const QString& routeId, const QString& url) {
         {QStringLiteral("route_id"), routeId},
         {QStringLiteral("url"), url},
     };
+    return QByteArrayLiteral("HILLS_MPV_EVENT:") +
+           QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+}
+
+QString redactUrl(const QString& url) {
+    const int queryStart = url.indexOf(QLatin1Char('?'));
+    if (queryStart < 0) return url;
+    const QString head = url.left(queryStart);
+    const QString query = url.mid(queryStart + 1);
+    const int fragment = query.indexOf(QLatin1Char('#'));
+    const QString body = fragment < 0 ? query : query.left(fragment);
+    const QString tail = fragment < 0 ? QString() : query.mid(fragment);
+
+    static const QSet<QString> secrets{
+        QStringLiteral("api_key"),      QStringLiteral("apikey"),
+        QStringLiteral("access_token"), QStringLiteral("accesstoken"),
+        QStringLiteral("token"),        QStringLiteral("x-emby-token"),
+        QStringLiteral("x_emby_token"), QStringLiteral("authorization"),
+        QStringLiteral("password"),     QStringLiteral("secret"),
+    };
+    QStringList parts;
+    const QStringList pairs =
+        body.split(QLatin1Char('&'), Qt::KeepEmptyParts);
+    for (const QString& pair : pairs) {
+        const int eq = pair.indexOf(QLatin1Char('='));
+        const QString key = eq < 0 ? pair : pair.left(eq);
+        const QString value = eq < 0 ? QString() : pair.mid(eq + 1);
+        const QString lower = key.toLower();
+        if (secrets.contains(lower)) {
+            parts << key + QStringLiteral("=***");
+        } else if (lower == QLatin1String("playsessionid") ||
+                   lower == QLatin1String("deviceid")) {
+            parts << key + QLatin1Char('=') + value.left(4) +
+                        (value.size() > 4 ? QLatin1String("...")
+                                          : QString());
+        } else {
+            parts << pair;
+        }
+    }
+    return head + QLatin1Char('?') + parts.join(QLatin1Char('&')) + tail;
+}
+
+QJsonObject urlSummary(const QString& url) {
+    const QUrl parsed(url);
+    const QUrlQuery query(parsed);
+    QJsonArray keys;
+    const QList<QPair<QString, QString>> items =
+        query.queryItems(QUrl::FullyDecoded);
+    for (const auto& item : items) {
+        keys.append(item.first);
+    }
+    QJsonObject out{
+        {QStringLiteral("url_host"), parsed.host()},
+        {QStringLiteral("url_path"), parsed.path(QUrl::FullyDecoded)},
+        {QStringLiteral("url_query_keys"), keys},
+    };
+    const QString staticValue =
+        query.queryItemValue(QStringLiteral("Static"), QUrl::FullyDecoded);
+    if (!staticValue.isEmpty()) {
+        out.insert(QStringLiteral("static"),
+                   staticValue.compare(QLatin1String("true"),
+                                       Qt::CaseInsensitive) == 0);
+    }
+    return out;
+}
+
+QJsonObject videoDiagnostics(const QJsonObject& mediaSource) {
+    static const char* const kFields[] = {
+        "Codec",         "Profile",       "Level",        "Width",
+        "Height",        "BitDepth",      "Bitrate",      "AverageFrameRate",
+        "VideoRange",    "VideoType",     "DvProfile",    "DvVersion",
+        "ColorTransfer", "ColorPrimaries", "ColorSpace",  "PixelFormat",
+        "CodecTag",      "ExtendedVideoType", "ExtendedVideoSubType",
+        "ExtendedVideoSubTypeDescription",
+    };
+    QJsonObject out;
+    QJsonArray present;
+    const QJsonArray streams =
+        mediaSource.value(QStringLiteral("MediaStreams")).toArray();
+    for (const QJsonValue& value : streams) {
+        const QJsonObject stream = value.toObject();
+        if (stream.value(QStringLiteral("Type"))
+                .toString()
+                .compare(QStringLiteral("Video"), Qt::CaseInsensitive) != 0) {
+            continue;
+        }
+        for (const char* field : kFields) {
+            const QString key = QLatin1String(field);
+            const QJsonValue fieldValue = stream.value(key);
+            if (fieldValue.isUndefined() || fieldValue.isNull()) continue;
+            if (fieldValue.isString() && fieldValue.toString().isEmpty()) {
+                continue;
+            }
+            present.append(key);
+            out.insert(key, fieldValue);
+        }
+        break; // first video stream wins, like detectDisplayKind()
+    }
+    out.insert(QStringLiteral("fields_present"), present);
+    return out;
+}
+
+QByteArray playbackErrorEventLine(const PlaybackError& error) {
+    const QString safeUrl = redactUrl(error.url);
+    QJsonObject event = urlSummary(safeUrl);
+    event.insert(QStringLiteral("event"), QStringLiteral("playback-error"));
+    event.insert(QStringLiteral("stage"), error.stage);
+    event.insert(QStringLiteral("code"), error.code);
+    const auto put = [&event](const QString& key, const QString& value) {
+        if (!value.isEmpty()) event.insert(key, value);
+    };
+    put(QStringLiteral("reason"), error.reason);
+    put(QStringLiteral("mpv_error"), error.mpvError);
+    put(QStringLiteral("message"), redactUrl(error.message));
+    put(QStringLiteral("url"), safeUrl);
+    put(QStringLiteral("item_id"), error.itemId);
+    put(QStringLiteral("media_source_id"), error.mediaSourceId);
+    put(QStringLiteral("container"), error.container);
+    put(QStringLiteral("play_method"), error.playMethod);
+    put(QStringLiteral("display_kind"), error.displayKind);
+    put(QStringLiteral("hwdec"), error.hwdec);
+    event.insert(QStringLiteral("attempt"), error.attempt);
+    event.insert(QStringLiteral("max_attempts"), error.maxAttempts);
+    event.insert(QStringLiteral("elapsed_ms"),
+                 static_cast<double>(error.elapsedMs));
+    event.insert(QStringLiteral("dovi_software_decode"),
+                 error.doviSoftwareDecode);
+    if (!error.video.isEmpty()) {
+        event.insert(QStringLiteral("video"), error.video);
+    }
+    event.insert(QStringLiteral("time_pos"), error.timePos);
+    event.insert(QStringLiteral("duration"), error.duration);
     return QByteArrayLiteral("HILLS_MPV_EVENT:") +
            QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
 }

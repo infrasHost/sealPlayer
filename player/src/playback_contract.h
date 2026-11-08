@@ -7,6 +7,7 @@
 #include <QString>
 #include <QVariant>
 #include <QVector>
+#include <QtGlobal>
 
 namespace seal {
 
@@ -133,6 +134,54 @@ QByteArray settingsChangedEventLine(const QJsonObject& settings);
 /// `route-changed` line: the player now talks to server route [routeId] at
 /// [url]; the shell follows so browsing uses the same address.
 QByteArray routeChangedEventLine(const QString& routeId, const QString& url);
+
+// --- diagnostics (docs/protocol.md §3.3) ------------------------------------
+
+/// Structured, redacted description of a load that started, stalled or
+/// failed. Plain data so the line builder stays pure and unit-testable; the
+/// session fills in the values it owns and emits one line per occurrence.
+/// `message` and `url` must never contain an access token — both are passed
+/// through redactUrl() again when the line is built.
+struct PlaybackError {
+    QString stage;   // url-build / playback-info / load / buffer / end-file
+    QString code;    // machine-readable, see protocol.md §3.3
+    QString reason;  // mpv end-file reason when applicable
+    QString mpvError;
+    QString message; // redacted, user-facing
+    int attempt = 0;
+    int maxAttempts = 0;
+    qint64 elapsedMs = 0;
+    QString url;
+    QString itemId;
+    QString mediaSourceId;
+    QString container;
+    QString playMethod;
+    QString displayKind;
+    QString hwdec;
+    bool doviSoftwareDecode = false;
+    QJsonObject video;
+    double timePos = 0.0;
+    double duration = 0.0;
+};
+
+/// Replace secret query values (api_key / access_token / X-Emby-Token / ...)
+/// with `***` and truncate session/device ids. Pure string handling: the path
+/// is deliberately left byte-for-byte intact so the diagnostic log reflects
+/// exactly what mpv was asked to open.
+QString redactUrl(const QString& url);
+
+/// Non-secret shape of a playback URL: host, path, query key names, and the
+/// `Static` flag. Used to tell a DirectStreamUrl / remux apart from a forced
+/// `Static=true` original-file URL.
+QJsonObject urlSummary(const QString& url);
+
+/// Snapshot of the first video stream plus `fields_present`, the list of
+/// metadata keys that actually reached the player. A missing `DvProfile` here
+/// means the shell's MediaStream model dropped it before building the payload.
+QJsonObject videoDiagnostics(const QJsonObject& mediaSource);
+
+/// One `playback-error` stdout line (HILLS_MPV_EVENT:<compact json>\n).
+QByteArray playbackErrorEventLine(const PlaybackError& error);
 
 // --- playlist / item helpers (Emby BaseItemDto JSON, PascalCase) -------------
 

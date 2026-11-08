@@ -10,6 +10,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QTemporaryDir>
+#include <QUrl>
+#include <QUrlQuery>
 #include <QtTest>
 
 using namespace seal;
@@ -69,6 +71,14 @@ private slots:
     void structuredMpvOptionsAreProtectedFromCustomOverrides();
     void directLinkTokenIsOnlyAddedForSameServerUrls();
     void danmakuXmlIsParsedInAscendingTimeOrder();
+    void errorEventLineUsesTheHillsPrefixAndCompactJson();
+    void errorEventLineRedactsApiKeyAndToken();
+    void urlSummarySplitsHostPathAndNonSecretQuery();
+    void errorEventLineCarriesDiagnostics();
+    void videoDiagnosticsReportsWhichFieldsArePresent();
+    void ordinaryItemUsesDirectStreamUrlVerbatim();
+    void networkResilienceOptionsAreStructuredAndProtected();
+    void streamBufferSizeCoversInterleavedReads();
 };
 
 void PlaybackContractTest::startupParsesPlaybackOptions() {
@@ -932,6 +942,17 @@ void PlaybackContractTest::renderPolicyDetectsDynamicRangeAndMapsToMpvOptions() 
                   {QStringLiteral("DvProfile"), QStringLiteral("dvh1.05.06")},
               })),
              VideoDisplayKind::DolbyVision);
+    // Real Emby servers report VideoRange="DolbyVision" plus ExtendedVideo*;
+    // the old detector only accepted "DV" / dv* profiles and returned Unknown.
+    QCOMPARE(detectDisplayKind(source(QJsonObject{
+                  {QStringLiteral("Type"), QStringLiteral("Video")},
+                  {QStringLiteral("VideoRange"), QStringLiteral("DolbyVision")},
+                  {QStringLiteral("ExtendedVideoType"),
+                   QStringLiteral("DolbyVision")},
+                  {QStringLiteral("ExtendedVideoSubType"),
+                   QStringLiteral("DoviProfile81")},
+              })),
+             VideoDisplayKind::DolbyVision);
     QCOMPARE(detectDisplayKind(QJsonObject{}), VideoDisplayKind::Unknown);
     QCOMPARE(displayKindLabel(VideoDisplayKind::DolbyVision),
              QStringLiteral("Dolby Vision"));
@@ -954,16 +975,40 @@ void PlaybackContractTest::renderPolicyDetectsDynamicRangeAndMapsToMpvOptions() 
     // No Dolby Vision content, so the decoder is left alone.
     QCOMPARE(optionCount(adaptive, QStringLiteral("hwdec")), 0);
 
-    // --- Dolby Vision: software decoding fixes the colors -------------------
+    // --- Dolby Vision: only a stream with no HDR10 base layer is forced to
+    //     software decoding; HDR10-compatible DV keeps hardware decoding ---
+    const QJsonObject pureDovi = source(videoStream(
+        QStringLiteral("DolbyVision"), QString(),
+        QStringLiteral("dvhe.05.06")));
+    const QJsonObject compatibleDovi = source(QJsonObject{
+        {QStringLiteral("Type"), QStringLiteral("Video")},
+        {QStringLiteral("VideoRange"), QStringLiteral("DolbyVision")},
+        {QStringLiteral("Profile"), QStringLiteral("Main 10")},
+        {QStringLiteral("ExtendedVideoType"), QStringLiteral("DolbyVision")},
+        {QStringLiteral("ExtendedVideoSubType"), QStringLiteral("DoviProfile81")},
+        {QStringLiteral("ExtendedVideoSubTypeDescription"),
+         QStringLiteral("Profile 8.1 (HDR10 compatible)")},
+    });
+    QCOMPARE(detectDisplayKind(pureDovi), VideoDisplayKind::DolbyVision);
+    QCOMPARE(detectDisplayKind(compatibleDovi), VideoDisplayKind::DolbyVision);
+    QVERIFY(isPureDolbyVision(pureDovi));
+    QVERIFY(!isPureDolbyVision(compatibleDovi));
+    QVERIFY(!isPureDolbyVision(QJsonObject{}));
+
     const QVector<MpvOption> dovi = buildRenderMpvOptions(
-        preferences, VideoDisplayKind::DolbyVision);
+        preferences, VideoDisplayKind::DolbyVision, pureDovi);
     QCOMPARE(lastOptionValue(dovi, QStringLiteral("hwdec")).toString(),
              QStringLiteral("no"));
+    QCOMPARE(optionCount(buildRenderMpvOptions(
+                             preferences, VideoDisplayKind::DolbyVision,
+                             compatibleDovi),
+                         QStringLiteral("hwdec")),
+             0);
 
     RenderPreferences noSoftware = preferences;
     noSoftware.doviSoftwareDecode = false;
     const QVector<MpvOption> doviKept = buildRenderMpvOptions(
-        noSoftware, VideoDisplayKind::DolbyVision);
+        noSoftware, VideoDisplayKind::DolbyVision, pureDovi);
     QCOMPARE(optionCount(doviKept, QStringLiteral("hwdec")), 0);
 
     // --- priority -----------------------------------------------------------
@@ -1038,6 +1083,241 @@ void PlaybackContractTest::renderPolicyDetectsDynamicRangeAndMapsToMpvOptions() 
                            QStringLiteral("High"))));
     QCOMPARE(lastOptionValue(mappedSdr, QStringLiteral("hwdec")).toString(),
              QStringLiteral("auto-safe"));
+    // The common WEB-DL DV case (Profile 8.1, HDR10-compatible) must not be
+    // pushed to software decoding just because it carries Dolby Vision.
+    const QVector<MpvOption> mappedCompatible = buildPlaybackMpvOptions(
+        QJsonObject{{QStringLiteral("hardwareDecode"),
+                     QStringLiteral("auto-safe")}},
+        compatibleDovi);
+    QCOMPARE(lastOptionValue(mappedCompatible, QStringLiteral("hwdec"))
+                 .toString(),
+             QStringLiteral("auto-safe"));
+}
+
+void PlaybackContractTest::errorEventLineUsesTheHillsPrefixAndCompactJson() {
+    PlaybackError error;
+    error.stage = QStringLiteral("load");
+    error.code = QStringLiteral("load_timeout");
+    error.message = QStringLiteral("加载超时");
+    const QByteArray line = playbackErrorEventLine(error);
+
+    QVERIFY(line.startsWith("HILLS_MPV_EVENT:"));
+    QVERIFY(line.endsWith('\n'));
+    QCOMPARE(line.count('\n'), 1); // compact JSON, no embedded newlines
+    const QJsonObject decoded = decodeTrackEvent(line);
+    QCOMPARE(decoded.value(QStringLiteral("event")).toString(),
+             QStringLiteral("playback-error"));
+    QCOMPARE(decoded.value(QStringLiteral("stage")).toString(),
+             QStringLiteral("load"));
+    QCOMPARE(decoded.value(QStringLiteral("code")).toString(),
+             QStringLiteral("load_timeout"));
+    QCOMPARE(decoded.value(QStringLiteral("message")).toString(),
+             QStringLiteral("加载超时"));
+}
+
+void PlaybackContractTest::errorEventLineRedactsApiKeyAndToken() {
+    PlaybackError error;
+    error.stage = QStringLiteral("end-file");
+    error.code = QStringLiteral("end_file_error");
+    error.url = QStringLiteral(
+        "https://emby.test/Videos/abc/stream.mkv?Static=true&api_key=SECRET"
+        "&X-Emby-Token=HIDDEN&DeviceId=abcdefgh&PlaySessionId=ps-123456");
+    const QJsonObject decoded =
+        decodeTrackEvent(playbackErrorEventLine(error));
+    const QString url = decoded.value(QStringLiteral("url")).toString();
+
+    QVERIFY(!url.contains(QStringLiteral("SECRET")));
+    QVERIFY(!url.contains(QStringLiteral("HIDDEN")));
+    QVERIFY(url.contains(QStringLiteral("api_key=***")));
+    QVERIFY(url.contains(QStringLiteral("X-Emby-Token=***")));
+    QVERIFY(url.contains(QStringLiteral("DeviceId=abcd...")));
+    QVERIFY(url.contains(QStringLiteral("PlaySessionId=ps-1...")));
+    // The URL summary built from the same value must not leak either.
+    QVERIFY(!QJsonDocument(decoded).toJson(QJsonDocument::Compact)
+                 .contains("SECRET"));
+}
+
+void PlaybackContractTest::urlSummarySplitsHostPathAndNonSecretQuery() {
+    const QJsonObject summary = urlSummary(QStringLiteral(
+        "https://emby.test:8096/Videos/abc/stream.mkv"
+        "?Static=true&MediaSourceId=src&api_key=***"));
+    QCOMPARE(summary.value(QStringLiteral("url_host")).toString(),
+             QStringLiteral("emby.test"));
+    QCOMPARE(summary.value(QStringLiteral("url_path")).toString(),
+             QStringLiteral("/Videos/abc/stream.mkv"));
+    QCOMPARE(summary.value(QStringLiteral("static")).toBool(), true);
+    const QJsonArray keys =
+        summary.value(QStringLiteral("url_query_keys")).toArray();
+    QVERIFY(keys.contains(QStringLiteral("Static")));
+    QVERIFY(keys.contains(QStringLiteral("MediaSourceId")));
+    QVERIFY(keys.contains(QStringLiteral("api_key")));
+}
+
+void PlaybackContractTest::errorEventLineCarriesDiagnostics() {
+    PlaybackError error;
+    error.stage = QStringLiteral("load");
+    error.code = QStringLiteral("load_started");
+    error.attempt = 2;
+    error.maxAttempts = 5;
+    error.elapsedMs = 15012;
+    error.displayKind = QStringLiteral("Dolby Vision");
+    error.doviSoftwareDecode = true;
+    error.hwdec = QStringLiteral("no");
+    error.video = QJsonObject{
+        {QStringLiteral("Codec"), QStringLiteral("hevc")},
+    };
+    const QJsonObject decoded =
+        decodeTrackEvent(playbackErrorEventLine(error));
+
+    QCOMPARE(decoded.value(QStringLiteral("attempt")).toInt(), 2);
+    QCOMPARE(decoded.value(QStringLiteral("max_attempts")).toInt(), 5);
+    QCOMPARE(decoded.value(QStringLiteral("elapsed_ms")).toDouble(), 15012.0);
+    QCOMPARE(decoded.value(QStringLiteral("display_kind")).toString(),
+             QStringLiteral("Dolby Vision"));
+    QCOMPARE(decoded.value(QStringLiteral("dovi_software_decode")).toBool(),
+             true);
+    QCOMPARE(decoded.value(QStringLiteral("hwdec")).toString(),
+             QStringLiteral("no"));
+    QCOMPARE(decoded.value(QStringLiteral("video"))
+                 .toObject()
+                 .value(QStringLiteral("Codec"))
+                 .toString(),
+             QStringLiteral("hevc"));
+}
+
+void PlaybackContractTest::videoDiagnosticsReportsWhichFieldsArePresent() {
+    QJsonArray streams;
+    streams.append(QJsonObject{
+        {QStringLiteral("Type"), QStringLiteral("Video")},
+        {QStringLiteral("Codec"), QStringLiteral("hevc")},
+        {QStringLiteral("VideoRange"), QStringLiteral("HDR")},
+    });
+    QJsonObject source;
+    source.insert(QStringLiteral("MediaStreams"), streams);
+
+    const QJsonObject diagnostics = videoDiagnostics(source);
+    const QJsonArray present =
+        diagnostics.value(QStringLiteral("fields_present")).toArray();
+    QVERIFY(present.contains(QStringLiteral("Codec")));
+    QVERIFY(present.contains(QStringLiteral("VideoRange")));
+    QCOMPARE(diagnostics.value(QStringLiteral("VideoRange")).toString(),
+             QStringLiteral("HDR"));
+    // An absent field now means the server did not report it: MediaStream
+    // round-trips DvProfile / ExtendedVideo* / colour metadata into the
+    // payload. The diagnostic must make the absence explicit.
+    QVERIFY(!present.contains(QStringLiteral("DvProfile")));
+
+    const QJsonObject rich = videoDiagnostics(QJsonObject{
+        {QStringLiteral("MediaStreams"), QJsonArray{QJsonObject{
+             {QStringLiteral("Type"), QStringLiteral("Video")},
+             {QStringLiteral("VideoRange"), QStringLiteral("DolbyVision")},
+             {QStringLiteral("DvProfile"), QStringLiteral("dvh1.05.06")},
+             {QStringLiteral("PixelFormat"), QStringLiteral("yuv420p10le")},
+             {QStringLiteral("ExtendedVideoSubType"),
+              QStringLiteral("DoviProfile81")},
+             {QStringLiteral("ExtendedVideoSubTypeDescription"),
+              QStringLiteral("Profile 8.1 (HDR10 compatible)")},
+         }}}});
+    const QJsonArray richPresent =
+        rich.value(QStringLiteral("fields_present")).toArray();
+    QVERIFY(richPresent.contains(QStringLiteral("DvProfile")));
+    QVERIFY(richPresent.contains(QStringLiteral("PixelFormat")));
+    QVERIFY(richPresent.contains(QStringLiteral("ExtendedVideoSubType")));
+    QVERIFY(richPresent.contains(
+        QStringLiteral("ExtendedVideoSubTypeDescription")));
+}
+
+void PlaybackContractTest::ordinaryItemUsesDirectStreamUrlVerbatim() {
+    // The reference player and every other client play this exact URL
+    // (/videos/{id}/original.mp4 with the server's own query parameters).
+    // Rewriting it to /emby/... or to /Videos/{id}/stream.{container} with
+    // Static=true was tried and proved irrelevant to playback, so the
+    // server-supplied direct URL is used verbatim.
+    EmbyStream stream(QStringLiteral("https://media.example"),
+                      QStringLiteral("token"), QStringLiteral("device"));
+    QJsonObject source{
+        {QStringLiteral("Id"), QStringLiteral("source")},
+        {QStringLiteral("Container"), QStringLiteral("mp4")},
+        {QStringLiteral("Path"), QStringLiteral("/media/movie.mp4")},
+        {QStringLiteral("SupportsDirectPlay"), true},
+        {QStringLiteral("DirectStreamUrl"),
+         QStringLiteral("/videos/68285/original.mp4?api_key=abc")},
+    };
+    const QUrl url(stream.buildPlaybackUrl(QStringLiteral("68285"), source,
+                                           nullptr));
+    QCOMPARE(url.host(), QStringLiteral("media.example"));
+    QCOMPARE(url.path(), QStringLiteral("/videos/68285/original.mp4"));
+    QVERIFY(!url.path().startsWith(QStringLiteral("/emby")));
+    const QUrlQuery query(url);
+    QVERIFY(!query.hasQueryItem(QStringLiteral("Static")));
+    QVERIFY(!query.hasQueryItem(QStringLiteral("Tag")));
+
+    // Still no transcoding when the server offers no direct source at all.
+    source.remove(QStringLiteral("DirectStreamUrl"));
+    source.insert(QStringLiteral("SupportsDirectPlay"), false);
+    source.insert(QStringLiteral("SupportsDirectStream"), false);
+    PlaybackUrlPolicy policy;
+    policy.forceDirectPlay = true;
+    const QUrl forced(stream.buildPlaybackUrl(QStringLiteral("68285"), source,
+                                              nullptr, policy));
+    QCOMPARE(forced.path(), QStringLiteral("/Videos/68285/stream.mp4"));
+    QCOMPARE(QUrlQuery(forced).queryItemValue(QStringLiteral("Static")),
+             QStringLiteral("true"));
+}
+
+void PlaybackContractTest::networkResilienceOptionsAreStructuredAndProtected() {
+    QJsonObject custom{
+        {QStringLiteral("network-timeout"), QStringLiteral("OVERRIDE")},
+        {QStringLiteral("stream-lavf-o"), QStringLiteral("OVERRIDE")},
+        {QStringLiteral("demuxer-lavf-o"), QStringLiteral("OVERRIDE")},
+        {QStringLiteral("user-agent"), QStringLiteral("OVERRIDE")},
+    };
+    QJsonObject options;
+    options.insert(QStringLiteral("extraMpvOptions"), custom);
+    const QVector<MpvOption> built = buildPlaybackMpvOptions(options);
+
+    QCOMPARE(lastOptionValue(built, QStringLiteral("network-timeout"))
+                 .toString(),
+             QStringLiteral("30"));
+    // reconnect* is a stream/protocol option. The reference player's
+    // demuxer-lavf-o made mpv log "Could not set AVOption reconnect='1'".
+    QCOMPARE(lastOptionValue(built, QStringLiteral("stream-lavf-o"))
+                 .toString(),
+             QStringLiteral("reconnect=1,reconnect_streamed=1,"
+                            "reconnect_on_network_error=1,"
+                            "reconnect_delay_max=31"));
+    QCOMPARE(
+        lastOptionValue(built, QStringLiteral("user-agent")).toString(),
+        QStringLiteral("sealPlayer/Windows"));
+    for (const MpvOption& option : built) {
+        QVERIFY(option.value.toString() != QStringLiteral("OVERRIDE"));
+    }
+    QVERIFY(isProtectedMpvOption(QStringLiteral("network-timeout")));
+    QVERIFY(isProtectedMpvOption(QStringLiteral("stream-lavf-o")));
+    QVERIFY(isProtectedMpvOption(QStringLiteral("demuxer-lavf-o")));
+    QVERIFY(isProtectedMpvOption(QStringLiteral("user-agent")));
+}
+
+void PlaybackContractTest::streamBufferSizeCoversInterleavedReads() {
+    // A/B: with mpv's 128 KiB default an interleaved 4K mp4 needed 86 HTTP
+    // Range seeks and never started; 32 MiB brought it down to 8 seeks and a
+    // ~3 s first frame, while timeline seeking still worked. A smaller
+    // buffer (8 MiB) was not enough to cover the ~12 MiB interleave gap.
+    const QVector<MpvOption> built = buildPlaybackMpvOptions(QJsonObject{});
+    QCOMPARE(lastOptionValue(built, QStringLiteral("stream-buffer-size"))
+                 .toString(),
+             QStringLiteral("32MiB"));
+    QVERIFY(isProtectedMpvOption(QStringLiteral("stream-buffer-size")));
+
+    QJsonObject custom;
+    custom.insert(QStringLiteral("stream-buffer-size"),
+                  QStringLiteral("128KiB"));
+    QJsonObject options;
+    options.insert(QStringLiteral("extraMpvOptions"), custom);
+    QCOMPARE(lastOptionValue(buildPlaybackMpvOptions(options),
+                             QStringLiteral("stream-buffer-size"))
+                 .toString(),
+             QStringLiteral("32MiB"));
 }
 
 QTEST_APPLESS_MAIN(PlaybackContractTest)

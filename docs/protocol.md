@@ -163,9 +163,9 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 |---|---|---|---|
 | `hardwareDecode` | `auto-safe` / `auto-copy-safe` / `d3d11va-copy` / `no` | `auto-safe` | 安全硬解预设 |
 | `rendererPreset` | `balanced` / `quality` / `compatibility` | `balanced` | 映射为受控的缩放、色度缩放和去色带选项 |
-| `displayPriority` | `auto` / `dovi` / `hdr` / `sdr` | `auto` | 显示优先级：播放器按视频流动态范围 (Emby `VideoRange`/`VideoType`/`Profile`/`DvProfile`) 决定目标色彩空间 (`target-prim` / `target-trc`)：`auto` 交给 mpv 按显示器能力自适应，`dovi` 让杜比视界/HDR 内容按 HDR 输出而 SDR 内容保持 SDR，`hdr` 一律按 HDR (bt.2020 + PQ) 输出，`sdr` 一律按 SDR (bt.709 + gamma 2.2) 输出 |
+| `displayPriority` | `auto` / `dovi` / `hdr` / `sdr` | `auto` | 显示优先级：播放器按视频流动态范围 (Emby `VideoRange`/`VideoType`/`Profile`/`DvProfile`/`ExtendedVideo*`) 决定目标色彩空间 (`target-prim` / `target-trc`)：`auto` 交给 mpv 按显示器能力自适应，`dovi` 让杜比视界/HDR 内容按 HDR 输出而 SDR 内容保持 SDR，`hdr` 一律按 HDR (bt.2020 + PQ) 输出，`sdr` 一律按 SDR (bt.709 + gamma 2.2) 输出 |
 | `hdrPassthrough` | `auto` / `on` / `off` | `auto` | 映射 mpv `target-colorspace-hint` (HDR 直通元数据)；只有 D3D11 / winvk / Wayland 后端能真正交给显示器 |
-| `doviSoftwareDecode` | bool | `true` | 杜比视界内容改用软解 (`hwdec=no`)，让 ffmpeg 应用 RPU 元数据以修正颜色 (参考实现的 "gpu-next + sw")；优先级高于 `hardwareDecode` |
+| `doviSoftwareDecode` | bool | `true` | **仅**对「无 HDR10 兼容层的纯杜比视界」(Profile 5 / `dvhe.05`) 默认改用软解 (`hwdec=no`)，让 ffmpeg 应用 RPU 元数据修正颜色；带 HDR10 兼容层的 DV (Profile 7/8，常见 WEB-DL)、HDR10、SDR 一律保持 `hardwareDecode`。播放器控制栏的 HW/SW 按钮可在会话内随时覆盖，且选择跨集/版本保留；详见 §5.2 |
 | `startFullscreen` | bool | `false` | 播放器窗口启动后全屏 |
 | `seekForwardSeconds` / `seekBackwardSeconds` | 1–300 | `10` | 快进 / 快退步长 |
 | `holdSpeed` | 1.0–8.0 | `2.0` | 右键长按倍速，松开恢复 |
@@ -200,7 +200,7 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 | `accentColor` | `#AARRGGBB` / `#RRGGBB` | 无 (FluentUI Blue) | 主壳当前主题色，播放器用 `FluColors.createAccentColor` 生成整套强调色 |
 | `subFontsDir` | 目录路径 | 无 | 主壳导入的字幕字体目录 → mpv `sub-fonts-dir`；播放器同时把其中的 ttf/otf/ttc 注册到 QFontDatabase，供字幕样式面板的字体列表选择 |
 | `mpvLogEnabled` | bool | `false` | `false` → `msg-level=all=warn`；`true` → `all=debug` 并写 `log-file` |
-| `logDir` | 目录路径 | 无 | 配合 `mpvLogEnabled`：每次启动写 `<logDir>/yy-MM-dd_HH-mm-ss.log`（目录自动创建）；缺失时只提升日志级别 |
+| `logDir` | 目录路径 | 无 | 配合 `mpvLogEnabled`：每次启动写 `<logDir>/yy-MM-dd_HH-mm-ss.log`（目录自动创建）；缺失时只提升日志级别。主壳另在同一目录**无条件**写 `<logDir>/diagnostic_<时间戳>.log`（见 §3.3） |
 | `preferredVersions` | 逗号分隔关键字 | 空 | 播放器换集时按 MediaSource 的 Name/Path 选版本, 与主壳规则一致 |
 | `httpProxy` | 空或 HTTP URL | 空 | 仅 HTTP 代理 (播放器自身的 Emby 请求也走此代理) |
 | `ignoreCertificateErrors` | bool | `false` | 映射 `tls-verify=no`；主壳必须先显示安全警告 |
@@ -246,7 +246,7 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 | `start-file` | 开始加载文件 | `playlist_entry_id`, `playlist_pos` |
 | `file-loaded` | 文件加载完成 | `playlist_pos`, `time_pos`, `media_title`, `path` |
 | `seek` | 用户跳转 | `playlist_pos`, `time_pos` |
-| `end-file` | 文件结束 | `playlist_entry_id`, `playlist_pos`, `reason`, `time_pos` |
+| `end-file` | 文件结束 | `playlist_entry_id`, `playlist_pos`, `reason`, `error` (mpv 提供的可读错误，可缺), `time_pos` |
 | `time-pos` | 播放位置变化 (观察属性) | `playlist_pos`, `time_pos` |
 | `pause` | 暂停状态变化 | `playlist_pos`, `paused` (bool) |
 | `speed` | 倍速变化 | `playlist_pos`, `speed` |
@@ -257,6 +257,7 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 | `settings-changed` | 用户在播放器内改了需要持久化的设置 (字幕样式面板关闭时、音量变化后 ~0.8s) | `settings`: `playbackOptions` 子集 (`subtitleFontSize`, `subtitleBorderSize`, `subtitle*`, `secondarySubtitle*`, `volume`) |
 | `window-changed` | 窗口移动/缩放/最大化后 ~0.6s (全屏、最小化时不发) | `x`, `y`, `width`, `height`, `maximized` |
 | `route-changed` | 用户在播放器内切换服务器线路 (紧接着会有 `item-changed`) | `route_id`, `url` |
+| `playback-error` | 加载/URL/解码失败，或每次 `loadfile` 的基线快照 (C++ 直接打印，见 §3.3) | `stage`, `code`, `message`, `url`, `video`, `display_kind`, `hwdec`, … |
 
 主壳把 `settings-changed` 合并进 PlayerPreferences，`window-changed` 存为 `windowGeometry`，下次启动原样下发；
 收到 `route-changed` 后把该服务器会话切到同一线路 (重建 EmbyClient)，之后的浏览与上报走同一地址。
@@ -273,6 +274,32 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 `end-file` 的 `reason` 取 mpv 语义: `eof` (正常播完) / `stop` (手动停止) / `quit` / `error` / `redirect`。
 
 `time_pos` 单位为秒 (double)。主壳换算 ticks 时 `PositionTicks = round(time_pos * 1e7)`。
+
+### 3.3 诊断与失败上报 (`playback-error`)
+
+播放器卡在「正在加载／正在缓冲」而进程不退出时，主壳的 stderr 尾部缓冲 (200 行) 永远不会交付，用户也看不到任何原因。`playback-error` 与默认诊断日志专门解决这一点：
+
+- **事件来源**：`playback-error` **只由 C++ `PlaybackSession` 直接打印**（与 `item-changed` / `window-changed` 同路径，经 `writeStdoutLine()`），不经 lua；`reporter.lua` 只在 `end-file` 上补 `event.error`。同一 stdout 串行写，主壳仍是单消费者（`Queue` + drain，**不得 `pause()`**）。
+- **触发点**：URL 构造失败 / PlaybackInfo 失败 / 无可直连源；每次 `loadfile` 前的 `load_started` 基线快照；每次异常 `end-file`；重试 5 次后放弃；以及 15 秒加载看门狗（若当时 `paused-for-cache` 为真记为 `buffer_timeout`）。看门狗与失败事件**只上报与提示**：不重新加载、不退出、不改任何 mpv 选项；迟到的 `file-loaded` 会清空提示。
+- **字段**（snake_case，缺失字段省略）：
+
+| 字段 | 说明 |
+|---|---|
+| `stage` | `url-build` / `playback-info` / `load` / `buffer` / `end-file` |
+| `code` | `no_direct_source` / `url_build_failed` / `playback_info_failed` / `load_started` / `load_timeout` / `buffer_timeout` / `end_file_error` / `end_file_eof_early` / `load_failed_giveup` |
+| `reason` / `mpv_error` | mpv end-file 语义与错误码 |
+| `message` | 已脱敏、可直接展示的中文原因 |
+| `attempt` / `max_attempts` / `elapsed_ms` | 重试序号与自本次 `loadfile` 起的耗时 |
+| `url` / `url_host` / `url_path` / `url_query_keys` / `static` | 脱敏 URL 及非秘密摘要，用来区分 `Static=true` 原始文件与 `DirectStreamUrl` 直链 |
+| `container` / `media_source_id` / `item_id` / `play_method` | 直连上下文 |
+| `display_kind` / `dovi_software_decode` / `hwdec` | 渲染策略与**实际生效**的解码器（含播放器内 HW/SW 覆盖）；只有 `Dolby Vision` + 无 HDR10 兼容层 + `dovi_software_decode=true` 才默认 `hwdec=no`，见 §5.2 |
+| `video` / `video.fields_present` | 首条视频流快照与实际到达播放器的字段清单；含 `DvProfile` / `DvVersion` / `ColorTransfer` / `PixelFormat` / `Level` / `CodecTag` 以及 `ExtendedVideoType` / `ExtendedVideoSubType` / `ExtendedVideoSubTypeDescription`。缺某字段表示服务器未返回，主壳模型现会原样透传 |
+| `time_pos` / `duration` | 失败时位置 |
+
+- **脱敏（硬性）**：C++ `redactUrl()` 与主壳 `AppLogs.redactSecrets()` 双重处理。`api_key` / `access_token` / `token` / `X-Emby-Token` 等 query 或 header 值一律替换为 `***`，`PlaySessionId` / `DeviceId` 只保留前 4 位；path 段保持原样以便如实反映实际请求的 URL。`message` 不得拼接任何令牌；`PlaybackResult.stderr` 也是脱敏后内容。
+- **落盘**：主壳在 `<app support>/logs/player/diagnostic_<yy-MM-dd_HH-mm-ss>.log` **无条件**逐行写入（脱敏 stderr、`playback-error` 原始 JSON、会话开始/结束行），进程未退出时即可读；单文件上限 512 KB / 2000 行，保留最近 5 份。`mpvLogEnabled` 默认值保持 `false`，其 `all=debug` 日志仍含媒体 URL 与令牌，需手动开启且分享前脱敏。
+- **UI**：播放器在 `lastError` 非空且仍处于加载/缓冲态时把 `BusyOverlay` 的转圈替换为原因文字；`MPV_EVENT_END_FILE` 复位 `loading`，避免无限转圈。主壳在播放失败提示里优先展示 `playback-error.message` 并指向诊断日志。
+- **不上报**：`playback-error` 在 `PlaybackReporter` 的穷尽 switch 中为 no-op，**不映射**到任何 Emby `Sessions/Playing*` 调用，也不会被当作 `end-file` 的失败 Stopped。
 
 ---
 
@@ -292,6 +319,7 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 | `secondary-subtitle-track` | `POST /Sessions/Playing/Progress` | `SubtitleTrackChange`（Emby 仅有一个字幕索引，保留主字幕索引） |
 | 周期保活 | `POST /Sessions/Playing/Ping` | — |
 | `end-file` | `POST /Sessions/Playing/Stopped` | — |
+| `playback-error` | 不映射（仅落盘 / UI 提示，见 §3.3） | — |
 
 `PlaySessionId` 从 PlaybackInfo 响应一路带到所有上报调用。
 
@@ -314,10 +342,18 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 
 - **请求侧**：主壳 `prepare()` 与 `_resolvePlayback()`、播放器 `EmbyApi::postPlaybackInfo()` 全部发送 `EnableTranscoding=false`；`DeviceProfile.TranscodingProfiles` 为空数组（保留空键以兼容部分服务端），`DirectPlayProfiles` 不声明容器/编码限制（省略字段即通配），`pgssub` / `dvdsub` 声明为 `External` 由 mpv 自行渲染，不要求服务端烧录。
 - **URL 侧**：主壳 `EmbyClient::buildStreamUrl()` 与播放器 `EmbyStream::buildPlaybackUrl()` 都**不再采用** `MediaSources[].TranscodingUrl`。当服务器判定 `SupportsDirectPlay` / `SupportsDirectStream` 均为 false 时，客户端强制自拼 `/Videos/{Id}/stream.{Container}?Static=true&MediaSourceId=...&api_key=...&DeviceId=...`（并带 `PlaySessionId` / `StartTimeTicks`），把原始字节交给 libmpv 解码；`playMethod` 报 `DirectPlay`。
+- **流缓冲**：播放器固定下发 `stream-buffer-size=32MiB`，列入 `protectedOptions()` / `_reservedMpvOptions`，外部播放器同样带该参数。某些 mp4 把视频与音轨交错存放在相距数 MiB 的位置，mpv 默认 128 KiB 的 AVIO 缓冲会让每次跨区间读包都变成一次新的 HTTP Range 请求，导致 `paused-for-cache` 永远不结束；加大流缓冲让这些 seek 在缓冲内命中，且不影响时间轴拖动。取证与判读见 `docs/troubleshooting.md §3`。
 - **空源兜底**：`PlaybackInfo` 返回空 `MediaSources` 时，回退到 `prepare()` 已取得的源列表 / 启动负载里的全部 `MediaSources`，以便仍能拿到 `MediaSourceId`；两者皆空才报明确错误。
 - **失败提示**：播放器内经 `FluInfoBar` 给出「服务器未提供可直连的原始文件；本播放器已禁用转码」的明确原因，主壳复用既有错误文案展示结果。
 - **唯一例外**：`TvChannel` 直播流由服务端打开，仍发送 `EnableTranscoding=true` 与 `AutoOpenLiveStream=true`，并保留 `LiveTv` 专用 URL 分支；`.strm` 直链不经过服务端转码，行为不变。
 - **已知代价**：`Static=true` 要求账号具备原始文件直连/下载权限，远程或反向代理环境可能受限；受编码或权限限制的媒体将无法播放。此代价已确认接受，不做转码回退。
+
+## 5.2 解码策略与 HW/SW 切换
+
+- **数据来源**：主壳 `MediaStream` 完整透传 Emby 视频流的 `VideoRange` / `VideoType` / `Profile` / `DvProfile` / `DvVersion` / `Level` / `BitDepth` / `PixelFormat` / `Color*` / `CodecTag` / `ExtendedVideoType` / `ExtendedVideoSubType` / `ExtendedVideoSubTypeDescription`。`StartupPayload` 通过 `MediaSourceInfo.toJson()` 重序列化，未建模的字段会永久丢失，改字段时两端必须同步。
+- **默认策略（可用性优先）**：`render_contract.cpp::detectDisplayKind()` 识别服务器真实写法 `VideoRange="DolbyVision"` 及 `ExtendedVideo*`；`isPureDolbyVision()` 只在明确证据（Profile 5 / `dvhe.05` / 描述含 "no HDR"）下判为「无 HDR10 兼容层的纯 DV」。**只有纯 DV 且 `doviSoftwareDecode=true` 才 `hwdec=no`**：`DoviProfile81` / "Profile 8.1 (HDR10 compatible)" 这类带基线的 DV、HDR10、SDR 一律沿用 `hardwareDecode`。元数据缺失或含糊时默认硬解，避免把能正常播放的 4K HEVC 推入软解导致缓冲超时。
+- **播放器内开关**：`PlaybackSession.decodeMode` (`"HW"` / `"SW"`) 暴露到控制栏，以**文字**（不只靠颜色）显示当前生效解码器；点击 `toggleDecodeMode()` 经 mpv 可写属性 `hwdec` 即时切换（实测 `hwdec-current` 在 `d3d11va-copy` 与 `no` 之间立即变化，无需 reload；`video-reload` 命令在该版本不可用也无必要）。选择仅作用于本次播放器进程，跨集/版本保留，不回写主壳偏好；`playback-error.hwdec` 记录实际生效值。换集时由 `applyDecodeMode()` 统一重设，也修复了旧版 `hwdec=no` 不复位的问题。
+- **网络容错**：`network-timeout=30` 与 `stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=31`。`reconnect*` 属 FFmpeg **流/协议层**，参考实现的 `demuxer-lavf-o` 会让 mpv 报 `Could not set AVOption reconnect='1'` 并静默忽略；两者均列入 `protectedOptions()` / `_reservedMpvOptions`，外部播放器同步。
 
 ## 6. 主壳侧功能 (不影响本协议)
 

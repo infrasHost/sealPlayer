@@ -78,6 +78,10 @@ void main() {
     expect(args, [
       '--force-window=immediate',
       '--force-media-title=Show S01E02',
+      '--network-timeout=30',
+      '--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=31',
+      '--user-agent=sealPlayer/Windows',
+      '--stream-buffer-size=32MiB',
       '--start=90.500',
       '--aid=2',
       '--sid=no',

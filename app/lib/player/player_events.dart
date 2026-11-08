@@ -27,6 +27,9 @@ enum PlayerEventKind {
   settingsChanged('settings-changed'),
   windowChanged('window-changed'),
   routeChanged('route-changed'),
+  /// Structured, redacted load/URL/decode diagnostics emitted by the native
+  /// player (docs/protocol.md §3.3). Not an Emby reporting event.
+  playbackError('playback-error'),
   unknown('');
 
   const PlayerEventKind(this.wire);
@@ -60,6 +63,17 @@ class PlayerEvent {
     this.runTimeTicks,
     this.audioStreamIndex,
     this.subtitleStreamIndex,
+    this.stage,
+    this.code,
+    this.mpvError,
+    this.message,
+    this.attempt,
+    this.maxAttempts,
+    this.elapsedMs,
+    this.url,
+    this.displayKind,
+    this.doviSoftwareDecode,
+    this.hwdec,
     this.raw = const {},
   });
 
@@ -95,6 +109,38 @@ class PlayerEvent {
   final int? runTimeTicks;
   final int? audioStreamIndex;
   final int? subtitleStreamIndex;
+
+  // --- `playback-error` diagnostics (docs/protocol.md §3.3) ----------------
+
+  /// Where the failure happened: url-build / playback-info / load / buffer /
+  /// end-file.
+  final String? stage;
+
+  /// Machine-readable reason, e.g. load_timeout / end_file_error /
+  /// load_failed_giveup. `load_started` is the baseline snapshot.
+  final String? code;
+
+  /// mpv's end-file error (C++ int stringified, or reporter.lua's string).
+  final String? mpvError;
+
+  /// Redacted, user-facing explanation; never contains an access token.
+  final String? message;
+  final int? attempt;
+  final int? maxAttempts;
+  final int? elapsedMs;
+
+  /// Redacted playback URL (secret query values replaced with `***`).
+  final String? url;
+  final String? displayKind;
+  final bool? doviSoftwareDecode;
+  final String? hwdec;
+
+  /// First video stream snapshot plus `fields_present`; a missing `DvProfile`
+  /// here means the shell's MediaStream model dropped it.
+  Map<String, dynamic> get video {
+    final value = raw['video'];
+    return value is Map<String, dynamic> ? value : const {};
+  }
 
   /// The full decoded JSON, for fields we don't model explicitly.
   final Map<String, dynamic> raw;
@@ -147,6 +193,17 @@ class PlayerEvent {
         runTimeTicks: _asInt(map['run_time_ticks']),
         audioStreamIndex: _asInt(map['audio_index']),
         subtitleStreamIndex: _asInt(map['subtitle_index']),
+        stage: _asString(map['stage']),
+        code: _asString(map['code']),
+        mpvError: _asString(map['mpv_error'] ?? map['error']),
+        message: _asString(map['message']),
+        attempt: _asInt(map['attempt']),
+        maxAttempts: _asInt(map['max_attempts']),
+        elapsedMs: _asInt(map['elapsed_ms']),
+        url: _asString(map['url']),
+        displayKind: _asString(map['display_kind']),
+        doviSoftwareDecode: _asBool(map['dovi_software_decode']),
+        hwdec: _asString(map['hwdec']),
         raw: map,
       );
     } catch (_) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
@@ -86,6 +87,9 @@ class PlaybackSession : public QObject {
     // Dynamic range of the playing video: "SDR" / "HDR" / "Dolby Vision" /
     // "Unknown". Drives the rendering policy (HDR passthrough, DoVi colours).
     Q_PROPERTY(QString videoDisplayKind READ videoDisplayKind NOTIFY itemChanged)
+    // Currently active decoder: "HW" (hardware) or "SW" (software). The
+    // control bar shows it as text and lets the user flip it at runtime.
+    Q_PROPERTY(QString decodeMode READ decodeMode NOTIFY decodeModeChanged)
 
 public:
     /// [startup] is the validated payload; [reporterScriptPath] is the absolute
@@ -135,6 +139,8 @@ public:
     QVariantList chapters() const;
     bool switching() const { return m_switching; }
     QString lastError() const { return m_lastError; }
+    /// "HW" while mpv uses a hardware decoder, "SW" for software decoding.
+    QString decodeMode() const;
 
     /// Called from QML once the MpvPlayer item exists. Applies options, injects
     /// the reporter, builds the TrackController, loads the file, and arranges
@@ -165,6 +171,12 @@ public:
     /// Re-open the current stream at the current position (network hiccups).
     Q_INVOKABLE void reload();
 
+    /// Flip the HW/SW decoder override for this playback session. Pure DV
+    /// sources start in software only when doviSoftwareDecode is enabled;
+    /// everything else starts on hardware decoding. The user's choice is kept
+    /// across episode/version switches within the same player process.
+    Q_INVOKABLE void toggleDecodeMode();
+
     /// Load a local dandanplay XML file when the player starts (--danmakuFile).
     void setDanmakuFile(const QString& path) { m_danmakuFile = path; }
 
@@ -175,8 +187,15 @@ signals:
     void routeChanged();
     void switchingChanged();
     void lastErrorChanged();
+    void decodeModeChanged();
 
 private:
+    /// No override: use the content-driven default (pure DV -> software,
+    /// everything else -> the user's hardwareDecode setting).
+    enum class DecodeOverride { None, Hardware, Software };
+    void applyDecodeMode();
+    QString defaultHwdec() const;
+
     void setupApi();
     void refreshEpisodes();
     void onEndFile(int reason, int error);
@@ -196,6 +215,15 @@ private:
     void setSwitching(bool switching);
     void setLastError(const QString& error);
     void writeStdoutLine(const QByteArray& line);
+    /// Collect the shared, redacted context for a `playback-error` line
+    /// (URL / source / render policy / video metadata). Pure observation.
+    PlaybackError makePlaybackError() const;
+    /// Redact once more and write one `playback-error` line to stdout.
+    void emitPlaybackError(const PlaybackError& error);
+    /// Report (but never change) a load that produced no first frame in time.
+    /// Uses the load clock as a generation guard, so a newer loadFile() makes
+    /// an older timeout harmless.
+    void armLoadWatchdog();
 
     StartupData m_startup;
     QString m_reporterScriptPath;
@@ -230,7 +258,13 @@ private:
 
     bool m_switching = false;
     QString m_lastError;
+    DecodeOverride m_decodeOverride = DecodeOverride::None;
+    /// hwdec value actually applied to mpv; keeps UI and diagnostics in sync.
+    QString m_hwdec = QStringLiteral("auto-safe");
     int m_loadFailures = 0;
+    /// Started immediately before each loadfile; used for elapsed_ms in the
+    /// structured diagnostics (and by the load watchdog).
+    QElapsedTimer m_loadTimer;
 
     MpvPlayer* m_player = nullptr;
     TrackController* m_tracks = nullptr;

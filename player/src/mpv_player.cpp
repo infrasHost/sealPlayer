@@ -193,6 +193,19 @@ MpvPlayer::MpvPlayer(QQuickItem* parent) : QQuickFramebufferObject(parent) {
         }
     }
 
+    // Network resilience (reference: FUN_1401a86b0.c:87-98) is established
+    // before mpv_initialize() and deliberately comes AFTER the user's
+    // mpv.conf, so the structured values win over the file. The same options
+    // are re-applied by applyPlaybackOptions() before each loadfile.
+    // reconnect* belongs to FFmpeg's stream/protocol layer: with the
+    // reference's demuxer-lavf-o mpv logged "Could not set AVOption
+    // reconnect='1'" and silently ignored them.
+    mpv_set_option_string(m_mpv, "network-timeout", "30");
+    mpv_set_option_string(
+        m_mpv, "stream-lavf-o",
+        "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,"
+        "reconnect_delay_max=31");
+
     // Route mpv wakeups to the Qt thread via a queued slot.
     mpv_set_wakeup_callback(m_mpv, &MpvPlayer::onMpvWakeup, this);
 
@@ -276,7 +289,7 @@ void MpvPlayer::applyRenderOptions(const QJsonObject& options,
                                    const QJsonObject& mediaSource) {
     for (const MpvOption& option :
          buildRenderMpvOptions(RenderPreferences::fromOptions(options),
-                               detectDisplayKind(mediaSource))) {
+                               detectDisplayKind(mediaSource), mediaSource)) {
         setOption(option.name, option.value);
     }
 }
@@ -477,6 +490,15 @@ void MpvPlayer::handleMpvEvent(void* ev) {
         emit fileLoaded();
         break;
     case MPV_EVENT_END_FILE: {
+        // A file that failed to open never emits FILE_LOADED. Without this
+        // reset the QML BusyOverlay stays up forever ("正在加载…"), even when
+        // the session is already retrying or about to give up. A reload from
+        // PlaybackSession::onEndFile() calls loadFile() again, which re-arms
+        // the loading state; this only clears a genuinely finished attempt.
+        if (m_loading) {
+            m_loading = false;
+            emit loadingChanged();
+        }
         auto* end = static_cast<mpv_event_end_file*>(event->data);
         emit endReached(end != nullptr ? static_cast<int>(end->reason) : -1,
                         end != nullptr ? end->error : 0);

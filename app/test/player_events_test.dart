@@ -135,5 +135,54 @@ void main() {
         PlayerEventKind.timePos,
       ]);
     });
+
+    test('parses a playback-error event with structured diagnostics', () {
+      final e = PlayerEvent.tryParse(
+        '$kEventPrefix{"event":"playback-error","stage":"load",'
+        '"code":"load_timeout","message":"加载超时","mpv_error":"4",'
+        '"attempt":2,"max_attempts":5,"elapsed_ms":15012,'
+        '"display_kind":"Dolby Vision","hwdec":"no",'
+        '"dovi_software_decode":true,'
+        '"url":"https://x/stream.mkv?api_key=***",'
+        '"video":{"Codec":"hevc","fields_present":["Codec"]}}',
+      );
+      expect(e, isNotNull);
+      expect(e!.kind, PlayerEventKind.playbackError);
+      expect(e.stage, 'load');
+      expect(e.code, 'load_timeout');
+      expect(e.message, '加载超时');
+      expect(e.mpvError, '4');
+      expect(e.attempt, 2);
+      expect(e.maxAttempts, 5);
+      expect(e.elapsedMs, 15012);
+      expect(e.displayKind, 'Dolby Vision');
+      expect(e.hwdec, 'no');
+      expect(e.doviSoftwareDecode, isTrue);
+      expect(e.url, 'https://x/stream.mkv?api_key=***');
+      expect(e.video['Codec'], 'hevc');
+      expect(e.video['fields_present'], ['Codec']);
+    });
+
+    test('playback-error tolerates missing and wrong-typed fields', () {
+      final e = PlayerEvent.tryParse(
+        '$kEventPrefix{"event":"playback-error","attempt":"n/a",'
+        '"dovi_software_decode":1,"video":[],"message":42}',
+      );
+      expect(e!.kind, PlayerEventKind.playbackError);
+      expect(e.attempt, isNull);
+      expect(e.doviSoftwareDecode, isNull);
+      expect(e.message, isNull);
+      expect(e.video, isEmpty);
+    });
+
+    test('end-file carries the mpv error string', () {
+      final e = PlayerEvent.tryParse(
+        '$kEventPrefix{"event":"end-file","reason":"error",'
+        '"error":"loading failed","time_pos":0}',
+      );
+      expect(e!.kind, PlayerEventKind.endFile);
+      expect(e.reason, 'error');
+      expect(e.mpvError, 'loading failed');
+    });
   });
 }

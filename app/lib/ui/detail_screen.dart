@@ -222,10 +222,14 @@ class _DetailScreenState extends State<DetailScreen> {
             (resume ? (_item.userData?.playbackPositionTicks ?? 0) : 0),
       );
       if (!result.ok && mounted) {
+        final l10n = AppLocalizations.of(context);
+        // Prefer the structured, redacted reason from playback-error over raw
+        // stderr, and always point at the always-on diagnostic log.
+        final detail = result.lastPlaybackError ?? result.stderr;
         _message(
-          result.stderr.isNotEmpty
-              ? result.stderr
-              : AppLocalizations.of(context).errorGeneric,
+          detail.isNotEmpty
+              ? '$detail\n${l10n.playbackFailedHint}'
+              : l10n.errorGeneric,
         );
       }
     } catch (error) {
@@ -258,10 +262,14 @@ class _DetailScreenState extends State<DetailScreen> {
         kind: kind,
       );
       if (!result.ok && mounted) {
+        final l10n = AppLocalizations.of(context);
+        // Prefer the structured, redacted reason from playback-error over raw
+        // stderr, and always point at the always-on diagnostic log.
+        final detail = result.lastPlaybackError ?? result.stderr;
         _message(
-          result.stderr.isNotEmpty
-              ? result.stderr
-              : AppLocalizations.of(context).errorGeneric,
+          detail.isNotEmpty
+              ? '$detail\n${l10n.playbackFailedHint}'
+              : l10n.errorGeneric,
         );
       }
       if (mounted) await _load();

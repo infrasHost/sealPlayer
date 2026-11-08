@@ -3,7 +3,10 @@ import 'enums.dart';
 /// A single audio / video / subtitle stream within a [MediaSourceInfo].
 ///
 /// Field names mirror the Emby OpenAPI `MediaStream` schema (PascalCase in
-/// JSON). Only the members we actually consume are modelled.
+/// JSON). Only the members we actually consume are modelled. StartupPayload
+/// re-serialises every source through [toJson], so a field that is not
+/// modelled here never reaches the player: keep the video metadata fields in
+/// sync with `player/src/render_contract.cpp` and `videoDiagnostics()`.
 class MediaStream {
   MediaStream({
     required this.index,
@@ -21,9 +24,21 @@ class MediaStream {
     this.channels,
     this.height,
     this.width,
+    this.bitDepth,
+    this.level,
+    this.codecTag,
+    this.pixelFormat,
+    this.colorPrimaries,
+    this.colorSpace,
+    this.colorTransfer,
     this.videoRange,
     this.videoType,
     this.profile,
+    this.dvProfile,
+    this.dvVersion,
+    this.extendedVideoType,
+    this.extendedVideoSubType,
+    this.extendedVideoSubTypeDescription,
   });
 
   /// Stream index within the media source. Used to build subtitle URLs and to
@@ -47,16 +62,37 @@ class MediaStream {
   final int? channels;
   final int? height;
   final int? width;
+  final int? bitDepth;
+  final int? level;
+  final String? codecTag;
+  final String? pixelFormat;
+  final String? colorPrimaries;
+  final String? colorSpace;
+  final String? colorTransfer;
 
-  /// Dynamic range of a video stream: "SDR" / "HDR10" / "DV" / "HLG".
+  /// Dynamic range of a video stream. Real Emby servers report
+  /// "SDR" / "HDR 10" / "DolbyVision" (not the short "DV" / "HLG" labels).
   /// The player uses it to pick its rendering policy.
   final String? videoRange;
 
-  /// Emby's video type, e.g. "HDR10" / "DolbyVision" / "SDR".
+  /// Emby's legacy video type, e.g. "HDR10" / "DolbyVision" / "SDR".
   final String? videoType;
 
   /// Codec profile, e.g. "Main 10" / "dvhe.05.06".
   final String? profile;
+
+  /// Dolby Vision profile / version as reported by newer Emby servers.
+  final String? dvProfile;
+  final String? dvVersion;
+
+  /// Emby's extended dynamic-range classification. This is what actually
+  /// distinguishes a "pure" Dolby Vision stream (Profile 5, no HDR10
+  /// baseline) from a DV stream with an HDR10-compatible base layer
+  /// (e.g. `DoviProfile81` / "Profile 8.1 (HDR10 compatible)"). The player
+  /// uses it to decide whether hardware decoding is safe by default.
+  final String? extendedVideoType;
+  final String? extendedVideoSubType;
+  final String? extendedVideoSubTypeDescription;
 
   bool get isAudio => type == MediaStreamType.audio;
   bool get isSubtitle => type == MediaStreamType.subtitle;
@@ -91,9 +127,22 @@ class MediaStream {
       channels: (json['Channels'] as num?)?.toInt(),
       height: (json['Height'] as num?)?.toInt(),
       width: (json['Width'] as num?)?.toInt(),
+      bitDepth: _asInt(json['BitDepth']),
+      level: _asInt(json['Level']),
+      codecTag: json['CodecTag'] as String?,
+      pixelFormat: json['PixelFormat'] as String?,
+      colorPrimaries: json['ColorPrimaries'] as String?,
+      colorSpace: json['ColorSpace'] as String?,
+      colorTransfer: json['ColorTransfer'] as String?,
       videoRange: json['VideoRange'] as String?,
       videoType: json['VideoType'] as String?,
       profile: json['Profile'] as String?,
+      dvProfile: json['DvProfile'] as String?,
+      dvVersion: json['DvVersion'] as String?,
+      extendedVideoType: json['ExtendedVideoType'] as String?,
+      extendedVideoSubType: json['ExtendedVideoSubType'] as String?,
+      extendedVideoSubTypeDescription:
+          json['ExtendedVideoSubTypeDescription'] as String?,
     );
   }
 
@@ -113,8 +162,32 @@ class MediaStream {
         if (channels != null) 'Channels': channels,
         if (height != null) 'Height': height,
         if (width != null) 'Width': width,
+        if (bitDepth != null) 'BitDepth': bitDepth,
+        if (level != null) 'Level': level,
+        if (codecTag != null) 'CodecTag': codecTag,
+        if (pixelFormat != null) 'PixelFormat': pixelFormat,
+        if (colorPrimaries != null) 'ColorPrimaries': colorPrimaries,
+        if (colorSpace != null) 'ColorSpace': colorSpace,
+        if (colorTransfer != null) 'ColorTransfer': colorTransfer,
         if (videoRange != null) 'VideoRange': videoRange,
         if (videoType != null) 'VideoType': videoType,
         if (profile != null) 'Profile': profile,
+        if (dvProfile != null) 'DvProfile': dvProfile,
+        if (dvVersion != null) 'DvVersion': dvVersion,
+        if (extendedVideoType != null)
+          'ExtendedVideoType': extendedVideoType,
+        if (extendedVideoSubType != null)
+          'ExtendedVideoSubType': extendedVideoSubType,
+        if (extendedVideoSubTypeDescription != null)
+          'ExtendedVideoSubTypeDescription':
+              extendedVideoSubTypeDescription,
       };
+}
+
+/// Emby sends `Level` / `BitDepth` as JSON numbers, but some servers serialise
+/// them as strings. Accept both instead of throwing while parsing a source.
+int? _asInt(Object? value) {
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value);
+  return null;
 }
