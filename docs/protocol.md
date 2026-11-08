@@ -150,6 +150,8 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 - `playbackOptions` 使用 camelCase；旧负载缺少此对象时播放器采用本文默认值。
 - 播放器的 `X-Emby-Token` 请求头只发给 Emby 服务器本身：直链（`.strm`、电视直播）可能指向
   第三方 CDN / 调谐器，这类地址不带令牌（媒体 URL 自带的 `api_key` 仍然照常使用）。
+- 媒体流 URL 的 `api_key` 在诊断日志里一律替换为 `***`；自拼 URL 的 `Tag={ETag}` 不是秘密，
+  保留原文。`MediaSources[].ETag` 由主壳模型透传（见 §5.1）。
 - 电视直播 (`playbackData.Item.Type == "TvChannel"`): 主壳用
   `POST /Items/{Id}/PlaybackInfo` (`AutoOpenLiveStream=true`) 让服务器打开直播流，
   负载里只带这一个媒体源。播放器据 `tvChannelDirectLinkPlay` 决定走直链还是服务器端；
@@ -174,7 +176,7 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 | `diskCacheEnabled` | bool | `false` | 映射 mpv `cache-on-disk=yes`：把解复用缓存写入磁盘而不是内存 (参考: 已缓存的视频将存入磁盘) |
 | `diskCacheMegabytes` | 0–65536 | `512` | 磁盘缓存上限 (MiB)；开启磁盘缓存时它取代 `cacheMegabytes` 成为 `demuxer-max-bytes` |
 | `diskCacheDirectory` | 目录路径 | 无 | 磁盘缓存目录 → mpv `demuxer-cache-dir`；主壳在设置里用它统计占用并“清空磁盘缓存”。播放器固定用 `demuxer-cache-unlink-files=whendone`（缓存文件播放期间保持打开，Windows 上无法提前删除） |
-| `strmDirectLinkPlay` | bool | `false` | `.strm` 条目是否走直链 (参考: strm直链播放)。开启时播放服务器给出的 `DirectStreamUrl`；关闭时由服务器代理 (`/Videos/{Id}/stream`)。部分服务器不兼容，仅在需要时开启 |
+| `strmDirectLinkPlay` | bool | `false` | `.strm` 条目是否走直链 (参考: strm直链播放)。开启时播放服务器给出的 `DirectStreamUrl` / http(s) `Path`；关闭时由服务器代理 (`/Videos/{Id}/stream`)。**只影响 `.strm` 与外链**：普通影音始终按 §5.1 的 `/emby` 前缀策略取流。部分服务器不兼容，仅在需要时开启 |
 | `tvChannelDirectLinkPlay` | bool | `false` | 电视直播是否走直链 (参考: 电视直播直链播放)。开启时播放频道的 `DirectStreamUrl`；关闭时走服务器端 (`/LiveTv/LiveStreamFiles/{LiveStreamId}/stream.{container}`，无 LiveStreamId 时用 `/LiveTv/Channels/{Id}/stream`) |
 | `forceStereo` | bool | `false` | 设为 `audio-channels=stereo` |
 | `stretchImageSubtitles` | bool | `false` | 图形字幕缩放到画面 |
@@ -207,7 +209,7 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 | `http2` | bool | `true` | 允许播放器自己的 Emby 请求使用 HTTP/2 (参考: 使用HTTP/2协议)。只影响播放器的 API 请求；媒体流由 mpv 拉取，FFmpeg 的 HTTP 协议没有 HTTP/2 选项且本构建未链接 libcurl，因此流本身仍是 HTTP/1.1 |
 | `language` | `zh_CN` / `en_US` / 系统区域名 | 系统 | 选择 Qt 翻译资源 |
 | `extraMpvOptions` | JSON object | `{}` | 已在 Flutter 过滤，播放器仍会二次拦截 |
-| `mpvConfig` | 目录路径 | 无 | 用户自定义 `mpv.conf` 的绝对路径（参考: 自定义 mpv.conf — 整份注入）。播放器在 `mpv_initialize()` 之前用 mpv 的 `include` 加载该文件；文件不存在时忽略。配置文件里的选项优先级低于主壳的结构化选项（经 libmpv API 以命令行优先级设置），`vo=libmpv` 渲染协议仍不可覆盖 |
+| `mpvConfig` | 目录路径 | 无 | 用户自定义 `mpv.conf` 的绝对路径（参考: 自定义 mpv.conf — 整份注入）。播放器在 `mpv_initialize()` 之前用 mpv 的 `include` 加载该文件；文件不存在时忽略。配置文件里的选项优先级低于主壳的结构化选项（经 libmpv API 以命令行优先级设置），`vo=libmpv` 渲染协议仍不可覆盖；`network-timeout` / `demuxer-lavf-o` / `user-agent` 等结构化网络选项同样压过配置文件，且在 `mpv_initialize()` 之前再设一次（见 §5.1） |
 | `onlineSubtitles` | `{openSubtitlesApiKey, assrtToken}` | 均为空 | 播放器内「在线搜索字幕」的凭据：OpenSubtitles REST v1 (`Api-Key` 头) 与 ASSRT (`Authorization: Bearer`)；为空时对应提供方在播放器内提示未配置。下载的字幕写入 `%TEMP%/sealPlayer/subtitles/` 后以 `sub-add` 挂载，提供方/语言选择持久化在播放器 `online_subtitles.ini` |
 
 `vo=libmpv` 是不可变协议设置。自定义参数不得覆盖结构化的渲染、硬解、缓存、字幕、语言、代理或证书选项，也不得设置认证 header、Cookie、脚本/配置注入、IPC、输入命令或日志文件。非法键和值会被播放器静默忽略。
@@ -290,7 +292,7 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 | `reason` / `mpv_error` | mpv end-file 语义与错误码 |
 | `message` | 已脱敏、可直接展示的中文原因 |
 | `attempt` / `max_attempts` / `elapsed_ms` | 重试序号与自本次 `loadfile` 起的耗时 |
-| `url` / `url_host` / `url_path` / `url_query_keys` / `static` | 脱敏 URL 及非秘密摘要，用来区分 `Static=true` 原始文件与 `DirectStreamUrl` 直链 |
+| `url` / `url_host` / `url_path` / `url_query_keys` / `static` | 脱敏 URL 及非秘密摘要。新策略下普通影音是 `/emby/...` 的服务器直链（`static` 缺省）或自拼 `/Videos/{Id}/stream.{Container}`（`static=true`、`url_query_keys` 含 `Tag`）；`Tag` 不是秘密，不脱敏 |
 | `container` / `media_source_id` / `item_id` / `play_method` | 直连上下文 |
 | `display_kind` / `dovi_software_decode` / `hwdec` | 渲染策略；`Dolby Vision` + `dovi_software_decode=true` → `hwdec=no` |
 | `video` / `video.fields_present` | 首条视频流快照与实际到达播放器的字段清单；**缺 `DvProfile` 说明主壳 `MediaStream` 模型丢了该字段** |
@@ -341,7 +343,13 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 本播放器只播放媒体原始文件，**任何情况下都不请求服务端转码**。这是产品级取舍，不是可关闭的设置项。
 
 - **请求侧**：主壳 `prepare()` 与 `_resolvePlayback()`、播放器 `EmbyApi::postPlaybackInfo()` 全部发送 `EnableTranscoding=false`；`DeviceProfile.TranscodingProfiles` 为空数组（保留空键以兼容部分服务端），`DirectPlayProfiles` 不声明容器/编码限制（省略字段即通配），`pgssub` / `dvdsub` 声明为 `External` 由 mpv 自行渲染，不要求服务端烧录。
-- **URL 侧**：主壳 `EmbyClient::buildStreamUrl()` 与播放器 `EmbyStream::buildPlaybackUrl()` 都**不再采用** `MediaSources[].TranscodingUrl`。当服务器判定 `SupportsDirectPlay` / `SupportsDirectStream` 均为 false 时，客户端强制自拼 `/Videos/{Id}/stream.{Container}?Static=true&MediaSourceId=...&api_key=...&DeviceId=...`（并带 `PlaySessionId` / `StartTimeTicks`），把原始字节交给 libmpv 解码；`playMethod` 报 `DirectPlay`。
+- **URL 侧（逐分支对齐参考播放器 `FUN_140186a90`）**：主壳 `EmbyClient::buildStreamUrl()` 与播放器 `EmbyStream::buildPlaybackUrl()` 都**永不采用** `MediaSources[].TranscodingUrl`。普通影音按此顺序取流：
+  1. `MediaSource.Path` 本身是 `http(s)://` 外链且直链开关开启 → 原样播放该 Path；
+  2. `.strm` 且 `strmDirectLinkPlay` 开启 → 播放服务器给的 `DirectStreamUrl`；关闭则由服务器代理；
+  3. 普通库文件且 `DirectStreamUrl` 非空 → **在服务器地址后补 `/emby` 反代前缀**再使用（同源绝对 URL 在 origin 之后插入；第三方 CDN 的绝对 URL 原样保留）；这是参考播放器的 `%1/emby%2` 模板。此前直接照抄服务器 URL 会落到不带 `Static=true` 的非官方 `/videos/{Id}/original.*` 端点，某些 mp4 因此一直停在 `paused-for-cache`；
+  4. `DirectStreamUrl` 为空 → 自拼官方 `/Videos/{Id}/stream.{Container}?Static=true&MediaSourceId=...&api_key=...&DeviceId=...&Tag={ETag}`（并带 `PlaySessionId` / `StartTimeTicks`），把原始字节交给 libmpv；空 ETag 时不发 `Tag=`。
+  `Tag` 来自 `MediaSources[].ETag`，必须由主壳 `MediaSourceInfo` 模型透传（`startup_payload.dart` 会按白名单重序列化，模型不加字段则播放器读不到）。自拼 `Static=true` 正是「永不转码」在 URL 侧的实现；`playMethod` 沿用原有上报语义。参考实现在 `DirectStreamUrl` 为空且 `TranscodingUrl` 命中时会走转码，本产品**不复刻该分支**。
+- **网络容错侧（对齐参考 `FUN_1401a86b0`）**：播放器在 `mpv_initialize()` 前及每次加载前设置 `network-timeout=30` 与 `demuxer-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=31`，并设 `user-agent`；三项列入 `protectedOptions()` / `_reservedMpvOptions`，`extraMpvOptions` 与自定义 mpv.conf 无法覆盖。外部播放器同样带这三个命令行参数。
 - **空源兜底**：`PlaybackInfo` 返回空 `MediaSources` 时，回退到 `prepare()` 已取得的源列表 / 启动负载里的全部 `MediaSources`，以便仍能拿到 `MediaSourceId`；两者皆空才报明确错误。
 - **失败提示**：播放器内经 `FluInfoBar` 给出「服务器未提供可直连的原始文件；本播放器已禁用转码」的明确原因，主壳复用既有错误文案展示结果。
 - **唯一例外**：`TvChannel` 直播流由服务端打开，仍发送 `EnableTranscoding=true` 与 `AutoOpenLiveStream=true`，并保留 `LiveTv` 专用 URL 分支；`.strm` 直链不经过服务端转码，行为不变。
