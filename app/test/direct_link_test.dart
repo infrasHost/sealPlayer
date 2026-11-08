@@ -58,6 +58,49 @@ void main() {
     );
   });
 
+  test('an ordinary item prefixes a same-server direct URL with /emby', () {
+    final client = stubClient(StubHttpAdapter((_) => emptyItems()));
+    MediaSourceInfo source(String direct) => MediaSourceInfo(
+          id: 'source-1',
+          container: 'mp4',
+          path: '/media/movie.mp4',
+          supportsDirectPlay: true,
+          directStreamUrl: direct,
+        );
+
+    // Relative path, and a same-origin absolute URL, both get the prefix.
+    expect(
+      client.buildStreamUrl('item-1',
+          source('/videos/68285/original.mp4?api_key=abc')),
+      'http://example.test/emby/videos/68285/original.mp4?api_key=abc',
+    );
+    expect(
+      client.buildStreamUrl('item-1',
+          source('http://example.test/videos/68285/original.mp4')),
+      'http://example.test/emby/videos/68285/original.mp4',
+    );
+  });
+
+  test('without a direct URL the Static URL carries Tag=ETag', () {
+    final client = stubClient(StubHttpAdapter((_) => emptyItems()));
+    final source = MediaSourceInfo(
+      id: 'source-1',
+      container: 'mp4',
+      path: '/media/movie.mp4',
+      supportsDirectPlay: true,
+      etag: 'abc123',
+    );
+    final url = client.buildStreamUrl('item-1', source);
+    expect(url, startsWith('http://example.test/Videos/item-1/stream.mp4?'));
+    expect(url, contains('Static=true'));
+    expect(url, contains('Tag=abc123'));
+    expect(MediaSourceInfo.fromJson(source.toJson()).etag, 'abc123');
+
+    final noTag = MediaSourceInfo(
+        id: 'source-1', container: 'mp4', path: '/media/movie.mp4');
+    expect(client.buildStreamUrl('item-1', noTag), isNot(contains('Tag=')));
+  });
+
   test('a live channel plays the server stream file it opened', () {
     final client = stubClient(StubHttpAdapter((_) => emptyItems()));
     final source = MediaSourceInfo(

@@ -179,6 +179,16 @@ saturation=1.1
       ].join('\n');
       expect(parseSafeMpvOptions(source), {'audio-delay': '0.15'});
     });
+
+    test('blocks the structured network resilience options', () {
+      expect(
+        parseSafeMpvOptions(
+          'network-timeout=1\ndemuxer-lavf-o=reconnect=0\n'
+          'user-agent=evil\naudio-delay=0.15',
+        ),
+        {'audio-delay': '0.15'},
+      );
+    });
   });
 
   group('recommendFilter', () {

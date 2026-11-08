@@ -669,9 +669,14 @@ class EmbyClient {
   /// builds `/Videos/{ItemId}/stream.{Container}` with [staticStream] toggling
   /// `Static` (true = DirectPlay original bytes, false = DirectStream remux).
   ///
-  /// [forceStatic] is the "never transcode" fallback: it skips the direct-link
-  /// branch entirely and always builds a self-proxied URL with `Static=true`,
-  /// i.e. the original file bytes handed straight to mpv.
+  /// Mirrors the reference player's URL branches (docs/protocol.md §5.1):
+  /// external http(s) Path / `.strm` direct link / ordinary item's
+  /// DirectStreamUrl with the `/emby` reverse-proxy prefix / self-built
+  /// `Static=true` original-file URL. A `TranscodingUrl` is never used.
+  ///
+  /// [forceStatic] skips every server-supplied URL branch.
+  /// [staticStream] is kept for API compatibility; the self-built branch now
+  /// always sets `Static=true` (never transcode).
   String buildStreamUrl(
     String itemId,
     MediaSourceInfo source, {
@@ -682,35 +687,66 @@ class EmbyClient {
     bool forceStatic = false,
   }) {
     final direct = source.directStreamUrl;
-    // A `.strm` item only plays through its direct URL when the user asked
-    // for it (reference: strm直链播放); otherwise the server proxies the
-    // file, which is what every server understands. forceStatic bypasses this
-    // branch so a server-supplied direct/transcode URL is never used.
+    final sourcePath = source.path ?? '';
+    final externalHttp =
+        sourcePath.startsWith('http://') || sourcePath.startsWith('https://');
+
+    // 1. External http(s) Path: the reference plays it verbatim when the
+    //    direct-link switch is on.
+    if (!forceStatic && externalHttp && preferDirectLink) {
+      return sourcePath;
+    }
+
+    // 2. A `.strm` source follows its DirectStreamUrl only when the user
+    //    asked for the direct link; otherwise the server proxies it.
     if (!forceStatic &&
+        source.isStrm &&
+        preferDirectLink &&
         direct != null &&
-        direct.isNotEmpty &&
-        (preferDirectLink || !source.isStrm)) {
+        direct.isNotEmpty) {
       final base = _absolute(direct);
       final query = <String, String>{};
-      // Only our own Emby server may receive the access token. A third-party
-      // direct link (CDN / tuner) must not get it; an api_key already present
-      // in that URL is left untouched (protocol §2.3).
+      // Only our own Emby server may receive the access token (§2.3).
       if (source.addApiKeyToDirectStreamUrl && _isSameServerHost(base)) {
         query['api_key'] = _credentials.token;
       }
-      // Keep the direct branch in step with the proxied one where applicable.
       if (playSessionId != null) query['PlaySessionId'] = playSessionId;
       if (startTimeTicks != null) {
         query['StartTimeTicks'] = startTimeTicks.toString();
       }
       return _appendQuery(base, query);
     }
+
+    // 3. Ordinary library item with a DirectStreamUrl: prefix it with the
+    //    reference's `/emby` reverse-proxy segment. Using it verbatim used to
+    //    land on a non-official `/videos/{id}/original.*` endpoint.
+    // An http(s) Path with the direct-link switch off still reaches this
+    // branch: only the switch-on case above returns the Path verbatim.
+    if (!forceStatic &&
+        !source.isStrm &&
+        direct != null &&
+        direct.isNotEmpty) {
+      final base = _embyPrefixed(direct);
+      final query = <String, String>{};
+      if (source.addApiKeyToDirectStreamUrl && _isSameServerHost(base)) {
+        query['api_key'] = _credentials.token;
+      }
+      if (playSessionId != null) query['PlaySessionId'] = playSessionId;
+      if (startTimeTicks != null) {
+        query['StartTimeTicks'] = startTimeTicks.toString();
+      }
+      return _appendQuery(base, query);
+    }
+
+    // 4. Self-built official Static=true original-file URL. Never transcode.
     final container = source.container ?? 'mp4';
     final query = <String, String>{
-      'Static': forceStatic ? 'true' : staticStream.toString(),
+      'Static': 'true',
       'MediaSourceId': source.id,
       'api_key': _credentials.token,
       'DeviceId': _credentials.deviceId,
+      // ETag is part of the reference's Static URL template (Tag=%7).
+      if (source.etag != null) 'Tag': source.etag!,
     };
     if (playSessionId != null) query['PlaySessionId'] = playSessionId;
     if (startTimeTicks != null) {
@@ -839,6 +875,38 @@ class EmbyClient {
   static int _effectivePort(Uri uri) => uri.hasPort
       ? uri.port
       : (uri.scheme.toLowerCase() == 'https' ? 443 : 80);
+
+  /// `serverUrl + "/emby" + DirectStreamUrl` — the reference player's
+  /// `%1/emby%2` template (docs/protocol.md §5.1). Avoids duplicating `/emby`
+  /// when the configured server URL already ends with it, and inserts the
+  /// segment after the origin when the server returned an absolute URL.
+  String _embyPrefixed(String urlOrPath) {
+    final base = _serverUrl.replaceAll(RegExp(r'/+$'), '');
+    final baseHasEmby = base.toLowerCase().endsWith('/emby');
+    final isAbsolute = urlOrPath.startsWith('http://') ||
+        urlOrPath.startsWith('https://');
+    if (isAbsolute) {
+      // Third-party absolute URLs (CDN / tuner) are not behind the Emby
+      // reverse proxy; the reference only prefixes same-server paths.
+      if (!_isSameServerHost(urlOrPath)) return urlOrPath;
+      final parsed = Uri.tryParse(urlOrPath);
+      if (parsed == null || parsed.host.isEmpty) return urlOrPath;
+      final origin = parsed.origin;
+      if (!urlOrPath.startsWith(origin)) return urlOrPath;
+      var rest = urlOrPath.substring(origin.length);
+      final lower = rest.toLowerCase();
+      if (baseHasEmby ||
+          lower.startsWith('/emby/') ||
+          lower == '/emby' ||
+          lower.startsWith('/emby?')) {
+        return urlOrPath;
+      }
+      if (!rest.startsWith('/')) rest = '/$rest';
+      return '$origin/emby$rest';
+    }
+    final path = urlOrPath.startsWith('/') ? urlOrPath : '/$urlOrPath';
+    return '$base${baseHasEmby ? '' : '/emby'}$path';
+  }
 
   /// Make a possibly-relative server path absolute against the base URL.
   String _absolute(String urlOrPath) {
