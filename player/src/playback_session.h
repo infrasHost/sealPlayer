@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
@@ -196,6 +197,15 @@ private:
     void setSwitching(bool switching);
     void setLastError(const QString& error);
     void writeStdoutLine(const QByteArray& line);
+    /// Collect the shared, redacted context for a `playback-error` line
+    /// (URL / source / render policy / video metadata). Pure observation.
+    PlaybackError makePlaybackError() const;
+    /// Redact once more and write one `playback-error` line to stdout.
+    void emitPlaybackError(const PlaybackError& error);
+    /// Report (but never change) a load that produced no first frame in time.
+    /// Uses the load clock as a generation guard, so a newer loadFile() makes
+    /// an older timeout harmless.
+    void armLoadWatchdog();
 
     StartupData m_startup;
     QString m_reporterScriptPath;
@@ -231,6 +241,9 @@ private:
     bool m_switching = false;
     QString m_lastError;
     int m_loadFailures = 0;
+    /// Started immediately before each loadfile; used for elapsed_ms in the
+    /// structured diagnostics (and by the load watchdog).
+    QElapsedTimer m_loadTimer;
 
     MpvPlayer* m_player = nullptr;
     TrackController* m_tracks = nullptr;

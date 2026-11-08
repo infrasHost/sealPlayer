@@ -7,6 +7,9 @@
 #include <QJsonValue>
 #include <QRegularExpression>
 #include <QSet>
+#include <QStringList>
+#include <QUrl>
+#include <QUrlQuery>
 
 #include "render_contract.h"
 
@@ -526,6 +529,137 @@ QByteArray routeChangedEventLine(const QString& routeId, const QString& url) {
         {QStringLiteral("route_id"), routeId},
         {QStringLiteral("url"), url},
     };
+    return QByteArrayLiteral("HILLS_MPV_EVENT:") +
+           QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
+}
+
+QString redactUrl(const QString& url) {
+    const int queryStart = url.indexOf(QLatin1Char('?'));
+    if (queryStart < 0) return url;
+    const QString head = url.left(queryStart);
+    const QString query = url.mid(queryStart + 1);
+    const int fragment = query.indexOf(QLatin1Char('#'));
+    const QString body = fragment < 0 ? query : query.left(fragment);
+    const QString tail = fragment < 0 ? QString() : query.mid(fragment);
+
+    static const QSet<QString> secrets{
+        QStringLiteral("api_key"),      QStringLiteral("apikey"),
+        QStringLiteral("access_token"), QStringLiteral("accesstoken"),
+        QStringLiteral("token"),        QStringLiteral("x-emby-token"),
+        QStringLiteral("x_emby_token"), QStringLiteral("authorization"),
+        QStringLiteral("password"),     QStringLiteral("secret"),
+    };
+    QStringList parts;
+    const QStringList pairs =
+        body.split(QLatin1Char('&'), Qt::KeepEmptyParts);
+    for (const QString& pair : pairs) {
+        const int eq = pair.indexOf(QLatin1Char('='));
+        const QString key = eq < 0 ? pair : pair.left(eq);
+        const QString value = eq < 0 ? QString() : pair.mid(eq + 1);
+        const QString lower = key.toLower();
+        if (secrets.contains(lower)) {
+            parts << key + QStringLiteral("=***");
+        } else if (lower == QLatin1String("playsessionid") ||
+                   lower == QLatin1String("deviceid")) {
+            parts << key + QLatin1Char('=') + value.left(4) +
+                        (value.size() > 4 ? QLatin1String("...")
+                                          : QString());
+        } else {
+            parts << pair;
+        }
+    }
+    return head + QLatin1Char('?') + parts.join(QLatin1Char('&')) + tail;
+}
+
+QJsonObject urlSummary(const QString& url) {
+    const QUrl parsed(url);
+    const QUrlQuery query(parsed);
+    QJsonArray keys;
+    const QList<QPair<QString, QString>> items =
+        query.queryItems(QUrl::FullyDecoded);
+    for (const auto& item : items) {
+        keys.append(item.first);
+    }
+    QJsonObject out{
+        {QStringLiteral("url_host"), parsed.host()},
+        {QStringLiteral("url_path"), parsed.path(QUrl::FullyDecoded)},
+        {QStringLiteral("url_query_keys"), keys},
+    };
+    const QString staticValue =
+        query.queryItemValue(QStringLiteral("Static"), QUrl::FullyDecoded);
+    if (!staticValue.isEmpty()) {
+        out.insert(QStringLiteral("static"),
+                   staticValue.compare(QLatin1String("true"),
+                                       Qt::CaseInsensitive) == 0);
+    }
+    return out;
+}
+
+QJsonObject videoDiagnostics(const QJsonObject& mediaSource) {
+    static const char* const kFields[] = {
+        "Codec",         "Profile",       "Level",        "Width",
+        "Height",        "BitDepth",      "Bitrate",      "AverageFrameRate",
+        "VideoRange",    "VideoType",     "DvProfile",    "DvVersion",
+        "ColorTransfer", "ColorPrimaries", "ColorSpace",  "PixelFormat",
+        "CodecTag",
+    };
+    QJsonObject out;
+    QJsonArray present;
+    const QJsonArray streams =
+        mediaSource.value(QStringLiteral("MediaStreams")).toArray();
+    for (const QJsonValue& value : streams) {
+        const QJsonObject stream = value.toObject();
+        if (stream.value(QStringLiteral("Type"))
+                .toString()
+                .compare(QStringLiteral("Video"), Qt::CaseInsensitive) != 0) {
+            continue;
+        }
+        for (const char* field : kFields) {
+            const QString key = QLatin1String(field);
+            const QJsonValue fieldValue = stream.value(key);
+            if (fieldValue.isUndefined() || fieldValue.isNull()) continue;
+            if (fieldValue.isString() && fieldValue.toString().isEmpty()) {
+                continue;
+            }
+            present.append(key);
+            out.insert(key, fieldValue);
+        }
+        break; // first video stream wins, like detectDisplayKind()
+    }
+    out.insert(QStringLiteral("fields_present"), present);
+    return out;
+}
+
+QByteArray playbackErrorEventLine(const PlaybackError& error) {
+    const QString safeUrl = redactUrl(error.url);
+    QJsonObject event = urlSummary(safeUrl);
+    event.insert(QStringLiteral("event"), QStringLiteral("playback-error"));
+    event.insert(QStringLiteral("stage"), error.stage);
+    event.insert(QStringLiteral("code"), error.code);
+    const auto put = [&event](const QString& key, const QString& value) {
+        if (!value.isEmpty()) event.insert(key, value);
+    };
+    put(QStringLiteral("reason"), error.reason);
+    put(QStringLiteral("mpv_error"), error.mpvError);
+    put(QStringLiteral("message"), redactUrl(error.message));
+    put(QStringLiteral("url"), safeUrl);
+    put(QStringLiteral("item_id"), error.itemId);
+    put(QStringLiteral("media_source_id"), error.mediaSourceId);
+    put(QStringLiteral("container"), error.container);
+    put(QStringLiteral("play_method"), error.playMethod);
+    put(QStringLiteral("display_kind"), error.displayKind);
+    put(QStringLiteral("hwdec"), error.hwdec);
+    event.insert(QStringLiteral("attempt"), error.attempt);
+    event.insert(QStringLiteral("max_attempts"), error.maxAttempts);
+    event.insert(QStringLiteral("elapsed_ms"),
+                 static_cast<double>(error.elapsedMs));
+    event.insert(QStringLiteral("dovi_software_decode"),
+                 error.doviSoftwareDecode);
+    if (!error.video.isEmpty()) {
+        event.insert(QStringLiteral("video"), error.video);
+    }
+    event.insert(QStringLiteral("time_pos"), error.timePos);
+    event.insert(QStringLiteral("duration"), error.duration);
     return QByteArrayLiteral("HILLS_MPV_EVENT:") +
            QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
 }

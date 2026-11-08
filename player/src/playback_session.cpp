@@ -40,6 +40,42 @@ QString noDirectSourceError() {
 // ends abnormally (network hiccup) before giving up.
 constexpr int kMaxLoadFailures = 5;
 
+// A slow 4K / Dolby Vision file can legitimately take a few seconds, but a
+// player that has produced no first frame after this long is stuck. The
+// watchdog only reports: a late fileLoaded() clears the message, so a false
+// positive is harmless. It never reloads, exits or touches an mpv option.
+constexpr int kLoadWatchdogMs = 15000;
+
+// mpv's end-file reason, as seen by this class (the constants above). Keep the
+// raw number in the text when it is outside the mapped set: the diagnostic log
+// must never silently relabel an unknown reason.
+QString endFileReasonName(int reason) {
+    switch (reason) {
+    case 0: return QStringLiteral("eof");
+    case 1: return QStringLiteral("stop");
+    case 2: return QStringLiteral("quit");
+    case 4: return QStringLiteral("error");
+    case 5: return QStringLiteral("redirect");
+    default: return QStringLiteral("code:") + QString::number(reason);
+    }
+}
+
+// The effective hardware decoder: buildPlaybackMpvOptions() appends the
+// rendering policy last, so a Dolby Vision stream overrides the user's
+// hardwareDecode preference with hwdec=no. Reading the same list keeps the
+// diagnostic line honest without duplicating that decision.
+QString effectiveHwdec(const QJsonObject& options,
+                       const QJsonObject& mediaSource) {
+    QString hwdec = QStringLiteral("auto-safe");
+    for (const MpvOption& option :
+         buildPlaybackMpvOptions(options, mediaSource)) {
+        if (option.name == QLatin1String("hwdec")) {
+            hwdec = option.value.toString();
+        }
+    }
+    return hwdec;
+}
+
 QJsonObject findEpisode(const QJsonArray& episodes, const QString& itemId) {
     for (const QJsonValue& v : episodes) {
         const QJsonObject o = v.toObject();
@@ -90,6 +126,11 @@ PlaybackSession::PlaybackSession(StartupData startup, QString reporterScriptPath
     m_source = EmbyStream::pickSource(m_sources, m_startup.mediaSourceId());
     if (m_source.isEmpty()) {
         m_error = QStringLiteral("playbackData has no usable MediaSources.");
+        PlaybackError diagnostic = makePlaybackError();
+        diagnostic.stage = QStringLiteral("url-build");
+        diagnostic.code = QStringLiteral("no_direct_source");
+        diagnostic.message = noDirectSourceError();
+        emitPlaybackError(diagnostic);
         return;
     }
     m_sourceId = m_source.value(QStringLiteral("Id")).toString();
@@ -123,6 +164,12 @@ PlaybackSession::PlaybackSession(StartupData startup, QString reporterScriptPath
                                       &m_playMethod, m_urlPolicy);
     if (m_url.isEmpty()) {
         m_error = QStringLiteral("could not build a playback URL.");
+        PlaybackError diagnostic = makePlaybackError();
+        diagnostic.stage = QStringLiteral("url-build");
+        diagnostic.code = QStringLiteral("url_build_failed");
+        diagnostic.message =
+            QStringLiteral("无法为媒体构造播放地址；详情见诊断日志。");
+        emitPlaybackError(diagnostic);
         return;
     }
     m_pendingTracks = initialTrackSelection(m_source, options);
@@ -354,6 +401,9 @@ void PlaybackSession::attachPlayer(MpvPlayer* player) {
     // Apply the pending audio/subtitle selection once each file loads.
     QObject::connect(player, &MpvPlayer::fileLoaded, this, [this]() {
         m_loadFailures = 0;
+        // A first frame arrived: drop any load-timeout / failed-load message
+        // from a previous attempt so the error bar does not linger.
+        setLastError({});
         m_tracks->applyDefaults(m_pendingTracks.audioStreamIndex,
                                 m_pendingTracks.subtitleStreamIndex,
                                 m_pendingTracks.secondarySubtitleStreamIndex);
@@ -469,7 +519,17 @@ void PlaybackSession::attachPlayer(MpvPlayer* player) {
     // All QML-facing controllers exist now.
     emit tracksChanged();
 
+    // Baseline snapshot for the diagnostic log: the URL shape, the media
+    // metadata that actually reached the player, and the render policy. It is
+    // what makes "one film plays, another stalls" comparable after the fact.
+    m_loadTimer.restart();
+    PlaybackError started = makePlaybackError();
+    started.stage = QStringLiteral("load");
+    started.code = QStringLiteral("load_started");
+    emitPlaybackError(started);
+
     player->loadFile(m_url, m_startSeconds);
+    armLoadWatchdog();
     refreshEpisodes();
 }
 
@@ -537,8 +597,34 @@ void PlaybackSession::onEndFile(int reason, int error) {
     }
 
     if (failure) {
-        if (++m_loadFailures > kMaxLoadFailures) {
-            setLastError(QStringLiteral("Load Fail"));
+        ++m_loadFailures;
+        const bool giveUp = m_loadFailures > kMaxLoadFailures;
+
+        // Structured, redacted reason for every failed attempt. Previously
+        // this went only to stderr (in-memory in the shell, so invisible while
+        // the process is still alive) and the user saw an endless spinner.
+        PlaybackError diagnostic = makePlaybackError();
+        diagnostic.stage = QStringLiteral("end-file");
+        diagnostic.reason = endFileReasonName(reason);
+        diagnostic.mpvError = QString::number(error);
+        diagnostic.attempt = m_loadFailures;
+        diagnostic.maxAttempts = kMaxLoadFailures;
+        diagnostic.code =
+            giveUp ? QStringLiteral("load_failed_giveup")
+                   : (reason == kEndFileEof
+                          ? QStringLiteral("end_file_eof_early")
+                          : QStringLiteral("end_file_error"));
+        diagnostic.message =
+            QStringLiteral(
+                "播放失败：%1（mpv 错误 %2），第 %3/%4 次；详情见诊断日志。")
+                .arg(diagnostic.reason)
+                .arg(error)
+                .arg(m_loadFailures)
+                .arg(kMaxLoadFailures);
+        emitPlaybackError(diagnostic);
+        setLastError(diagnostic.message);
+
+        if (giveUp) {
             QTextStream(stderr)
                 << "sealPlayer-player: giving up after " << kMaxLoadFailures
                 << " failed loads (mpv error " << error << ")\n";
@@ -550,7 +636,9 @@ void PlaybackSession::onEndFile(int reason, int error) {
                             << "), reloading (" << m_loadFailures << '/'
                             << kMaxLoadFailures << ")\n";
         applyAuthHeader();
+        m_loadTimer.restart();
         m_player->loadFile(m_url, m_player->position());
+        armLoadWatchdog();
         return;
     }
 
@@ -631,15 +719,22 @@ void PlaybackSession::negotiate(const QJsonObject& item,
             // Any failure rolls the API base back to the still-committed
             // server. Because the route was never announced, no dangling
             // route-changed (without a following item-changed) is emitted.
-            const auto fail = [this, routeSwitch,
-                               previousServerUrl](const QString& message) {
+            const auto fail = [this, routeSwitch, previousServerUrl](
+                                  const QString& message,
+                                  const QString& code) {
                 if (routeSwitch) {
                     m_api->setServerUrl(previousServerUrl);
                 }
                 setLastError(message);
+                PlaybackError diagnostic = makePlaybackError();
+                diagnostic.stage = QStringLiteral("playback-info");
+                diagnostic.code = code;
+                diagnostic.message = message;
+                emitPlaybackError(diagnostic);
             };
             if (!result.ok) {
-                fail(QStringLiteral("PlaybackInfo failed: %1").arg(result.error));
+                fail(QStringLiteral("PlaybackInfo failed: %1").arg(result.error),
+                     QStringLiteral("playback_info_failed"));
                 return;
             }
             QJsonArray sources =
@@ -651,7 +746,8 @@ void PlaybackSession::negotiate(const QJsonObject& item,
                 sources = m_sources;
             }
             if (sources.isEmpty()) {
-                fail(noDirectSourceError());
+                fail(noDirectSourceError(),
+                     QStringLiteral("no_direct_source"));
                 return;
             }
             const QJsonObject options = m_startup.playbackOptions;
@@ -709,6 +805,11 @@ void PlaybackSession::beginItem(const QJsonObject& item,
         m_stream.buildPlaybackUrl(itemId, source, &playMethod, policy);
     if (url.isEmpty()) {
         setLastError(noDirectSourceError());
+        PlaybackError diagnostic = makePlaybackError();
+        diagnostic.stage = QStringLiteral("playback-info");
+        diagnostic.code = QStringLiteral("url_build_failed");
+        diagnostic.message = noDirectSourceError();
+        emitPlaybackError(diagnostic);
         return;
     }
     m_item = item;
@@ -747,7 +848,13 @@ void PlaybackSession::beginItem(const QJsonObject& item,
         writeStdoutLine(itemChangedEventLine(change));
     }
     applyAuthHeader();
+    m_loadTimer.restart();
+    PlaybackError started = makePlaybackError();
+    started.stage = QStringLiteral("load");
+    started.code = QStringLiteral("load_started");
+    emitPlaybackError(started);
     m_player->loadFile(url, startSeconds);
+    armLoadWatchdog();
 }
 
 /// The Emby token is only sent to the Emby server: a direct link (a `.strm`
@@ -773,6 +880,66 @@ void PlaybackSession::setLastError(const QString& error) {
 void PlaybackSession::writeStdoutLine(const QByteArray& line) {
     fwrite(line.constData(), 1, static_cast<size_t>(line.size()), stdout);
     fflush(stdout);
+}
+
+PlaybackError PlaybackSession::makePlaybackError() const {
+    PlaybackError error;
+    error.url = m_url;
+    error.itemId = m_startup.itemId();
+    error.mediaSourceId = m_sourceId;
+    error.container = m_source.value(QStringLiteral("Container")).toString();
+    error.playMethod = m_playMethod;
+    error.displayKind = displayKindLabel(detectDisplayKind(m_source));
+    error.doviSoftwareDecode =
+        RenderPreferences::fromOptions(m_startup.playbackOptions)
+            .doviSoftwareDecode;
+    error.hwdec = effectiveHwdec(m_startup.playbackOptions, m_source);
+    error.video = videoDiagnostics(m_source);
+    error.maxAttempts = kMaxLoadFailures;
+    error.elapsedMs = m_loadTimer.isValid() ? m_loadTimer.elapsed() : 0;
+    if (m_player != nullptr) {
+        error.timePos = m_player->position();
+        error.duration = m_player->duration();
+    }
+    return error;
+}
+
+void PlaybackSession::emitPlaybackError(const PlaybackError& error) {
+    PlaybackError safe = error;
+    safe.url = redactUrl(safe.url);
+    safe.message = redactUrl(safe.message);
+    writeStdoutLine(playbackErrorEventLine(safe));
+}
+
+void PlaybackSession::armLoadWatchdog() {
+    QTimer::singleShot(kLoadWatchdogMs, this, [this]() {
+        if (m_player == nullptr || m_switching) return;
+        // A newer loadFile() restarted the clock: this timeout is stale.
+        if (!m_loadTimer.isValid() ||
+            m_loadTimer.elapsed() < kLoadWatchdogMs - 250) {
+            return;
+        }
+        if (!m_player->loading() && !m_player->buffering()) return;
+
+        PlaybackError diagnostic = makePlaybackError();
+        const bool stalledOnCache = m_player->buffering();
+        diagnostic.stage =
+            stalledOnCache ? QStringLiteral("buffer") : QStringLiteral("load");
+        diagnostic.code = stalledOnCache
+                              ? QStringLiteral("buffer_timeout")
+                              : QStringLiteral("load_timeout");
+        diagnostic.message =
+            QStringLiteral(
+                "加载超时：%1 秒内未开始播放（%2，%3）；详情见诊断日志。")
+                .arg(kLoadWatchdogMs / 1000)
+                .arg(stalledOnCache ? QStringLiteral("正在缓冲")
+                                    : QStringLiteral("正在加载"))
+                .arg(diagnostic.displayKind);
+        emitPlaybackError(diagnostic);
+        setLastError(diagnostic.message);
+        // Observation only: no reload, no exit, no mpv option change.
+        // fileLoaded() clears the message if the file does arrive later.
+    });
 }
 
 QString PlaybackSession::subtitleSearchKeyword() const {

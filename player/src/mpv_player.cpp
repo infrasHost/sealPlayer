@@ -477,6 +477,15 @@ void MpvPlayer::handleMpvEvent(void* ev) {
         emit fileLoaded();
         break;
     case MPV_EVENT_END_FILE: {
+        // A file that failed to open never emits FILE_LOADED. Without this
+        // reset the QML BusyOverlay stays up forever ("正在加载…"), even when
+        // the session is already retrying or about to give up. A reload from
+        // PlaybackSession::onEndFile() calls loadFile() again, which re-arms
+        // the loading state; this only clears a genuinely finished attempt.
+        if (m_loading) {
+            m_loading = false;
+            emit loadingChanged();
+        }
         auto* end = static_cast<mpv_event_end_file*>(event->data);
         emit endReached(end != nullptr ? static_cast<int>(end->reason) : -1,
                         end != nullptr ? end->error : 0);
