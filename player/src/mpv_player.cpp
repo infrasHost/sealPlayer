@@ -197,9 +197,12 @@ MpvPlayer::MpvPlayer(QQuickItem* parent) : QQuickFramebufferObject(parent) {
     // before mpv_initialize() and deliberately comes AFTER the user's
     // mpv.conf, so the structured values win over the file. The same options
     // are re-applied by applyPlaybackOptions() before each loadfile.
+    // reconnect* belongs to FFmpeg's stream/protocol layer: with the
+    // reference's demuxer-lavf-o mpv logged "Could not set AVOption
+    // reconnect='1'" and silently ignored them.
     mpv_set_option_string(m_mpv, "network-timeout", "30");
     mpv_set_option_string(
-        m_mpv, "demuxer-lavf-o",
+        m_mpv, "stream-lavf-o",
         "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,"
         "reconnect_delay_max=31");
 
@@ -286,7 +289,7 @@ void MpvPlayer::applyRenderOptions(const QJsonObject& options,
                                    const QJsonObject& mediaSource) {
     for (const MpvOption& option :
          buildRenderMpvOptions(RenderPreferences::fromOptions(options),
-                               detectDisplayKind(mediaSource))) {
+                               detectDisplayKind(mediaSource), mediaSource)) {
         setOption(option.name, option.value);
     }
 }

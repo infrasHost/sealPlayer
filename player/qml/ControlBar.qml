@@ -286,6 +286,44 @@ Item {
                 }
             }
 
+            // Decoder mode: text (never colour alone) tells the user which
+            // decoder is active, and a click flips HW/SW at runtime. Pure DV
+            // sources start in software; everything else starts on hardware.
+            Rectangle {
+                id: decodeButton
+                Layout.preferredHeight: 32
+                Layout.preferredWidth: decodeText.implicitWidth + 24
+                radius: tokens.radiusControl
+                color: decodeHover.containsMouse ? Qt.rgba(1, 1, 1, 0.18)
+                                                 : Qt.rgba(1, 1, 1, 0.08)
+                border.width: activeFocus ? 2 : 0
+                border.color: FluTheme.primaryColor
+                activeFocusOnTab: true
+                Keys.onReturnPressed: session.toggleDecodeMode()
+                Keys.onSpacePressed: session.toggleDecodeMode()
+                FluText {
+                    id: decodeText
+                    anchors.centerIn: parent
+                    text: session.decodeMode === "SW" ? qsTr("软解") : qsTr("硬解")
+                    color: "white"
+                    font: tokens.caption
+                }
+                MouseArea {
+                    id: decodeHover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        decodeButton.forceActiveFocus()
+                        session.toggleDecodeMode()
+                    }
+                }
+                Accessible.role: Accessible.Button
+                Accessible.name: decodeText.text
+                Accessible.description: "HW / SW"
+                Accessible.onPressAction: session.toggleDecodeMode()
+            }
+
             // Subtitle track quick entry.
             IconButton {
                 visible: !root.compact

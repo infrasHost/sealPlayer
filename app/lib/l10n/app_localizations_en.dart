@@ -737,7 +737,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get doviSoftwareDecodeDescription =>
-      'Decodes Dolby Vision in software so the colors come out right';
+      'Pure Dolby Vision without an HDR10 base layer prefers software decoding to fix colors; other titles keep hardware decoding. Switch HW/SW inside the player';
 
   @override
   String get startFullscreen => 'Start playback fullscreen';

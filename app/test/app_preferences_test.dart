@@ -183,7 +183,8 @@ saturation=1.1
     test('blocks the structured network resilience options', () {
       expect(
         parseSafeMpvOptions(
-          'network-timeout=1\ndemuxer-lavf-o=reconnect=0\n'
+          'network-timeout=1\nstream-lavf-o=reconnect=0\n'
+          'demuxer-lavf-o=reconnect=0\n'
           'user-agent=evil\nstream-buffer-size=1KiB\naudio-delay=0.15',
         ),
         {'audio-delay': '0.15'},

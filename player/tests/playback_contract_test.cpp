@@ -942,6 +942,17 @@ void PlaybackContractTest::renderPolicyDetectsDynamicRangeAndMapsToMpvOptions() 
                   {QStringLiteral("DvProfile"), QStringLiteral("dvh1.05.06")},
               })),
              VideoDisplayKind::DolbyVision);
+    // Real Emby servers report VideoRange="DolbyVision" plus ExtendedVideo*;
+    // the old detector only accepted "DV" / dv* profiles and returned Unknown.
+    QCOMPARE(detectDisplayKind(source(QJsonObject{
+                  {QStringLiteral("Type"), QStringLiteral("Video")},
+                  {QStringLiteral("VideoRange"), QStringLiteral("DolbyVision")},
+                  {QStringLiteral("ExtendedVideoType"),
+                   QStringLiteral("DolbyVision")},
+                  {QStringLiteral("ExtendedVideoSubType"),
+                   QStringLiteral("DoviProfile81")},
+              })),
+             VideoDisplayKind::DolbyVision);
     QCOMPARE(detectDisplayKind(QJsonObject{}), VideoDisplayKind::Unknown);
     QCOMPARE(displayKindLabel(VideoDisplayKind::DolbyVision),
              QStringLiteral("Dolby Vision"));
@@ -964,16 +975,40 @@ void PlaybackContractTest::renderPolicyDetectsDynamicRangeAndMapsToMpvOptions() 
     // No Dolby Vision content, so the decoder is left alone.
     QCOMPARE(optionCount(adaptive, QStringLiteral("hwdec")), 0);
 
-    // --- Dolby Vision: software decoding fixes the colors -------------------
+    // --- Dolby Vision: only a stream with no HDR10 base layer is forced to
+    //     software decoding; HDR10-compatible DV keeps hardware decoding ---
+    const QJsonObject pureDovi = source(videoStream(
+        QStringLiteral("DolbyVision"), QString(),
+        QStringLiteral("dvhe.05.06")));
+    const QJsonObject compatibleDovi = source(QJsonObject{
+        {QStringLiteral("Type"), QStringLiteral("Video")},
+        {QStringLiteral("VideoRange"), QStringLiteral("DolbyVision")},
+        {QStringLiteral("Profile"), QStringLiteral("Main 10")},
+        {QStringLiteral("ExtendedVideoType"), QStringLiteral("DolbyVision")},
+        {QStringLiteral("ExtendedVideoSubType"), QStringLiteral("DoviProfile81")},
+        {QStringLiteral("ExtendedVideoSubTypeDescription"),
+         QStringLiteral("Profile 8.1 (HDR10 compatible)")},
+    });
+    QCOMPARE(detectDisplayKind(pureDovi), VideoDisplayKind::DolbyVision);
+    QCOMPARE(detectDisplayKind(compatibleDovi), VideoDisplayKind::DolbyVision);
+    QVERIFY(isPureDolbyVision(pureDovi));
+    QVERIFY(!isPureDolbyVision(compatibleDovi));
+    QVERIFY(!isPureDolbyVision(QJsonObject{}));
+
     const QVector<MpvOption> dovi = buildRenderMpvOptions(
-        preferences, VideoDisplayKind::DolbyVision);
+        preferences, VideoDisplayKind::DolbyVision, pureDovi);
     QCOMPARE(lastOptionValue(dovi, QStringLiteral("hwdec")).toString(),
              QStringLiteral("no"));
+    QCOMPARE(optionCount(buildRenderMpvOptions(
+                             preferences, VideoDisplayKind::DolbyVision,
+                             compatibleDovi),
+                         QStringLiteral("hwdec")),
+             0);
 
     RenderPreferences noSoftware = preferences;
     noSoftware.doviSoftwareDecode = false;
     const QVector<MpvOption> doviKept = buildRenderMpvOptions(
-        noSoftware, VideoDisplayKind::DolbyVision);
+        noSoftware, VideoDisplayKind::DolbyVision, pureDovi);
     QCOMPARE(optionCount(doviKept, QStringLiteral("hwdec")), 0);
 
     // --- priority -----------------------------------------------------------
@@ -1047,6 +1082,15 @@ void PlaybackContractTest::renderPolicyDetectsDynamicRangeAndMapsToMpvOptions() 
         source(videoStream(QStringLiteral("SDR"), QStringLiteral("SDR"),
                            QStringLiteral("High"))));
     QCOMPARE(lastOptionValue(mappedSdr, QStringLiteral("hwdec")).toString(),
+             QStringLiteral("auto-safe"));
+    // The common WEB-DL DV case (Profile 8.1, HDR10-compatible) must not be
+    // pushed to software decoding just because it carries Dolby Vision.
+    const QVector<MpvOption> mappedCompatible = buildPlaybackMpvOptions(
+        QJsonObject{{QStringLiteral("hardwareDecode"),
+                     QStringLiteral("auto-safe")}},
+        compatibleDovi);
+    QCOMPARE(lastOptionValue(mappedCompatible, QStringLiteral("hwdec"))
+                 .toString(),
              QStringLiteral("auto-safe"));
 }
 
@@ -1158,9 +1202,29 @@ void PlaybackContractTest::videoDiagnosticsReportsWhichFieldsArePresent() {
     QVERIFY(present.contains(QStringLiteral("VideoRange")));
     QCOMPARE(diagnostics.value(QStringLiteral("VideoRange")).toString(),
              QStringLiteral("HDR"));
-    // The shell's MediaStream model drops DvProfile. The diagnostic must make
-    // that absence explicit instead of silently looking like "not DoVi".
+    // An absent field now means the server did not report it: MediaStream
+    // round-trips DvProfile / ExtendedVideo* / colour metadata into the
+    // payload. The diagnostic must make the absence explicit.
     QVERIFY(!present.contains(QStringLiteral("DvProfile")));
+
+    const QJsonObject rich = videoDiagnostics(QJsonObject{
+        {QStringLiteral("MediaStreams"), QJsonArray{QJsonObject{
+             {QStringLiteral("Type"), QStringLiteral("Video")},
+             {QStringLiteral("VideoRange"), QStringLiteral("DolbyVision")},
+             {QStringLiteral("DvProfile"), QStringLiteral("dvh1.05.06")},
+             {QStringLiteral("PixelFormat"), QStringLiteral("yuv420p10le")},
+             {QStringLiteral("ExtendedVideoSubType"),
+              QStringLiteral("DoviProfile81")},
+             {QStringLiteral("ExtendedVideoSubTypeDescription"),
+              QStringLiteral("Profile 8.1 (HDR10 compatible)")},
+         }}}});
+    const QJsonArray richPresent =
+        rich.value(QStringLiteral("fields_present")).toArray();
+    QVERIFY(richPresent.contains(QStringLiteral("DvProfile")));
+    QVERIFY(richPresent.contains(QStringLiteral("PixelFormat")));
+    QVERIFY(richPresent.contains(QStringLiteral("ExtendedVideoSubType")));
+    QVERIFY(richPresent.contains(
+        QStringLiteral("ExtendedVideoSubTypeDescription")));
 }
 
 void PlaybackContractTest::ordinaryItemUsesDirectStreamUrlVerbatim() {
@@ -1204,6 +1268,7 @@ void PlaybackContractTest::ordinaryItemUsesDirectStreamUrlVerbatim() {
 void PlaybackContractTest::networkResilienceOptionsAreStructuredAndProtected() {
     QJsonObject custom{
         {QStringLiteral("network-timeout"), QStringLiteral("OVERRIDE")},
+        {QStringLiteral("stream-lavf-o"), QStringLiteral("OVERRIDE")},
         {QStringLiteral("demuxer-lavf-o"), QStringLiteral("OVERRIDE")},
         {QStringLiteral("user-agent"), QStringLiteral("OVERRIDE")},
     };
@@ -1214,7 +1279,9 @@ void PlaybackContractTest::networkResilienceOptionsAreStructuredAndProtected() {
     QCOMPARE(lastOptionValue(built, QStringLiteral("network-timeout"))
                  .toString(),
              QStringLiteral("30"));
-    QCOMPARE(lastOptionValue(built, QStringLiteral("demuxer-lavf-o"))
+    // reconnect* is a stream/protocol option. The reference player's
+    // demuxer-lavf-o made mpv log "Could not set AVOption reconnect='1'".
+    QCOMPARE(lastOptionValue(built, QStringLiteral("stream-lavf-o"))
                  .toString(),
              QStringLiteral("reconnect=1,reconnect_streamed=1,"
                             "reconnect_on_network_error=1,"
@@ -1226,6 +1293,7 @@ void PlaybackContractTest::networkResilienceOptionsAreStructuredAndProtected() {
         QVERIFY(option.value.toString() != QStringLiteral("OVERRIDE"));
     }
     QVERIFY(isProtectedMpvOption(QStringLiteral("network-timeout")));
+    QVERIFY(isProtectedMpvOption(QStringLiteral("stream-lavf-o")));
     QVERIFY(isProtectedMpvOption(QStringLiteral("demuxer-lavf-o")));
     QVERIFY(isProtectedMpvOption(QStringLiteral("user-agent")));
 }

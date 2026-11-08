@@ -1457,7 +1457,7 @@ abstract class AppLocalizations {
   /// No description provided for @doviSoftwareDecodeDescription.
   ///
   /// In zh, this message translates to:
-  /// **'开启后配合软解可修正杜比视界颜色'**
+  /// **'无 HDR10 兼容层的纯杜比视界片源优先软解修正颜色；其余保持硬解，可在播放器内切换 HW/SW'**
   String get doviSoftwareDecodeDescription;
 
   /// No description provided for @startFullscreen.

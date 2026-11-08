@@ -981,6 +981,7 @@ const _reservedMpvOptions = <String>{
   'http-proxy',
   'tls-verify',
   'network-timeout',
+  'stream-lavf-o',
   'demuxer-lavf-o',
   'user-agent',
   'stream-buffer-size',

@@ -163,9 +163,9 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 |---|---|---|---|
 | `hardwareDecode` | `auto-safe` / `auto-copy-safe` / `d3d11va-copy` / `no` | `auto-safe` | 安全硬解预设 |
 | `rendererPreset` | `balanced` / `quality` / `compatibility` | `balanced` | 映射为受控的缩放、色度缩放和去色带选项 |
-| `displayPriority` | `auto` / `dovi` / `hdr` / `sdr` | `auto` | 显示优先级：播放器按视频流动态范围 (Emby `VideoRange`/`VideoType`/`Profile`/`DvProfile`) 决定目标色彩空间 (`target-prim` / `target-trc`)：`auto` 交给 mpv 按显示器能力自适应，`dovi` 让杜比视界/HDR 内容按 HDR 输出而 SDR 内容保持 SDR，`hdr` 一律按 HDR (bt.2020 + PQ) 输出，`sdr` 一律按 SDR (bt.709 + gamma 2.2) 输出 |
+| `displayPriority` | `auto` / `dovi` / `hdr` / `sdr` | `auto` | 显示优先级：播放器按视频流动态范围 (Emby `VideoRange`/`VideoType`/`Profile`/`DvProfile`/`ExtendedVideo*`) 决定目标色彩空间 (`target-prim` / `target-trc`)：`auto` 交给 mpv 按显示器能力自适应，`dovi` 让杜比视界/HDR 内容按 HDR 输出而 SDR 内容保持 SDR，`hdr` 一律按 HDR (bt.2020 + PQ) 输出，`sdr` 一律按 SDR (bt.709 + gamma 2.2) 输出 |
 | `hdrPassthrough` | `auto` / `on` / `off` | `auto` | 映射 mpv `target-colorspace-hint` (HDR 直通元数据)；只有 D3D11 / winvk / Wayland 后端能真正交给显示器 |
-| `doviSoftwareDecode` | bool | `true` | 杜比视界内容改用软解 (`hwdec=no`)，让 ffmpeg 应用 RPU 元数据以修正颜色 (参考实现的 "gpu-next + sw")；优先级高于 `hardwareDecode` |
+| `doviSoftwareDecode` | bool | `true` | **仅**对「无 HDR10 兼容层的纯杜比视界」(Profile 5 / `dvhe.05`) 默认改用软解 (`hwdec=no`)，让 ffmpeg 应用 RPU 元数据修正颜色；带 HDR10 兼容层的 DV (Profile 7/8，常见 WEB-DL)、HDR10、SDR 一律保持 `hardwareDecode`。播放器控制栏的 HW/SW 按钮可在会话内随时覆盖，且选择跨集/版本保留；详见 §5.2 |
 | `startFullscreen` | bool | `false` | 播放器窗口启动后全屏 |
 | `seekForwardSeconds` / `seekBackwardSeconds` | 1–300 | `10` | 快进 / 快退步长 |
 | `holdSpeed` | 1.0–8.0 | `2.0` | 右键长按倍速，松开恢复 |
@@ -292,8 +292,8 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 | `attempt` / `max_attempts` / `elapsed_ms` | 重试序号与自本次 `loadfile` 起的耗时 |
 | `url` / `url_host` / `url_path` / `url_query_keys` / `static` | 脱敏 URL 及非秘密摘要，用来区分 `Static=true` 原始文件与 `DirectStreamUrl` 直链 |
 | `container` / `media_source_id` / `item_id` / `play_method` | 直连上下文 |
-| `display_kind` / `dovi_software_decode` / `hwdec` | 渲染策略；`Dolby Vision` + `dovi_software_decode=true` → `hwdec=no` |
-| `video` / `video.fields_present` | 首条视频流快照与实际到达播放器的字段清单；**缺 `DvProfile` 说明主壳 `MediaStream` 模型丢了该字段** |
+| `display_kind` / `dovi_software_decode` / `hwdec` | 渲染策略与**实际生效**的解码器（含播放器内 HW/SW 覆盖）；只有 `Dolby Vision` + 无 HDR10 兼容层 + `dovi_software_decode=true` 才默认 `hwdec=no`，见 §5.2 |
+| `video` / `video.fields_present` | 首条视频流快照与实际到达播放器的字段清单；含 `DvProfile` / `DvVersion` / `ColorTransfer` / `PixelFormat` / `Level` / `CodecTag` 以及 `ExtendedVideoType` / `ExtendedVideoSubType` / `ExtendedVideoSubTypeDescription`。缺某字段表示服务器未返回，主壳模型现会原样透传 |
 | `time_pos` / `duration` | 失败时位置 |
 
 - **脱敏（硬性）**：C++ `redactUrl()` 与主壳 `AppLogs.redactSecrets()` 双重处理。`api_key` / `access_token` / `token` / `X-Emby-Token` 等 query 或 header 值一律替换为 `***`，`PlaySessionId` / `DeviceId` 只保留前 4 位；path 段保持原样以便如实反映实际请求的 URL。`message` 不得拼接任何令牌；`PlaybackResult.stderr` 也是脱敏后内容。
@@ -347,6 +347,13 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 - **失败提示**：播放器内经 `FluInfoBar` 给出「服务器未提供可直连的原始文件；本播放器已禁用转码」的明确原因，主壳复用既有错误文案展示结果。
 - **唯一例外**：`TvChannel` 直播流由服务端打开，仍发送 `EnableTranscoding=true` 与 `AutoOpenLiveStream=true`，并保留 `LiveTv` 专用 URL 分支；`.strm` 直链不经过服务端转码，行为不变。
 - **已知代价**：`Static=true` 要求账号具备原始文件直连/下载权限，远程或反向代理环境可能受限；受编码或权限限制的媒体将无法播放。此代价已确认接受，不做转码回退。
+
+## 5.2 解码策略与 HW/SW 切换
+
+- **数据来源**：主壳 `MediaStream` 完整透传 Emby 视频流的 `VideoRange` / `VideoType` / `Profile` / `DvProfile` / `DvVersion` / `Level` / `BitDepth` / `PixelFormat` / `Color*` / `CodecTag` / `ExtendedVideoType` / `ExtendedVideoSubType` / `ExtendedVideoSubTypeDescription`。`StartupPayload` 通过 `MediaSourceInfo.toJson()` 重序列化，未建模的字段会永久丢失，改字段时两端必须同步。
+- **默认策略（可用性优先）**：`render_contract.cpp::detectDisplayKind()` 识别服务器真实写法 `VideoRange="DolbyVision"` 及 `ExtendedVideo*`；`isPureDolbyVision()` 只在明确证据（Profile 5 / `dvhe.05` / 描述含 "no HDR"）下判为「无 HDR10 兼容层的纯 DV」。**只有纯 DV 且 `doviSoftwareDecode=true` 才 `hwdec=no`**：`DoviProfile81` / "Profile 8.1 (HDR10 compatible)" 这类带基线的 DV、HDR10、SDR 一律沿用 `hardwareDecode`。元数据缺失或含糊时默认硬解，避免把能正常播放的 4K HEVC 推入软解导致缓冲超时。
+- **播放器内开关**：`PlaybackSession.decodeMode` (`"HW"` / `"SW"`) 暴露到控制栏，以**文字**（不只靠颜色）显示当前生效解码器；点击 `toggleDecodeMode()` 经 mpv 可写属性 `hwdec` 即时切换（实测 `hwdec-current` 在 `d3d11va-copy` 与 `no` 之间立即变化，无需 reload；`video-reload` 命令在该版本不可用也无必要）。选择仅作用于本次播放器进程，跨集/版本保留，不回写主壳偏好；`playback-error.hwdec` 记录实际生效值。换集时由 `applyDecodeMode()` 统一重设，也修复了旧版 `hwdec=no` 不复位的问题。
+- **网络容错**：`network-timeout=30` 与 `stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=31`。`reconnect*` 属 FFmpeg **流/协议层**，参考实现的 `demuxer-lavf-o` 会让 mpv 报 `Could not set AVOption reconnect='1'` 并静默忽略；两者均列入 `protectedOptions()` / `_reservedMpvOptions`，外部播放器同步。
 
 ## 6. 主壳侧功能 (不影响本协议)
 

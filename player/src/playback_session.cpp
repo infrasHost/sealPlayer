@@ -60,10 +60,11 @@ QString endFileReasonName(int reason) {
     }
 }
 
-// The effective hardware decoder: buildPlaybackMpvOptions() appends the
-// rendering policy last, so a Dolby Vision stream overrides the user's
+// The content-driven default decoder: buildPlaybackMpvOptions() appends the
+// rendering policy last, so a *pure* Dolby Vision stream overrides the user's
 // hardwareDecode preference with hwdec=no. Reading the same list keeps the
-// diagnostic line honest without duplicating that decision.
+// diagnostic line honest without duplicating that decision. A runtime HW/SW
+// override is layered on top by PlaybackSession::applyDecodeMode().
 QString effectiveHwdec(const QJsonObject& options,
                        const QJsonObject& mediaSource) {
     QString hwdec = QStringLiteral("auto-safe");
@@ -363,6 +364,9 @@ void PlaybackSession::attachPlayer(MpvPlayer* player) {
     m_player = player;
 
     player->applyPlaybackOptions(m_startup.playbackOptions, m_source);
+    // Establish the visible HW/SW state from the content default. This is the
+    // single place that owns the effective hwdec from now on.
+    applyDecodeMode();
     applyAuthHeader();
     player->loadReporterScript(m_reporterScriptPath);
 
@@ -823,9 +827,14 @@ void PlaybackSession::beginItem(const QJsonObject& item,
 
     // The new video may have a different dynamic range (SDR / HDR / Dolby
     // Vision), so the rendering policy is re-applied before it is loaded.
+    // applyRenderOptions() only emits hwdec for pure-DV software decoding;
+    // applyDecodeMode() always sets the effective value, which also fixes the
+    // old sticky hwdec=no when switching from a pure-DV item to an SDR one,
+    // and keeps a user HW/SW choice across episodes/versions.
     if (m_player != nullptr) {
         m_player->applyRenderOptions(m_startup.playbackOptions, m_source);
     }
+    applyDecodeMode();
 
     m_tracks->retarget(itemId, m_sourceId, source);
     m_playlist->setCurrentItem(item);
@@ -893,7 +902,9 @@ PlaybackError PlaybackSession::makePlaybackError() const {
     error.doviSoftwareDecode =
         RenderPreferences::fromOptions(m_startup.playbackOptions)
             .doviSoftwareDecode;
-    error.hwdec = effectiveHwdec(m_startup.playbackOptions, m_source);
+    // Reflect what is actually applied to mpv (including a runtime HW/SW
+    // override), not just the content-driven default.
+    error.hwdec = m_hwdec;
     error.video = videoDiagnostics(m_source);
     error.maxAttempts = kMaxLoadFailures;
     error.elapsedMs = m_loadTimer.isValid() ? m_loadTimer.elapsed() : 0;
@@ -956,6 +967,44 @@ QString PlaybackSession::danmakuFileName() const {
 
 QString PlaybackSession::videoDisplayKind() const {
     return displayKindLabel(detectDisplayKind(m_source));
+}
+
+QString PlaybackSession::defaultHwdec() const {
+    if (m_decodeOverride == DecodeOverride::Software) {
+        return QStringLiteral("no");
+    }
+    if (m_decodeOverride == DecodeOverride::Hardware) {
+        // Ignore the pure-DV software override but keep the user's decoder
+        // choice when it is one of the supported hardware modes.
+        const QString user =
+            m_startup.playbackOptions.value(QStringLiteral("hardwareDecode"))
+                .toString();
+        if (!user.isEmpty() && user != QLatin1String("no")) return user;
+        return QStringLiteral("auto-safe");
+    }
+    return effectiveHwdec(m_startup.playbackOptions, m_source);
+}
+
+QString PlaybackSession::decodeMode() const {
+    return m_hwdec == QLatin1String("no") ? QStringLiteral("SW")
+                                          : QStringLiteral("HW");
+}
+
+void PlaybackSession::applyDecodeMode() {
+    m_hwdec = defaultHwdec();
+    if (m_player != nullptr) {
+        m_player->setHwdec(m_hwdec);
+    }
+    emit decodeModeChanged();
+}
+
+void PlaybackSession::toggleDecodeMode() {
+    // Flip relative to what is on screen, not to the content default: after
+    // one toggle the user always lands on the other decoder.
+    const bool software = decodeMode() == QLatin1String("SW");
+    m_decodeOverride =
+        software ? DecodeOverride::Hardware : DecodeOverride::Software;
+    applyDecodeMode();
 }
 
 } // namespace seal

@@ -117,6 +117,16 @@
 <context>
     <name>ControlBar</name>
     <message>
+        <location filename="../qml/ControlBar.qml" line="303"/>
+        <source>硬解</source>
+        <translation>HW</translation>
+    </message>
+    <message>
+        <location filename="../qml/ControlBar.qml" line="303"/>
+        <source>软解</source>
+        <translation>SW</translation>
+    </message>
+    <message>
         <location filename="../qml/ControlBar.qml" line="168"/>
         <source>上一集</source>
         <translation>Previous episode</translation>

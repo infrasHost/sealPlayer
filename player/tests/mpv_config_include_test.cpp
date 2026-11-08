@@ -151,8 +151,11 @@ void MpvConfigIncludeTest::networkResilienceOptionsApplyBeforeInit() {
     mpv_handle* mpv = createHeadlessCore();
     QVERIFY(mpv);
     QCOMPARE(mpv_set_option_string(mpv, "network-timeout", "30"), 0);
+    // reconnect* belongs to the stream/protocol layer. demuxer-lavf-o is
+    // accepted as an option string too, but mpv logs "Could not set AVOption
+    // reconnect='1'" when the stream is opened and silently ignores it.
     QCOMPARE(mpv_set_option_string(
-                 mpv, "demuxer-lavf-o",
+                 mpv, "stream-lavf-o",
                  "reconnect=1,reconnect_streamed=1,"
                  "reconnect_on_network_error=1,reconnect_delay_max=31"),
              0);

@@ -237,7 +237,7 @@
   "hdrPassthroughAuto": "自动",
   "on": "开启",
   "doviSoftwareDecode": "杜比视界软解修正颜色",
-  "doviSoftwareDecodeDescription": "开启后配合软解可修正杜比视界颜色",
+  "doviSoftwareDecodeDescription": "无 HDR10 兼容层的纯杜比视界片源优先软解修正颜色；其余保持硬解，可在播放器内切换 HW/SW",
   "startFullscreen": "默认全屏播放",
   "hideShellDuringPlayback": "播放时隐藏主界面",
   "languageAndTracks": "语言与轨道",

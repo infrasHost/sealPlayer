@@ -705,7 +705,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get doviSoftwareDecode => '杜比视界软解修正颜色';
 
   @override
-  String get doviSoftwareDecodeDescription => '开启后配合软解可修正杜比视界颜色';
+  String get doviSoftwareDecodeDescription =>
+      '无 HDR10 兼容层的纯杜比视界片源优先软解修正颜色；其余保持硬解，可在播放器内切换 HW/SW';
 
   @override
   String get startFullscreen => '默认全屏播放';

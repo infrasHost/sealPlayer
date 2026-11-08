@@ -74,6 +74,7 @@ const QSet<QString>& protectedOptions() {
         QStringLiteral("http-proxy"),
         QStringLiteral("tls-verify"),
         QStringLiteral("network-timeout"),
+        QStringLiteral("stream-lavf-o"),
         QStringLiteral("demuxer-lavf-o"),
         QStringLiteral("user-agent"),
         QStringLiteral("http-header-fields"),
@@ -155,11 +156,13 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
     appendOption(out, QStringLiteral("keep-open"), QStringLiteral("yes"));
 
     // Network resilience, mirroring the reference player's pre-initialize
-    // options (FUN_1401a86b0.c:87-98). Without a timeout and FFmpeg-level
-    // reconnect, a stalled HTTP original-file stream leaves mpv in
-    // paused-for-cache forever instead of recovering.
+    // options (FUN_1401a86b0.c:87-98). reconnect* are FFmpeg *stream*
+    // (AVIO/protocol) options, not demuxer options: the reference used
+    // demuxer-lavf-o and mpv logged "Could not set AVOption reconnect='1'",
+    // so those values never took effect. stream-lavf-o is the correct layer
+    // (verified against the bundled libmpv: no AVOption error on open).
     appendOption(out, QStringLiteral("network-timeout"), QStringLiteral("30"));
-    appendOption(out, QStringLiteral("demuxer-lavf-o"),
+    appendOption(out, QStringLiteral("stream-lavf-o"),
                  QStringLiteral("reconnect=1,reconnect_streamed=1,"
                                 "reconnect_on_network_error=1,"
                                 "reconnect_delay_max=31"));
@@ -214,11 +217,13 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
     }
 
     // Rendering policy (HDR / Dolby Vision). It comes after the generic
-    // presets because a Dolby Vision stream overrides the hardware decoder
-    // (software decoding keeps the RPU metadata and fixes the colors).
+    // presets because a *pure* Dolby Vision stream (no HDR10 base layer)
+    // overrides the hardware decoder: software decoding keeps the RPU
+    // metadata and fixes the colors. DV with an HDR10-compatible base layer
+    // keeps the user's hardwareDecode setting.
     for (const MpvOption& option :
          buildRenderMpvOptions(RenderPreferences::fromOptions(options),
-                               detectDisplayKind(mediaSource))) {
+                               detectDisplayKind(mediaSource), mediaSource)) {
         appendOption(out, option.name, option.value);
     }
 
@@ -628,7 +633,8 @@ QJsonObject videoDiagnostics(const QJsonObject& mediaSource) {
         "Height",        "BitDepth",      "Bitrate",      "AverageFrameRate",
         "VideoRange",    "VideoType",     "DvProfile",    "DvVersion",
         "ColorTransfer", "ColorPrimaries", "ColorSpace",  "PixelFormat",
-        "CodecTag",
+        "CodecTag",      "ExtendedVideoType", "ExtendedVideoSubType",
+        "ExtendedVideoSubTypeDescription",
     };
     QJsonObject out;
     QJsonArray present;

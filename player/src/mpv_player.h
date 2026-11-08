@@ -121,6 +121,14 @@ public:
         setProperty(name, value);
     }
 
+    /// Runtime hardware/software decoder switch. `hwdec` is a writable mpv
+    /// property: with the bundled libmpv, setting it while a file plays
+    /// changes `hwdec-current` immediately (d3d11va-copy <-> no) without a
+    /// reload, so the control-bar toggle takes effect on the spot.
+    void setHwdec(const QString& value) {
+        setProperty(QStringLiteral("hwdec"), QVariant(value));
+    }
+
     // --- property getters ---------------------------------------------------
 
     double duration() const { return m_duration; }
