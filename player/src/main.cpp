@@ -109,12 +109,6 @@ int fail(const QString& reason) {
     return 2;
 }
 
-// Absolute path to the reporter.lua copied next to the executable at build time.
-QString reporterScriptPath() {
-    return QDir(QCoreApplication::applicationDirPath())
-        .filePath(QStringLiteral("scripts/reporter.lua"));
-}
-
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -210,10 +204,14 @@ int main(int argc, char* argv[]) {
     }
 
     // --- build the playback session (resolves the stream URL) ---------------
-    auto* session = new PlaybackSession(startup, reporterScriptPath(), &app);
+    auto* session = new PlaybackSession(startup, &app);
     if (!session->isValid()) {
         return fail(session->errorMessage());
     }
+    // The QML-created MpvPlayer must use the very same single stdout writer,
+    // including for property-change events mpv queues during construction.
+    // Install it before the QML engine instantiates Main.qml.
+    MpvPlayer::setPendingShellReporter(session->reporter());
     if (!parser.value(danmakuFileOpt).isEmpty()) {
         session->setDanmakuFile(parser.value(danmakuFileOpt));
     }

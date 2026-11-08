@@ -18,7 +18,6 @@ import '../emby/models/device_profile.dart';
 import '../emby/models/enums.dart';
 import '../emby/models/media_source_info.dart';
 import '../emby/models/playback_info.dart';
-import 'external_player.dart';
 import 'player_events.dart';
 import 'player_launcher.dart';
 import 'playback_reporter.dart';
@@ -79,15 +78,10 @@ class PlaybackService {
     this.cacheDirectory,
     this.serverRoutes,
     this.activeRouteId,
-    this.externalPreferences,
-    ExternalPlayerLauncher? externalLauncher,
-    SystemProxy systemProxy = const SystemProxy(),
     this.beforeLaunch,
     this.afterExit,
   })  : _client = client,
-        _launcher = launcher,
-        _externalLauncher = externalLauncher ?? ExternalPlayerLauncher(),
-        _systemProxy = systemProxy;
+        _launcher = launcher;
 
   EmbyClient _client;
   final PlayerLauncher _launcher;
@@ -132,10 +126,6 @@ class PlaybackService {
   final List<Map<String, dynamic>> Function()? serverRoutes;
   final String Function()? activeRouteId;
 
-  /// External mpv configuration (path, proxy switch).
-  final ExternalPlayerPreferences Function()? externalPreferences;
-  final ExternalPlayerLauncher _externalLauncher;
-  final SystemProxy _systemProxy;
   final Future<void> Function()? beforeLaunch;
   final Future<void> Function()? afterExit;
 
@@ -354,97 +344,6 @@ class PlaybackService {
     );
   }
 
-  /// Play through a user-installed mpv instead of the built-in player
-  /// (reference: 使用外部 mpv 播放). Emby sees the same session lifecycle:
-  /// PlaybackInfo → start / progress / stopped reports, driven by the same
-  /// reporter.lua injected with `--script=`.
-  Future<PlaybackResult> playExternal(
-    PreparedPlayback prepared, {
-    required PlaybackSelection selection,
-    ExternalPlayerKind kind = ExternalPlayerKind.mpv,
-    int? startTicks,
-  }) async {
-    if (_current != null) {
-      throw StateError('a playback session is already running');
-    }
-    final external =
-        externalPreferences?.call() ?? const ExternalPlayerPreferences();
-    final resumeTicks =
-        startTicks ?? prepared.item.userData?.playbackPositionTicks ?? 0;
-    final (info, source) = await _resolvePlayback(
-      prepared,
-      selection: selection,
-      resumeTicks: resumeTicks,
-    );
-    final item = prepared.item;
-    final url = _streamUrl(
-      item.id,
-      source,
-      info.playSessionId,
-      liveChannel: item.type == 'TvChannel',
-    );
-    _preparedItem = item;
-    _playingItemId = item.id;
-    final plan = planExternalTracks(source, selection);
-    final externalSubtitle = plan.externalSubtitle;
-    final script = await _externalLauncher.ensureReporterScript();
-    // The app-level proxy wins; otherwise forward the system proxy when the
-    // user asked for it.
-    final appProxy = networkPreferences?.call().httpProxy.trim() ?? '';
-    final proxy = appProxy.isNotEmpty
-        ? appProxy
-        : external.mpvUseSystemProxy
-            ? await _systemProxy.resolve()
-            : null;
-    final arguments = buildMpvArguments(
-      url: url,
-      title: item.displayTitle,
-      startSeconds: resumeTicks / 10000000.0,
-      audioId: plan.audioId,
-      subtitleId: plan.subtitleId,
-      subtitleFiles: [
-        if (externalSubtitle != null)
-          _client.buildSubtitleUrl(item.id, source.id, externalSubtitle),
-      ],
-      proxy: proxy,
-      scriptPath: script.path,
-    );
-
-    await beforeLaunch?.call();
-    PlayerProcess process;
-    try {
-      process = await _externalLauncher.launch(ExternalLaunchSpec(
-        kind: kind,
-        executable: ExternalPlayerLauncher.resolveExecutable(
-          kind,
-          external.mpvPath,
-        ),
-        arguments: arguments,
-        tempFiles: [script],
-      ));
-    } catch (_) {
-      await afterExit?.call();
-      rethrow;
-    }
-    _current = process;
-    _reporter = _makeReporter(
-      itemId: item.id,
-      mediaSourceId: source.id,
-      playSessionId: info.playSessionId ?? '',
-      playMethod: source.preferredPlayMethod,
-      runTimeTicks: source.runTimeTicks ?? item.runTimeTicks,
-      audioStreamIndex:
-          selection.audioStreamIndex ?? source.defaultAudioStreamIndex,
-      subtitleStreamIndex:
-          selection.subtitleStreamIndex ?? source.defaultSubtitleStreamIndex,
-    );
-    return _runSession(
-      process,
-      events: parsePlayerEvents(process.stdoutLines),
-      exitCode: process.exitCode,
-    );
-  }
-
   /// PlaybackInfo for the chosen version, returning the response and the
   /// selected source (falling back to the first one).
   Future<(PlaybackInfoResponse, MediaSourceInfo)> _resolvePlayback(
@@ -496,56 +395,6 @@ class PlaybackService {
         errorCode: info.errorCode,
       ),
       source,
-    );
-  }
-
-  /// Never transcode; when the server does not grant a direct stream the
-  /// client forces Static=true and pulls the original file for mpv to play.
-  /// Live TV keeps its own isolated branch (it may transcode), so this
-  /// fallback is limited to non-live items.
-  String _streamUrl(
-    String itemId,
-    MediaSourceInfo source,
-    String? playSessionId, {
-    bool liveChannel = false,
-  }) {
-    if (!liveChannel &&
-        !source.supportsDirectPlay &&
-        !source.supportsDirectStream) {
-      return _client.buildStreamUrl(
-        itemId,
-        source,
-        staticStream: true,
-        playSessionId: playSessionId,
-        preferDirectLink: false,
-        forceStatic: true,
-      );
-    }
-    if (liveChannel) {
-      // The direct link of a channel is only used when the user asked for it.
-      if (_prefs.tvChannelDirectLinkPlay) {
-        final direct = source.directStreamUrl;
-        if (direct != null && direct.isNotEmpty) {
-          return _client.buildStreamUrl(
-            itemId,
-            source,
-            staticStream: false,
-            playSessionId: playSessionId,
-          );
-        }
-      }
-      return _client.buildLiveChannelStreamUrl(
-        itemId,
-        source,
-        playSessionId: playSessionId,
-      );
-    }
-    return _client.buildStreamUrl(
-      itemId,
-      source,
-      staticStream: source.supportsDirectPlay,
-      playSessionId: playSessionId,
-      preferDirectLink: _prefs.strmDirectLinkPlay,
     );
   }
 
@@ -609,10 +458,10 @@ class PlaybackService {
     );
     // Never pause() this subscription: it is backed by the child's stdout OS
     // pipe. Pausing stops draining that pipe, and once the pipe buffer fills,
-    // the player's fwrite/fflush(stdout) blocks - on the GUI thread for C++
-    // business events and on mpv's thread for reporter.lua. The visible result
-    // is a frozen window stuck on "buffering" while an Emby report is in
-    // flight. Keep dispatch sequential (an item-changed swap must finish before
+    // the player's single ShellReporter (GUI thread) blocks in
+    // fwrite/fflush(stdout). The visible result is a frozen window stuck on
+    // "buffering" while an Emby report is in flight. Keep dispatch sequential
+    // (an item-changed swap must finish before
     // following events reach the new reporter), but serialise through an
     // in-memory queue so the pipe is always read.
     final pendingEvents = Queue<PlayerEvent>();

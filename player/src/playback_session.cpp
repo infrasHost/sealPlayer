@@ -50,14 +50,12 @@ constexpr int kLoadWatchdogMs = 15000;
 // raw number in the text when it is outside the mapped set: the diagnostic log
 // must never silently relabel an unknown reason.
 QString endFileReasonName(int reason) {
-    switch (reason) {
-    case 0: return QStringLiteral("eof");
-    case 1: return QStringLiteral("stop");
-    case 2: return QStringLiteral("quit");
-    case 4: return QStringLiteral("error");
-    case 5: return QStringLiteral("redirect");
-    default: return QStringLiteral("code:") + QString::number(reason);
-    }
+    // mpv_end_file_reason: EOF=0, STOP=2, QUIT=3, ERROR=4, REDIRECT=5.
+    // endFileReasonString() is the authoritative mapping shared with the
+    // stdout protocol; keep the raw number for anything mpv adds later.
+    const QString name = endFileReasonString(reason);
+    if (name != QLatin1String("unknown")) return name;
+    return QStringLiteral("code:") + QString::number(reason);
 }
 
 // The content-driven default decoder: buildPlaybackMpvOptions() appends the
@@ -87,11 +85,10 @@ QJsonObject findEpisode(const QJsonArray& episodes, const QString& itemId) {
 
 } // namespace
 
-PlaybackSession::PlaybackSession(StartupData startup, QString reporterScriptPath,
-                                 QObject* parent)
+PlaybackSession::PlaybackSession(StartupData startup, QObject* parent)
     : QObject(parent),
       m_startup(std::move(startup)),
-      m_reporterScriptPath(std::move(reporterScriptPath)),
+      m_reporter(std::make_unique<ShellReporter>()),
       m_stream(m_startup.config.embyServerUrl, m_startup.config.accessToken,
                m_startup.config.deviceId) {
     m_startSeconds =
@@ -223,17 +220,7 @@ QVariantMap PlaybackSession::windowGeometry() const {
 void PlaybackSession::reportWindow(int x, int y, int width, int height,
                                    bool maximized) {
     if (width <= 0 || height <= 0) return;
-    const QJsonObject event{
-        {QStringLiteral("event"), QStringLiteral("window-changed")},
-        {QStringLiteral("x"), x},
-        {QStringLiteral("y"), y},
-        {QStringLiteral("width"), width},
-        {QStringLiteral("height"), height},
-        {QStringLiteral("maximized"), maximized},
-    };
-    writeStdoutLine(QByteArrayLiteral("HILLS_MPV_EVENT:") +
-                    QJsonDocument(event).toJson(QJsonDocument::Compact) +
-                    '\n');
+    m_reporter->reportWindowChanged(x, y, width, height, maximized);
 }
 
 QVariantList PlaybackSession::sources() const {
@@ -368,7 +355,8 @@ void PlaybackSession::attachPlayer(MpvPlayer* player) {
     // single place that owns the effective hwdec from now on.
     applyDecodeMode();
     applyAuthHeader();
-    player->loadReporterScript(m_reporterScriptPath);
+    // No script injection: MpvPlayer forwards its event queue to the same
+    // ShellReporter this session owns (installed by main() before QML loads).
 
     m_tracks = new TrackController(player, m_stream, m_startup.itemId(),
                                    m_sourceId, this);
@@ -380,11 +368,11 @@ void PlaybackSession::attachPlayer(MpvPlayer* player) {
             .toString());
     QObject::connect(m_subtitleStyle, &SubtitleStyleController::saveRequested,
                      this, [this](const QJsonObject& options) {
-                         writeStdoutLine(settingsChangedEventLine(options));
+                         m_reporter->reportSettingsChanged(options);
                      });
 
     auto emitTrackEvent = [this](const QString& eventName, int embyIndex) {
-        writeStdoutLine(trackEventLine(eventName, embyIndex));
+        m_reporter->reportTrack(eventName, embyIndex);
     };
     QObject::connect(
         m_tracks, &TrackController::audioTrackChanged, this,
@@ -473,8 +461,8 @@ void PlaybackSession::attachPlayer(MpvPlayer* player) {
     QObject::connect(volumeTimer, &QTimer::timeout, this, [this, player]() {
         if (player->volume() == m_lastReportedVolume) return;
         m_lastReportedVolume = player->volume();
-        writeStdoutLine(settingsChangedEventLine(
-            QJsonObject{{QStringLiteral("volume"), m_lastReportedVolume}}));
+        m_reporter->reportSettingsChanged(
+            QJsonObject{{QStringLiteral("volume"), m_lastReportedVolume}});
     });
     QObject::connect(player, &MpvPlayer::volumeChanged, volumeTimer,
                      qOverload<>(&QTimer::start));
@@ -783,7 +771,7 @@ void PlaybackSession::negotiate(const QJsonObject& item,
                                              320, 180);
                     });
                 emit routeChanged();
-                writeStdoutLine(routeChangedEventLine(routeId, routeUrl));
+                m_reporter->reportRouteChanged(routeId, routeUrl);
             }
             beginItem(item, source,
                       result.object.value(QStringLiteral("PlaySessionId"))
@@ -854,7 +842,7 @@ void PlaybackSession::beginItem(const QJsonObject& item,
                 .toDouble(0.0));
         change.audioStreamIndex = selection.audioStreamIndex;
         change.subtitleStreamIndex = selection.subtitleStreamIndex;
-        writeStdoutLine(itemChangedEventLine(change));
+        m_reporter->reportItemChanged(change);
     }
     applyAuthHeader();
     m_loadTimer.restart();
@@ -886,11 +874,6 @@ void PlaybackSession::setLastError(const QString& error) {
     emit lastErrorChanged();
 }
 
-void PlaybackSession::writeStdoutLine(const QByteArray& line) {
-    fwrite(line.constData(), 1, static_cast<size_t>(line.size()), stdout);
-    fflush(stdout);
-}
-
 PlaybackError PlaybackSession::makePlaybackError() const {
     PlaybackError error;
     error.url = m_url;
@@ -919,7 +902,7 @@ void PlaybackSession::emitPlaybackError(const PlaybackError& error) {
     PlaybackError safe = error;
     safe.url = redactUrl(safe.url);
     safe.message = redactUrl(safe.message);
-    writeStdoutLine(playbackErrorEventLine(safe));
+    m_reporter->reportPlaybackError(safe);
 }
 
 void PlaybackSession::armLoadWatchdog() {

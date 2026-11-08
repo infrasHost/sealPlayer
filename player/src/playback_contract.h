@@ -111,6 +111,12 @@ struct InitialTrackSelection {
 InitialTrackSelection initialTrackSelection(const QJsonObject& mediaSource,
                                             const QJsonObject& options);
 
+/// Single definition of the stdout line envelope: every writer goes through
+/// this so the `HILLS_MPV_EVENT:` prefix, compact JSON and trailing newline
+/// cannot drift apart. Kept pure (no IO) so the contract tests can lock its
+/// bytes.
+QByteArray wrapEvent(const QJsonObject& event);
+
 /// Encodes one runtime track-change event using the stdout line protocol.
 QByteArray trackEventLine(const QString& eventName, int embyIndex);
 
@@ -134,6 +140,99 @@ QByteArray settingsChangedEventLine(const QJsonObject& settings);
 /// `route-changed` line: the player now talks to server route [routeId] at
 /// [url]; the shell follows so browsing uses the same address.
 QByteArray routeChangedEventLine(const QString& routeId, const QString& url);
+
+// --- raw mpv lifecycle events ------------------------------------------------
+// These were emitted by the retired Lua reporter until the ShellReporter
+// consolidation (docs/protocol.md §3). The encoders are pure: mpv handles,
+// event structs and mpv_error_string stay in MpvPlayer, which links libmpv;
+// the contract test target deliberately does not.
+//
+// Field names, types and omission rules must match the Lua behaviour exactly:
+// utils.format_json omits nil values, so `hasEntryId == false` and an empty
+// `errorString` mean "do not insert the key" rather than "write -1 / null".
+
+struct StartFileEvent {
+    bool hasEntryId = false;
+    qint64 entryId = 0;
+    int playlistPos = -1;
+};
+QByteArray startFileEventLine(const StartFileEvent& event);
+
+struct FileLoadedEvent {
+    int playlistPos = -1;
+    double timePos = 0.0;
+    QString mediaTitle;
+    QString path;
+};
+QByteArray fileLoadedEventLine(const FileLoadedEvent& event);
+
+struct SeekEvent {
+    int playlistPos = -1;
+    double timePos = 0.0;
+};
+QByteArray seekEventLine(const SeekEvent& event);
+
+struct EndFileEvent {
+    bool hasEntryId = false;
+    qint64 entryId = 0;
+    int playlistPos = -1;
+    /// mpv_end_file_reason value; mapped by endFileReasonString() below.
+    int reasonCode = 0;
+    /// Already human-readable (mpv_error_string in MpvPlayer). Empty = omit.
+    QString errorString;
+    double timePos = 0.0;
+};
+QByteArray endFileEventLine(const EndFileEvent& event);
+
+struct TimePosEvent {
+    int playlistPos = -1;
+    double timePos = 0.0;
+};
+QByteArray timePosEventLine(const TimePosEvent& event);
+
+struct PauseEvent {
+    int playlistPos = -1;
+    bool paused = false;
+};
+QByteArray pauseEventLine(const PauseEvent& event);
+
+struct SpeedEvent {
+    int playlistPos = -1;
+    double speed = 1.0;
+};
+QByteArray speedEventLine(const SpeedEvent& event);
+
+/// `window-changed` was hand-built inline in PlaybackSession::reportWindow;
+/// this is the shared encoder. The width/height guard stays with the caller.
+QByteArray windowChangedEventLine(int x, int y, int width, int height,
+                                  bool maximized);
+
+/// mpv_end_file_reason (int enum) -> the string the shell expects
+/// (`eof` / `stop` / `quit` / `error` / `redirect`). player_events.dart uses
+/// _asString and playback_reporter.dart compares it to "error", so writing
+/// the numeric code would silently disable failed-stop reporting.
+QString endFileReasonString(int mpvReasonCode);
+
+/// Snapshot of the two mpv playlist position properties. `has*` distinguishes
+/// "property unavailable" from a real value: the retired Lua reporter's
+/// mp.get_property_number(name, default) only falls back on the former.
+struct PlaylistPositions {
+    bool hasPlaylistPos = false;
+    qint64 playlistPos = -1;
+    bool hasPlayingPos = false;
+    qint64 playingPos = -1;
+};
+
+/// B group (file-loaded / seek / time-pos / pause / speed): `playlist-pos`
+/// wins when it is a valid (>= 0) index, otherwise `playlist-playing-pos`,
+/// otherwise -1. This is the retired Lua reporter's read_playlist_pos().
+int playlistPosForEvent(const PlaylistPositions& positions);
+
+/// A group (start-file / end-file): `playlist-playing-pos` wins whenever the
+/// property exists (even when its value is -1), otherwise the B-group result.
+/// This is `mp.get_property_number("playlist-playing-pos",
+/// read_playlist_pos())` in the retired Lua reporter.
+int playlistPosForBoundary(const PlaylistPositions& positions);
 
 // --- diagnostics (docs/protocol.md §3.3) ------------------------------------
 

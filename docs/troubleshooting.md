@@ -24,7 +24,7 @@
 | **D. 交错 mp4 的 HTTP seek 风暴**（已定位并修复） | `code="buffer_timeout"` + `duration` 已知但 `time_pos=0` + `paused-for-cache` 持续；mpv 全量日志里大量 `stream level seek from A to B` 在两个相距数 MiB 的位置来回跳，结尾 `AVIOContext: ... N seeks`（N 达数十次而只读取十几 MiB） | 见下方「已知根因：交错 mp4」；播放器已默认设 `stream-buffer-size=32MiB`（见 `docs/protocol.md §5.1`），正常无需用户操作 |
 | **A. 纯 DV 默认软解** | `display_kind="Dolby Vision"` + `dovi_software_decode=true` + `hwdec="no"`，且 `video.fields_present` 含 `DvProfile` / `ExtendedVideoSubType`（Profile 5 等无 HDR10 兼容层）+ `code="load_timeout"` / `"buffer_timeout"` | 直接在播放器控制栏点 HW/SW 切到 HW 再播；能播即证实。带 HDR10 兼容层的 DV 默认硬解，不会走这条 |
 | **B. 直连形态 / 权限** | `static=true` + mpv 警告 `HTTP error 403` / `404` / `Failed to open`；`url_path` 为 `stream.` 或 `stream.mp4` 但 `container=mkv\|ts\|iso`；`play_method=DirectStream`、`url_host` 不是 Emby 主机；Emby 媒体信息里 `RequiresOpening=true` 或为 ISO / BDMV 原盘 | 检查账号「允许媒体下载 / 原始文件访问」权限、原始文件是否在线、是否原盘或多部分；把 `url` 里的 `***` 换回真实令牌后用 `curl -I` 看状态码 |
-| **C. 解码 / 容器能力** | `format not recognized` / `moov atom not found` / `Invalid data` / `Unsupported codec`；`attempt=1..5` + `code="end_file_error"`，最后 `code="load_failed_giveup"` + `mpv_error` | 用外部 mpv 打开同一 URL 复现；记录视频/音频编码组合（HEVC DV Profile 7、TrueHD、DTS-HD、PGS、ISO/BDMV） |
+| **C. 解码 / 容器能力** | `format not recognized` / `moov atom not found` / `Invalid data` / `Unsupported codec`；`attempt=1..5` + `code="end_file_error"`，最后 `code="load_failed_giveup"` + `mpv_error` | 换一个播放器打开同一 URL 复现；记录视频/音频编码组合（HEVC DV Profile 7、TrueHD、DTS-HD、PGS、ISO/BDMV） |
 
 ### 解码默认口径（2026-11-08 起）
 
@@ -44,7 +44,7 @@
 
 另经只读 HTTP 探测排除：五种 URL 形态（裸 `DirectStreamUrl`、`/emby` 前缀、官方 `Static=true` 端点及其 `/emby` 变体）带/不带 `X-Emby-Token` 全部 `206 Partial Content` + `Accept-Ranges: bytes`，12 MiB 大块 0.8–1.1 s 读完；该 mp4 是 faststart（头部 `ftyp` + `moov`）。**服务端、Range、鉴权、带宽、容器、URL 形状均无关**。第三方播放器用与失败日志逐字相同的 URL 正常硬解播放，也印证了这一点。因此前两轮针对 URL 的改动（补 `/emby`、改走 `Static=true`）已全部回退。
 
-**修复**：`stream-buffer-size=32MiB`（`player/src/playback_contract.cpp::buildPlaybackMpvOptions()`），列入 `protectedOptions()` / `_reservedMpvOptions`，外部播放器同样带该参数。A/B 结果：seek 从 86 次降到 8 次、读取 53 MiB、首帧 3.0–3.6 s；`8MiB` 不足以覆盖交错区间（仍卡死），`16/64MiB` 亦有效；拖进度条到 1200 s 正常，**保持可 seek**（不同于 `stream-lavf-o=seekable=0` 那种会废掉进度条的做法）。mkv 对照无回归。
+**修复**：`stream-buffer-size=32MiB`（`player/src/playback_contract.cpp::buildPlaybackMpvOptions()`），列入 `protectedOptions()` / `_reservedMpvOptions`。A/B 结果：seek 从 86 次降到 8 次、读取 53 MiB、首帧 3.0–3.6 s；`8MiB` 不足以覆盖交错区间（仍卡死），`16/64MiB` 亦有效；拖进度条到 1200 s 正常，**保持可 seek**（不同于 `stream-lavf-o=seekable=0` 那种会废掉进度条的做法）。mkv 对照无回归。
 
 > 已修复（与 68285 故障无关）：`demuxer-lavf-o=reconnect=...` 曾在 mpv 日志里报 `Could not set AVOption reconnect='1'`——`reconnect*` 是 FFmpeg **流/协议层**选项，放在 demuxer 层不会生效（反编译出的参考播放器也这么写）。现改为 `stream-lavf-o`，实测打开同一媒体时不再报该错，见 `docs/protocol.md §5.2`。
 

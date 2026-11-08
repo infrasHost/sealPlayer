@@ -9,6 +9,7 @@
 
 #include "playback_contract.h"
 #include "render_contract.h"
+#include "shell_reporter.h"
 
 #include <QMetaObject>
 #include <QOpenGLContext>
@@ -143,13 +144,25 @@ namespace {
 // initializes, so it is handed over before the player object is created.
 QString g_pendingConfigFile;
 
+// The single stdout writer, installed by main() before the QML engine creates
+// this item. mpv queues property-change events during construction, so the
+// reporter must already be present when observeProperties() runs — attaching
+// it later from PlaybackSession::attachPlayer() would drop the initial
+// pause/speed notifications that the retired Lua reporter used to emit.
+ShellReporter* g_pendingShellReporter = nullptr;
+
 } // namespace
 
 void MpvPlayer::setPendingConfigFile(const QString& path) {
     g_pendingConfigFile = path;
 }
 
+void MpvPlayer::setPendingShellReporter(ShellReporter* reporter) {
+    g_pendingShellReporter = reporter;
+}
+
 MpvPlayer::MpvPlayer(QQuickItem* parent) : QQuickFramebufferObject(parent) {
+    m_reporter = g_pendingShellReporter;
     // QQuickWindow::setPersistentGraphics/SceneGraph are GUI-thread-only and
     // must be set before the window first renders. createRenderer() runs on
     // the scene-graph render thread and must never touch the window, so set
@@ -173,8 +186,8 @@ MpvPlayer::MpvPlayer(QQuickItem* parent) : QQuickFramebufferObject(parent) {
     mpv_set_option_string(m_mpv, "vo", "libmpv");
 
     // Opt-in native diagnostics for package smoke tests and support logs.
-    // Keep normal launches quiet: reporter.lua owns the stdout protocol, while
-    // mpv diagnostics go to stderr only when SEALPLAYER_MPV_LOG is set.
+    // Keep normal launches quiet: ShellReporter owns the stdout protocol,
+    // while mpv diagnostics go to stderr only when SEALPLAYER_MPV_LOG is set.
     const QByteArray requestedLogLevel = qgetenv("SEALPLAYER_MPV_LOG");
     if (!requestedLogLevel.isEmpty()) {
         mpv_request_log_messages(m_mpv, requestedLogLevel.constData());
@@ -292,11 +305,6 @@ void MpvPlayer::applyRenderOptions(const QJsonObject& options,
                                detectDisplayKind(mediaSource), mediaSource)) {
         setOption(option.name, option.value);
     }
-}
-
-void MpvPlayer::loadReporterScript(const QString& scriptPath) {
-    // `load-script` injects the lua that emits HILLS_MPV_EVENT: lines.
-    command(QVariantList{QStringLiteral("load-script"), scriptPath});
 }
 
 void MpvPlayer::setHttpHeaderFields(const QString& headerFields) {
@@ -470,6 +478,45 @@ void MpvPlayer::onMpvEvents() {
     }
 }
 
+// --- raw event payload helpers (docs/protocol.md §3.2) ----------------------
+
+PlaylistPositions MpvPlayer::readPlaylistPositions() const {
+    PlaylistPositions out;
+    if (m_mpv == nullptr) return out;
+    qint64 value = -1;
+    if (mpv_get_property(m_mpv, "playlist-pos", MPV_FORMAT_INT64, &value) >= 0) {
+        out.hasPlaylistPos = true;
+        out.playlistPos = value;
+    }
+    value = -1;
+    if (mpv_get_property(m_mpv, "playlist-playing-pos", MPV_FORMAT_INT64,
+                         &value) >= 0) {
+        out.hasPlayingPos = true;
+        out.playingPos = value;
+    }
+    return out;
+}
+
+double MpvPlayer::timePosOrZero() const {
+    if (m_mpv == nullptr) return 0.0;
+    double value = 0.0;
+    return mpv_get_property(m_mpv, "time-pos", MPV_FORMAT_DOUBLE, &value) >= 0
+               ? value
+               : 0.0;
+}
+
+QString MpvPlayer::stringPropertyOrEmpty(const char* name) const {
+    if (m_mpv == nullptr) return {};
+    char* value = nullptr;
+    if (mpv_get_property(m_mpv, name, MPV_FORMAT_STRING, &value) < 0 ||
+        value == nullptr) {
+        return {};
+    }
+    const QString result = QString::fromUtf8(value);
+    mpv_free(value);
+    return result;
+}
+
 void MpvPlayer::handleMpvEvent(void* ev) {
     auto* event = static_cast<mpv_event*>(ev);
     switch (event->event_id) {
@@ -482,12 +529,38 @@ void MpvPlayer::handleMpvEvent(void* ev) {
         }
         break;
     }
+    // start-file and seek are enabled by default (mpv/client.h:
+    // mpv_request_event — "all events are enabled by default, except TICK").
+    case MPV_EVENT_START_FILE: {
+        auto* start = static_cast<mpv_event_start_file*>(event->data);
+        StartFileEvent data;
+        data.hasEntryId = start != nullptr && start->playlist_entry_id >= 0;
+        if (start != nullptr) data.entryId = start->playlist_entry_id;
+        data.playlistPos = playlistPosForBoundary(readPlaylistPositions());
+        if (m_reporter != nullptr) m_reporter->reportStartFile(data);
+        break;
+    }
+    case MPV_EVENT_SEEK: {
+        SeekEvent data;
+        data.playlistPos = playlistPosForEvent(readPlaylistPositions());
+        data.timePos = timePosOrZero();
+        if (m_reporter != nullptr) m_reporter->reportSeek(data);
+        break;
+    }
     case MPV_EVENT_FILE_LOADED:
         if (m_loading) {
             m_loading = false;
             emit loadingChanged();
         }
         emit fileLoaded();
+        {
+            FileLoadedEvent data;
+            data.playlistPos = playlistPosForEvent(readPlaylistPositions());
+            data.timePos = timePosOrZero();
+            data.mediaTitle = stringPropertyOrEmpty("media-title");
+            data.path = stringPropertyOrEmpty("path");
+            if (m_reporter != nullptr) m_reporter->reportFileLoaded(data);
+        }
         break;
     case MPV_EVENT_END_FILE: {
         // A file that failed to open never emits FILE_LOADED. Without this
@@ -500,6 +573,21 @@ void MpvPlayer::handleMpvEvent(void* ev) {
             emit loadingChanged();
         }
         auto* end = static_cast<mpv_event_end_file*>(event->data);
+        if (m_reporter != nullptr) {
+            EndFileEvent data;
+            data.hasEntryId = end != nullptr && end->playlist_entry_id >= 0;
+            if (end != nullptr) {
+                data.entryId = end->playlist_entry_id;
+                data.reasonCode = static_cast<int>(end->reason);
+                if (end->error != 0) {
+                    data.errorString =
+                        QString::fromUtf8(mpv_error_string(end->error));
+                }
+            }
+            data.playlistPos = playlistPosForBoundary(readPlaylistPositions());
+            data.timePos = timePosOrZero();
+            m_reporter->reportEndFile(data);
+        }
         emit endReached(end != nullptr ? static_cast<int>(end->reason) : -1,
                         end != nullptr ? end->error : 0);
         break;
@@ -512,12 +600,26 @@ void MpvPlayer::handleMpvEvent(void* ev) {
             if (name == QLatin1String("time-pos")) {
                 m_position = value;
                 emit positionChanged();
+                if (m_reporter != nullptr) {
+                    TimePosEvent data;
+                    data.playlistPos =
+                        playlistPosForEvent(readPlaylistPositions());
+                    data.timePos = value;
+                    m_reporter->reportTimePos(data);
+                }
             } else if (name == QLatin1String("duration")) {
                 m_duration = value;
                 emit durationChanged();
             } else if (name == QLatin1String("speed")) {
                 m_speed = value;
                 emit speedChanged();
+                if (m_reporter != nullptr) {
+                    SpeedEvent data;
+                    data.playlistPos =
+                        playlistPosForEvent(readPlaylistPositions());
+                    data.speed = value;
+                    m_reporter->reportSpeed(data);
+                }
             } else if (name == QLatin1String("demuxer-cache-time")) {
                 if (m_bufferPos != value) {
                     m_bufferPos = value;
@@ -529,6 +631,13 @@ void MpvPlayer::handleMpvEvent(void* ev) {
             if (name == QLatin1String("pause")) {
                 m_paused = value;
                 emit pausedChanged();
+                if (m_reporter != nullptr) {
+                    PauseEvent data;
+                    data.playlistPos =
+                        playlistPosForEvent(readPlaylistPositions());
+                    data.paused = value;
+                    m_reporter->reportPause(data);
+                }
             } else if (name == QLatin1String("mute")) {
                 m_muted = value;
                 emit mutedChanged();

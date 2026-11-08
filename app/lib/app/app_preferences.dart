@@ -55,7 +55,6 @@ class AppPreferences {
     this.imageCacheDays = 30,
     this.player = const PlayerPreferences(),
     this.network = const NetworkPreferences(),
-    this.externalPlayers = const ExternalPlayerPreferences(),
     this.trakt = const TraktPreferences(),
     this.backupSettings = false,
     this.backupWebDav = const WebDavBackupConfig(),
@@ -96,7 +95,6 @@ class AppPreferences {
   final int imageCacheDays;
   final PlayerPreferences player;
   final NetworkPreferences network;
-  final ExternalPlayerPreferences externalPlayers;
 
   /// Trakt account sync (reference: 支持Trakt同步).
   final TraktPreferences trakt;
@@ -140,7 +138,6 @@ class AppPreferences {
     int? imageCacheDays,
     PlayerPreferences? player,
     NetworkPreferences? network,
-    ExternalPlayerPreferences? externalPlayers,
     TraktPreferences? trakt,
     bool? backupSettings,
     WebDavBackupConfig? backupWebDav,
@@ -171,7 +168,6 @@ class AppPreferences {
         imageCacheDays: imageCacheDays ?? this.imageCacheDays,
         player: player ?? this.player,
         network: network ?? this.network,
-        externalPlayers: externalPlayers ?? this.externalPlayers,
         trakt: trakt ?? this.trakt,
         backupSettings: backupSettings ?? this.backupSettings,
         backupWebDav: backupWebDav ?? this.backupWebDav,
@@ -202,7 +198,6 @@ class AppPreferences {
         'imageCacheDays': imageCacheDays,
         'player': player.toJson(),
         'network': network.toJson(),
-        'externalPlayers': externalPlayers.toJson(),
         'trakt': trakt.toJson(),
         'backupSettings': backupSettings,
         'backupWebDav': backupWebDav.toJson(),
@@ -247,11 +242,6 @@ class AppPreferences {
                 Map<String, dynamic>.from(json['network'] as Map),
               )
             : const NetworkPreferences(),
-        externalPlayers: json['externalPlayers'] is Map
-            ? ExternalPlayerPreferences.fromJson(
-                Map<String, dynamic>.from(json['externalPlayers'] as Map),
-              )
-            : const ExternalPlayerPreferences(),
         trakt: json['trakt'] is Map
             ? TraktPreferences.fromJson(
                 Map<String, dynamic>.from(json['trakt'] as Map),
@@ -263,46 +253,6 @@ class AppPreferences {
                 Map<String, dynamic>.from(json['backupWebDav'] as Map),
               )
             : const WebDavBackupConfig(),
-      );
-}
-
-/// External mpv offered on the detail page next to the built-in player
-/// (reference: 外部播放器). An empty path means "find mpv.exe on PATH".
-class ExternalPlayerPreferences {
-  const ExternalPlayerPreferences({
-    this.mpvEnabled = false,
-    this.mpvPath = '',
-    this.mpvUseSystemProxy = false,
-  });
-
-  final bool mpvEnabled;
-  final String mpvPath;
-
-  /// Pass the Windows system proxy to external mpv as `--http-proxy`.
-  final bool mpvUseSystemProxy;
-
-  ExternalPlayerPreferences copyWith({
-    bool? mpvEnabled,
-    String? mpvPath,
-    bool? mpvUseSystemProxy,
-  }) =>
-      ExternalPlayerPreferences(
-        mpvEnabled: mpvEnabled ?? this.mpvEnabled,
-        mpvPath: mpvPath ?? this.mpvPath,
-        mpvUseSystemProxy: mpvUseSystemProxy ?? this.mpvUseSystemProxy,
-      );
-
-  Map<String, dynamic> toJson() => {
-        'mpvEnabled': mpvEnabled,
-        'mpvPath': mpvPath,
-        'mpvUseSystemProxy': mpvUseSystemProxy,
-      };
-
-  factory ExternalPlayerPreferences.fromJson(Map<String, dynamic> json) =>
-      ExternalPlayerPreferences(
-        mpvEnabled: json['mpvEnabled'] as bool? ?? false,
-        mpvPath: json['mpvPath'] as String? ?? '',
-        mpvUseSystemProxy: json['mpvUseSystemProxy'] as bool? ?? false,
       );
 }
 

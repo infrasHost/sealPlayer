@@ -4,9 +4,11 @@
 #include "playback_contract.h"
 #include "playlist_model.h"
 #include "render_contract.h"
+#include "shell_reporter.h"
 #include "startup_data.h"
 
 #include <QFile>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QTemporaryDir>
@@ -79,6 +81,20 @@ private slots:
     void ordinaryItemUsesDirectStreamUrlVerbatim();
     void networkResilienceOptionsAreStructuredAndProtected();
     void streamBufferSizeCoversInterleavedReads();
+    // PR1 scaffolding: shared envelope, raw-event encoders, ShellReporter.
+    void wrapEventDefinesTheSingleEnvelope();
+    void settingsChangedEventLineHasTheExpectedShape();
+    void rawEventLinesMatchTheLuaGoldenBaseline();
+    void endFileReasonMapsMpvCodesToStrings();
+    void endFileOmitsErrorWhenThereIsNone();
+    void windowChangedEncoderMatchesTheInlineWriter();
+    void reporterWritesWholeLinesThroughTheInjectedWriter();
+    void reporterFlushesPendingTimePosBeforeOtherEvents();
+    void reporterThrottlesTimePosAndKeepsTheNewestValue();
+    void reporterFlushesPendingTimePosOnDestruction();
+    // PR3 wiring: the two playlist_pos priority rules and end-file error.
+    void playlistPosPriorityMatchesTheRetiredLuaRules();
+    void endFileErrorIsAStringAndReasonIsMapped();
 };
 
 void PlaybackContractTest::startupParsesPlaybackOptions() {
@@ -1625,4 +1641,355 @@ void PlaybackContractTest::danmakuXmlIsParsedInAscendingTimeOrder() {
     // The sort is stable: equal timestamps keep their original relative order.
     QCOMPARE(comments.at(1).text, QStringLiteral("mid-a"));
     QCOMPARE(comments.at(2).text, QStringLiteral("mid-b"));
+}
+
+// --- PR1 scaffolding: ShellReporter encoders and the single writer -----------
+// Implementations live after QTEST_APPLESS_MAIN / the moc include on purpose:
+// this file already keeps a group of member definitions in that region.
+
+namespace {
+
+QJsonObject decodeAnyEvent(const QByteArray& line) {
+    return decodeTrackEvent(line);
+}
+
+QString eventNameOf(const QByteArray& line) {
+    return decodeAnyEvent(line).value(QStringLiteral("event")).toString();
+}
+
+/// Golden lines recorded from the retired Lua reporter by
+/// tool/record_lua_baseline.py before the C++ writer replaced it. Staged next
+/// to the test exe by player/CMakeLists.txt (CTest WORKING_DIRECTORY).
+QJsonObject readUnitBaseline() {
+    QFile file(QStringLiteral("unit_baseline.json"));
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    return QJsonDocument::fromJson(file.readAll()).object();
+}
+
+QJsonObject goldenEvent(const QJsonObject& baseline, const QString& name) {
+    const QByteArray line = baseline.value(QStringLiteral("events"))
+                                .toObject()
+                                .value(name)
+                                .toString()
+                                .toUtf8();
+    return decodeAnyEvent(line);
+}
+
+/// QJsonObject::operator== ignores key order, so Qt's sorted JSON output can
+/// be compared with the Lua golden (which was rebuilt with `event` first).
+bool sameEvent(const QJsonObject& actual, const QJsonObject& expected,
+               const QString& name) {
+    if (actual == expected) return true;
+    qWarning() << name << "actual=" << actual << "expected=" << expected;
+    return false;
+}
+
+ShellReporter::Writer captureWriter(QList<QByteArray>& into) {
+    return [&into](const QByteArray& line) { into.append(line); };
+}
+
+} // namespace
+
+void PlaybackContractTest::wrapEventDefinesTheSingleEnvelope() {
+    const QJsonObject body{{QStringLiteral("event"), QStringLiteral("x")}};
+    QCOMPARE(wrapEvent(body),
+             QByteArray("HILLS_MPV_EVENT:{\"event\":\"x\"}\n"));
+    QCOMPARE(trackEventLine(QStringLiteral("audio-track"), 1),
+             wrapEvent(QJsonObject{
+                 {QStringLiteral("event"), QStringLiteral("audio-track")},
+                 {QStringLiteral("emby_index"), 1}}));
+    // Every existing encoder must keep producing the same bytes.
+    QCOMPARE(routeChangedEventLine(QStringLiteral("r"), QStringLiteral("u")),
+             wrapEvent(QJsonObject{
+                 {QStringLiteral("event"), QStringLiteral("route-changed")},
+                 {QStringLiteral("route_id"), QStringLiteral("r")},
+                 {QStringLiteral("url"), QStringLiteral("u")}}));
+}
+
+void PlaybackContractTest::settingsChangedEventLineHasTheExpectedShape() {
+    // This encoder had no coverage before the ShellReporter work.
+    const QJsonObject settings{{QStringLiteral("volume"), 55}};
+    const QJsonObject decoded =
+        decodeAnyEvent(settingsChangedEventLine(settings));
+    QCOMPARE(decoded.value(QStringLiteral("event")).toString(),
+             QStringLiteral("settings-changed"));
+    QCOMPARE(decoded.value(QStringLiteral("settings"))
+                 .toObject()
+                 .value(QStringLiteral("volume"))
+                 .toInt(),
+             55);
+}
+
+void PlaybackContractTest::rawEventLinesMatchTheLuaGoldenBaseline() {
+    const QJsonObject baseline = readUnitBaseline();
+    QCOMPARE(baseline.value(QStringLiteral("version")).toInt(), 1);
+    QVERIFY(baseline.value(QStringLiteral("assertions"))
+                .toObject()
+                .value(QStringLiteral("all_seven_kinds_captured"))
+                .toBool());
+
+    StartFileEvent start;
+    start.hasEntryId = true;
+    start.entryId = 1;
+    start.playlistPos = 1;
+    const QByteArray startLine = startFileEventLine(start);
+    QVERIFY(sameEvent(decodeAnyEvent(startLine),
+                      goldenEvent(baseline, QStringLiteral("start-file")),
+                      QStringLiteral("start-file")));
+    QVERIFY(!startLine.contains("reason"));
+
+    FileLoadedEvent loaded;
+    loaded.playlistPos = 1;
+    loaded.timePos = 1.0;
+    loaded.mediaTitle = QStringLiteral("<str>");
+    loaded.path = QStringLiteral("<str>");
+    QVERIFY(sameEvent(decodeAnyEvent(fileLoadedEventLine(loaded)),
+                      goldenEvent(baseline, QStringLiteral("file-loaded")),
+                      QStringLiteral("file-loaded")));
+
+    SeekEvent seek;
+    seek.playlistPos = 1;
+    seek.timePos = 1.0;
+    QVERIFY(sameEvent(decodeAnyEvent(seekEventLine(seek)),
+                      goldenEvent(baseline, QStringLiteral("seek")),
+                      QStringLiteral("seek")));
+
+    EndFileEvent end;
+    end.hasEntryId = true;
+    end.entryId = 1;
+    end.playlistPos = 1;
+    end.reasonCode = 3; // quit — matches the recorded Lua harness run
+    end.timePos = 1.0;
+    QVERIFY(sameEvent(decodeAnyEvent(endFileEventLine(end)),
+                      goldenEvent(baseline, QStringLiteral("end-file")),
+                      QStringLiteral("end-file")));
+    end.errorString = QStringLiteral("loading failed");
+    QVERIFY(sameEvent(
+        decodeAnyEvent(endFileEventLine(end)),
+        goldenEvent(baseline, QStringLiteral("end-file-with-error")),
+        QStringLiteral("end-file-with-error")));
+
+    TimePosEvent pos;
+    pos.playlistPos = 1;
+    pos.timePos = 1.0;
+    QVERIFY(sameEvent(decodeAnyEvent(timePosEventLine(pos)),
+                      goldenEvent(baseline, QStringLiteral("time-pos")),
+                      QStringLiteral("time-pos")));
+
+    PauseEvent pause;
+    pause.playlistPos = 1;
+    pause.paused = false;
+    QVERIFY(sameEvent(decodeAnyEvent(pauseEventLine(pause)),
+                      goldenEvent(baseline, QStringLiteral("pause")),
+                      QStringLiteral("pause")));
+
+    SpeedEvent speed;
+    speed.playlistPos = 1;
+    speed.speed = 1.0;
+    QVERIFY(sameEvent(decodeAnyEvent(speedEventLine(speed)),
+                      goldenEvent(baseline, QStringLiteral("speed")),
+                      QStringLiteral("speed")));
+}
+
+void PlaybackContractTest::endFileReasonMapsMpvCodesToStrings() {
+    QCOMPARE(endFileReasonString(0), QStringLiteral("eof"));
+    QCOMPARE(endFileReasonString(2), QStringLiteral("stop"));
+    QCOMPARE(endFileReasonString(3), QStringLiteral("quit"));
+    QCOMPARE(endFileReasonString(4), QStringLiteral("error"));
+    QCOMPARE(endFileReasonString(5), QStringLiteral("redirect"));
+    QCOMPARE(endFileReasonString(99), QStringLiteral("unknown"));
+    // Writing the numeric code would make player_events.dart's _asString
+    // return null, and playback_reporter.dart would stop reporting Failed.
+    EndFileEvent event;
+    event.reasonCode = 4;
+    const QJsonValue reason =
+        decodeAnyEvent(endFileEventLine(event)).value(QStringLiteral("reason"));
+    QVERIFY(reason.isString());
+    QCOMPARE(reason.toString(), QStringLiteral("error"));
+}
+
+void PlaybackContractTest::endFileOmitsErrorWhenThereIsNone() {
+    EndFileEvent event;
+    event.reasonCode = 0;
+    const QJsonObject without =
+        decodeAnyEvent(endFileEventLine(event));
+    QVERIFY(!without.contains(QStringLiteral("error")));
+    event.errorString = QStringLiteral("loading failed");
+    const QJsonObject with = decodeAnyEvent(endFileEventLine(event));
+    const QJsonValue error = with.value(QStringLiteral("error"));
+    QVERIFY(error.isString());
+    QCOMPARE(error.toString(), QStringLiteral("loading failed"));
+}
+
+void PlaybackContractTest::windowChangedEncoderMatchesTheInlineWriter() {
+    const QJsonObject decoded =
+        decodeAnyEvent(windowChangedEventLine(10, 20, 1280, 720, true));
+    QCOMPARE(decoded.value(QStringLiteral("event")).toString(),
+             QStringLiteral("window-changed"));
+    QCOMPARE(decoded.value(QStringLiteral("x")).toInt(), 10);
+    QCOMPARE(decoded.value(QStringLiteral("y")).toInt(), 20);
+    QCOMPARE(decoded.value(QStringLiteral("width")).toInt(), 1280);
+    QCOMPARE(decoded.value(QStringLiteral("height")).toInt(), 720);
+    QCOMPARE(decoded.value(QStringLiteral("maximized")).toBool(), true);
+}
+
+void PlaybackContractTest::reporterWritesWholeLinesThroughTheInjectedWriter() {
+    QList<QByteArray> captured;
+    ShellReporter reporter(nullptr, captureWriter(captured));
+    reporter.reportTrack(QStringLiteral("audio-track"), 2);
+    reporter.reportSettingsChanged(
+        QJsonObject{{QStringLiteral("volume"), 55}});
+    reporter.reportRouteChanged(QStringLiteral("r"), QStringLiteral("u"));
+    reporter.reportWindowChanged(1, 2, 800, 600, false);
+    QCOMPARE(captured.size(), 4);
+    for (const QByteArray& line : captured) {
+        QVERIFY(line.startsWith("HILLS_MPV_EVENT:"));
+        QVERIFY(line.endsWith('\n'));
+        QCOMPARE(line.count('\n'), 1);
+    }
+    QCOMPARE(eventNameOf(captured.at(0)), QStringLiteral("audio-track"));
+    QCOMPARE(eventNameOf(captured.at(1)), QStringLiteral("settings-changed"));
+    QCOMPARE(eventNameOf(captured.at(2)), QStringLiteral("route-changed"));
+    QCOMPARE(eventNameOf(captured.at(3)), QStringLiteral("window-changed"));
+}
+
+void PlaybackContractTest::reporterFlushesPendingTimePosBeforeOtherEvents() {
+    QList<QByteArray> captured;
+    ShellReporter reporter(nullptr, captureWriter(captured));
+    reporter.setTimePosIntervalMs(10000); // force a long pending window
+    TimePosEvent pos;
+    pos.playlistPos = 1;
+    pos.timePos = 5.0;
+    reporter.reportTimePos(pos); // immediate
+    pos.timePos = 7.0;
+    reporter.reportTimePos(pos); // pending
+    EndFileEvent end;
+    end.reasonCode = 0;
+    end.playlistPos = 1;
+    end.timePos = 7.0;
+    reporter.reportEndFile(end);
+    QCOMPARE(captured.size(), 3);
+    QCOMPARE(eventNameOf(captured.at(0)), QStringLiteral("time-pos"));
+    QCOMPARE(eventNameOf(captured.at(1)), QStringLiteral("time-pos"));
+    QCOMPARE(eventNameOf(captured.at(2)), QStringLiteral("end-file"));
+    QCOMPARE(decodeAnyEvent(captured.at(1))
+                 .value(QStringLiteral("time_pos"))
+                 .toDouble(),
+             7.0);
+}
+
+void PlaybackContractTest::reporterThrottlesTimePosAndKeepsTheNewestValue() {
+    QList<QByteArray> captured;
+    ShellReporter reporter(nullptr, captureWriter(captured));
+    reporter.setTimePosIntervalMs(30);
+    TimePosEvent pos;
+    pos.playlistPos = 1;
+    for (int i = 1; i <= 10; ++i) {
+        pos.timePos = static_cast<double>(i);
+        reporter.reportTimePos(pos);
+    }
+    // A burst inside one 30ms window produces exactly one line.
+    QCOMPARE(captured.size(), 1);
+    QCOMPARE(decodeAnyEvent(captured.at(0))
+                 .value(QStringLiteral("time_pos"))
+                 .toDouble(),
+             1.0);
+    // Once the window closes, the next sample is written and must be the
+    // newest value (10.0 pending is superseded by 11.0).
+    QTest::qWait(60);
+    pos.timePos = 11.0;
+    reporter.reportTimePos(pos);
+    QCOMPARE(captured.size(), 2);
+    QCOMPARE(decodeAnyEvent(captured.at(1))
+                 .value(QStringLiteral("time_pos"))
+                 .toDouble(),
+             11.0);
+}
+
+void PlaybackContractTest::reporterFlushesPendingTimePosOnDestruction() {
+    QList<QByteArray> captured;
+    {
+        ShellReporter reporter(nullptr, captureWriter(captured));
+        reporter.setTimePosIntervalMs(10000);
+        TimePosEvent pos;
+        pos.playlistPos = 1;
+        pos.timePos = 1.0;
+        reporter.reportTimePos(pos);
+        pos.timePos = 2.0;
+        reporter.reportTimePos(pos);
+    }
+    QCOMPARE(captured.size(), 2);
+    QCOMPARE(decodeAnyEvent(captured.at(1))
+                 .value(QStringLiteral("time_pos"))
+                 .toDouble(),
+             2.0);
+}
+
+void PlaybackContractTest::playlistPosPriorityMatchesTheRetiredLuaRules() {
+    // B group: playlist-pos (>= 0) wins. A group: playlist-playing-pos wins
+    // whenever the property exists.
+    PlaylistPositions both;
+    both.hasPlaylistPos = true;
+    both.playlistPos = 2;
+    both.hasPlayingPos = true;
+    both.playingPos = 1;
+    QCOMPARE(playlistPosForEvent(both), 2);
+    QCOMPARE(playlistPosForBoundary(both), 1);
+
+    PlaylistPositions onlyPlaylist;
+    onlyPlaylist.hasPlaylistPos = true;
+    onlyPlaylist.playlistPos = 3;
+    QCOMPARE(playlistPosForEvent(onlyPlaylist), 3);
+    QCOMPARE(playlistPosForBoundary(onlyPlaylist), 3);
+
+    PlaylistPositions onlyPlaying;
+    onlyPlaying.hasPlayingPos = true;
+    onlyPlaying.playingPos = 1;
+    QCOMPARE(playlistPosForEvent(onlyPlaying), 1);
+    QCOMPARE(playlistPosForBoundary(onlyPlaying), 1);
+
+    // A negative playlist-pos is invalid, so the B group falls back.
+    PlaylistPositions negative;
+    negative.hasPlaylistPos = true;
+    negative.playlistPos = -1;
+    negative.hasPlayingPos = true;
+    negative.playingPos = 4;
+    QCOMPARE(playlistPosForEvent(negative), 4);
+    QCOMPARE(playlistPosForBoundary(negative), 4);
+
+    // mp.get_property_number does NOT substitute its default for a real -1:
+    // start-file / end-file must report -1 even though playlist-pos is 5.
+    PlaylistPositions playingIsMinusOne;
+    playingIsMinusOne.hasPlaylistPos = true;
+    playingIsMinusOne.playlistPos = 5;
+    playingIsMinusOne.hasPlayingPos = true;
+    playingIsMinusOne.playingPos = -1;
+    QCOMPARE(playlistPosForEvent(playingIsMinusOne), 5);
+    QCOMPARE(playlistPosForBoundary(playingIsMinusOne), -1);
+
+    QCOMPARE(playlistPosForEvent(PlaylistPositions{}), -1);
+    QCOMPARE(playlistPosForBoundary(PlaylistPositions{}), -1);
+}
+
+void PlaybackContractTest::endFileErrorIsAStringAndReasonIsMapped() {
+    EndFileEvent data;
+    data.hasEntryId = true;
+    data.entryId = 7;
+    data.playlistPos = 0;
+    data.reasonCode = 4; // MPV_END_FILE_REASON_ERROR
+    data.errorString = QStringLiteral("loading failed");
+    data.timePos = 12.5;
+    const QJsonObject decoded = decodeAnyEvent(endFileEventLine(data));
+    QCOMPARE(decoded.value(QStringLiteral("reason")).toString(),
+             QStringLiteral("error"));
+    QVERIFY(decoded.value(QStringLiteral("error")).isString());
+    QCOMPARE(decoded.value(QStringLiteral("error")).toString(),
+             QStringLiteral("loading failed"));
+    QCOMPARE(decoded.value(QStringLiteral("playlist_entry_id")).toInt(), 7);
+    QCOMPARE(decoded.value(QStringLiteral("time_pos")).toDouble(), 12.5);
+
+    // No error key at all when mpv reports success.
+    data.errorString.clear();
+    QVERIFY(!decodeAnyEvent(endFileEventLine(data))
+                 .contains(QStringLiteral("error")));
 }
