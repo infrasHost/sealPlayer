@@ -31,12 +31,21 @@ class _Call {
 class _EmbyAdapter implements HttpClientAdapter {
   final List<_Call> calls = [];
 
+  /// Simulates a slow Emby server for playback reports. While a report is in
+  /// flight the event dispatcher is busy, but the player's stdout pipe must
+  /// still be drained (see the backpressure regression test below).
+  Duration reportDelay = Duration.zero;
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (reportDelay > Duration.zero &&
+        options.path.startsWith('/Sessions/Playing')) {
+      await Future<void>.delayed(reportDelay);
+    }
     final data = options.data;
     calls.add(_Call(
       options.method,
@@ -672,6 +681,37 @@ void main() {
     await launcher.stdout.close();
     launcher.exit.complete(0);
     final result = await resultFuture.timeout(const Duration(seconds: 1));
+    expect(result.ok, isTrue);
+  });
+
+  test('a slow Emby report never stops draining player stdout', () async {
+    // Regression: pausing the stdout subscription while awaiting an Emby
+    // report lets the OS pipe fill, so the player's fwrite/fflush(stdout)
+    // blocks and the window freezes on "buffering".
+    final adapter = _EmbyAdapter()
+      ..reportDelay = const Duration(milliseconds: 300);
+    final launcher = _FakeLauncher();
+    final service =
+        PlaybackService(client: _client(adapter), launcher: launcher);
+
+    final resultFuture = service.play(_episode());
+    await launcher.launched.future;
+
+    launcher.stdout.add(_ev({'event': 'file-loaded', 'time_pos': 0}));
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(launcher.stdout.isPaused, isFalse,
+        reason: 'stdout must keep draining while an Emby report is in flight');
+
+    // A burst of events arriving during the slow report is still accepted.
+    for (var i = 1; i <= 20; i++) {
+      launcher.stdout.add(_ev({'event': 'time-pos', 'time_pos': i}));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(launcher.stdout.isPaused, isFalse);
+
+    await launcher.stdout.close();
+    launcher.exit.complete(0);
+    final result = await resultFuture.timeout(const Duration(seconds: 5));
     expect(result.ok, isTrue);
   });
 }
