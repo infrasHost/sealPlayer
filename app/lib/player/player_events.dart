@@ -116,8 +116,9 @@ class PlayerEvent {
   /// end-file.
   final String? stage;
 
-  /// Machine-readable reason, e.g. load_timeout / end_file_error /
-  /// load_failed_giveup. `load_started` is the baseline snapshot.
+  /// Machine-readable reason, e.g. load_timeout / stall_timeout /
+  /// end_file_error / load_failed_giveup. `load_started` is the baseline
+  /// snapshot, logged as `[load-started]` rather than a failure.
   final String? code;
 
   /// mpv's end-file error (ShellReporter stringifies mpv_error_string()).

@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QRegularExpression>
@@ -122,6 +123,52 @@ bool isProtectedMpvOption(const QString& optionName) {
            protectedOptions().contains(key);
 }
 
+QString stallTimeoutMessage(double positionSeconds, int seconds,
+                            const QString& displayKind) {
+    const int total = qMax(0, static_cast<int>(positionSeconds));
+    const QString at =
+        total >= 3600
+            ? QStringLiteral("%1:%2:%3")
+                  .arg(total / 3600)
+                  .arg(total / 60 % 60, 2, 10, QLatin1Char('0'))
+                  .arg(total % 60, 2, 10, QLatin1Char('0'))
+            : QStringLiteral("%1:%2")
+                  .arg(total / 60, 2, 10, QLatin1Char('0'))
+                  .arg(total % 60, 2, 10, QLatin1Char('0'));
+    return QStringLiteral(
+               "播放中缓冲超时：在 %1 处等待数据超过 %2 秒（%3）；"
+               "详情见诊断日志。")
+        .arg(at)
+        .arg(seconds)
+        .arg(displayKind);
+}
+
+int splitAudioConnectionTrackCount(const QJsonObject& mediaSource) {
+    static const QSet<QString> mp4Family{
+        QStringLiteral("mp4"), QStringLiteral("m4v"), QStringLiteral("mov")};
+    bool isMp4 = false;
+    for (const QString& part :
+         mediaSource.value(QStringLiteral("Container")).toString()
+             .toLower().split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+        if (mp4Family.contains(part.trimmed())) isMp4 = true;
+    }
+    if (!isMp4) return 0;
+    int embeddedAudio = 0;
+    for (const QJsonValue& v :
+         mediaSource.value(QStringLiteral("MediaStreams")).toArray()) {
+        const QJsonObject s = v.toObject();
+        if (s.value(QStringLiteral("Type")).toString() !=
+            QLatin1String("Audio")) {
+            continue;
+        }
+        // An audio stream that is not inside this file would break the
+        // "same file, same order" mapping of the second connection.
+        if (s.value(QStringLiteral("IsExternal")).toBool(false)) return 0;
+        ++embeddedAudio;
+    }
+    return embeddedAudio;
+}
+
 QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
                                            const QJsonObject& mediaSource) {
     QVector<MpvOption> out;
@@ -169,16 +216,17 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
     appendOption(out, QStringLiteral("user-agent"),
                  QStringLiteral("sealPlayer/Windows"));
 
-    // Some mp4 files interleave their video and audio samples several MiB
-    // apart. With mpv's default 128 KiB AVIO buffer, reading them in timeline
-    // order makes ffmpeg issue a new HTTP Range request for every small
-    // back-and-forth seek (~86 requests / 60 s on a 4K HDR sample), so the
-    // demuxer never fills its cache and playback stays in paused-for-cache
-    // forever. A 32 MiB stream buffer keeps those seeks inside the buffer
-    // (8 requests instead of 86, first frame in ~3 s) while still allowing
-    // normal timeline seeking. See docs/troubleshooting.md.
+    // Some mp4 files interleave their video and audio samples many MiB apart
+    // (12 MiB on one 4K sample, ~34 MiB further into another). Read through a
+    // single connection in timeline order, every hop across that gap becomes
+    // a new HTTP Range request and playback sits in paused-for-cache. The
+    // real fix is reading the audio through a second connection
+    // (splitAudioConnectionTrackCount()); this buffer is only the
+    // fallback for sources that do not qualify, and stays small enough that
+    // a seek does not first read through hundreds of MiB.
+    // See docs/troubleshooting.md.
     appendOption(out, QStringLiteral("stream-buffer-size"),
-                 QStringLiteral("32MiB"));
+                 QStringLiteral("16MiB"));
 
     const QString hwdec =
         options.value(QStringLiteral("hardwareDecode")).toString();

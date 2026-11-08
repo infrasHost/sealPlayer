@@ -319,13 +319,18 @@ void MpvPlayer::setHttpHeaderFields(const QString& headerFields) {
 
 // --- playback control -------------------------------------------------------
 
-void MpvPlayer::loadFile(const QString& url, double startSeconds) {
+void MpvPlayer::loadFile(const QString& url, double startSeconds,
+                         const QString& audioFile) {
     // `start` is sticky across loadfile calls: reset it explicitly so an
     // episode switch does not inherit the previous resume position.
     setOption(QStringLiteral("start"),
               startSeconds > 0.0
                   ? QStringLiteral("+%1").arg(startSeconds, 0, 'f', 3)
                   : QStringLiteral("none"));
+    // A node array, not a path-list string: a URL may contain the list
+    // separator. Sticky like `start`, so it is always reset.
+    setOption(QStringLiteral("audio-files"),
+              audioFile.isEmpty() ? QVariantList{} : QVariantList{audioFile});
     if (!m_loading) {
         m_loading = true;
         emit loadingChanged();

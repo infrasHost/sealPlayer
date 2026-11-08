@@ -94,7 +94,11 @@ public:
 
     // --- playback control ---------------------------------------------------
 
-    Q_INVOKABLE void loadFile(const QString& url, double startSeconds = 0.0);
+    /// [audioFile] non-empty: also open it as an external audio source (the
+    /// same URL for a split-connection mp4, docs/troubleshooting.md). It is
+    /// reset on every call, like `start`.
+    Q_INVOKABLE void loadFile(const QString& url, double startSeconds = 0.0,
+                              const QString& audioFile = QString());
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void setPaused(bool paused);
     Q_INVOKABLE void seekAbsolute(double seconds);

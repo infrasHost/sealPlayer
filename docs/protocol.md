@@ -287,13 +287,13 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 播放器卡在「正在加载／正在缓冲」而进程不退出时，主壳的 stderr 尾部缓冲 (200 行) 永远不会交付，用户也看不到任何原因。`playback-error` 与默认诊断日志专门解决这一点：
 
 - **事件来源**：包括 `playback-error` 在内的全部 15 类事件都经 `ShellReporter` 单一写者输出（`playback-error` 由 `PlaybackSession` 组装并调用 `reportPlaybackError()`）；`end-file.error` 由 `mpv_error_string()` 在 `MpvPlayer` 内生成后交给编码器。同一 stdout 串行写，主壳仍是单消费者（`Queue` + drain，**不得 `pause()`**）。
-- **触发点**：URL 构造失败 / PlaybackInfo 失败 / 无可直连源；每次 `loadfile` 前的 `load_started` 基线快照；每次异常 `end-file`；重试 5 次后放弃；以及 15 秒加载看门狗（若当时 `paused-for-cache` 为真记为 `buffer_timeout`）。看门狗与失败事件**只上报与提示**：不重新加载、不退出、不改任何 mpv 选项；迟到的 `file-loaded` 会清空提示。
+- **触发点**：URL 构造失败 / PlaybackInfo 失败 / 无可直连源；每次 `loadfile` 前的 `load_started` 基线快照；每次异常 `end-file`；重试 5 次后放弃；以及 15 秒加载看门狗（若当时 `paused-for-cache` 为真记为 `buffer_timeout`；**只在播放尚未开始时**触发）；播放开始后再次 `paused-for-cache` 持续 15 秒记为 `stall_timeout`（文案带卡住的时间点，缓冲结束即清提示）。`load_started` 是基线快照而非失败，主壳以 `[load-started]` 前缀落盘，不进入失败提示。看门狗与失败事件**只上报与提示**：不重新加载、不退出、不改任何 mpv 选项；迟到的 `file-loaded` 会清空提示。
 - **字段**（snake_case，缺失字段省略）：
 
 | 字段 | 说明 |
 |---|---|
 | `stage` | `url-build` / `playback-info` / `load` / `buffer` / `end-file` |
-| `code` | `no_direct_source` / `url_build_failed` / `playback_info_failed` / `load_started` / `load_timeout` / `buffer_timeout` / `end_file_error` / `end_file_eof_early` / `load_failed_giveup` |
+| `code` | `no_direct_source` / `url_build_failed` / `playback_info_failed` / `load_started` / `load_timeout` / `buffer_timeout` / `stall_timeout` / `end_file_error` / `end_file_eof_early` / `load_failed_giveup` |
 | `reason` / `mpv_error` | mpv end-file 语义与错误码 |
 | `message` | 已脱敏、可直接展示的中文原因 |
 | `attempt` / `max_attempts` / `elapsed_ms` | 重试序号与自本次 `loadfile` 起的耗时 |
@@ -364,7 +364,8 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 
 - **请求侧**：主壳 `prepare()` 与 `_resolvePlayback()`、播放器 `EmbyApi::postPlaybackInfo()` 全部发送 `EnableTranscoding=false`；`DeviceProfile.TranscodingProfiles` 为空数组（保留空键以兼容部分服务端），`DirectPlayProfiles` 不声明容器/编码限制（省略字段即通配），`pgssub` / `dvdsub` 声明为 `External` 由 mpv 自行渲染，不要求服务端烧录。
 - **URL 侧**：主壳 `EmbyClient::buildStreamUrl()` 与播放器 `EmbyStream::buildPlaybackUrl()` 都**不再采用** `MediaSources[].TranscodingUrl`。当服务器判定 `SupportsDirectPlay` / `SupportsDirectStream` 均为 false 时，客户端强制自拼 `/Videos/{Id}/stream.{Container}?Static=true&MediaSourceId=...&api_key=...&DeviceId=...`（并带 `PlaySessionId` / `StartTimeTicks`），把原始字节交给 libmpv 解码；`playMethod` 报 `DirectPlay`。
-- **流缓冲**：播放器固定下发 `stream-buffer-size=32MiB`，列入 `protectedOptions()` / `_reservedMpvOptions`。某些 mp4 把视频与音轨交错存放在相距数 MiB 的位置，mpv 默认 128 KiB 的 AVIO 缓冲会让每次跨区间读包都变成一次新的 HTTP Range 请求，导致 `paused-for-cache` 永远不结束；加大流缓冲让这些 seek 在缓冲内命中，且不影响时间轴拖动。取证与判读见 `docs/troubleshooting.md §3`。
+- **mp4 音频双连接**：`Container` 属于 mp4 / m4v / mov 且音轨全部内嵌时（`splitAudioConnectionTrackCount()`），播放器 `loadfile` 时用 `audio-files=[同一 URL]` 再开一条连接专读音频，主连接只读视频；Emby 第 N 条音轨映射到 mpv `aid = 内嵌音轨数 + N`，`sub-add` 的 sid 基数相应翻倍（同一文件被打开两次，内嵌字幕也被列两次）。某些 mp4 把视频与音轨交错存放在相距十几到几十 MiB 的位置，单连接按时间序读包时每次跨区间都穿透成一次新的 HTTP Range 请求，导致 `paused-for-cache` 长时间不结束；双连接后各自顺序读，与交错跨度无关。mkv 等其它容器不受影响。
+- **流缓冲**：播放器固定下发 `stream-buffer-size=16MiB`（列入 `protectedOptions()` / `_reservedMpvOptions`），作为不满足双连接条件时的兜底；不再无限加大，过大的缓冲会让拖动前先顺序读穿整段数据。取证与判读见 `docs/troubleshooting.md §3`。
 - **空源兜底**：`PlaybackInfo` 返回空 `MediaSources` 时，回退到 `prepare()` 已取得的源列表 / 启动负载里的全部 `MediaSources`，以便仍能拿到 `MediaSourceId`；两者皆空才报明确错误。
 - **失败提示**：播放器内经 `FluInfoBar` 给出「服务器未提供可直连的原始文件；本播放器已禁用转码」的明确原因，主壳复用既有错误文案展示结果。
 - **唯一例外**：`TvChannel` 直播流由服务端打开，仍发送 `EnableTranscoding=true` 与 `AutoOpenLiveStream=true`，并保留 `LiveTv` 专用 URL 分支；`.strm` 直链不经过服务端转码，行为不变。

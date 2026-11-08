@@ -390,6 +390,32 @@ void PlaybackSession::attachPlayer(MpvPlayer* player) {
             emitTrackEvent(QStringLiteral("secondary-subtitle-track"), index);
         });
 
+    // Mid-play stall watchdog: report-only, like the load watchdog.
+    m_stallTimer = new QTimer(this);
+    m_stallTimer->setSingleShot(true);
+    m_stallTimer->setInterval(kLoadWatchdogMs);
+    QObject::connect(m_stallTimer, &QTimer::timeout, this,
+                     [this]() { reportStall(); });
+    QObject::connect(player, &MpvPlayer::positionChanged, this, [this]() {
+        if (!m_playbackStarted && m_player != nullptr &&
+            !m_player->buffering() &&
+            m_player->position() > m_loadStartSeconds + 0.5) {
+            m_playbackStarted = true;
+        }
+    });
+    QObject::connect(player, &MpvPlayer::bufferingChanged, this, [this]() {
+        if (m_player == nullptr) return;
+        if (m_player->buffering()) {
+            if (m_playbackStarted && !m_switching) m_stallTimer->start();
+            return;
+        }
+        m_stallTimer->stop();
+        if (m_stallReported) {
+            m_stallReported = false;
+            setLastError({});
+        }
+    });
+
     // Apply the pending audio/subtitle selection once each file loads.
     QObject::connect(player, &MpvPlayer::fileLoaded, this, [this]() {
         m_loadFailures = 0;
@@ -520,7 +546,7 @@ void PlaybackSession::attachPlayer(MpvPlayer* player) {
     started.code = QStringLiteral("load_started");
     emitPlaybackError(started);
 
-    player->loadFile(m_url, m_startSeconds);
+    loadCurrent(m_startSeconds);
     armLoadWatchdog();
     refreshEpisodes();
 }
@@ -629,7 +655,7 @@ void PlaybackSession::onEndFile(int reason, int error) {
                             << kMaxLoadFailures << ")\n";
         applyAuthHeader();
         m_loadTimer.restart();
-        m_player->loadFile(m_url, m_player->position());
+        loadCurrent(m_player->position());
         armLoadWatchdog();
         return;
     }
@@ -653,7 +679,7 @@ void PlaybackSession::switchToItem(const QJsonObject& item) {
 void PlaybackSession::reload() {
     if (m_player == nullptr || m_url.isEmpty()) return;
     applyAuthHeader();
-    m_player->loadFile(m_url, m_player->position());
+    loadCurrent(m_player->position());
 }
 
 void PlaybackSession::switchSource(int index) {
@@ -850,8 +876,24 @@ void PlaybackSession::beginItem(const QJsonObject& item,
     started.stage = QStringLiteral("load");
     started.code = QStringLiteral("load_started");
     emitPlaybackError(started);
-    m_player->loadFile(url, startSeconds);
+    loadCurrent(startSeconds);
     armLoadWatchdog();
+}
+
+/// Loads m_url. An mp4-family source also opens the same URL a second time
+/// for its audio, so video and audio are each read sequentially instead of
+/// one connection hopping across the interleave gap with a new HTTP Range
+/// request per hop (docs/troubleshooting.md, "交错 mp4").
+void PlaybackSession::loadCurrent(double startSeconds) {
+    if (m_player == nullptr) return;
+    const int splitAudio = splitAudioConnectionTrackCount(m_source);
+    if (m_tracks != nullptr) m_tracks->setSplitAudioTrackCount(splitAudio);
+    m_loadStartSeconds = startSeconds;
+    m_playbackStarted = false;
+    m_stallReported = false;
+    if (m_stallTimer != nullptr) m_stallTimer->stop();
+    m_player->loadFile(m_url, startSeconds,
+                       splitAudio > 0 ? m_url : QString());
 }
 
 /// The Emby token is only sent to the Emby server: a direct link (a `.strm`
@@ -914,6 +956,9 @@ void PlaybackSession::armLoadWatchdog() {
             return;
         }
         if (!m_player->loading() && !m_player->buffering()) return;
+        // Playback already started: a paused-for-cache now is a mid-play
+        // stall, reported by reportStall() with its own wording.
+        if (m_playbackStarted) return;
 
         PlaybackError diagnostic = makePlaybackError();
         const bool stalledOnCache = m_player->buffering();
@@ -934,6 +979,19 @@ void PlaybackSession::armLoadWatchdog() {
         // Observation only: no reload, no exit, no mpv option change.
         // fileLoaded() clears the message if the file does arrive later.
     });
+}
+
+void PlaybackSession::reportStall() {
+    if (m_player == nullptr || m_switching || !m_player->buffering()) return;
+    PlaybackError diagnostic = makePlaybackError();
+    diagnostic.stage = QStringLiteral("buffer");
+    diagnostic.code = QStringLiteral("stall_timeout");
+    diagnostic.message = stallTimeoutMessage(diagnostic.timePos,
+                                             kLoadWatchdogMs / 1000,
+                                             diagnostic.displayKind);
+    emitPlaybackError(diagnostic);
+    setLastError(diagnostic.message);
+    m_stallReported = true;
 }
 
 QString PlaybackSession::subtitleSearchKeyword() const {
