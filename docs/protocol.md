@@ -200,7 +200,7 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 | `accentColor` | `#AARRGGBB` / `#RRGGBB` | 无 (FluentUI Blue) | 主壳当前主题色，播放器用 `FluColors.createAccentColor` 生成整套强调色 |
 | `subFontsDir` | 目录路径 | 无 | 主壳导入的字幕字体目录 → mpv `sub-fonts-dir`；播放器同时把其中的 ttf/otf/ttc 注册到 QFontDatabase，供字幕样式面板的字体列表选择 |
 | `mpvLogEnabled` | bool | `false` | `false` → `msg-level=all=warn`；`true` → `all=debug` 并写 `log-file` |
-| `logDir` | 目录路径 | 无 | 配合 `mpvLogEnabled`：每次启动写 `<logDir>/yy-MM-dd_HH-mm-ss.log`（目录自动创建）；缺失时只提升日志级别 |
+| `logDir` | 目录路径 | 无 | 配合 `mpvLogEnabled`：每次启动写 `<logDir>/yy-MM-dd_HH-mm-ss.log`（目录自动创建）；缺失时只提升日志级别。主壳另在同一目录**无条件**写 `<logDir>/diagnostic_<时间戳>.log`（见 §3.3） |
 | `preferredVersions` | 逗号分隔关键字 | 空 | 播放器换集时按 MediaSource 的 Name/Path 选版本, 与主壳规则一致 |
 | `httpProxy` | 空或 HTTP URL | 空 | 仅 HTTP 代理 (播放器自身的 Emby 请求也走此代理) |
 | `ignoreCertificateErrors` | bool | `false` | 映射 `tls-verify=no`；主壳必须先显示安全警告 |
@@ -246,7 +246,7 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 | `start-file` | 开始加载文件 | `playlist_entry_id`, `playlist_pos` |
 | `file-loaded` | 文件加载完成 | `playlist_pos`, `time_pos`, `media_title`, `path` |
 | `seek` | 用户跳转 | `playlist_pos`, `time_pos` |
-| `end-file` | 文件结束 | `playlist_entry_id`, `playlist_pos`, `reason`, `time_pos` |
+| `end-file` | 文件结束 | `playlist_entry_id`, `playlist_pos`, `reason`, `error` (mpv 提供的可读错误，可缺), `time_pos` |
 | `time-pos` | 播放位置变化 (观察属性) | `playlist_pos`, `time_pos` |
 | `pause` | 暂停状态变化 | `playlist_pos`, `paused` (bool) |
 | `speed` | 倍速变化 | `playlist_pos`, `speed` |
@@ -257,6 +257,7 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 | `settings-changed` | 用户在播放器内改了需要持久化的设置 (字幕样式面板关闭时、音量变化后 ~0.8s) | `settings`: `playbackOptions` 子集 (`subtitleFontSize`, `subtitleBorderSize`, `subtitle*`, `secondarySubtitle*`, `volume`) |
 | `window-changed` | 窗口移动/缩放/最大化后 ~0.6s (全屏、最小化时不发) | `x`, `y`, `width`, `height`, `maximized` |
 | `route-changed` | 用户在播放器内切换服务器线路 (紧接着会有 `item-changed`) | `route_id`, `url` |
+| `playback-error` | 加载/URL/解码失败，或每次 `loadfile` 的基线快照 (C++ 直接打印，见 §3.3) | `stage`, `code`, `message`, `url`, `video`, `display_kind`, `hwdec`, … |
 
 主壳把 `settings-changed` 合并进 PlayerPreferences，`window-changed` 存为 `windowGeometry`，下次启动原样下发；
 收到 `route-changed` 后把该服务器会话切到同一线路 (重建 EmbyClient)，之后的浏览与上报走同一地址。
@@ -273,6 +274,32 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 `end-file` 的 `reason` 取 mpv 语义: `eof` (正常播完) / `stop` (手动停止) / `quit` / `error` / `redirect`。
 
 `time_pos` 单位为秒 (double)。主壳换算 ticks 时 `PositionTicks = round(time_pos * 1e7)`。
+
+### 3.3 诊断与失败上报 (`playback-error`)
+
+播放器卡在「正在加载／正在缓冲」而进程不退出时，主壳的 stderr 尾部缓冲 (200 行) 永远不会交付，用户也看不到任何原因。`playback-error` 与默认诊断日志专门解决这一点：
+
+- **事件来源**：`playback-error` **只由 C++ `PlaybackSession` 直接打印**（与 `item-changed` / `window-changed` 同路径，经 `writeStdoutLine()`），不经 lua；`reporter.lua` 只在 `end-file` 上补 `event.error`。同一 stdout 串行写，主壳仍是单消费者（`Queue` + drain，**不得 `pause()`**）。
+- **触发点**：URL 构造失败 / PlaybackInfo 失败 / 无可直连源；每次 `loadfile` 前的 `load_started` 基线快照；每次异常 `end-file`；重试 5 次后放弃；以及 15 秒加载看门狗（若当时 `paused-for-cache` 为真记为 `buffer_timeout`）。看门狗与失败事件**只上报与提示**：不重新加载、不退出、不改任何 mpv 选项；迟到的 `file-loaded` 会清空提示。
+- **字段**（snake_case，缺失字段省略）：
+
+| 字段 | 说明 |
+|---|---|
+| `stage` | `url-build` / `playback-info` / `load` / `buffer` / `end-file` |
+| `code` | `no_direct_source` / `url_build_failed` / `playback_info_failed` / `load_started` / `load_timeout` / `buffer_timeout` / `end_file_error` / `end_file_eof_early` / `load_failed_giveup` |
+| `reason` / `mpv_error` | mpv end-file 语义与错误码 |
+| `message` | 已脱敏、可直接展示的中文原因 |
+| `attempt` / `max_attempts` / `elapsed_ms` | 重试序号与自本次 `loadfile` 起的耗时 |
+| `url` / `url_host` / `url_path` / `url_query_keys` / `static` | 脱敏 URL 及非秘密摘要，用来区分 `Static=true` 原始文件与 `DirectStreamUrl` 直链 |
+| `container` / `media_source_id` / `item_id` / `play_method` | 直连上下文 |
+| `display_kind` / `dovi_software_decode` / `hwdec` | 渲染策略；`Dolby Vision` + `dovi_software_decode=true` → `hwdec=no` |
+| `video` / `video.fields_present` | 首条视频流快照与实际到达播放器的字段清单；**缺 `DvProfile` 说明主壳 `MediaStream` 模型丢了该字段** |
+| `time_pos` / `duration` | 失败时位置 |
+
+- **脱敏（硬性）**：C++ `redactUrl()` 与主壳 `AppLogs.redactSecrets()` 双重处理。`api_key` / `access_token` / `token` / `X-Emby-Token` 等 query 或 header 值一律替换为 `***`，`PlaySessionId` / `DeviceId` 只保留前 4 位；path 段保持原样以便如实反映实际请求的 URL。`message` 不得拼接任何令牌；`PlaybackResult.stderr` 也是脱敏后内容。
+- **落盘**：主壳在 `<app support>/logs/player/diagnostic_<yy-MM-dd_HH-mm-ss>.log` **无条件**逐行写入（脱敏 stderr、`playback-error` 原始 JSON、会话开始/结束行），进程未退出时即可读；单文件上限 512 KB / 2000 行，保留最近 5 份。`mpvLogEnabled` 默认值保持 `false`，其 `all=debug` 日志仍含媒体 URL 与令牌，需手动开启且分享前脱敏。
+- **UI**：播放器在 `lastError` 非空且仍处于加载/缓冲态时把 `BusyOverlay` 的转圈替换为原因文字；`MPV_EVENT_END_FILE` 复位 `loading`，避免无限转圈。主壳在播放失败提示里优先展示 `playback-error.message` 并指向诊断日志。
+- **不上报**：`playback-error` 在 `PlaybackReporter` 的穷尽 switch 中为 no-op，**不映射**到任何 Emby `Sessions/Playing*` 调用，也不会被当作 `end-file` 的失败 Stopped。
 
 ---
 
@@ -292,6 +319,7 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 | `secondary-subtitle-track` | `POST /Sessions/Playing/Progress` | `SubtitleTrackChange`（Emby 仅有一个字幕索引，保留主字幕索引） |
 | 周期保活 | `POST /Sessions/Playing/Ping` | — |
 | `end-file` | `POST /Sessions/Playing/Stopped` | — |
+| `playback-error` | 不映射（仅落盘 / UI 提示，见 §3.3） | — |
 
 `PlaySessionId` 从 PlaybackInfo 响应一路带到所有上报调用。
 
