@@ -163,13 +163,20 @@ class PlaybackService {
         deviceProfile: DeviceProfile.libmpvDefault(),
         enableDirectPlay: true,
         enableDirectStream: true,
-        enableTranscoding: true,
+        enableTranscoding: false,
         isPlayback: false,
         autoOpenLiveStream: false,
       ),
     );
     if (response.mediaSources.isEmpty) {
-      throw StateError('no playable media sources for ${item.name}');
+      // Transcoding is disabled on purpose. If the server refuses to hand out
+      // any media source we cannot build a Static=true URL at all, so say so
+      // plainly instead of failing with a generic exception later.
+      throw StateError(
+        'no direct-play media sources for ${item.name}: the server did not '
+        'provide an original file (transcoding is disabled); check the '
+        'account\'s direct-play permission and the source file availability',
+      );
     }
     return PreparedPlayback(item: item, mediaSources: response.mediaSources);
   }
@@ -186,6 +193,9 @@ class PlaybackService {
           deviceProfile: DeviceProfile.libmpvDefault(),
           enableDirectPlay: true,
           enableDirectStream: true,
+          // Live TV is the only exception to "never transcode": keep the
+          // existing AutoOpenLiveStream/transcoding behaviour. Written
+          // explicitly because the request default is now false.
           enableTranscoding: true,
           // This request is the playback request: the server opens the live
           // stream for the channel and hands out a play session.
@@ -420,33 +430,61 @@ class PlaybackService {
             PlaybackInfoRequest(
               userId: creds.userId,
               deviceProfile: DeviceProfile.libmpvDefault(),
+              enableTranscoding: false,
               startTimeTicks: resumeTicks > 0 ? resumeTicks : null,
               audioStreamIndex: selection.audioStreamIndex,
               subtitleStreamIndex: selection.subtitleStreamIndex,
               mediaSourceId: selection.mediaSourceId,
             ),
           );
-    if (info.mediaSources.isEmpty) {
-      throw StateError('no playable media sources for ${prepared.item.name}');
+    // With transcoding disabled the server may return an empty MediaSources
+    // list for a playback request. Fall back to the sources gathered during
+    // prepare() and force Static=true on the chosen one instead of giving up.
+    final sources = info.mediaSources.isNotEmpty
+        ? info.mediaSources
+        : prepared.mediaSources;
+    if (sources.isEmpty) {
+      throw StateError(
+        'no direct-play media sources for ${prepared.item.name}: the server '
+        'did not provide an original file (transcoding is disabled); check '
+        'the account\'s direct-play permission and the source file availability',
+      );
     }
-    final source = info.mediaSources.firstWhere(
+    final source = sources.firstWhere(
       (candidate) => candidate.id == selection.mediaSourceId,
-      orElse: () => info.mediaSources.first,
+      orElse: () => sources.first,
     );
-    return (info, source);
+    return (
+      PlaybackInfoResponse(
+        mediaSources: sources,
+        playSessionId: info.playSessionId,
+        errorCode: info.errorCode,
+      ),
+      source,
+    );
   }
 
-  /// Same URL choice as the player's EmbyStream::buildPlaybackUrl: transcode
-  /// only when neither direct option exists, else direct stream / play.
+  /// Never transcode; when the server does not grant a direct stream the
+  /// client forces Static=true and pulls the original file for mpv to play.
+  /// Live TV keeps its own isolated branch (it may transcode), so this
+  /// fallback is limited to non-live items.
   String _streamUrl(
     String itemId,
     MediaSourceInfo source,
     String? playSessionId, {
     bool liveChannel = false,
   }) {
-    if (!source.supportsDirectPlay && !source.supportsDirectStream) {
-      final transcoding = _client.buildTranscodingUrl(source);
-      if (transcoding != null) return transcoding;
+    if (!liveChannel &&
+        !source.supportsDirectPlay &&
+        !source.supportsDirectStream) {
+      return _client.buildStreamUrl(
+        itemId,
+        source,
+        staticStream: true,
+        playSessionId: playSessionId,
+        preferDirectLink: false,
+        forceStatic: true,
+      );
     }
     if (liveChannel) {
       // The direct link of a channel is only used when the user asked for it.

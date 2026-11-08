@@ -1,9 +1,11 @@
 /// DeviceProfile and its sub-profiles for PlaybackInfo requests.
 ///
-/// The profile tells the server which containers/codecs we can play directly
-/// versus what must be transcoded. The server reads it and sets the
-/// `SupportsDirectPlay` / `SupportsDirectStream` / `SupportsTranscoding` flags
-/// (plus `TranscodingUrl`) on each returned [MediaSourceInfo] accordingly.
+/// We never transcode. The profile only advertises what libmpv can play
+/// directly; when the server will not hand out a direct stream the client
+/// forces `Static=true` and pulls the original file for mpv to decode. The
+/// server still sets the `SupportsDirectPlay` / `SupportsDirectStream` /
+/// `SupportsTranscoding` flags (plus `TranscodingUrl`) on each returned
+/// [MediaSourceInfo], but we no longer act on the transcode side.
 ///
 /// We do not compute compatibility ourselves — we advertise what libmpv can
 /// handle and let the server decide.
@@ -114,55 +116,35 @@ class DeviceProfile {
         'ContainerProfiles': const [],
       };
 
-  /// A broad profile that lets libmpv direct-play most modern containers and
-  /// falls back to HLS/h264 transcode when the server decides it must.
+  /// Never transcode; when the server will not grant a direct stream the
+  /// client forces `Static=true` and pulls the original file for mpv to play.
   ///
-  /// libmpv (via ffmpeg) plays essentially everything, so we advertise a wide
-  /// direct-play surface; the server only transcodes when the container/codec
-  /// truly is not directly streamable to us.
+  /// Emby semantics: a DirectPlayProfile that omits `Container` / `VideoCodec`
+  /// / `AudioCodec` has no restriction on them (a full wildcard). Omitting the
+  /// keys is safer than sending empty strings: some server versions treat an
+  /// explicitly empty value as "matches nothing" rather than "anything".
+  /// libmpv (via ffmpeg) decodes essentially every modern container and codec,
+  /// so we advertise no whitelist at all. This maximally widens the direct-play
+  /// surface so the server has no reason to pick a transcode path.
   factory DeviceProfile.libmpvDefault() => const DeviceProfile(
         directPlayProfiles: [
-          DirectPlayProfile(
-            type: 'Video',
-            container:
-                'mp4,m4v,mkv,webm,mov,avi,flv,ts,m2ts,mpegts,wmv,3gp,ogv',
-            videoCodec: 'h264,hevc,hev1,vp8,vp9,av1,mpeg2video,mpeg4,vc1,wmv3',
-            audioCodec:
-                'aac,mp3,mp2,ac3,eac3,opus,flac,vorbis,dts,truehd,pcm,alac,wmav2',
-          ),
-          DirectPlayProfile(
-            type: 'Audio',
-            container: 'mp3,aac,ac3,eac3,flac,alac,wav,ogg,opus,m4a,wma',
-          ),
+          DirectPlayProfile(type: 'Video'),
+          DirectPlayProfile(type: 'Audio'),
         ],
-        transcodingProfiles: [
-          TranscodingProfile(
-            type: 'Video',
-            container: 'ts',
-            protocol: 'hls',
-            videoCodec: 'h264',
-            audioCodec: 'aac,mp3',
-            context: 'Streaming',
-            maxAudioChannels: '2',
-            minSegments: 1,
-            breakOnNonKeyFrames: true,
-          ),
-          TranscodingProfile(
-            type: 'Audio',
-            container: 'mp3',
-            protocol: 'http',
-            audioCodec: 'mp3',
-            context: 'Streaming',
-          ),
-        ],
+        // Keep the (empty) 'TranscodingProfiles' key and the TranscodingProfile
+        // class: some Emby versions return 400 when the field is missing.
+        // We never transcode, so no transcode capability is advertised.
+        transcodingProfiles: [],
         subtitleProfiles: [
           SubtitleProfile(format: 'vtt', method: 'External'),
           SubtitleProfile(format: 'srt', method: 'External'),
           SubtitleProfile(format: 'ass', method: 'External'),
           SubtitleProfile(format: 'ssa', method: 'External'),
           SubtitleProfile(format: 'sub', method: 'External'),
-          SubtitleProfile(format: 'pgssub', method: 'Encode'),
-          SubtitleProfile(format: 'dvdsub', method: 'Encode'),
+          // mpv renders bitmap subtitles itself; never ask the server to burn
+          // them in (Encode).
+          SubtitleProfile(format: 'pgssub', method: 'External'),
+          SubtitleProfile(format: 'dvdsub', method: 'External'),
         ],
       );
 }

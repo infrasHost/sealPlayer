@@ -64,6 +64,7 @@ private slots:
     void mpvConfigIsIncludedOnlyWhenTheFileExists();
     void diskCacheMapsToMpvOptions();
     void directLinkPolicyChoosesStrmAndLiveChannelUrls();
+    void transcodingUrlIsNeverUsed();
     void theAuthTokenIsOnlySentToTheEmbyServer();
     void structuredMpvOptionsAreProtectedFromCustomOverrides();
     void directLinkTokenIsOnlyAddedForSameServerUrls();
@@ -1158,6 +1159,54 @@ void PlaybackContractTest::directLinkPolicyChoosesStrmAndLiveChannelUrls() {
     QCOMPARE(stream.buildPlaybackUrl(QStringLiteral("channel"),
                                       channelWithDirect, &method, channel),
              QStringLiteral("http://tuner.example/live.ts"));
+}
+
+void PlaybackContractTest::transcodingUrlIsNeverUsed() {
+    const EmbyStream stream(QStringLiteral("https://media.example"),
+                            QStringLiteral("token"),
+                            QStringLiteral("device"));
+
+    // No direct path, only a TranscodingUrl: an ordinary library item must
+    // ignore transcoding and force a Static=true original-file URL.
+    const QJsonObject transcodeOnly{
+        {QStringLiteral("Id"), QStringLiteral("source")},
+        {QStringLiteral("Container"), QStringLiteral("mkv")},
+        {QStringLiteral("SupportsDirectPlay"), false},
+        {QStringLiteral("SupportsDirectStream"), false},
+        {QStringLiteral("TranscodingUrl"),
+         QStringLiteral("/Videos/item/master.m3u8?api_key=token")},
+    };
+    PlaybackUrlPolicy policy;
+    policy.forceDirectPlay = true;
+    policy.playSessionId = QStringLiteral("session");
+    policy.startSeconds = 12.0;
+    QString method;
+    const QString forced = stream.buildPlaybackUrl(
+        QStringLiteral("item"), transcodeOnly, &method, policy);
+    QVERIFY(forced.startsWith(QStringLiteral(
+        "https://media.example/Videos/item/stream.mkv?")));
+    QVERIFY(!forced.contains(QStringLiteral("master.m3u8")));
+    QVERIFY(forced.contains(QStringLiteral("Static=true")));
+    QVERIFY(!forced.contains(QStringLiteral("Static=false")));
+    QVERIFY(forced.contains(QStringLiteral("PlaySessionId=session")));
+    QVERIFY(forced.contains(QStringLiteral("StartTimeTicks=120000000")));
+    QVERIFY(method != QStringLiteral("Transcode"));
+    QCOMPARE(method, QStringLiteral("DirectPlay"));
+
+    // Live TV (forceDirectPlay stays false): the TranscodingUrl is still
+    // ignored, and the existing LiveTv URL branch is unchanged.
+    QJsonObject liveSource = transcodeOnly;
+    liveSource.insert(QStringLiteral("LiveStreamId"),
+                      QStringLiteral("live-1"));
+    PlaybackUrlPolicy live;
+    live.liveChannel = true;
+    const QString liveUrl = stream.buildPlaybackUrl(
+        QStringLiteral("channel"), liveSource, &method, live);
+    QVERIFY(!liveUrl.contains(QStringLiteral("master.m3u8")));
+    QVERIFY(liveUrl.startsWith(QStringLiteral(
+        "https://media.example/LiveTv/LiveStreamFiles/live-1/stream.mkv?")));
+    QVERIFY(liveUrl.contains(QStringLiteral("api_key=token")));
+    QVERIFY(method != QStringLiteral("Transcode"));
 }
 
 void PlaybackContractTest::theAuthTokenIsOnlySentToTheEmbyServer() {

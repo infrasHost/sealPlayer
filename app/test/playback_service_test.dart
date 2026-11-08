@@ -146,6 +146,52 @@ class _LiveAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// Answers PlaybackInfo with a source the server would normally transcode:
+/// neither DirectPlay nor DirectStream is supported, only a TranscodingUrl
+/// (and a direct HLS link). Used to prove we force Static=true instead.
+class _TranscodeOnlyAdapter implements HttpClientAdapter {
+  final List<_Call> calls = [];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final data = options.data;
+    calls.add(_Call(
+      options.method,
+      options.path,
+      data is Map<String, dynamic> ? data : null,
+      options.queryParameters,
+    ));
+    Object response = <String, Object?>{};
+    if (options.path.endsWith('/PlaybackInfo')) {
+      response = {
+        'PlaySessionId': 'ps-static',
+        'MediaSources': [
+          {
+            'Id': 'src-1',
+            'Container': 'mkv',
+            'SupportsDirectPlay': false,
+            'SupportsDirectStream': false,
+            'SupportsTranscoding': true,
+            'DirectStreamUrl': 'https://cdn.example/hls/master.m3u8?token=x',
+            'TranscodingUrl':
+                '/Videos/movie-1/master.m3u8?api_key=abc&PlaySessionId=ps',
+          },
+        ],
+      };
+    }
+    return ResponseBody.fromString(jsonEncode(response), 200, headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    });
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 /// Returns a scripted fake process instead of spawning the player.
 class _FakeLauncher extends PlayerLauncher {
   _FakeLauncher() : super(executablePath: 'unused.exe');
@@ -235,6 +281,14 @@ void main() {
 
     final resultFuture = service.play(_episode());
     final payload = await launcher.launched.future;
+    // Never transcode: both prepare() and _resolvePlayback() PlaybackInfo
+    // requests disable transcoding for ordinary media.
+    final infoCalls =
+        adapter.calls.where((c) => c.path.endsWith('/PlaybackInfo')).toList();
+    expect(infoCalls.length, greaterThanOrEqualTo(2));
+    for (final call in infoCalls) {
+      expect(call.body?['EnableTranscoding'], isFalse);
+    }
     expect(payload.playbackOptions['onlineSubtitles'], {
       'openSubtitlesApiKey': 'os-key',
       'assrtToken': 'assrt-tok',
@@ -548,6 +602,76 @@ void main() {
     expect(adapter.calls.first.path, endsWith('/PlaybackInfo'));
   });
 
+  test('never transcode: a source without direct support forces Static=true',
+      () async {
+    final adapter = _TranscodeOnlyAdapter();
+    final dir = await Directory.systemTemp.createTemp('seal-static-');
+    addTearDown(() => dir.delete(recursive: true));
+    final process = _FakeProcess();
+    List<String>? args;
+    final launched = Completer<void>();
+    final launcher = ExternalPlayerLauncher(
+      tempDir: dir,
+      loadReporterScript: () async => '-- reporter',
+      startProcess: (e, a) async {
+        args = a;
+        launched.complete();
+        return process;
+      },
+    );
+    final service = PlaybackService(
+      client: _client(adapter),
+      launcher: _FakeLauncher(),
+      externalLauncher: launcher,
+      externalPreferences: () => const ExternalPlayerPreferences(
+        mpvEnabled: true,
+        mpvPath: r'D:\mpv\mpv.exe',
+      ),
+      networkPreferences: () =>
+          const NetworkPreferences(httpProxy: 'http://127.0.0.1:7890'),
+    );
+    final item = BaseItem(id: 'movie-1', name: 'Film', type: 'Movie');
+    final prepared = await service.prepare(item);
+    final resultFuture = service.playExternal(
+      prepared,
+      selection: const PlaybackSelection(mediaSourceId: 'src-1'),
+    );
+    await launched.future;
+
+    // The server's transcode / HLS direct URLs are ignored: we pull the
+    // original file bytes with Static=true instead.
+    final url = args!.last;
+    expect(url, contains('Static=true'));
+    expect(url, isNot(contains('master.m3u8')));
+    expect(url, isNot(contains('cdn.example')));
+    expect(url, startsWith('http://test.local/Videos/movie-1/stream.mkv'));
+
+    // Both PlaybackInfo requests (prepare + resolve) ask never to transcode.
+    final infoCalls =
+        adapter.calls.where((c) => c.path.endsWith('/PlaybackInfo')).toList();
+    expect(infoCalls.length, greaterThanOrEqualTo(2));
+    for (final call in infoCalls) {
+      expect(call.body?['EnableTranscoding'], isFalse);
+    }
+
+    process.out
+      ..add(utf8.encode('${_ev({'event': 'file-loaded', 'time_pos': 0})}\n'))
+      ..add(utf8.encode('${_ev({'event': 'pause', 'paused': true})}\n'))
+      ..add(utf8.encode('${_ev({
+            'event': 'end-file',
+            'reason': 'quit',
+            'time_pos': 0.0
+          })}\n'));
+    await process.out.close();
+    // The reporter drains the buffered events before the exit is observed.
+    while (!adapter.calls.any((c) => c.path.endsWith('/Playing/Stopped'))) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    process.exit.complete(0);
+    final result = await resultFuture;
+    expect(result.ok, isTrue);
+  });
+
   test('a live channel opens one live stream and keeps its direct link',
       () async {
     final adapter = _LiveAdapter();
@@ -568,6 +692,9 @@ void main() {
     expect(infoCalls.length, 1);
     expect(infoCalls.single.body?['AutoOpenLiveStream'], isTrue);
     expect(infoCalls.single.body?['IsPlayback'], isTrue);
+    // Boundary regression: live TV keeps transcoding explicitly enabled even
+    // though the request default is now false.
+    expect(infoCalls.single.body?['EnableTranscoding'], isTrue);
 
     // The media source carries the direct link of the channel.
     final source = payload.playbackData.mediaSources.single;

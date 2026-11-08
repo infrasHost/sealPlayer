@@ -114,13 +114,12 @@ QString EmbyStream::buildPlaybackUrl(const QString& itemId,
     const bool directStream =
         source.value(QStringLiteral("SupportsDirectStream")).toBool(false);
 
-    // 1. Server gave us a ready transcoding url and no direct option → transcode.
-    const QString transcodingUrl =
-        source.value(QStringLiteral("TranscodingUrl")).toString();
-    if (!directPlay && !directStream && !transcodingUrl.isEmpty()) {
-        if (playMethodOut) *playMethodOut = QStringLiteral("Transcode");
-        return absolute(transcodingUrl);
-    }
+    // Ordinary library items are never transcoded. When the server offers no
+    // direct path, force a Static=true original-file URL (raw bytes) and skip
+    // any server transcoding URL as well as the DirectStreamUrl (which may be
+    // a remux). Live TV is excluded so its dedicated branch is unchanged.
+    const bool forceDirect = policy.forceDirectPlay && !policy.liveChannel &&
+                             !directPlay && !directStream;
 
     const QString directStreamUrl =
         source.value(QStringLiteral("DirectStreamUrl")).toString();
@@ -160,8 +159,10 @@ QString EmbyStream::buildPlaybackUrl(const QString& itemId,
     // 3. Server gave us a direct-stream url → use it verbatim (+token if asked).
     //    A `.strm` source only follows it when the user asked for the direct
     //    link (reference: strm直链播放); otherwise the server proxies it.
+    //    A forced direct play skips this remux-capable URL entirely.
     const bool followDirect =
-        !directStreamUrl.isEmpty() && (!strm || policy.strmDirectLink);
+        !forceDirect && !directStreamUrl.isEmpty() &&
+        (!strm || policy.strmDirectLink);
     if (followDirect) {
         if (playMethodOut) {
             *playMethodOut = directPlay ? QStringLiteral("DirectPlay")
@@ -174,10 +175,11 @@ QString EmbyStream::buildPlaybackUrl(const QString& itemId,
     const QString container =
         source.value(QStringLiteral("Container")).toString(
             QStringLiteral("mp4"));
-    const bool isStatic = directPlay;
+    const bool isStatic = directPlay || forceDirect;
     if (playMethodOut) {
-        *playMethodOut = directPlay ? QStringLiteral("DirectPlay")
-                                    : QStringLiteral("DirectStream");
+        *playMethodOut = (directPlay || forceDirect)
+                             ? QStringLiteral("DirectPlay")
+                             : QStringLiteral("DirectStream");
     }
     // The container of a `.strm` source is not a real container; the server
     // route without an extension is the one that works for it.
@@ -186,16 +188,27 @@ QString EmbyStream::buildPlaybackUrl(const QString& itemId,
             ? QStringLiteral("%1/Videos/%2/stream").arg(m_serverUrl, itemId)
             : QStringLiteral("%1/Videos/%2/stream.%3")
                   .arg(m_serverUrl, itemId, container);
-    return appendQuery(
-        base,
-        {
-            {QStringLiteral("Static"),
-             isStatic ? QStringLiteral("true") : QStringLiteral("false")},
-            {QStringLiteral("MediaSourceId"),
-             source.value(QStringLiteral("Id")).toString()},
-            {QStringLiteral("api_key"), m_accessToken},
-            {QStringLiteral("DeviceId"), m_deviceId},
-        });
+    QVector<QPair<QString, QString>> params{
+        {QStringLiteral("Static"),
+         isStatic ? QStringLiteral("true") : QStringLiteral("false")},
+        {QStringLiteral("MediaSourceId"),
+         source.value(QStringLiteral("Id")).toString()},
+        {QStringLiteral("api_key"), m_accessToken},
+        {QStringLiteral("DeviceId"), m_deviceId},
+    };
+    // The shell-built stream URL already carries these; keep them on the
+    // player's self-built branch too (PlaySessionId / StartTimeTicks).
+    if (!policy.playSessionId.isEmpty()) {
+        params.append(
+            {QStringLiteral("PlaySessionId"), policy.playSessionId});
+    }
+    if (policy.startSeconds > 0.0) {
+        params.append(
+            {QStringLiteral("StartTimeTicks"),
+             QString::number(static_cast<qint64>(policy.startSeconds *
+                                                 10000000.0))});
+    }
+    return appendQuery(base, params);
 }
 
 QString EmbyStream::withApiKey(const QString& url,

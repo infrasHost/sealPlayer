@@ -27,6 +27,15 @@ constexpr int kEndFileEof = 0;
 constexpr int kEndFileError = 4;
 constexpr int kEndFileRedirect = 5;
 
+// PlaybackSession lives in namespace seal, so tr() would use the fully
+// qualified "seal::PlaybackSession" context. The .ts files use the short
+// name, so pin it explicitly to keep both locales working.
+const char kNoDirectSource[] =
+    "服务器未提供可直连的原始文件；本播放器已禁用转码，请在 Emby 服务端检查该媒体的直连权限或原始文件可用性";
+QString noDirectSourceError() {
+    return QCoreApplication::translate("PlaybackSession", kNoDirectSource);
+}
+
 // The reference player re-issues the load up to this many times when a file
 // ends abnormally (network hiccup) before giving up.
 constexpr int kMaxLoadFailures = 5;
@@ -104,6 +113,11 @@ PlaybackSession::PlaybackSession(StartupData startup, QString reporterScriptPath
     m_urlPolicy.liveChannel =
         m_item.value(QStringLiteral("Type")).toString() ==
         QStringLiteral("TvChannel");
+    // 永不转码：普通影音库置 true（无直连时强制 Static=true 原始文件）；
+    // 直播保留现状，置 false。
+    m_urlPolicy.forceDirectPlay = !m_urlPolicy.liveChannel;
+    m_urlPolicy.playSessionId = m_startup.playSessionId();
+    m_urlPolicy.startSeconds = m_startSeconds;
 
     m_url = m_stream.buildPlaybackUrl(m_startup.itemId(), m_source,
                                       &m_playMethod, m_urlPolicy);
@@ -600,6 +614,14 @@ void PlaybackSession::negotiate(const QJsonObject& item,
     if (!mediaSourceId.isEmpty()) {
         request.insert(QStringLiteral("MediaSourceId"), mediaSourceId);
     }
+    // Live-TV isolation: channels keep server-side transcoding / live streams
+    // by explicitly overriding the default false through the request-merge
+    // loop in emby_api.cpp. Ordinary library items leave the field out.
+    if (m_urlPolicy.liveChannel ||
+        item.value(QStringLiteral("Type")).toString() ==
+            QStringLiteral("TvChannel")) {
+        request.insert(QStringLiteral("EnableTranscoding"), true);
+    }
     m_api->postPlaybackInfo(
         itemId, m_startup.config.deviceProfile, request,
         [this, item, mediaSourceId, startSeconds, routeId, routeUrl,
@@ -620,10 +642,16 @@ void PlaybackSession::negotiate(const QJsonObject& item,
                 fail(QStringLiteral("PlaybackInfo failed: %1").arg(result.error));
                 return;
             }
-            const QJsonArray sources =
+            QJsonArray sources =
                 result.object.value(QStringLiteral("MediaSources")).toArray();
             if (sources.isEmpty()) {
-                fail(QStringLiteral("no playable media sources"));
+                // 永不转码：PlaybackInfo 未返回可直连源时，回退到启动 payload
+                // 里已有的全部 MediaSources，交给 buildPlaybackUrl 强制
+                // Static=true 拉原始文件。
+                sources = m_sources;
+            }
+            if (sources.isEmpty()) {
+                fail(noDirectSourceError());
                 return;
             }
             const QJsonObject options = m_startup.playbackOptions;
@@ -673,10 +701,14 @@ void PlaybackSession::beginItem(const QJsonObject& item,
                                 bool announce) {
     const QString itemId = item.value(QStringLiteral("Id")).toString();
     QString playMethod;
+    // 永不转码：给自拼 Static URL 补上本次会话与起点（切集 / 切源后生效）。
+    PlaybackUrlPolicy policy = m_urlPolicy;
+    policy.playSessionId = playSessionId;
+    policy.startSeconds = startSeconds;
     const QString url =
-        m_stream.buildPlaybackUrl(itemId, source, &playMethod, m_urlPolicy);
+        m_stream.buildPlaybackUrl(itemId, source, &playMethod, policy);
     if (url.isEmpty()) {
-        setLastError(QStringLiteral("could not build a playback URL"));
+        setLastError(noDirectSourceError());
         return;
     }
     m_item = item;

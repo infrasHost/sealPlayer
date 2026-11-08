@@ -1031,4 +1031,11 @@
         <translation>返回</translation>
     </message>
 </context>
+<context>
+    <name>PlaybackSession</name>
+    <message>
+        <source>服务器未提供可直连的原始文件；本播放器已禁用转码，请在 Emby 服务端检查该媒体的直连权限或原始文件可用性</source>
+        <translation>服务器未提供可直连的原始文件；本播放器已禁用转码，请在 Emby 服务端检查该媒体的直连权限或原始文件可用性</translation>
+    </message>
+</context>
 </TS>

@@ -161,4 +161,33 @@ void main() {
     expect(thirdParty, contains('api_key=cdn-key'));
     expect(thirdParty, isNot(contains('token-1')));
   });
+
+  test('forceStatic ignores TranscodingUrl and always builds Static=true', () {
+    final client = stubClient(StubHttpAdapter((_) => emptyItems()));
+    final source = MediaSourceInfo(
+      id: 'source-1',
+      container: 'mkv',
+      supportsDirectPlay: false,
+      supportsDirectStream: false,
+      supportsTranscoding: true,
+      // A server-supplied transcode / HLS direct link must never be used when
+      // the client forces the original file instead.
+      directStreamUrl: 'https://cdn.example/hls/master.m3u8?token=x',
+      transcodingUrl: '/Videos/item-1/master.m3u8?api_key=abc',
+    );
+
+    final url = client.buildStreamUrl(
+      'item-1',
+      source,
+      preferDirectLink: false,
+      forceStatic: true,
+    );
+    expect(url, startsWith('http://example.test/Videos/item-1/stream.mkv?'));
+    expect(url, contains('Static=true'));
+    expect(url, isNot(contains('master.m3u8')));
+    // The third-party direct link is bypassed (and never gets our token);
+    // the existing "same-server api_key" test above keeps covering that rule.
+    expect(url, isNot(contains('cdn.example')));
+    expect(url, contains('api_key=token-1'));
+  });
 }
