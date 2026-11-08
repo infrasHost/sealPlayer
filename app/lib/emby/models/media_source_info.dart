@@ -19,7 +19,6 @@ class MediaSourceInfo {
     this.supportsDirectStream = false,
     this.supportsTranscoding = false,
     this.directStreamUrl,
-    this.etag,
     this.transcodingUrl,
     this.transcodingSubProtocol,
     this.transcodingContainer,
@@ -48,10 +47,6 @@ class MediaSourceInfo {
 
   /// Server-provided direct-stream URL (may be relative or absolute).
   final String? directStreamUrl;
-
-  /// Entity tag of the original file. The reference player appends it as
-  /// `Tag=<ETag>` to the self-built Static=true URL (protocol §5.1).
-  final String? etag;
 
   /// Server-provided transcoding URL (relative path, params already baked in).
   final String? transcodingUrl;
@@ -113,7 +108,6 @@ class MediaSourceInfo {
       supportsDirectStream: json['SupportsDirectStream'] as bool? ?? false,
       supportsTranscoding: json['SupportsTranscoding'] as bool? ?? false,
       directStreamUrl: json['DirectStreamUrl'] as String?,
-      etag: json['ETag'] as String?,
       transcodingUrl: json['TranscodingUrl'] as String?,
       transcodingSubProtocol: json['TranscodingSubProtocol'] as String?,
       transcodingContainer: json['TranscodingContainer'] as String?,
@@ -144,7 +138,6 @@ class MediaSourceInfo {
         'SupportsDirectStream': supportsDirectStream,
         'SupportsTranscoding': supportsTranscoding,
         if (directStreamUrl != null) 'DirectStreamUrl': directStreamUrl,
-        if (etag != null) 'ETag': etag,
         if (transcodingUrl != null) 'TranscodingUrl': transcodingUrl,
         if (transcodingSubProtocol != null)
           'TranscodingSubProtocol': transcodingSubProtocol,

@@ -105,53 +105,6 @@ bool EmbyStream::isStrmSource(const QJsonObject& source) {
         QLatin1String(".strm"));
 }
 
-bool EmbyStream::isExternalHttpSource(const QJsonObject& source) {
-    const QString path = source.value(QStringLiteral("Path")).toString();
-    return path.startsWith(QLatin1String("http://"), Qt::CaseInsensitive) ||
-           path.startsWith(QLatin1String("https://"), Qt::CaseInsensitive);
-}
-
-QString EmbyStream::embyPrefixedUrl(const QString& urlOrPath) const {
-    // Reference: "%1/emby%2" — serverUrl + "/emby" + DirectStreamUrl
-    // (FUN_140186a90.c:104-111). The reference assumes a relative URL; some
-    // servers return an absolute one, so insert the segment after the origin
-    // instead of producing "host/embyhttps://..." garbage.
-    const bool baseHasEmby =
-        m_serverUrl.endsWith(QLatin1String("/emby"), Qt::CaseInsensitive);
-    const bool absoluteUrl =
-        urlOrPath.startsWith(QLatin1String("http://"), Qt::CaseInsensitive) ||
-        urlOrPath.startsWith(QLatin1String("https://"), Qt::CaseInsensitive);
-    if (absoluteUrl) {
-        // A third-party absolute URL (CDN / tuner) is not behind the Emby
-        // reverse proxy. The reference builds "%1/emby%2" from a same-server
-        // relative path, so only same-origin URLs get the prefix.
-        if (!isSameEmbyServer(m_serverUrl, urlOrPath)) {
-            return urlOrPath;
-        }
-        const QUrl parsed(urlOrPath);
-        const QString origin =
-            parsed.scheme() + QLatin1String("://") + parsed.authority();
-        if (origin.isEmpty() || origin == QLatin1String("://") ||
-            !urlOrPath.startsWith(origin)) {
-            return urlOrPath; // never corrupt an unparseable URL
-        }
-        QString rest = urlOrPath.mid(origin.size());
-        if (baseHasEmby ||
-            rest.startsWith(QLatin1String("/emby/"), Qt::CaseInsensitive) ||
-            rest.compare(QLatin1String("/emby"), Qt::CaseInsensitive) == 0) {
-            return urlOrPath;
-        }
-        if (!rest.startsWith(QLatin1Char('/'))) {
-            rest.prepend(QLatin1Char('/'));
-        }
-        return origin + QLatin1String("/emby") + rest;
-    }
-    QString path = urlOrPath;
-    if (!path.startsWith(QLatin1Char('/'))) path.prepend(QLatin1Char('/'));
-    return m_serverUrl +
-           (baseHasEmby ? QString() : QStringLiteral("/emby")) + path;
-}
-
 QString EmbyStream::buildPlaybackUrl(const QString& itemId,
                                      const QJsonObject& source,
                                      QString* playMethodOut,
@@ -160,22 +113,25 @@ QString EmbyStream::buildPlaybackUrl(const QString& itemId,
         source.value(QStringLiteral("SupportsDirectPlay")).toBool(false);
     const bool directStream =
         source.value(QStringLiteral("SupportsDirectStream")).toBool(false);
+
+    // Ordinary library items are never transcoded. When the server offers no
+    // direct path, force a Static=true original-file URL (raw bytes) and skip
+    // any server transcoding URL as well as the DirectStreamUrl (which may be
+    // a remux). Live TV is excluded so its dedicated branch is unchanged.
+    const bool forceDirect = policy.forceDirectPlay && !policy.liveChannel &&
+                             !directPlay && !directStream;
+
     const QString directStreamUrl =
         source.value(QStringLiteral("DirectStreamUrl")).toString();
     const bool strm = isStrmSource(source);
-    const bool externalHttp = isExternalHttpSource(source);
-    const auto setPlayMethod = [playMethodOut, directPlay](bool forceDirect) {
-        if (playMethodOut != nullptr) {
-            *playMethodOut = (directPlay || forceDirect)
-                                 ? QStringLiteral("DirectPlay")
-                                 : QStringLiteral("DirectStream");
-        }
-    };
 
-    // 1. A live-TV channel: the direct link is the tuner / IPTV stream, the
+    // 2. A live-TV channel: the direct link is the tuner / IPTV stream, the
     //    server endpoint is the live stream file it opened for the channel.
     if (policy.liveChannel) {
-        setPlayMethod(false);
+        if (playMethodOut) {
+            *playMethodOut = directPlay ? QStringLiteral("DirectPlay")
+                                        : QStringLiteral("DirectStream");
+        }
         if (policy.tvChannelDirectLink && !directStreamUrl.isEmpty()) {
             return withApiKey(directStreamUrl, source);
         }
@@ -200,43 +156,31 @@ QString EmbyStream::buildPlaybackUrl(const QString& itemId,
             });
     }
 
-    // 2. The reference returns an external http(s) MediaSource.Path verbatim
-    //    when its non-live direct-link switch is on (FUN_140186a90.c:43-62).
-    if (externalHttp && policy.strmDirectLink) {
-        setPlayMethod(false);
-        return source.value(QStringLiteral("Path")).toString();
-    }
-
-    // 3. A `.strm` source follows its DirectStreamUrl only when the user
-    //    asked for the direct link; otherwise the server proxies it. This is
-    //    unchanged from the existing product behaviour.
-    if (strm && policy.strmDirectLink && !directStreamUrl.isEmpty()) {
-        setPlayMethod(false);
+    // 3. Server gave us a direct-stream url → use it verbatim (+token if asked).
+    //    A `.strm` source only follows it when the user asked for the direct
+    //    link (reference: strm直链播放); otherwise the server proxies it.
+    //    A forced direct play skips this remux-capable URL entirely.
+    const bool followDirect =
+        !forceDirect && !directStreamUrl.isEmpty() &&
+        (!strm || policy.strmDirectLink);
+    if (followDirect) {
+        if (playMethodOut) {
+            *playMethodOut = directPlay ? QStringLiteral("DirectPlay")
+                                        : QStringLiteral("DirectStream");
+        }
         return withApiKey(directStreamUrl, source);
     }
 
-    // 4. Ordinary library item with a DirectStreamUrl: prefix it with the
-    //    reference's /emby reverse-proxy segment. Previously this URL was
-    //    used verbatim, landing on the non-official
-    //    /videos/{id}/original.{container} endpoint without Static=true,
-    //    which left mpv stuck in paused-for-cache for some mp4 files.
-    // An http(s) Path with the direct-link switch OFF still falls through
-    // here: the reference's bVar3 is false in that case, so it uses the
-    // server URL (FUN_140186a90.c:77-78).
-    if (!strm && !directStreamUrl.isEmpty()) {
-        setPlayMethod(false);
-        return withApiKey(embyPrefixedUrl(directStreamUrl), source);
-    }
-
-    // 5. No usable DirectStreamUrl (or a proxied `.strm`): self-build the
-    //    official Static=true original-file URL. Never transcode.
+    // 4. Build /Videos/{id}/stream.{container}. Static=true is DirectPlay.
     const QString container =
         source.value(QStringLiteral("Container")).toString(
             QStringLiteral("mp4"));
-    // Keep the previous playMethod reporting: a source that grants no direct
-    // path only counts as DirectPlay when the never-transcode fallback forces
-    // a Static URL; otherwise it stays DirectStream as before.
-    setPlayMethod(policy.forceDirectPlay && !directPlay && !directStream);
+    const bool isStatic = directPlay || forceDirect;
+    if (playMethodOut) {
+        *playMethodOut = (directPlay || forceDirect)
+                             ? QStringLiteral("DirectPlay")
+                             : QStringLiteral("DirectStream");
+    }
     // The container of a `.strm` source is not a real container; the server
     // route without an extension is the one that works for it.
     const QString base =
@@ -245,18 +189,13 @@ QString EmbyStream::buildPlaybackUrl(const QString& itemId,
             : QStringLiteral("%1/Videos/%2/stream.%3")
                   .arg(m_serverUrl, itemId, container);
     QVector<QPair<QString, QString>> params{
-        {QStringLiteral("Static"), QStringLiteral("true")},
+        {QStringLiteral("Static"),
+         isStatic ? QStringLiteral("true") : QStringLiteral("false")},
         {QStringLiteral("MediaSourceId"),
          source.value(QStringLiteral("Id")).toString()},
         {QStringLiteral("api_key"), m_accessToken},
         {QStringLiteral("DeviceId"), m_deviceId},
     };
-    // ETag is part of the reference's Static URL template (Tag=%7). The
-    // shell's MediaSourceInfo model must carry it for this to be non-empty.
-    const QString etag = source.value(QStringLiteral("ETag")).toString();
-    if (!etag.isEmpty()) {
-        params.append({QStringLiteral("Tag"), etag});
-    }
     // The shell-built stream URL already carries these; keep them on the
     // player's self-built branch too (PlaySessionId / StartTimeTicks).
     if (!policy.playSessionId.isEmpty()) {

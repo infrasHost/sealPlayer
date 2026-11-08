@@ -50,16 +50,6 @@ void main() {
       const line = '[stderr] mpv[warn] Failed to recognize file format';
       expect(AppLogs.redactSecrets(line), line);
     });
-
-    test('keeps the non-secret Tag while redacting the api_key', () {
-      const line =
-          'https://h/Videos/1/stream.mp4?Static=true&Tag=abc123&api_key=SECRET';
-      final redacted = AppLogs.redactSecrets(line);
-      expect(redacted, isNot(contains('SECRET')));
-      expect(redacted, contains('api_key=***'));
-      expect(redacted, contains('Tag=abc123'));
-      expect(redacted, contains('Static=true'));
-    });
   });
 
   group('AppLogs diagnostic log naming', () {

@@ -499,10 +499,10 @@ class PlaybackService {
     );
   }
 
-  /// Never transcode. Ordinary items follow the reference player's URL policy
-  /// (DirectStreamUrl with the `/emby` prefix, or a self-built `Static=true`
-  /// original-file URL); when the server grants no direct stream at all the
-  /// Static URL is forced. Live TV keeps its own isolated branch.
+  /// Never transcode; when the server does not grant a direct stream the
+  /// client forces Static=true and pulls the original file for mpv to play.
+  /// Live TV keeps its own isolated branch (it may transcode), so this
+  /// fallback is limited to non-live items.
   String _streamUrl(
     String itemId,
     MediaSourceInfo source,
@@ -543,7 +543,7 @@ class PlaybackService {
     return _client.buildStreamUrl(
       itemId,
       source,
-      staticStream: true,
+      staticStream: source.supportsDirectPlay,
       playSessionId: playSessionId,
       preferDirectLink: _prefs.strmDirectLinkPlay,
     );
