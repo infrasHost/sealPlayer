@@ -15,7 +15,12 @@ Window {
     id: root
     width: 1280
     height: 720
-    visible: true
+    // Show the window only after QWindowKit has taken over the frame and the
+    // scene graph is ready. With visible: true the QML root exposed the native
+    // title bar and an unpainted white client area for one frame: setup() runs
+    // in Component.onCompleted below and changes the window flags, which makes
+    // Qt recreate the HWND (see QWindowKit's own tutorial / FramelessWindow.qml).
+    visible: false
     title: session.mediaTitle !== "" ? session.mediaTitle : qsTr("sealPlayer")
     color: "black"
 
@@ -64,9 +69,18 @@ Window {
         if (session.startFullscreen)
             root.visibility = Window.FullScreen
         windowReportTimer.armed = true
-        // FluComboBox text fields grab active focus as they are created (even
-        // inside hidden panels); take it back once everything exists.
-        Qt.callLater(root.restoreShortcutFocus)
+        // Expose the window on the next event-loop iteration: by then setup()
+        // owns the frame, all child Component.onCompleted handlers (including
+        // MpvPlayer's session.attachPlayer) have run, and the scene graph has
+        // synced once, so the first painted frame is already opaque black with
+        // our own title bar. Never show before the geometry/fullscreen restore
+        // above, or the window would visibly jump from 1280x720.
+        Qt.callLater(function() {
+            root.visible = true
+            // FluComboBox text fields grab active focus as they are created
+            // (even inside hidden panels); take it back once everything exists.
+            Qt.callLater(root.restoreShortcutFocus)
+        })
     }
 
     // Keyboard shortcuts live on `shortcuts`; panels hand focus back on close.
