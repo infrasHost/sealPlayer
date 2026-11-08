@@ -16,6 +16,9 @@ void main() {
       expect(preferences.player.holdSpeed, 2.0);
       expect(preferences.network.httpProxy, isEmpty);
       expect(preferences.network.ignoreCertificateErrors, isFalse);
+      // The full mpv debug log stays opt-in: the always-on diagnostic log is
+      // separate and must not silently start collecting access tokens.
+      expect(preferences.player.mpvLogEnabled, isFalse);
     });
 
     test('round trips all structured settings', () {

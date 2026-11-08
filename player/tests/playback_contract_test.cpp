@@ -69,6 +69,11 @@ private slots:
     void structuredMpvOptionsAreProtectedFromCustomOverrides();
     void directLinkTokenIsOnlyAddedForSameServerUrls();
     void danmakuXmlIsParsedInAscendingTimeOrder();
+    void errorEventLineUsesTheHillsPrefixAndCompactJson();
+    void errorEventLineRedactsApiKeyAndToken();
+    void urlSummarySplitsHostPathAndNonSecretQuery();
+    void errorEventLineCarriesDiagnostics();
+    void videoDiagnosticsReportsWhichFieldsArePresent();
 };
 
 void PlaybackContractTest::startupParsesPlaybackOptions() {
@@ -1038,6 +1043,119 @@ void PlaybackContractTest::renderPolicyDetectsDynamicRangeAndMapsToMpvOptions() 
                            QStringLiteral("High"))));
     QCOMPARE(lastOptionValue(mappedSdr, QStringLiteral("hwdec")).toString(),
              QStringLiteral("auto-safe"));
+}
+
+void PlaybackContractTest::errorEventLineUsesTheHillsPrefixAndCompactJson() {
+    PlaybackError error;
+    error.stage = QStringLiteral("load");
+    error.code = QStringLiteral("load_timeout");
+    error.message = QStringLiteral("加载超时");
+    const QByteArray line = playbackErrorEventLine(error);
+
+    QVERIFY(line.startsWith("HILLS_MPV_EVENT:"));
+    QVERIFY(line.endsWith('\n'));
+    QCOMPARE(line.count('\n'), 1); // compact JSON, no embedded newlines
+    const QJsonObject decoded = decodeTrackEvent(line);
+    QCOMPARE(decoded.value(QStringLiteral("event")).toString(),
+             QStringLiteral("playback-error"));
+    QCOMPARE(decoded.value(QStringLiteral("stage")).toString(),
+             QStringLiteral("load"));
+    QCOMPARE(decoded.value(QStringLiteral("code")).toString(),
+             QStringLiteral("load_timeout"));
+    QCOMPARE(decoded.value(QStringLiteral("message")).toString(),
+             QStringLiteral("加载超时"));
+}
+
+void PlaybackContractTest::errorEventLineRedactsApiKeyAndToken() {
+    PlaybackError error;
+    error.stage = QStringLiteral("end-file");
+    error.code = QStringLiteral("end_file_error");
+    error.url = QStringLiteral(
+        "https://emby.test/Videos/abc/stream.mkv?Static=true&api_key=SECRET"
+        "&X-Emby-Token=HIDDEN&DeviceId=abcdefgh&PlaySessionId=ps-123456");
+    const QJsonObject decoded =
+        decodeTrackEvent(playbackErrorEventLine(error));
+    const QString url = decoded.value(QStringLiteral("url")).toString();
+
+    QVERIFY(!url.contains(QStringLiteral("SECRET")));
+    QVERIFY(!url.contains(QStringLiteral("HIDDEN")));
+    QVERIFY(url.contains(QStringLiteral("api_key=***")));
+    QVERIFY(url.contains(QStringLiteral("X-Emby-Token=***")));
+    QVERIFY(url.contains(QStringLiteral("DeviceId=abcd...")));
+    QVERIFY(url.contains(QStringLiteral("PlaySessionId=ps-1...")));
+    // The URL summary built from the same value must not leak either.
+    QVERIFY(!QJsonDocument(decoded).toJson(QJsonDocument::Compact)
+                 .contains("SECRET"));
+}
+
+void PlaybackContractTest::urlSummarySplitsHostPathAndNonSecretQuery() {
+    const QJsonObject summary = urlSummary(QStringLiteral(
+        "https://emby.test:8096/Videos/abc/stream.mkv"
+        "?Static=true&MediaSourceId=src&api_key=***"));
+    QCOMPARE(summary.value(QStringLiteral("url_host")).toString(),
+             QStringLiteral("emby.test"));
+    QCOMPARE(summary.value(QStringLiteral("url_path")).toString(),
+             QStringLiteral("/Videos/abc/stream.mkv"));
+    QCOMPARE(summary.value(QStringLiteral("static")).toBool(), true);
+    const QJsonArray keys =
+        summary.value(QStringLiteral("url_query_keys")).toArray();
+    QVERIFY(keys.contains(QStringLiteral("Static")));
+    QVERIFY(keys.contains(QStringLiteral("MediaSourceId")));
+    QVERIFY(keys.contains(QStringLiteral("api_key")));
+}
+
+void PlaybackContractTest::errorEventLineCarriesDiagnostics() {
+    PlaybackError error;
+    error.stage = QStringLiteral("load");
+    error.code = QStringLiteral("load_started");
+    error.attempt = 2;
+    error.maxAttempts = 5;
+    error.elapsedMs = 15012;
+    error.displayKind = QStringLiteral("Dolby Vision");
+    error.doviSoftwareDecode = true;
+    error.hwdec = QStringLiteral("no");
+    error.video = QJsonObject{
+        {QStringLiteral("Codec"), QStringLiteral("hevc")},
+    };
+    const QJsonObject decoded =
+        decodeTrackEvent(playbackErrorEventLine(error));
+
+    QCOMPARE(decoded.value(QStringLiteral("attempt")).toInt(), 2);
+    QCOMPARE(decoded.value(QStringLiteral("max_attempts")).toInt(), 5);
+    QCOMPARE(decoded.value(QStringLiteral("elapsed_ms")).toDouble(), 15012.0);
+    QCOMPARE(decoded.value(QStringLiteral("display_kind")).toString(),
+             QStringLiteral("Dolby Vision"));
+    QCOMPARE(decoded.value(QStringLiteral("dovi_software_decode")).toBool(),
+             true);
+    QCOMPARE(decoded.value(QStringLiteral("hwdec")).toString(),
+             QStringLiteral("no"));
+    QCOMPARE(decoded.value(QStringLiteral("video"))
+                 .toObject()
+                 .value(QStringLiteral("Codec"))
+                 .toString(),
+             QStringLiteral("hevc"));
+}
+
+void PlaybackContractTest::videoDiagnosticsReportsWhichFieldsArePresent() {
+    QJsonArray streams;
+    streams.append(QJsonObject{
+        {QStringLiteral("Type"), QStringLiteral("Video")},
+        {QStringLiteral("Codec"), QStringLiteral("hevc")},
+        {QStringLiteral("VideoRange"), QStringLiteral("HDR")},
+    });
+    QJsonObject source;
+    source.insert(QStringLiteral("MediaStreams"), streams);
+
+    const QJsonObject diagnostics = videoDiagnostics(source);
+    const QJsonArray present =
+        diagnostics.value(QStringLiteral("fields_present")).toArray();
+    QVERIFY(present.contains(QStringLiteral("Codec")));
+    QVERIFY(present.contains(QStringLiteral("VideoRange")));
+    QCOMPARE(diagnostics.value(QStringLiteral("VideoRange")).toString(),
+             QStringLiteral("HDR"));
+    // The shell's MediaStream model drops DvProfile. The diagnostic must make
+    // that absence explicit instead of silently looking like "not DoVi".
+    QVERIFY(!present.contains(QStringLiteral("DvProfile")));
 }
 
 QTEST_APPLESS_MAIN(PlaybackContractTest)
