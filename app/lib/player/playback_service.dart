@@ -168,10 +168,12 @@ class PlaybackService {
         autoOpenLiveStream: false,
       ),
     );
+    // With transcoding disabled the server may refuse to hand out any source.
+    // There is nothing to fall back to here (item.mediaSources was empty, or
+    // we would have returned above), and PreparedPlayback.defaultSelection()
+    // requires at least one source. Fail with an actionable message instead
+    // of letting an empty-list exception leak to the UI.
     if (response.mediaSources.isEmpty) {
-      // Transcoding is disabled on purpose. If the server refuses to hand out
-      // any media source we cannot build a Static=true URL at all, so say so
-      // plainly instead of failing with a generic exception later.
       throw StateError(
         'no direct-play media sources for ${item.name}: the server did not '
         'provide an original file (transcoding is disabled); check the '

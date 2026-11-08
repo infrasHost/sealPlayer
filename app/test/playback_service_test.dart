@@ -146,6 +146,28 @@ class _LiveAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// Answers PlaybackInfo with no media sources at all (what a server may do
+/// when transcoding is disabled). Used to prove the failure is actionable.
+class _NoSourcesAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return ResponseBody.fromString(
+      jsonEncode(<String, Object?>{'MediaSources': <Object?>[]}),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 /// Answers PlaybackInfo with a source the server would normally transcode:
 /// neither DirectPlay nor DirectStream is supported, only a TranscodingUrl
 /// (and a direct HLS link). Used to prove we force Static=true instead.
@@ -600,6 +622,29 @@ void main() {
       '/Sessions/Playing/Stopped 950000000',
     ]);
     expect(adapter.calls.first.path, endsWith('/PlaybackInfo'));
+  });
+
+  test('never transcode: no media sources fails with an actionable message',
+      () async {
+    final service = PlaybackService(
+      client: _client(_NoSourcesAdapter()),
+      launcher: _FakeLauncher(),
+    );
+    final item = BaseItem(id: 'movie-1', name: 'Film', type: 'Movie');
+
+    await expectLater(
+      service.prepare(item),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          allOf(
+            contains('transcoding is disabled'),
+            contains('direct-play permission'),
+          ),
+        ),
+      ),
+    );
   });
 
   test('never transcode: a source without direct support forces Static=true',
