@@ -135,6 +135,10 @@ class PlaybackReporter {
       case PlayerEventKind.settingsChanged:
       case PlayerEventKind.windowChanged:
       case PlayerEventKind.routeChanged:
+      // Diagnostics only: PlaybackService records the line and never maps it
+      // to an Emby session call (in particular it must not look like a failed
+      // stop the way end-file does).
+      case PlayerEventKind.playbackError:
         // Handled by PlaybackService (reporter swap / preference persistence).
         break;
 
