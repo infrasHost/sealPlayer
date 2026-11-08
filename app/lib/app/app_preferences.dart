@@ -983,6 +983,7 @@ const _reservedMpvOptions = <String>{
   'network-timeout',
   'demuxer-lavf-o',
   'user-agent',
+  'stream-buffer-size',
   'scripts',
   'script',
   'load-script',

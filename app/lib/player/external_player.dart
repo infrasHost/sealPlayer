@@ -114,7 +114,9 @@ bool _isExternal(MediaStream s) =>
 /// mpv command line. Flags mirror the reference launcher (`--start`, `--aid`,
 /// `--sid`, `--sub-file`, `--force-media-title`, `--http-proxy`,
 /// `--force-window=immediate`, `--script`) plus its network resilience
-/// options (`network-timeout`, `demuxer-lavf-o` reconnect, `user-agent`).
+/// options (`network-timeout`, `demuxer-lavf-o` reconnect, `user-agent`,
+/// `stream-buffer-size`). The last one keeps interleaved mp4 reads inside the
+/// AVIO buffer instead of turning every small seek into an HTTP Range request.
 List<String> buildMpvArguments({
   required String url,
   required String title,
@@ -131,6 +133,7 @@ List<String> buildMpvArguments({
       '--network-timeout=30',
       '--demuxer-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=31',
       '--user-agent=sealPlayer/Windows',
+      '--stream-buffer-size=32MiB',
       if (startSeconds > 0) '--start=${startSeconds.toStringAsFixed(3)}',
       if (audioId != null) '--aid=$audioId',
       if (subtitleId != null)

@@ -78,6 +78,7 @@ private slots:
     void videoDiagnosticsReportsWhichFieldsArePresent();
     void ordinaryItemUsesDirectStreamUrlVerbatim();
     void networkResilienceOptionsAreStructuredAndProtected();
+    void streamBufferSizeCoversInterleavedReads();
 };
 
 void PlaybackContractTest::startupParsesPlaybackOptions() {
@@ -1227,6 +1228,28 @@ void PlaybackContractTest::networkResilienceOptionsAreStructuredAndProtected() {
     QVERIFY(isProtectedMpvOption(QStringLiteral("network-timeout")));
     QVERIFY(isProtectedMpvOption(QStringLiteral("demuxer-lavf-o")));
     QVERIFY(isProtectedMpvOption(QStringLiteral("user-agent")));
+}
+
+void PlaybackContractTest::streamBufferSizeCoversInterleavedReads() {
+    // A/B: with mpv's 128 KiB default an interleaved 4K mp4 needed 86 HTTP
+    // Range seeks and never started; 32 MiB brought it down to 8 seeks and a
+    // ~3 s first frame, while timeline seeking still worked. A smaller
+    // buffer (8 MiB) was not enough to cover the ~12 MiB interleave gap.
+    const QVector<MpvOption> built = buildPlaybackMpvOptions(QJsonObject{});
+    QCOMPARE(lastOptionValue(built, QStringLiteral("stream-buffer-size"))
+                 .toString(),
+             QStringLiteral("32MiB"));
+    QVERIFY(isProtectedMpvOption(QStringLiteral("stream-buffer-size")));
+
+    QJsonObject custom;
+    custom.insert(QStringLiteral("stream-buffer-size"),
+                  QStringLiteral("128KiB"));
+    QJsonObject options;
+    options.insert(QStringLiteral("extraMpvOptions"), custom);
+    QCOMPARE(lastOptionValue(buildPlaybackMpvOptions(options),
+                             QStringLiteral("stream-buffer-size"))
+                 .toString(),
+             QStringLiteral("32MiB"));
 }
 
 QTEST_APPLESS_MAIN(PlaybackContractTest)

@@ -47,6 +47,7 @@ const QSet<QString>& protectedOptions() {
         // Structured cache, audio, subtitle, language and network controls.
         QStringLiteral("cache"),
         QStringLiteral("cache-secs"),
+        QStringLiteral("stream-buffer-size"),
         QStringLiteral("demuxer-max-bytes"),
         QStringLiteral("demuxer-max-back-bytes"),
         QStringLiteral("cache-on-disk"),
@@ -164,6 +165,17 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
                                 "reconnect_delay_max=31"));
     appendOption(out, QStringLiteral("user-agent"),
                  QStringLiteral("sealPlayer/Windows"));
+
+    // Some mp4 files interleave their video and audio samples several MiB
+    // apart. With mpv's default 128 KiB AVIO buffer, reading them in timeline
+    // order makes ffmpeg issue a new HTTP Range request for every small
+    // back-and-forth seek (~86 requests / 60 s on a 4K HDR sample), so the
+    // demuxer never fills its cache and playback stays in paused-for-cache
+    // forever. A 32 MiB stream buffer keeps those seeks inside the buffer
+    // (8 requests instead of 86, first frame in ~3 s) while still allowing
+    // normal timeline seeking. See docs/troubleshooting.md.
+    appendOption(out, QStringLiteral("stream-buffer-size"),
+                 QStringLiteral("32MiB"));
 
     const QString hwdec =
         options.value(QStringLiteral("hardwareDecode")).toString();

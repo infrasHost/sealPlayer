@@ -17,13 +17,27 @@
 
 本播放器只播放媒体原始文件，**不请求服务端转码**（见 `docs/protocol.md §5.1`）。服务器不给直连时，客户端强制 `Static=true` 拉原始文件交给 libmpv。因此「某一部片播不了、另一部能播」通常是**该片的封装 / 编码 / 权限差异**，而不是播放器对某类格式整体不支持。已接受的代价见 `README.md`。
 
-## 3. 用日志区分三类根因
+## 3. 用日志区分根因
 
 | 根因 | 日志里的组合 | 下一步 |
 |---|---|---|
+| **D. 交错 mp4 的 HTTP seek 风暴**（已定位并修复） | `code="buffer_timeout"` + `duration` 已知但 `time_pos=0` + `paused-for-cache` 持续；mpv 全量日志里大量 `stream level seek from A to B` 在两个相距数 MiB 的位置来回跳，结尾 `AVIOContext: ... N seeks`（N 达数十次而只读取十几 MiB） | 见下方「已知根因：交错 mp4」；播放器已默认设 `stream-buffer-size=32MiB`（见 `docs/protocol.md §5.1`），正常无需用户操作 |
+
 | **A. 杜比视界软解** | `display_kind="Dolby Vision"` + `dovi_software_decode=true` + `hwdec="no"` + `video.Height>=2160` + `code="load_timeout"` / `"buffer_timeout"` | 在「设置 → 播放器」关掉「杜比视界软解修正颜色」再播；能播即证实。若 `video.fields_present` 里**没有 `DvProfile`**，说明主壳 `MediaStream` 模型丢了该字段，播放器只能靠 `VideoRange` / `Profile` 判定 |
 | **B. 直连形态 / 权限** | `static=true` + mpv 警告 `HTTP error 403` / `404` / `Failed to open`；`url_path` 为 `stream.` 或 `stream.mp4` 但 `container=mkv\|ts\|iso`；`play_method=DirectStream`、`url_host` 不是 Emby 主机；Emby 媒体信息里 `RequiresOpening=true` 或为 ISO / BDMV 原盘 | 检查账号「允许媒体下载 / 原始文件访问」权限、原始文件是否在线、是否原盘或多部分；把 `url` 里的 `***` 换回真实令牌后用 `curl -I` 看状态码 |
 | **C. 解码 / 容器能力** | `format not recognized` / `moov atom not found` / `Invalid data` / `Unsupported codec`；`attempt=1..5` + `code="end_file_error"`，最后 `code="load_failed_giveup"` + `mpv_error` | 用外部 mpv 打开同一 URL 复现；记录视频/音频编码组合（HEVC DV Profile 7、TrueHD、DTS-HD、PGS、ISO/BDMV） |
+
+### 已知根因：交错 mp4 的 HTTP seek 风暴（2026-11-08，A/B 取证确认）
+
+**症状**：《生化危机：爆发夜》（mp4 / HDR10+ / 4K HEVC / 17.7 GB）一直「正在缓冲」不退出；同服务器 mkv 片正常。mpv 读到了 `duration=5629.626`，但 `time_pos` 恒 0、`paused-for-cache` 持续到 15 s 看门狗超时。
+
+**取证**：用发行包内的 `libmpv-2.dll` 直接对同一 URL 做选项矩阵（不经过主壳）。裸基线（零产品选项）60 s 未起播，产品全套 48–53 s 才输出第一帧，而 mkv 对照 3.3 s 起播。全量 mpv 日志显示该 mp4 的视频与音轨数据交错存放在相距约 12 MiB 的两处，demuxer 按时间序读包时反复跨区间 seek：`stream level seek from 11905664 to 23754577` → `from 23755788 to 11894188` …，每次只前进几 KiB。mpv 默认 AVIO 缓冲仅 128 KiB，覆盖不了这个跨度，于是每个小 seek 都穿透成一次新的 HTTP Range 请求（Cloudflare `BYPASS`、无连接复用，每次约 0.5–1 s）。结果是 60 s 内 **86 次 seek 只读完 11.2 MiB 的 `moov`，`mdat` 一帧都没读到**。mkv 顺序读，仅 2 次 seek。
+
+另经只读 HTTP 探测排除：五种 URL 形态（裸 `DirectStreamUrl`、`/emby` 前缀、官方 `Static=true` 端点及其 `/emby` 变体）带/不带 `X-Emby-Token` 全部 `206 Partial Content` + `Accept-Ranges: bytes`，12 MiB 大块 0.8–1.1 s 读完；该 mp4 是 faststart（头部 `ftyp` + `moov`）。**服务端、Range、鉴权、带宽、容器、URL 形状均无关**。第三方播放器用与失败日志逐字相同的 URL 正常硬解播放，也印证了这一点。因此前两轮针对 URL 的改动（补 `/emby`、改走 `Static=true`）已全部回退。
+
+**修复**：`stream-buffer-size=32MiB`（`player/src/playback_contract.cpp::buildPlaybackMpvOptions()`），列入 `protectedOptions()` / `_reservedMpvOptions`，外部播放器同样带该参数。A/B 结果：seek 从 86 次降到 8 次、读取 53 MiB、首帧 3.0–3.6 s；`8MiB` 不足以覆盖交错区间（仍卡死），`16/64MiB` 亦有效；拖进度条到 1200 s 正常，**保持可 seek**（不同于 `stream-lavf-o=seekable=0` 那种会废掉进度条的做法）。mkv 对照无回归。
+
+> 附带发现：`demuxer-lavf-o=reconnect=...` 在 mpv 日志里报 `Could not set AVOption reconnect='1'`——这些是 FFmpeg 流层选项，放在 demuxer 层不会生效。本轮未改动它（A/B 证明它与本故障无关）。
 
 其它线索：
 

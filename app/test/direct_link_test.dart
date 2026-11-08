@@ -58,6 +58,30 @@ void main() {
     );
   });
 
+  test('an ordinary library item is never rewritten to /emby or Static', () {
+    // A 4K HDR mp4 failed to start and the URL was suspected. An A/B probe
+    // with the release libmpv proved otherwise: a third-party player plays
+    // this exact URL, five URL variants all returned 206 with Range, and the
+    // stall came from ffmpeg's 128 KiB AVIO buffer (see troubleshooting.md).
+    // Keep the server-supplied direct URL verbatim.
+    final client = stubClient(StubHttpAdapter((_) => emptyItems()));
+    final source = MediaSourceInfo(
+      id: 'mediasource_68285',
+      container: 'mp4',
+      path: r'\\nas\movies\resident evil.mp4',
+      supportsDirectPlay: true,
+      supportsDirectStream: true,
+      directStreamUrl:
+          '/videos/68285/original.mp4?DeviceId=dev&MediaSourceId=mediasource_68285&api_key=tok',
+    );
+    final url = client.buildStreamUrl('68285', source);
+    expect(url, startsWith('http://example.test/videos/68285/original.mp4?'));
+    expect(url, isNot(contains('/emby/')));
+    expect(url, isNot(contains('Static=')));
+    expect(url, isNot(contains('Tag=')));
+    expect(url, contains('MediaSourceId=mediasource_68285'));
+  });
+
   test('a live channel plays the server stream file it opened', () {
     final client = stubClient(StubHttpAdapter((_) => emptyItems()));
     final source = MediaSourceInfo(
