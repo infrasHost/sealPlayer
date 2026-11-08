@@ -812,6 +812,43 @@ void main() {
     expect(result.stderr, isNot(contains('SECRET123')));
   });
 
+  test('load_started is logged as a baseline, not as a playback error',
+      () async {
+    final temp = await Directory.systemTemp.createTemp('seal-diag-');
+    addTearDown(() => temp.delete(recursive: true));
+    final adapter = _EmbyAdapter();
+    final launcher = _FakeLauncher();
+    final service = PlaybackService(
+      client: _client(adapter),
+      launcher: launcher,
+      diagnosticDirectory: () async => temp,
+    );
+    final errors = <Object>[];
+    service.onPlaybackError = errors.add;
+
+    final resultFuture = service.play(_episode());
+    await launcher.launched.future;
+    launcher.stdout.add(_ev({
+      'event': 'playback-error',
+      'stage': 'load',
+      'code': 'load_started',
+      'message': 'baseline',
+    }));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    final content =
+        temp.listSync().whereType<File>().first.readAsStringSync();
+    expect(content, contains('[load-started]'));
+    expect(content, isNot(contains('[playback-error]')));
+    expect(errors, isEmpty);
+
+    await launcher.stdout.close();
+    await launcher.stderr.close();
+    launcher.exit.complete(0);
+    final result = await resultFuture.timeout(const Duration(seconds: 3));
+    expect(result.lastPlaybackError, isNull);
+  });
+
   test('playback-error is recorded but never forwarded to the reporter',
       () async {
     final temp = await Directory.systemTemp.createTemp('seal-diag-');

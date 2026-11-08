@@ -123,6 +123,11 @@ void TrackController::retarget(const QString& itemId,
 int TrackController::audioMpvId(int row) const {
     // The Nth audio track in Emby order maps to mpv aid N (1-based). This holds
     // for direct play / remux where embedded audio keeps its relative order.
+    // With a split audio connection the same tracks are listed again after
+    // the file's own ones, and those are the ones to play.
+    if (m_splitAudioCount > 0 && row < m_splitAudioCount) {
+        return m_splitAudioCount + row + 1;
+    }
     return row + 1;
 }
 
@@ -163,7 +168,7 @@ void TrackController::selectSubtitleRow(int row) {
             // exact sid back synchronously, but mpv keeps it selected. Record a
             // sentinel so we don't re-add on reselect.
             m_externalSid.insert(
-                row, m_embeddedSubtitleCount + ++m_nextExternalSid);
+                row, subtitleSidBase() + ++m_nextExternalSid);
         } else {
             // Re-select a previously added external track. mpv assigns external
             // sids after embedded ones; ordinal fallback below covers most
@@ -191,7 +196,7 @@ void TrackController::selectSecondarySubtitleRow(int row) {
     if (sub.isExternal || sub.deliveryMethod == QStringLiteral("External")) {
         if (!m_externalSid.contains(row)) {
             const int expectedId =
-                m_embeddedSubtitleCount + ++m_nextExternalSid;
+                subtitleSidBase() + ++m_nextExternalSid;
             const QString url =
                 m_stream.buildSubtitleUrl(m_itemId, m_mediaSourceId, sub);
             m_player->addSecondarySubtitle(url, sub.label, sub.language,
@@ -228,7 +233,7 @@ void TrackController::addLocalSubtitle(const QUrl& file, bool secondary) {
     m_subtitle.setSelectedRow(selectedPrimary);
     m_secondarySubtitle.setSelectedRow(selectedSecondary);
 
-    const int sid = m_embeddedSubtitleCount + ++m_nextExternalSid;
+    const int sid = subtitleSidBase() + ++m_nextExternalSid;
     m_externalSid.insert(row, sid);
     if (secondary) {
         m_player->addSecondarySubtitle(path, name, QString(), sid);

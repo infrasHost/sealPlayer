@@ -81,6 +81,8 @@ private slots:
     void ordinaryItemUsesDirectStreamUrlVerbatim();
     void networkResilienceOptionsAreStructuredAndProtected();
     void streamBufferSizeCoversInterleavedReads();
+    void splitAudioConnectionOnlyForMp4Family();
+    void stallTimeoutMessageNamesThePosition();
     // PR1 scaffolding: shared envelope, raw-event encoders, ShellReporter.
     void wrapEventDefinesTheSingleEnvelope();
     void settingsChangedEventLineHasTheExpectedShape();
@@ -1315,14 +1317,13 @@ void PlaybackContractTest::networkResilienceOptionsAreStructuredAndProtected() {
 }
 
 void PlaybackContractTest::streamBufferSizeCoversInterleavedReads() {
-    // A/B: with mpv's 128 KiB default an interleaved 4K mp4 needed 86 HTTP
-    // Range seeks and never started; 32 MiB brought it down to 8 seeks and a
-    // ~3 s first frame, while timeline seeking still worked. A smaller
-    // buffer (8 MiB) was not enough to cover the ~12 MiB interleave gap.
+    // Fallback for sources without a split audio connection: large enough
+    // for the ~12 MiB interleave gap measured on one 4K mp4, small enough
+    // that a seek does not read through hundreds of MiB first.
     const QVector<MpvOption> built = buildPlaybackMpvOptions(QJsonObject{});
     QCOMPARE(lastOptionValue(built, QStringLiteral("stream-buffer-size"))
                  .toString(),
-             QStringLiteral("32MiB"));
+             QStringLiteral("16MiB"));
     QVERIFY(isProtectedMpvOption(QStringLiteral("stream-buffer-size")));
 
     QJsonObject custom;
@@ -1333,7 +1334,47 @@ void PlaybackContractTest::streamBufferSizeCoversInterleavedReads() {
     QCOMPARE(lastOptionValue(buildPlaybackMpvOptions(options),
                              QStringLiteral("stream-buffer-size"))
                  .toString(),
-             QStringLiteral("32MiB"));
+             QStringLiteral("16MiB"));
+}
+
+void PlaybackContractTest::splitAudioConnectionOnlyForMp4Family() {
+    auto source = [](const QString& container, QJsonArray streams) {
+        QJsonObject s;
+        s.insert(QStringLiteral("Container"), container);
+        s.insert(QStringLiteral("MediaStreams"), streams);
+        return s;
+    };
+    auto stream = [](const QString& type, bool external = false) {
+        QJsonObject o;
+        o.insert(QStringLiteral("Type"), type);
+        o.insert(QStringLiteral("IsExternal"), external);
+        return o;
+    };
+    const QJsonArray twoAudio{stream(QStringLiteral("Video")),
+                              stream(QStringLiteral("Audio")),
+                              stream(QStringLiteral("Audio")),
+                              stream(QStringLiteral("Subtitle"))};
+    QCOMPARE(splitAudioConnectionTrackCount(
+                 source(QStringLiteral("mp4"), twoAudio)), 2);
+    QCOMPARE(splitAudioConnectionTrackCount(
+                 source(QStringLiteral("mov,mp4,m4a,3gp"), twoAudio)), 2);
+    QCOMPARE(splitAudioConnectionTrackCount(
+                 source(QStringLiteral("mkv"), twoAudio)), 0);
+    QCOMPARE(splitAudioConnectionTrackCount(source(
+                 QStringLiteral("mp4"),
+                 QJsonArray{stream(QStringLiteral("Video"))})), 0);
+    QCOMPARE(splitAudioConnectionTrackCount(source(
+                 QStringLiteral("mp4"),
+                 QJsonArray{stream(QStringLiteral("Audio")),
+                            stream(QStringLiteral("Audio"), true)})), 0);
+}
+
+void PlaybackContractTest::stallTimeoutMessageNamesThePosition() {
+    QCOMPARE(stallTimeoutMessage(61.58, 15, QStringLiteral("Dolby Vision")),
+             QStringLiteral("播放中缓冲超时：在 01:01 处等待数据超过 15 秒"
+                            "（Dolby Vision）；详情见诊断日志。"));
+    QVERIFY(stallTimeoutMessage(3725, 15, QStringLiteral("HDR"))
+                .contains(QStringLiteral("1:02:05")));
 }
 
 QTEST_APPLESS_MAIN(PlaybackContractTest)

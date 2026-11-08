@@ -58,6 +58,19 @@ QString normalizeAssOverride(const QString& value);
 QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
                                            const QJsonObject& mediaSource = QJsonObject());
 
+/// Number of embedded audio tracks when [mediaSource] should be played with
+/// its audio read through a second connection to the same URL, else 0.
+/// Only mp4 / m4v / mov qualify: their audio and video samples can sit many
+/// MiB apart, which with one connection turns every interleave hop into a
+/// new HTTP Range request (docs/troubleshooting.md, "交错 mp4"). A source
+/// with an external audio stream does not qualify.
+int splitAudioConnectionTrackCount(const QJsonObject& mediaSource);
+
+/// User-facing text of a `stall_timeout` playback-error: playback had started
+/// and then waited [seconds] for data at [positionSeconds].
+QString stallTimeoutMessage(double positionSeconds, int seconds,
+                            const QString& displayKind);
+
 /// Path of the user-supplied mpv.conf that mpv should parse (reference:
 /// 自定义 mpv.conf — the whole file is injected). Empty when the shell did
 /// not provide one or the file does not exist.

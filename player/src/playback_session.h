@@ -228,6 +228,9 @@ private:
     /// Uses the load clock as a generation guard, so a newer loadFile() makes
     /// an older timeout harmless.
     void armLoadWatchdog();
+    void loadCurrent(double startSeconds);
+    /// Playback had started and then waited for data for kLoadWatchdogMs.
+    void reportStall();
 
     StartupData m_startup;
     std::unique_ptr<ShellReporter> m_reporter;
@@ -269,6 +272,13 @@ private:
     /// Started immediately before each loadfile; used for elapsed_ms in the
     /// structured diagnostics (and by the load watchdog).
     QElapsedTimer m_loadTimer;
+    // Position at the last loadCurrent(), and whether playback has since
+    // advanced past it. Once it has, a later paused-for-cache is a mid-play
+    // stall (stall_timeout), not a load that never started.
+    double m_loadStartSeconds = 0.0;
+    bool m_playbackStarted = false;
+    QTimer* m_stallTimer = nullptr;
+    bool m_stallReported = false;
 
     MpvPlayer* m_player = nullptr;
     TrackController* m_tracks = nullptr;

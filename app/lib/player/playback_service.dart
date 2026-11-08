@@ -601,6 +601,13 @@ class PlaybackService {
   /// deliberately local file IO only: no Emby calls, so a slow server report
   /// can never stall the stdout consumer (the backpressure regression guard).
   void _recordPlaybackError(PlayerEvent event) {
+    // `load_started` rides the playback-error channel as a baseline snapshot
+    // (docs/protocol.md §3.3); it is not a failure, so it gets its own log
+    // prefix and never reaches the UI hint.
+    if (event.code == 'load_started') {
+      _diagnosticSink?.call('[load-started] ${jsonEncode(event.raw)}');
+      return;
+    }
     final message = event.message;
     if (message != null && message.isNotEmpty) {
       _lastPlaybackErrorMessage = message;

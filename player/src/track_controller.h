@@ -99,6 +99,13 @@ public:
     /// track and select it as the primary (or secondary) subtitle.
     Q_INVOKABLE void addLocalSubtitle(const QUrl& file, bool secondary);
 
+    /// [embeddedAudioCount] > 0: the file's audio is played from a second
+    /// connection to the same URL, which mpv lists after the file's own
+    /// tracks (aid N+1..2N). 0 = normal single connection.
+    void setSplitAudioTrackCount(int embeddedAudioCount) {
+        m_splitAudioCount = embeddedAudioCount;
+    }
+
     /// Default audio / subtitle selection from the source's Default* indices.
     void applyDefaults(int defaultAudioIndex, int defaultSubtitleIndex,
                        int secondarySubtitleIndex = -1);
@@ -137,6 +144,14 @@ public:
     int m_nextExternalSid = 0; // assigned lazily as we sub-add
     int m_embeddedSubtitleCount = 0;
     int m_localSubtitleCount = 0;
+    int m_splitAudioCount = 0;
+
+    // sid of the first sub-added subtitle minus one. The split audio
+    // connection opens the file a second time, so mpv lists its embedded
+    // subtitles twice.
+    int subtitleSidBase() const {
+        return m_embeddedSubtitleCount * (m_splitAudioCount > 0 ? 2 : 1);
+    }
 };
 
 } // namespace seal
