@@ -177,6 +177,10 @@ Window {
             }
             Component.onCompleted: {
                 player.setVideoWindow(videoWin)
+                // Otherwise QWindowKit shifts both by the player window's
+                // Windows 11 frame border (MpvPlayer::guardChildWindow).
+                player.guardChildWindow(videoWin)
+                player.guardChildWindow(overlayWin)
                 session.attachPlayer(player)
             }
             // mpv creates its own child of videoWin when the video output

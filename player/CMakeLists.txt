@@ -72,6 +72,8 @@ qt_add_executable(sealPlayer-player
     src/payload_cipher.h
     src/mpv_player.cpp
     src/mpv_player.h
+    src/child_window_guard.cpp
+    src/child_window_guard.h
     src/emby_stream.cpp
     src/emby_stream.h
     src/track_controller.cpp
@@ -186,6 +188,8 @@ target_link_libraries(sealPlayer-player PRIVATE
     Qt6::Network
     OpenSSL::Crypto
     QWindowKit::Quick
+    # SetWindowSubclass (src/child_window_guard.cpp)
+    comctl32
     "${MPV_LIBRARY}")
 
 # libmpv-2.dll must sit beside the exe at runtime.

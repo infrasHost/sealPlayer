@@ -7,6 +7,7 @@
 #include <QStandardPaths>
 #include <QTextStream>
 
+#include "child_window_guard.h"
 #include "playback_contract.h"
 #include "render_contract.h"
 #include "shell_reporter.h"
@@ -234,6 +235,10 @@ void MpvPlayer::setVideoWindow(QObject* window) {
                                "window: "
                             << mpv_error_string(err) << '\n';
     }
+}
+
+void MpvPlayer::guardChildWindow(QObject* window) {
+    guardChildWindowFrame(qobject_cast<QWindow*>(window));
 }
 
 void MpvPlayer::setPendingConfigFile(const QString& path) {
