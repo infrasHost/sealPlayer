@@ -94,6 +94,17 @@ Window {
         shortcuts.forceActiveFocus()
     }
     onAnyPanelOpenChanged: if (!anyPanelOpen) restoreShortcutFocus()
+    // Native mode: Alt+Tab / taskbar / restore-from-minimized give keyboard
+    // focus to this top-level window, which holds no focusable item. Hand it
+    // back to the overlay window; the overlay's own focus item (shortcuts, or
+    // an open panel's field) comes back with it. `active` cannot tell the two
+    // windows apart (QWindow::isActive() is true along the parent/child
+    // chain), so re-activate unconditionally: when the overlay already has
+    // focus this changes nothing and emits nothing.
+    function activateOverlay() {
+        if (root.overlayWindow) root.overlayWindow.requestActivate()
+    }
+    onActiveChanged: if (active && root.overlayWindow) Qt.callLater(root.activateOverlay)
 
     // Report placement changes (debounced) so the shell can remember them.
     Timer {
@@ -167,6 +178,12 @@ Window {
             Component.onCompleted: {
                 player.setVideoWindow(videoWin)
                 session.attachPlayer(player)
+            }
+            // mpv creates its own child of videoWin when the video output
+            // starts (and again if it is re-created); keep the chrome above it.
+            Connections {
+                target: player
+                function onFileLoaded() { Qt.callLater(function() { overlayWin.raise() }) }
             }
         }
     }

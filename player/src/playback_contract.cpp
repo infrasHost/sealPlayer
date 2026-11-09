@@ -143,6 +143,16 @@ QString stallTimeoutMessage(double positionSeconds, int seconds,
         .arg(displayKind);
 }
 
+QVector<MpvOption> videoOutputMpvOptions(bool native) {
+    if (native) {
+        return {{QStringLiteral("vo"), QStringLiteral("gpu-next")},
+                {QStringLiteral("gpu-context"), QStringLiteral("d3d11")},
+                {QStringLiteral("gpu-api"), QStringLiteral("d3d11")}};
+    }
+    return {{QStringLiteral("vo"), QStringLiteral("libmpv")},
+            {QStringLiteral("gpu-api"), QStringLiteral("auto")}};
+}
+
 bool usesNativeVideoOutput(const QJsonObject& options) {
     return options.value(QStringLiteral("rendererPreset")).toString() !=
            QLatin1String("compatibility");
@@ -205,16 +215,7 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
 
     // Immutable render protocol and safe defaults.
     // Video output (fixed for the process, see usesNativeVideoOutput()).
-    const bool nativeVideo = usesNativeVideoOutput(options);
-    if (nativeVideo) {
-        appendOption(out, QStringLiteral("vo"), QStringLiteral("gpu-next"));
-        appendOption(out, QStringLiteral("gpu-context"),
-                     QStringLiteral("d3d11"));
-        appendOption(out, QStringLiteral("gpu-api"), QStringLiteral("d3d11"));
-    } else {
-        appendOption(out, QStringLiteral("vo"), QStringLiteral("libmpv"));
-        appendOption(out, QStringLiteral("gpu-api"), QStringLiteral("auto"));
-    }
+    out += videoOutputMpvOptions(usesNativeVideoOutput(options));
     appendOption(out, QStringLiteral("hwdec"), QStringLiteral("auto-safe"));
     appendOption(out, QStringLiteral("cache"), QStringLiteral("yes"));
     appendOption(out, QStringLiteral("cache-secs"), 30);

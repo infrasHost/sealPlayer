@@ -925,7 +925,7 @@ PlaybackError PlaybackSession::makePlaybackError() const {
     error.playMethod = m_playMethod;
     error.displayKind = displayKindLabel(detectDisplayKind(m_source));
     error.doviSoftwareDecode =
-        renderPreferencesFor(m_startup.playbackOptions)
+        RenderPreferences::fromOptions(m_startup.playbackOptions)
             .doviSoftwareDecode;
     // Reflect what is actually applied to mpv (including a runtime HW/SW
     // override), not just the content-driven default.
