@@ -77,6 +77,12 @@ public:
     /// called before the first loadFile().
     Q_INVOKABLE void setVideoWindow(QObject* window);
 
+    /// Native mode: keep QWindowKit's frame rules for the player window off a
+    /// Qt child window inside it (the video window and the chrome overlay),
+    /// or its client area drifts 2 px down after maximize, resize or full
+    /// screen. See child_window_guard.h.
+    Q_INVOKABLE void guardChildWindow(QObject* window);
+
     /// Native mode: detach mpv from the video window (vo=null) while that
     /// window still exists. Must run before the window is destroyed: mpv's
     /// render thread owns a child of it, and tearing the parent down first
