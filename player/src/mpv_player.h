@@ -92,10 +92,6 @@ public:
 
     // --- configuration (called from main before first frame) ---------------
 
-    /// Apply the "professional default" option set (hwdec, gpu-next, cache…).
-    /// Call once after construction, before loading a file.
-    void applyDefaultOptions();
-
     /// Apply the structured playbackOptions contract. Protected render,
     /// authentication, script and event options are ignored defensively.
     /// [mediaSource] is the Emby MediaSource JSON of the item being played;
@@ -226,6 +222,7 @@ private slots:
 private:
     static void onMpvWakeup(void* ctx);
     void handleMpvEvent(void* event); // void* = mpv_event*
+    void releaseVideoOutputImpl(bool forwardEvents);
     /// Idempotent, ordered mpv teardown (detach callbacks -> free render
     /// context -> destroy core). Safe to call from releaseResources() and the
     /// destructor; the render thread is synchronised at those points.

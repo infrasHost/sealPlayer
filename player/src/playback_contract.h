@@ -65,6 +65,10 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
 /// (vo=libmpv, inside the Qt Quick scene). Fixed for the process lifetime.
 bool usesNativeVideoOutput(const QJsonObject& options);
 
+/// vo / gpu-context / gpu-api for the chosen video output. Single source for
+/// the MpvPlayer constructor (pre-initialize) and buildPlaybackMpvOptions().
+QVector<MpvOption> videoOutputMpvOptions(bool native);
+
 /// RenderPreferences::fromOptions() adjusted for the video output in use
 /// (the Dolby Vision software-decode workaround only applies to vo=libmpv).
 struct RenderPreferences;

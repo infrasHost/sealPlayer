@@ -167,18 +167,25 @@ void MpvPlayer::setPendingNativeVideo(bool native) {
     g_pendingNativeVideo = native;
 }
 
-void MpvPlayer::releaseVideoOutput() {
+void MpvPlayer::releaseVideoOutput() { releaseVideoOutputImpl(true); }
+
+void MpvPlayer::releaseVideoOutputImpl(bool forwardEvents) {
     if (!m_nativeVideo || m_videoReleased || m_mpv == nullptr) return;
+    // Set first: a re-entrant call (an event handled below closing the
+    // window again) must not start a second wait.
     m_videoReleased = true;
     // Asynchronous on purpose: destroying mpv's child window sends messages
     // to its parent, which this (GUI) thread owns. A synchronous call would
     // block this thread while mpv waits for it. Wait for the reply while
     // still letting Windows deliver those sent messages (PeekMessage does).
-    // Events read here are dropped; this only runs while shutting down.
     constexpr uint64_t kReplyId = 0x5ea1c105e;
     const char* none = "null";
-    if (mpv_set_property_async(m_mpv, kReplyId, "vo", MPV_FORMAT_STRING,
-                               &none) < 0) {
+    const int err = mpv_set_property_async(m_mpv, kReplyId, "vo",
+                                           MPV_FORMAT_STRING, &none);
+    if (err < 0) {
+        QTextStream(stderr) << "sealPlayer-player: could not release the "
+                               "video output: "
+                            << mpv_error_string(err) << '\n';
         return;
     }
     QElapsedTimer timer;
@@ -188,22 +195,45 @@ void MpvPlayer::releaseVideoOutput() {
         MSG msg;
         PeekMessageW(&msg, nullptr, 0, 0, PM_NOREMOVE);
 #endif
-        const mpv_event* event = mpv_wait_event(m_mpv, 0.02);
+        mpv_event* event = mpv_wait_event(m_mpv, 0.02);
+        if (event->event_id == MPV_EVENT_NONE) continue;
         if (event->event_id == MPV_EVENT_SET_PROPERTY_REPLY &&
             event->reply_userdata == kReplyId) {
-            break;
+            if (event->error < 0) {
+                QTextStream(stderr)
+                    << "sealPlayer-player: releasing the video output "
+                       "failed: "
+                    << mpv_error_string(event->error) << '\n';
+            }
+            return;
         }
+        // Keep the shell informed (final time-pos / pause / end-file) while
+        // waiting; skipped from destroyMpv(), where the object is going away.
+        if (forwardEvents) handleMpvEvent(event);
+        if (m_mpv == nullptr) return;
     }
+    QTextStream(stderr) << "sealPlayer-player: video output not released "
+                           "after 3 s; closing anyway" << '\n';
 }
 
 void MpvPlayer::setVideoWindow(QObject* window) {
+    if (!m_nativeVideo || m_mpv == nullptr) return;
     auto* qwindow = qobject_cast<QWindow*>(window);
-    if (!m_nativeVideo || m_mpv == nullptr || qwindow == nullptr) return;
+    if (qwindow == nullptr) {
+        QTextStream(stderr) << "sealPlayer-player: no native video window; "
+                               "mpv will open its own" << '\n';
+        return;
+    }
     // winId() creates the native handle if needed. The handle survives Qt
     // re-parenting it into the WindowContainer and QWindowKit recreating the
     // top-level HWND, so mpv keeps drawing into the same child window.
     int64_t wid = static_cast<int64_t>(qwindow->winId());
-    mpv_set_option(m_mpv, "wid", MPV_FORMAT_INT64, &wid);
+    const int err = mpv_set_option(m_mpv, "wid", MPV_FORMAT_INT64, &wid);
+    if (err < 0) {
+        QTextStream(stderr) << "sealPlayer-player: mpv rejected the video "
+                               "window: "
+                            << mpv_error_string(err) << '\n';
+    }
 }
 
 void MpvPlayer::setPendingConfigFile(const QString& path) {
@@ -237,12 +267,9 @@ MpvPlayer::MpvPlayer(QQuickItem* parent) : QQuickFramebufferObject(parent) {
 
     // The video output is fixed for the process and established before mpv
     // is initialized. It is intentionally not exposed to custom options.
-    if (m_nativeVideo) {
-        mpv_set_option_string(m_mpv, "vo", "gpu-next");
-        mpv_set_option_string(m_mpv, "gpu-context", "d3d11");
-        mpv_set_option_string(m_mpv, "gpu-api", "d3d11");
-    } else {
-        mpv_set_option_string(m_mpv, "vo", "libmpv");
+    for (const MpvOption& option : videoOutputMpvOptions(m_nativeVideo)) {
+        mpv_set_option_string(m_mpv, option.name.toUtf8().constData(),
+                              option.value.toString().toUtf8().constData());
     }
 
     // Opt-in native diagnostics for package smoke tests and support logs.
@@ -315,7 +342,7 @@ void MpvPlayer::destroyMpv() {
         mpv_set_wakeup_callback(m_mpv, nullptr, nullptr);
     }
     // 1b. Native mode: drop the video output first (see releaseVideoOutput).
-    releaseVideoOutput();
+    releaseVideoOutputImpl(false);
     // 2. Detach the render update callback (it captures a raw MpvPlayer*)
     //    and free the render context. libmpv requires every render context
     //    to be freed before the core is destroyed. At teardown mpv tolerates
@@ -341,12 +368,6 @@ QQuickFramebufferObject::Renderer* MpvPlayer::createRenderer() const {
 }
 
 // --- configuration ---------------------------------------------------------
-
-void MpvPlayer::applyDefaultOptions() {
-    for (const MpvOption& option : buildPlaybackMpvOptions({})) {
-        setOption(option.name, option.value);
-    }
-}
 
 void MpvPlayer::applyPlaybackOptions(const QJsonObject& options,
                                      const QJsonObject& mediaSource) {

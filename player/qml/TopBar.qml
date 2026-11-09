@@ -35,6 +35,14 @@ Item {
 
     implicitHeight: 48
 
+    // Maximize <-> restore (caption button and title double-click).
+    function toggleMaximize() {
+        var w = root.hostWindow
+        if (!w) return
+        if (w.visibility === Window.Maximized) w.showNormal()
+        else w.showMaximized()
+    }
+
     // Register this bar as the draggable title region and carve out the buttons.
     // Called by Main.qml *after* windowAgent.setup(window) — QWindowKit requires
     // setup() first, and a child's Component.onCompleted runs before the parent's,
@@ -51,18 +59,36 @@ Item {
     }
 
     // Drag fallback for native video mode (see manualDrag). Declared before
-    // the buttons so they stay on top and keep their own clicks.
+    // the buttons so they stay on top and keep their own clicks. Like the
+    // QWindowKit title bar, it neither moves nor maximizes a fullscreen window.
     MouseArea {
+        id: dragArea
         anchors.fill: parent
         enabled: root.manualDrag
         acceptedButtons: Qt.LeftButton
-        onPressed: if (root.hostWindow) root.hostWindow.startSystemMove()
-        onDoubleClicked: {
-            var w = root.hostWindow
-            if (!w) return
-            if (w.visibility === Window.Maximized) w.showNormal()
-            else w.showMaximized()
+        readonly property bool fullScreen: !!root.hostWindow
+            && root.hostWindow.visibility === Window.FullScreen
+        property point pressPos
+        property bool moveStarted: false
+        // Start the system move once per press, and only after the pointer
+        // actually travels: starting it on press lets the modal move loop
+        // swallow the release, which breaks double-click. The loop swallows
+        // the release after a real drag too, leaving `pressed` stale, so test
+        // the button held in this event instead.
+        onPressed: (mouse) => {
+            pressPos = Qt.point(mouse.x, mouse.y)
+            moveStarted = false
         }
+        onPositionChanged: (mouse) => {
+            if (moveStarted || fullScreen || !root.hostWindow
+                    || !(mouse.buttons & Qt.LeftButton))
+                return
+            if (Math.abs(mouse.x - pressPos.x) + Math.abs(mouse.y - pressPos.y) >= 4) {
+                moveStarted = true
+                root.hostWindow.startSystemMove()
+            }
+        }
+        onDoubleClicked: if (!fullScreen) root.toggleMaximize()
     }
 
     // Gradient scrim so white text/icons stay legible over bright video.
@@ -119,13 +145,7 @@ Item {
                 iconSource: root.hostWindow
                     && root.hostWindow.visibility === Window.Maximized
                     ? FluentIcons.ChromeRestore : FluentIcons.ChromeMaximize
-                onClicked: {
-                    var w = root.hostWindow
-                    if (w.visibility === Window.Maximized)
-                        w.showNormal()
-                    else
-                        w.showMaximized()
-                }
+                onClicked: root.toggleMaximize()
             }
             CaptionButton {
                 id: closeButton
