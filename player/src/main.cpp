@@ -23,6 +23,10 @@
 
 #include <QWKQuick/qwkquickglobal.h>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
 using namespace seal;
 
 namespace {
@@ -103,6 +107,32 @@ void configureBundledFonts() {
     QGuiApplication::setFont(QFont(QString::fromUtf8(kMiSansFamily)));
 }
 
+#ifdef Q_OS_WIN
+// Keep Windows.UI.dll mapped for the life of the process.
+//
+// The qwindows platform plugin caches the WinRT activation factory of
+// Windows.UI.ViewManagement.UISettings (used by QWindowsTheme) and releases it
+// in ~QGuiApplicationPrivate. If Windows.UI.dll has been unloaded before that
+// (it was seen in the module list as unloaded together with
+// twinapi.appcore.dll; what unloads it is not known), the Release() call jumps
+// into unmapped memory: an access violation at qwindows.dll+0x3fce on exit,
+// and a non-zero exit code that the shell reports as a playback failure.
+// Pinning the module makes every later FreeLibrary on it a no-op.
+void pinWindowsUiModule() {
+    if (!LoadLibraryExW(L"Windows.UI.dll", nullptr,
+                        LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+        qWarning("could not load Windows.UI.dll to pin it (error %lu)",
+                 GetLastError());
+        return;
+    }
+    HMODULE pinned = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, L"Windows.UI.dll",
+                            &pinned)) {
+        qWarning("could not pin Windows.UI.dll (error %lu)", GetLastError());
+    }
+}
+#endif
+
 // Print a fatal reason to stderr and return a non-zero exit code.
 int fail(const QString& reason) {
     QTextStream(stderr) << "sealPlayer-player: " << reason << '\n';
@@ -127,6 +157,9 @@ int main(int argc, char* argv[]) {
     // QWindowKit's frameless effects (and a clean rounded window) need an alpha
     // channel on the surface.
     QQuickWindow::setDefaultAlphaBuffer(true);
+#ifdef Q_OS_WIN
+    pinWindowsUiModule();
+#endif
 
     QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("sealPlayer-player"));
