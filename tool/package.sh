@@ -62,8 +62,19 @@ echo "=== [1/5] Configure + build player ==="
   -DCMAKE_PREFIX_PATH="$QT_DIR" \
   -DOPENSSL_ROOT_DIR="$OPENSSL_DIR" \
   -DBUILD_TESTING=ON
-"$CMAKE" --build "$ROOT/player/build" --config Release \
-  --target sealPlayer-player sealPlayer-player-tests sealPlayer-player-mpv-tests -j 4
+# Build twice. After a QML_ELEMENT class such as MpvPlayer gains, loses or
+# reorders methods, signals or properties, the first incremental build with
+# this generator regenerates the metatypes JSON but not
+# SealPlayer/sealPlayer-player.qmltypes, so qmlcachegen compiles the QML
+# against the old types. Qt 6.9 AOT code calls C++ methods by index, and that
+# build calls the wrong method at run time (for example, a crash on close).
+# The second pass brings the type registration and the compiled QML up to
+# date; when nothing is stale it does next to nothing.
+for PASS in 1 2; do
+  echo "--- player build pass $PASS/2"
+  "$CMAKE" --build "$ROOT/player/build" --config Release \
+    --target sealPlayer-player sealPlayer-player-tests sealPlayer-player-mpv-tests -j 4
+done
 "$CMAKE" --build "$ROOT/player/build" --config Release \
   --target RUN_TESTS
 
