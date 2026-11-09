@@ -112,8 +112,6 @@ int fail(const QString& reason) {
 } // namespace
 
 int main(int argc, char* argv[]) {
-    // The mpv render API uses OpenGL; request it before the app is created.
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     // The deployment intentionally ships Qt Quick Controls' Basic style. Pin
     // it explicitly so Windows does not auto-select QtQuick.Controls.Windows
     // and turn an optional native style module into a package dependency.
@@ -212,6 +210,16 @@ int main(int argc, char* argv[]) {
     // including for property-change events mpv queues during construction.
     // Install it before the QML engine instantiates Main.qml.
     MpvPlayer::setPendingShellReporter(session->reporter());
+    // The scene-graph API must be chosen before the first window exists.
+    // Compatibility mode: the mpv render API draws through OpenGL inside the
+    // scene. Native mode: Qt's Direct3D 11 backend, whose alpha swap chains
+    // compose correctly above mpv's own flip-model swap chain (an OpenGL
+    // child window cannot be transparent over it).
+    const bool nativeVideo = usesNativeVideoOutput(startup.playbackOptions);
+    QQuickWindow::setGraphicsApi(nativeVideo
+                                     ? QSGRendererInterface::Direct3D11
+                                     : QSGRendererInterface::OpenGL);
+    MpvPlayer::setPendingNativeVideo(nativeVideo);
     if (!parser.value(danmakuFileOpt).isEmpty()) {
         session->setDanmakuFile(parser.value(danmakuFileOpt));
     }

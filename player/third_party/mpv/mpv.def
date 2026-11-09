@@ -1,4 +1,3 @@
-LIBRARY libmpv-2.dll
 EXPORTS
 Java_java_awt_BDFontMetrics_charWidthN
 Java_java_awt_BDFontMetrics_charsWidthN

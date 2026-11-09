@@ -707,7 +707,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get doviSoftwareDecodeDescription =>
-      'Pure Dolby Vision without an HDR10 base layer prefers software decoding to fix colors; other titles keep hardware decoding. Switch HW/SW inside the player';
+      'Compatibility renderer only: decode pure Dolby Vision (no HDR10 base layer) in software to fix colors. The default renderer (gpu-next) handles Dolby Vision directly';
 
   @override
   String get startFullscreen => 'Start playback fullscreen';

@@ -31,6 +31,10 @@ class ShellReporter;
 class MpvPlayer : public QQuickFramebufferObject {
     Q_OBJECT
     QML_ELEMENT
+    /// True: video is drawn by vo=gpu-next into a native child window handed
+    /// over with setVideoWindow(); this item then renders nothing. False:
+    /// the legacy OpenGL render API draws into this item (compatibility).
+    Q_PROPERTY(bool nativeVideo READ nativeVideo CONSTANT)
     Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
@@ -62,6 +66,23 @@ public:
     /// during construction (before attachPlayer() runs). main() installs it
     /// before the QML engine loads Main.qml. Non-owning; outlives this item.
     static void setPendingShellReporter(ShellReporter* reporter);
+
+    /// Video output mode for players created from now on
+    /// (usesNativeVideoOutput()); main() sets it from the startup payload.
+    static void setPendingNativeVideo(bool native);
+
+    bool nativeVideo() const { return m_nativeVideo; }
+
+    /// Native mode: the QWindow whose HWND mpv draws into (`wid`). Must be
+    /// called before the first loadFile().
+    Q_INVOKABLE void setVideoWindow(QObject* window);
+
+    /// Native mode: detach mpv from the video window (vo=null) while that
+    /// window still exists. Must run before the window is destroyed: mpv's
+    /// render thread owns a child of it, and tearing the parent down first
+    /// deadlocks the GUI thread against that thread. Idempotent; also run by
+    /// destroyMpv() as a fallback.
+    Q_INVOKABLE void releaseVideoOutput();
 
     // QQuickFramebufferObject
     Renderer* createRenderer() const override;
@@ -233,6 +254,8 @@ private:
     bool m_muted = false;
     bool m_loading = false;
     bool m_buffering = false;
+    bool m_nativeVideo = false;
+    bool m_videoReleased = false;
     double m_bufferPos = 0.0;
     double m_bufferSpeed = 0.0;
     int m_videoAspect = 0;

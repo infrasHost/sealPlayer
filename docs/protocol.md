@@ -162,10 +162,10 @@ sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --devic
 | 字段 | 类型 / 允许值 | 默认值 | 说明 |
 |---|---|---|---|
 | `hardwareDecode` | `auto-safe` / `auto-copy-safe` / `d3d11va-copy` / `no` | `auto-safe` | 安全硬解预设 |
-| `rendererPreset` | `balanced` / `quality` / `compatibility` | `balanced` | 映射为受控的缩放、色度缩放和去色带选项 |
+| `rendererPreset` | `balanced` / `quality` / `compatibility` | `balanced` | 映射为受控的缩放、色度缩放和去色带选项；**同时决定视频输出**：`balanced` / `quality` 为原生模式（`vo=gpu-next` + `gpu-context=d3d11`，画到 `wid` 原生子窗口，Qt 场景图用 Direct3D 11，处理杜比视界 P5 / P7 FEL）；`compatibility` 保留旧 OpenGL 渲染 API（`vo=libmpv`）。见 §5.2 |
 | `displayPriority` | `auto` / `dovi` / `hdr` / `sdr` | `auto` | 显示优先级：播放器按视频流动态范围 (Emby `VideoRange`/`VideoType`/`Profile`/`DvProfile`/`ExtendedVideo*`) 决定目标色彩空间 (`target-prim` / `target-trc`)：`auto` 交给 mpv 按显示器能力自适应，`dovi` 让杜比视界/HDR 内容按 HDR 输出而 SDR 内容保持 SDR，`hdr` 一律按 HDR (bt.2020 + PQ) 输出，`sdr` 一律按 SDR (bt.709 + gamma 2.2) 输出 |
 | `hdrPassthrough` | `auto` / `on` / `off` | `auto` | 映射 mpv `target-colorspace-hint` (HDR 直通元数据)；只有 D3D11 / winvk / Wayland 后端能真正交给显示器 |
-| `doviSoftwareDecode` | bool | `true` | **仅**对「无 HDR10 兼容层的纯杜比视界」(Profile 5 / `dvhe.05`) 默认改用软解 (`hwdec=no`)，让 ffmpeg 应用 RPU 元数据修正颜色；带 HDR10 兼容层的 DV (Profile 7/8，常见 WEB-DL)、HDR10、SDR 一律保持 `hardwareDecode`。播放器控制栏的 HW/SW 按钮可在会话内随时覆盖，且选择跨集/版本保留；详见 §5.2 |
+| `doviSoftwareDecode` | bool | `true` | **仅在 `compatibility` 渲染模式生效**（gpu-next 自行应用 RPU，软硬解颜色一致，已实测 P5）。**仅**对「无 HDR10 兼容层的纯杜比视界」(Profile 5 / `dvhe.05`) 默认改用软解 (`hwdec=no`)，让 ffmpeg 应用 RPU 元数据修正颜色；带 HDR10 兼容层的 DV (Profile 7/8，常见 WEB-DL)、HDR10、SDR 一律保持 `hardwareDecode`。播放器控制栏的 HW/SW 按钮可在会话内随时覆盖，且选择跨集/版本保留；详见 §5.2 |
 | `startFullscreen` | bool | `false` | 播放器窗口启动后全屏 |
 | `seekForwardSeconds` / `seekBackwardSeconds` | 1–300 | `10` | 快进 / 快退步长 |
 | `holdSpeed` | 1.0–8.0 | `2.0` | 右键长按倍速，松开恢复 |
@@ -374,6 +374,7 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 ## 5.2 解码策略与 HW/SW 切换
 
 - **数据来源**：主壳 `MediaStream` 完整透传 Emby 视频流的 `VideoRange` / `VideoType` / `Profile` / `DvProfile` / `DvVersion` / `Level` / `BitDepth` / `PixelFormat` / `Color*` / `CodecTag` / `ExtendedVideoType` / `ExtendedVideoSubType` / `ExtendedVideoSubTypeDescription`。`StartupPayload` 通过 `MediaSourceInfo.toJson()` 重序列化，未建模的字段会永久丢失，改字段时两端必须同步。
+- **原生视频输出（2026-11-09 起）**：旧 OpenGL 渲染 API 内部是 `vo_gpu` 渲染器，不做杜比视界 RPU 重塑，纯 DV（P5）偏绿偏紫且与软/硬解无关；mpv 0.42 新增的 D3D11 渲染 API 内部仍是同一渲染器。因此非兼容预设改为参考播放器的结构：顶层窗口 → `WindowContainer`（视频窗口，作为 mpv `wid`）→ `WindowContainer`（透明叠层窗口，承载全部 QML 界面）。叠层必须用 Qt 的 Direct3D 11 后端，OpenGL 子窗口无法透明叠在 mpv 的 flip-model 交换链上。叠层里标题栏由 `TopBar.manualDrag` 调 `startSystemMove()` 拖动（QWindowKit 无法对子窗口做命中测试）。libmpv 为 shinchiro 20261108（mpv 0.42.0、libplacebo 7.387，含 P7 FEL）。
 - **默认策略（可用性优先）**：`render_contract.cpp::detectDisplayKind()` 识别服务器真实写法 `VideoRange="DolbyVision"` 及 `ExtendedVideo*`；`isPureDolbyVision()` 只在明确证据（Profile 5 / `dvhe.05` / 描述含 "no HDR"）下判为「无 HDR10 兼容层的纯 DV」。**只有纯 DV 且 `doviSoftwareDecode=true` 才 `hwdec=no`**：`DoviProfile81` / "Profile 8.1 (HDR10 compatible)" 这类带基线的 DV、HDR10、SDR 一律沿用 `hardwareDecode`。元数据缺失或含糊时默认硬解，避免把能正常播放的 4K HEVC 推入软解导致缓冲超时。
 - **播放器内开关**：`PlaybackSession.decodeMode` (`"HW"` / `"SW"`) 暴露到控制栏，以**文字**（不只靠颜色）显示当前生效解码器；点击 `toggleDecodeMode()` 经 mpv 可写属性 `hwdec` 即时切换（实测 `hwdec-current` 在 `d3d11va-copy` 与 `no` 之间立即变化，无需 reload；`video-reload` 命令在该版本不可用也无必要）。选择仅作用于本次播放器进程，跨集/版本保留，不回写主壳偏好；`playback-error.hwdec` 记录实际生效值。换集时由 `applyDecodeMode()` 统一重设，也修复了旧版 `hwdec=no` 不复位的问题。
 - **网络容错**：`network-timeout=30` 与 `stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=31`。`reconnect*` 属 FFmpeg **流/协议层**，参考实现的 `demuxer-lavf-o` 会让 mpv 报 `Could not set AVOption reconnect='1'` 并静默忽略；两者均列入 `protectedOptions()` / `_reservedMpvOptions`。

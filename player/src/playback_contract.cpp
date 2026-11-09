@@ -143,6 +143,20 @@ QString stallTimeoutMessage(double positionSeconds, int seconds,
         .arg(displayKind);
 }
 
+bool usesNativeVideoOutput(const QJsonObject& options) {
+    return options.value(QStringLiteral("rendererPreset")).toString() !=
+           QLatin1String("compatibility");
+}
+
+RenderPreferences renderPreferencesFor(const QJsonObject& options) {
+    RenderPreferences preferences = RenderPreferences::fromOptions(options);
+    // gpu-next applies the Dolby Vision RPU itself, with hardware decoding
+    // too (verified on a Profile 5 sample): the software-decode workaround
+    // is only needed by the legacy render API.
+    if (usesNativeVideoOutput(options)) preferences.doviSoftwareDecode = false;
+    return preferences;
+}
+
 int splitAudioConnectionTrackCount(const QJsonObject& mediaSource) {
     static const QSet<QString> mp4Family{
         QStringLiteral("mp4"), QStringLiteral("m4v"), QStringLiteral("mov")};
@@ -190,8 +204,17 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
     }
 
     // Immutable render protocol and safe defaults.
-    appendOption(out, QStringLiteral("vo"), QStringLiteral("libmpv"));
-    appendOption(out, QStringLiteral("gpu-api"), QStringLiteral("auto"));
+    // Video output (fixed for the process, see usesNativeVideoOutput()).
+    const bool nativeVideo = usesNativeVideoOutput(options);
+    if (nativeVideo) {
+        appendOption(out, QStringLiteral("vo"), QStringLiteral("gpu-next"));
+        appendOption(out, QStringLiteral("gpu-context"),
+                     QStringLiteral("d3d11"));
+        appendOption(out, QStringLiteral("gpu-api"), QStringLiteral("d3d11"));
+    } else {
+        appendOption(out, QStringLiteral("vo"), QStringLiteral("libmpv"));
+        appendOption(out, QStringLiteral("gpu-api"), QStringLiteral("auto"));
+    }
     appendOption(out, QStringLiteral("hwdec"), QStringLiteral("auto-safe"));
     appendOption(out, QStringLiteral("cache"), QStringLiteral("yes"));
     appendOption(out, QStringLiteral("cache-secs"), 30);
@@ -270,7 +293,7 @@ QVector<MpvOption> buildPlaybackMpvOptions(const QJsonObject& options,
     // metadata and fixes the colors. DV with an HDR10-compatible base layer
     // keeps the user's hardwareDecode setting.
     for (const MpvOption& option :
-         buildRenderMpvOptions(RenderPreferences::fromOptions(options),
+         buildRenderMpvOptions(renderPreferencesFor(options),
                                detectDisplayKind(mediaSource), mediaSource)) {
         appendOption(out, option.name, option.value);
     }
