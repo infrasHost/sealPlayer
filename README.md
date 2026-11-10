@@ -15,6 +15,7 @@
 - Windows 10 / 11，64 位
 - 可访问的 Emby 服务器（局域网或远程）
 - 若启动提示缺少运行库，请安装 Microsoft Visual C++ 2015–2022 Redistributable
+- 首次运行如提示缺少 DLL，排查与验收步骤见 `docs/clean_machine_acceptance.md`
 
 ## 安装
 
