@@ -25,6 +25,7 @@ import 'dart:typed_data';
 import 'package:meta/meta.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 
+import '../app/proxy_config.dart';
 import 'startup_payload.dart';
 
 /// A running player process handle.
@@ -133,7 +134,10 @@ class PlayerLauncher {
   /// Serialize [payload] to UTF-8 JSON, frame it, and pipe it to the player's
   /// inherited stdin. The single frame is written and the write end closed
   /// before the handle is returned.
-  Future<PlayerProcess> launch(StartupPayload payload) async {
+  Future<PlayerProcess> launch(
+    StartupPayload payload, {
+    ProxySettings proxy = const ProxySettings(),
+  }) async {
     final deviceId = payload.playerConfig.deviceId;
     if (deviceId.isEmpty) {
       throw ArgumentError('playerConfig.deviceId must not be empty');
@@ -146,10 +150,16 @@ class PlayerLauncher {
     final frame = Uint8List(4 + bytes.length)
       ..buffer.asByteData().setUint32(0, bytes.length, Endian.little)
       ..setRange(4, 4 + bytes.length, bytes);
+    // ProxyMode.none must scrub inherited HTTP(S)_PROXY, or libcurl/Qt
+    // would still dial a dead local proxy. ProxyMode.http pins both cases.
+    final childEnvironment =
+        proxy.overridesChildEnvironment ? proxy.childEnvironment() : null;
     final process = await Process.start(
       executablePath,
       [],
       workingDirectory: p.dirname(executablePath),
+      environment: childEnvironment,
+      includeParentEnvironment: childEnvironment == null,
     );
     process.stdin.add(frame);
     await process.stdin.flush();

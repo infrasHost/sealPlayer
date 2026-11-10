@@ -4,10 +4,11 @@
 library;
 
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
+
+import 'proxy_config.dart';
 
 import 'app_preferences.dart';
 import 'server_profile.dart';
@@ -212,6 +213,7 @@ class WebDavBackupClient {
     Dio? dio,
     bool ignoreCertificateErrors = false,
     String httpProxy = '',
+    ProxySettings? proxy,
   }) : _dio = dio ??
             Dio(BaseOptions(
               connectTimeout: const Duration(seconds: 15),
@@ -232,17 +234,12 @@ class WebDavBackupClient {
     // 不可信证书。该参数仅为保持构造签名与 AppState 兼容而保留。
     // (The backup channel never reuses Emby's certificate exemption.)
     final adapter = _dio.httpClientAdapter;
-    final proxy = httpProxy.trim();
-    if (adapter is IOHttpClientAdapter && proxy.isNotEmpty) {
-      adapter.createHttpClient = () {
-        final client = HttpClient();
-        final uri = Uri.tryParse(proxy);
-        if (uri != null && uri.host.isNotEmpty) {
-          final port = uri.hasPort ? uri.port : 8080;
-          client.findProxy = (_) => 'PROXY ${uri.host}:$port';
-        }
-        return client;
-      };
+    if (adapter is IOHttpClientAdapter) {
+      final settings = proxy ?? ProxySettings.fromLegacy(httpProxy);
+      // WebDAV always validates certificates (see the note above), so no
+      // certificate exemption is passed here.
+      adapter.createHttpClient = () =>
+          createProxyAwareHttpClient(settings);
     }
   }
 

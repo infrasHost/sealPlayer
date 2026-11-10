@@ -9,11 +9,10 @@
 /// ticks (1s = 10,000,000). See [ticks.dart].
 library;
 
-import 'dart:io';
-
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 
+import '../app/proxy_config.dart';
 import 'emby_auth.dart';
 import 'models/authentication_result.dart';
 import 'models/base_item.dart';
@@ -43,6 +42,7 @@ class EmbyClient {
     Dio? dio,
     bool ignoreCertificateErrors = false,
     String httpProxy = '',
+    ProxySettings? proxy,
   })  : _credentials = credentials,
         _serverUrl = _normalizeBase(serverUrl) {
     _dio = dio ??
@@ -54,23 +54,12 @@ class EmbyClient {
           responseType: ResponseType.json,
         ));
     final adapter = _dio.httpClientAdapter;
-    if (adapter is IOHttpClientAdapter &&
-        (ignoreCertificateErrors || httpProxy.trim().isNotEmpty)) {
-      adapter.createHttpClient = () {
-        final client = HttpClient();
-        if (ignoreCertificateErrors) {
-          client.badCertificateCallback = (_, __, ___) => true;
-        }
-        final proxy = httpProxy.trim();
-        if (proxy.isNotEmpty) {
-          final uri = Uri.tryParse(proxy);
-          if (uri != null && uri.host.isNotEmpty) {
-            final port = uri.hasPort ? uri.port : 8080;
-            client.findProxy = (_) => 'PROXY ${uri.host}:$port';
-          }
-        }
-        return client;
-      };
+    if (adapter is IOHttpClientAdapter) {
+      final settings = proxy ?? ProxySettings.fromLegacy(httpProxy);
+      adapter.createHttpClient = () => createProxyAwareHttpClient(
+            settings,
+            ignoreCertificateErrors: ignoreCertificateErrors,
+          );
     }
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) {

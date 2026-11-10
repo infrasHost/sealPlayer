@@ -1803,36 +1803,81 @@ class _NetworkSettingsState extends State<_NetworkSettings> {
         _SettingsCard(
           children: [
             Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _SettingLabels(
+                      title: l10n.proxyMode,
+                      subtitle: l10n.proxyModeDescription,
+                    ),
+                  ),
+                  const SizedBox(width: 18),
+                  SizedBox(
+                    width: 176,
+                    child: DropdownButtonFormField<ProxyMode>(
+                      key: const ValueKey('proxy-mode'),
+                      // Keep the field controlled so it follows preference
+                      // changes; `initialValue` is only available in 3.35+.
+                      // ignore: deprecated_member_use
+                      value: network.proxyMode,
+                      isDense: true,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        contentPadding:
+                            EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: ProxyMode.system,
+                          child: Text(l10n.proxyModeSystem),
+                        ),
+                        DropdownMenuItem(
+                          value: ProxyMode.none,
+                          child: Text(l10n.proxyModeNone),
+                        ),
+                        DropdownMenuItem(
+                          value: ProxyMode.http,
+                          child: Text(l10n.proxyModeHttp),
+                        ),
+                      ],
+                      onChanged: (mode) => mode == null
+                          ? null
+                          : _saveProxy(app, prefs, mode: mode),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const _SettingsDivider(),
+            Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(l10n.httpProxy,
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 5),
                   Text(
-                    l10n.httpProxyDescription,
+                    l10n.httpProxyAddress,
                     style: TextStyle(
-                        color: context.seal.textSecondary, fontSize: SealType.label),
+                      fontSize: SealType.label,
+                      color: network.proxyMode == ProxyMode.http
+                          ? context.seal.textSecondary
+                          : context.seal.textFaint,
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _proxy,
-                          decoration: const InputDecoration(
-                            hintText: 'http://127.0.0.1:7890',
-                          ),
-                          onSubmitted: (_) => _saveProxy(app, prefs),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      FilledButton(
-                        onPressed: () => _saveProxy(app, prefs),
-                        child: Text(l10n.save),
-                      ),
-                    ],
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const ValueKey('http-proxy-address'),
+                    controller: _proxy,
+                    enabled: network.proxyMode == ProxyMode.http,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: InputDecoration(
+                      hintText: 'http://127.0.0.1:7890',
+                      helperText: l10n.httpProxyDescription,
+                    ),
+                    onSubmitted: (_) => _saveProxy(app, prefs),
                   ),
                 ],
               ),
@@ -1893,7 +1938,14 @@ class _NetworkSettingsState extends State<_NetworkSettings> {
     );
   }
 
-  Future<void> _saveProxy(AppState app, AppPreferences prefs) async {
+  /// Commit the address and (when the dropdown changed) the mode in one write,
+  /// so the two never disagree. An invalid address keeps the old mode and
+  /// shows the existing validation message.
+  Future<void> _saveProxy(
+    AppState app,
+    AppPreferences prefs, {
+    ProxyMode? mode,
+  }) async {
     var proxy = _proxy!.text.trim();
     if (proxy.isNotEmpty && !proxy.contains('://')) proxy = 'http://$proxy';
     if (proxy.isNotEmpty) {
@@ -1910,7 +1962,12 @@ class _NetworkSettingsState extends State<_NetworkSettings> {
     }
     _proxy!.text = proxy;
     await app.updatePreferences(
-      prefs.copyWith(network: prefs.network.copyWith(httpProxy: proxy)),
+      prefs.copyWith(
+        network: prefs.network.copyWith(
+          httpProxy: proxy,
+          proxyMode: mode ?? prefs.network.proxyMode,
+        ),
+      ),
     );
   }
 }
@@ -2214,6 +2271,9 @@ class _WebDavConfigDialogState extends State<_WebDavConfigDialog> {
               key: const ValueKey('webdav-password'),
               controller: _password,
               obscureText: true,
+              keyboardType: TextInputType.visiblePassword,
+              autocorrect: false,
+              enableSuggestions: false,
               decoration: InputDecoration(labelText: l10n.password),
             ),
             const SizedBox(height: 12),
@@ -2855,6 +2915,9 @@ class _TextSetting extends StatelessWidget {
                 controller: controller,
                 onSubmitted: onSubmitted,
                 obscureText: obscure,
+                keyboardType: TextInputType.visiblePassword,
+                autocorrect: false,
+                enableSuggestions: false,
                 decoration: const InputDecoration(isDense: true),
               ),
             ),

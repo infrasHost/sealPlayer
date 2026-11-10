@@ -303,14 +303,23 @@ class TraktPreferences {
       );
 }
 
+/// How the app and the mpv child process reach the network.
+///
+/// [system] leaves the platform defaults alone (Dart's `HttpClient` and
+/// libcurl both read the process proxy environment variables), [none] forces
+/// a direct connection, and [http] uses [NetworkPreferences.httpProxy].
+enum ProxyMode { system, none, http }
+
 class NetworkPreferences {
   const NetworkPreferences({
     this.ignoreCertificateErrors = false,
+    this.proxyMode = ProxyMode.system,
     this.httpProxy = '',
     this.http2Enabled = true,
   });
 
   final bool ignoreCertificateErrors;
+  final ProxyMode proxyMode;
   final String httpProxy;
 
   /// Ask the player to negotiate HTTP/2 for its own Emby requests
@@ -321,29 +330,44 @@ class NetworkPreferences {
 
   NetworkPreferences copyWith({
     bool? ignoreCertificateErrors,
+    ProxyMode? proxyMode,
     String? httpProxy,
     bool? http2Enabled,
   }) =>
       NetworkPreferences(
         ignoreCertificateErrors:
             ignoreCertificateErrors ?? this.ignoreCertificateErrors,
+        proxyMode: proxyMode ?? this.proxyMode,
         httpProxy: httpProxy ?? this.httpProxy,
         http2Enabled: http2Enabled ?? this.http2Enabled,
       );
 
   Map<String, dynamic> toJson() => {
         'ignoreCertificateErrors': ignoreCertificateErrors,
+        'proxyMode': proxyMode.name,
         'httpProxy': httpProxy,
         'http2Enabled': http2Enabled,
       };
 
-  factory NetworkPreferences.fromJson(Map<String, dynamic> json) =>
-      NetworkPreferences(
-        ignoreCertificateErrors:
-            json['ignoreCertificateErrors'] as bool? ?? false,
-        httpProxy: json['httpProxy'] as String? ?? '',
-        http2Enabled: json['http2Enabled'] as bool? ?? true,
-      );
+  factory NetworkPreferences.fromJson(Map<String, dynamic> json) {
+    final proxy = json['httpProxy'] as String? ?? '';
+    final stored = json['proxyMode'] as String?;
+    // Older builds only stored an address: a non-empty one meant "use this
+    // proxy", an empty one meant "leave the platform defaults alone".
+    final mode = stored == null
+        ? (proxy.trim().isEmpty ? ProxyMode.system : ProxyMode.http)
+        : ProxyMode.values.firstWhere(
+            (m) => m.name == stored,
+            orElse: () => ProxyMode.system,
+          );
+    return NetworkPreferences(
+      ignoreCertificateErrors:
+          json['ignoreCertificateErrors'] as bool? ?? false,
+      proxyMode: mode,
+      httpProxy: proxy,
+      http2Enabled: json['http2Enabled'] as bool? ?? true,
+    );
+  }
 }
 
 /// Subtitle appearance beyond size/border, mirrored 1:1 onto mpv `sub-*`

@@ -124,6 +124,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       TextFormField(
                         controller: _pass,
                         obscureText: true,
+                        keyboardType: TextInputType.visiblePassword,
+                        autocorrect: false,
+                        enableSuggestions: false,
                         decoration: InputDecoration(
                           labelText: l10n.password,
                           prefixIcon: const Icon(Icons.lock_outline),

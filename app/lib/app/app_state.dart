@@ -15,6 +15,7 @@ import '../player/playback_service.dart';
 import '../trakt/trakt_service.dart';
 import 'app_logs.dart';
 import 'app_preferences.dart';
+import 'proxy_config.dart';
 import 'backup.dart';
 import 'subtitle_fonts.dart';
 import 'desktop_window.dart';
@@ -71,8 +72,8 @@ class AppState extends ChangeNotifier {
 
   /// Overridable for tests: builds the checker for the current proxy setting.
   @visibleForTesting
-  UpdateChecker Function(String httpProxy) updateCheckerFactory =
-      (proxy) => UpdateChecker(httpProxy: proxy);
+  UpdateChecker Function(ProxySettings proxy) updateCheckerFactory =
+      (proxy) => UpdateChecker(proxy: proxy);
 
   /// Overridable for tests: WebDAV client for the backup target, honouring
   /// the app's proxy / certificate policy.
@@ -82,7 +83,7 @@ class AppState extends ChangeNotifier {
     NetworkPreferences network,
   ) webDavClientFactory = (config, network) => WebDavBackupClient(
         config,
-        httpProxy: network.httpProxy,
+        proxy: ProxySettings.fromPreferences(network),
         ignoreCertificateErrors: network.ignoreCertificateErrors,
       );
 
@@ -200,7 +201,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       final build = await AppBuildInfo.load();
-      final checker = updateCheckerFactory(_preferences.network.httpProxy);
+      final checker = updateCheckerFactory(
+        ProxySettings.fromPreferences(_preferences.network),
+      );
       _availableUpdate = await checker.checkForUpdate(build.version);
       return _availableUpdate;
     } finally {
@@ -445,7 +448,7 @@ class AppState extends ChangeNotifier {
         serverUrl: serverUrl,
         credentials: credentials,
         ignoreCertificateErrors: _preferences.network.ignoreCertificateErrors,
-        httpProxy: _preferences.network.httpProxy,
+        proxy: ProxySettings.fromPreferences(_preferences.network),
       );
 
   PlaybackService _makePlayback(EmbyClient client, {String? serverId}) =>

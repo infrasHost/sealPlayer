@@ -1544,6 +1544,43 @@ void main() {
     expect(state.preferences.network.http2Enabled, isFalse);
   });
 
+  testWidgets('network proxy mode dropdown gates the address field',
+      (tester) async {
+    _useDesktopView(tester, size: const Size(1280, 900));
+    final state = AppState.test();
+
+    await tester.pumpWidget(_app(state: state, home: const SettingsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('网络').first);
+    await tester.pumpAndSettle();
+
+    final modeFinder = find.byKey(const ValueKey('proxy-mode'));
+    final addressFinder = find.byKey(const ValueKey('http-proxy-address'));
+    await tester.scrollUntilVisible(
+      modeFinder,
+      200,
+      scrollable: _settingsPanelList(),
+    );
+    await tester.pumpAndSettle();
+
+    expect(state.preferences.network.proxyMode, ProxyMode.system);
+    expect(tester.widget<TextField>(addressFinder).enabled, isFalse);
+
+    await tester.tap(modeFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('不使用代理').last);
+    await tester.pumpAndSettle();
+    expect(state.preferences.network.proxyMode, ProxyMode.none);
+    expect(tester.widget<TextField>(addressFinder).enabled, isFalse);
+
+    await tester.tap(modeFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('HTTP 代理').last);
+    await tester.pumpAndSettle();
+    expect(state.preferences.network.proxyMode, ProxyMode.http);
+    expect(tester.widget<TextField>(addressFinder).enabled, isTrue);
+  });
+
   testWidgets('the player page edits the user mpv.conf', (tester) async {
     _useDesktopView(tester);
     // Real file I/O: run the whole flow outside the fake async zone.

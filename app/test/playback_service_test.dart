@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sealplayer/app/app_preferences.dart';
+import 'package:sealplayer/app/proxy_config.dart';
 import 'package:sealplayer/emby/emby_auth.dart';
 import 'package:sealplayer/emby/emby_client.dart';
 import 'package:sealplayer/emby/models/base_item.dart';
@@ -226,7 +227,10 @@ class _FakeLauncher extends PlayerLauncher {
   StartupPayload? payload;
 
   @override
-  Future<PlayerProcess> launch(StartupPayload payload) async {
+  Future<PlayerProcess> launch(
+    StartupPayload payload, {
+    ProxySettings proxy = const ProxySettings(),
+  }) async {
     this.payload = payload;
     launched.complete(payload);
     return PlayerProcess.fake(
