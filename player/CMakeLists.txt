@@ -11,7 +11,7 @@ set(CMAKE_AUTORCC ON)
 # Dependencies
 # ---------------------------------------------------------------------------
 # Qt6 — point CMAKE_PREFIX_PATH at your Qt install, e.g.
-#   -DCMAKE_PREFIX_PATH="C:/Qt/6.9.1/msvc2022_64"
+#   -DCMAKE_PREFIX_PATH="C:/Qt/6.11.3/msvc2022_64"
 # Widgets + PrintSupport are not used by our own code; they are runtime
 # dependencies of the vendored FluentUI plugin (fluentuiplugin.dll imports
 # Qt6Widgets). windeployqt only analyses our exe, not the FluentUI module we
@@ -21,11 +21,11 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Qml Network Widgets PrintSup
 
 qt_standard_project_setup(REQUIRES 6.5)
 
-# OpenSSL — kept bundled and linked on purpose (planned 3.5 upgrade, see S4).
-# The startup payload is now a plaintext JSON frame over the inherited stdin
-# pipe, so OpenSSL is no longer used to decrypt it; the find_package / link /
-# POST_BUILD wiring below is retained. Qt ships its own; if not found, set
-# OPENSSL_ROOT_DIR.
+# OpenSSL — kept bundled and linked on purpose (supported 3.5 LTS).
+# The startup payload is a plaintext JSON frame over the inherited stdin pipe,
+# so OpenSSL is no longer used to decrypt it; the find_package / link /
+# POST_BUILD wiring below is retained so the release carries a supported
+# runtime. Qt ships its own; if not found, set OPENSSL_ROOT_DIR.
 find_package(OpenSSL REQUIRED)
 
 # QWindowKit — frameless-window support (custom title bar). Vendored + built
@@ -244,7 +244,7 @@ endforeach()
 # OpenSSL runtime DLLs (libcrypto/libssl) must sit beside the exe: the
 # OpenSSL::Crypto link is retained even though the startup payload is now a
 # plaintext stdin frame. OpenSSL_ROOT_DIR/bin holds the DLLs (e.g. Qt's
-# C:/Qt/Tools/OpenSSLv3/Win_x64/bin/libcrypto-3-x64.dll).
+# C:/Qt/Tools/OpenSSLv3_5/Win_x64/bin/libcrypto-3-x64.dll).
 get_filename_component(_openssl_lib_dir "${OPENSSL_CRYPTO_LIBRARY}" DIRECTORY)
 file(GLOB OPENSSL_RUNTIME_DLLS
     "${_openssl_lib_dir}/../bin/libcrypto*.dll"

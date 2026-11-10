@@ -17,21 +17,21 @@
 # Overridable toolchain paths: ROOT, FLUTTER, CMAKE, QT_DIR, OPENSSL_DIR,
 # WINDEPLOYQT. Each defaults to the original build machine below; set a
 # same-named environment variable to retarget another VS/Qt install, e.g.
-#   QT_DIR=C:/Qt/6.10.0/msvc2022_64 FLUTTER=/d/flutter/bin/flutter ./tool/package.sh
+#   QT_DIR=C:/Qt/6.11.3/msvc2022_64 FLUTTER=/d/flutter/bin/flutter ./tool/package.sh
 # DIST is always derived from ROOT.
 set -euo pipefail
 
 ROOT="${ROOT:-/d/Git/sealPlayer}"
 FLUTTER="${FLUTTER:-/c/flutter/bin/flutter}"
 CMAKE="${CMAKE:-/c/Program Files/Microsoft Visual Studio/2022/Enterprise/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe}"
-QT_DIR="${QT_DIR:-C:/Qt/6.9.3/msvc2022_64}"
-OPENSSL_DIR="${OPENSSL_DIR:-C:/Qt/Tools/OpenSSLv3/Win_x64}"
-WINDEPLOYQT="${WINDEPLOYQT:-/c/Qt/6.9.3/msvc2022_64/bin/windeployqt.exe}"
+QT_DIR="${QT_DIR:-C:/Qt/6.11.3/msvc2022_64}"
+OPENSSL_DIR="${OPENSSL_DIR:-C:/Qt/Tools/OpenSSLv3_5/Win_x64}"
+WINDEPLOYQT="${WINDEPLOYQT:-/c/Qt/6.11.3/msvc2022_64/bin/windeployqt.exe}"
 DIST="$ROOT/dist"
 # Toolchain versions asserted by tool/pe_audit.py against PE version resources.
-# Overridable so S4 can flip them to 6.11 / 3.5 without touching this script.
-QT_EXPECT="${QT_EXPECT:-6.9}"
-OPENSSL_EXPECT="${OPENSSL_EXPECT:-3.0}"
+# Keep these in sync with QT_DIR / OPENSSL_DIR (a stale toolchain must fail).
+QT_EXPECT="${QT_EXPECT:-6.11}"
+OPENSSL_EXPECT="${OPENSSL_EXPECT:-3.5}"
 
 VERSION_LINE=$(grep -E '^version:[[:space:]]*[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+[[:space:]]*$' \
   "$ROOT/app/pubspec.yaml" | head -n 1)
@@ -217,7 +217,7 @@ python "$ROOT/tool/check_qml_textformat.py" "$ROOT/player/qml" || exit 1
 # Static PE import-table audit: catches load-time deps the layout check above
 # cannot see (libmpv's ordinary vulkan-1.dll import, both exes' VC CRT), and
 # pins Qt / OpenSSL versions from PE version resources. QT_EXPECT /
-# OPENSSL_EXPECT are overridable so S4 flips them to 6.11 / 3.5.
+# OPENSSL_EXPECT are overridable; keep them in sync with QT_DIR / OPENSSL_DIR.
 python "$ROOT/tool/pe_audit.py" "$DIST" \
   --expect-qt "$QT_EXPECT" --expect-openssl "$OPENSSL_EXPECT" || exit 1
 echo "------------------------------------------"

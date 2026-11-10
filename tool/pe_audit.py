@@ -16,10 +16,10 @@ Vulkan Loader 与 VC++ CRT 一律不进白名单，缺一个就报 MISSING_RUNTI
 
 另外解析 PE 版本资源 (.rsrc / RT_VERSION)，按 --expect-qt /
 --expect-openssl 断言 Qt6Core.dll / Qt6Quick.dll 与 libcrypto-3-x64.dll /
-libssl-3-x64.dll 的 FileVersion 前缀，供 S4 工具链升级后做硬校验。
+libssl-3-x64.dll 的 FileVersion 前缀，升级工具链后据此硬校验。
 
 单独运行：
-    python tool/pe_audit.py dist --expect-qt 6.9 --expect-openssl 3.0
+    python tool/pe_audit.py dist --expect-qt 6.11 --expect-openssl 3.5
 """
 
 import argparse
@@ -47,6 +47,9 @@ SYSTEM_DLL_WHITELIST = {
     "oleacc.dll", "opengl32.dll", "psapi.dll", "uiautomationcore.dll",
     "userenv.dll", "winhttp.dll", "wldap32.dll", "wtsapi32.dll",
     "dbghelp.dll",  # flutter_windows.dll 的延迟导入（崩溃符号化），系统自带
+    # Windows 自带的 ICU（Win10 1903+ 收件箱组件）。Qt 6.11 的 Qt6Core.dll
+    # 导入 icuuc.dll；windeployqt 明确 "Skipping system library"，无需随包。
+    "icuuc.dll", "icuin.dll", "icudt.dll",
 }
 
 # Windows API Set / UCRT 的 DLL 名，一律视为系统提供。
@@ -391,9 +394,9 @@ def main(argv=None):
         description="审计 dist/ 下所有 PE 的导入表与版本资源")
     ap.add_argument("dist", help="发行目录（如 dist）")
     ap.add_argument("--expect-qt", dest="expect_qt", default=None,
-                    help="Qt6Core.dll / Qt6Quick.dll 的 FileVersion 前缀，如 6.9")
+                    help="Qt6Core.dll / Qt6Quick.dll 的 FileVersion 前缀，如 6.11")
     ap.add_argument("--expect-openssl", dest="expect_openssl", default=None,
-                    help="libcrypto/libssl 的 FileVersion 前缀，如 3.0")
+                    help="libcrypto/libssl 的 FileVersion 前缀，如 3.5")
     ap.add_argument("-v", "--verbose", action="store_true",
                     help="逐 PE 打印导入统计（默认只打印摘要与失败项）")
     args = ap.parse_args(argv)
