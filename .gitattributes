@@ -18,6 +18,7 @@ CMakeLists.txt text eol=lf
 *.rc text eol=crlf
 
 *.ico binary
+*.png binary
 *.dll binary
 *.lib binary
 *.a binary

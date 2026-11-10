@@ -203,6 +203,10 @@ if [ "$FONT_COUNT" -ne 3 ]; then
   exit 1
 fi
 echo "OK   data/flutter_assets bundled fonts (3)"
+# Theme-aware brand logos used by the About page. The static exe / tray ICO is
+# compiled into the executable's resource section and needs no dist check.
+check "data/flutter_assets/assets/logo/sealplayer_logo_day.png"
+check "data/flutter_assets/assets/logo/sealplayer_logo_night.png"
 # Reverse check: the Flutter CMake install step (and the fallback copy above)
 # must not leak any test executable into the distributable. Fail hard if one
 # slips through, so a broken exclusion rule can't silently ship test binaries.
