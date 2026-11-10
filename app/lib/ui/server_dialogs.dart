@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../app/app_state.dart';
 import '../app/server_profile.dart';
+import '../app/windows_ime.dart';
 import '../emby/emby_client.dart';
 import '../l10n/app_localizations.dart';
 import 'theme.dart';
@@ -232,27 +233,31 @@ class _ServerLoginDialogState extends State<_ServerLoginDialog> {
                       ),
                       const SizedBox(width: SealSpace.md),
                       Expanded(
-                        child: TextFormField(
-                          controller: _password,
-                          obscureText: _obscure,
-                          keyboardType: TextInputType.visiblePassword,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          autofocus: _isReconnect,
-                          decoration: InputDecoration(
-                            labelText: l10n.password,
-                            prefixIcon: const Icon(Icons.lock_outline),
-                            suffixIcon: IconButton(
-                              onPressed: () =>
-                                  setState(() => _obscure = !_obscure),
-                              icon: Icon(
-                                _obscure
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
+                        child: PasswordImeScope(
+                          // Revealing the password does not turn it into a
+                          // normal text field; keep IME suppression on.
+                          child: TextFormField(
+                            controller: _password,
+                            obscureText: _obscure,
+                            keyboardType: TextInputType.visiblePassword,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            autofocus: _isReconnect,
+                            decoration: InputDecoration(
+                              labelText: l10n.password,
+                              prefixIcon: const Icon(Icons.lock_outline),
+                              suffixIcon: IconButton(
+                                onPressed: () =>
+                                    setState(() => _obscure = !_obscure),
+                                icon: Icon(
+                                  _obscure
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                ),
                               ),
                             ),
+                            onFieldSubmitted: (_) => _submit(),
                           ),
-                          onFieldSubmitted: (_) => _submit(),
                         ),
                       ),
                     ],
@@ -601,36 +606,42 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
               style: TextStyle(color: context.seal.textSecondary),
             ),
             const SizedBox(height: SealSpace.lg),
-            TextField(
-              key: const ValueKey('password-current'),
-              controller: _current,
-              obscureText: true,
-              keyboardType: TextInputType.visiblePassword,
-              autocorrect: false,
-              enableSuggestions: false,
-              autofocus: true,
-              decoration: InputDecoration(labelText: l10n.currentPassword),
+            PasswordImeScope(
+              child: TextField(
+                key: const ValueKey('password-current'),
+                controller: _current,
+                obscureText: true,
+                keyboardType: TextInputType.visiblePassword,
+                autocorrect: false,
+                enableSuggestions: false,
+                autofocus: true,
+                decoration: InputDecoration(labelText: l10n.currentPassword),
+              ),
             ),
             const SizedBox(height: SealSpace.md),
-            TextField(
-              key: const ValueKey('password-new'),
-              controller: _next,
-              obscureText: true,
-              keyboardType: TextInputType.visiblePassword,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(labelText: l10n.newPassword),
+            PasswordImeScope(
+              child: TextField(
+                key: const ValueKey('password-new'),
+                controller: _next,
+                obscureText: true,
+                keyboardType: TextInputType.visiblePassword,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(labelText: l10n.newPassword),
+              ),
             ),
             const SizedBox(height: SealSpace.md),
-            TextField(
-              key: const ValueKey('password-confirm'),
-              controller: _confirm,
-              obscureText: true,
-              keyboardType: TextInputType.visiblePassword,
-              autocorrect: false,
-              enableSuggestions: false,
-              onSubmitted: (_) => _busy ? null : _submit(),
-              decoration: InputDecoration(labelText: l10n.confirmPassword),
+            PasswordImeScope(
+              child: TextField(
+                key: const ValueKey('password-confirm'),
+                controller: _confirm,
+                obscureText: true,
+                keyboardType: TextInputType.visiblePassword,
+                autocorrect: false,
+                enableSuggestions: false,
+                onSubmitted: (_) => _busy ? null : _submit(),
+                decoration: InputDecoration(labelText: l10n.confirmPassword),
+              ),
             ),
             if (_error != null) ...[
               const SizedBox(height: SealSpace.md),

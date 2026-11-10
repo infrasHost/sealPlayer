@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Guard the password-field convention in the Flutter shell.
 
-`obscureText: true` only masks the glyphs; it does not tell Windows TSF that
-the field is a password, so a plain `TextInputType.text` still raises the IME
-candidate window and can insert full-width characters into a password. Every
-obscured field must therefore also declare a visible-password keyboard and
-turn off autocorrect / suggestions.
+`obscureText: true` only masks the glyphs; on Windows it neither tells TSF that
+the field is a password nor hides the IME candidate window. Every obscured
+field must therefore:
+
+* declare a visible-password keyboard with autocorrect / suggestions off, and
+* be wrapped in `PasswordImeScope`, which asks the Windows runner to detach the
+  IMM32 context and swallow WM_IME_* messages while the field has focus.
+
+See app/windows/runner/ime_guard.cpp for the native half.
 
 Run standalone or from tool/package.sh:
     python tool/check_password_fields.py
@@ -27,6 +31,11 @@ REQUIRED = (
 )
 
 OBSCURED = re.compile(r"^\s*obscureText:")
+SCOPE = re.compile(r"PasswordImeScope\(")
+
+# How far above an `obscureText:` line the opening `PasswordImeScope(` may sit.
+# The wrapper can carry a comment / `enabled:` argument before `child:`.
+SCOPE_LOOKBEHIND = 6
 
 
 def main() -> int:
@@ -45,6 +54,14 @@ def main() -> int:
                         f"{path.relative_to(ROOT)}:{index + 1}: "
                         f"obscured field is missing `{requirement}`"
                     )
+            preceding = "\n".join(
+                lines[max(0, index - SCOPE_LOOKBEHIND) : index]
+            )
+            if not SCOPE.search(preceding):
+                errors.append(
+                    f"{path.relative_to(ROOT)}:{index + 1}: "
+                    "obscured field is not wrapped in `PasswordImeScope`"
+                )
     if checked == 0:
         print("FATAL: no obscured text fields found (guard is stale)")
         return 1

@@ -17,6 +17,7 @@ import '../app/subtitle_fonts.dart';
 import '../app/build_info.dart';
 import '../app/mpv_config.dart';
 import '../app/playback_cache.dart';
+import '../app/windows_ime.dart';
 import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
 import '../trakt/trakt_client.dart';
@@ -2267,14 +2268,16 @@ class _WebDavConfigDialogState extends State<_WebDavConfigDialog> {
               decoration: InputDecoration(labelText: l10n.username),
             ),
             const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('webdav-password'),
-              controller: _password,
-              obscureText: true,
-              keyboardType: TextInputType.visiblePassword,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(labelText: l10n.password),
+            PasswordImeScope(
+              child: TextField(
+                key: const ValueKey('webdav-password'),
+                controller: _password,
+                obscureText: true,
+                keyboardType: TextInputType.visiblePassword,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(labelText: l10n.password),
+              ),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -2911,14 +2914,18 @@ class _TextSetting extends StatelessWidget {
             const SizedBox(width: 18),
             SizedBox(
               width: 210,
-              child: TextField(
-                controller: controller,
-                onSubmitted: onSubmitted,
-                obscureText: obscure,
-                keyboardType: TextInputType.visiblePassword,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: const InputDecoration(isDense: true),
+              // Plain text settings (mpv args, user agent, ...) keep their IME.
+              child: PasswordImeScope(
+                enabled: obscure,
+                child: TextField(
+                  controller: controller,
+                  onSubmitted: onSubmitted,
+                  obscureText: obscure,
+                  keyboardType: TextInputType.visiblePassword,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(isDense: true),
+                ),
               ),
             ),
           ],
