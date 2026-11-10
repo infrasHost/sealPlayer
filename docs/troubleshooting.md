@@ -145,14 +145,14 @@ player 侧基础 CRT 的补充来源。
 **自检（构建机上就能跑）**：
 
 ```
-python tool/pe_audit.py dist --expect-qt 6.9 --expect-openssl 3.0
+python tool/pe_audit.py dist --expect-qt 6.11 --expect-openssl 3.5
 ```
 
 打印 `PE_AUDIT_OK` 才算过；缺任一运行时 DLL 会列
 `MISSING_RUNTIME_DLL <dll> imported by <pe>`，版本不对列
 `VERSION_MISMATCH`，PE 结构坏列 `PE_PARSE_ERROR`，并以 `exit 1` 结束。
 `tool/package.sh` step 5 也会自动跑这一步（`QT_EXPECT` /
-`OPENSSL_EXPECT` 可覆盖，S4 升级后改成 6.11 / 3.5）。
+`OPENSSL_EXPECT` 可覆盖，升级工具链后同步改成新版本前缀）。
 
 **现场定位**：事件查看器 → Windows 日志 → 应用程序里的「应用程序错误」/
 「SideBySide」事件常直接写出缺哪个 DLL；用 Dependencies 打开报错的 exe

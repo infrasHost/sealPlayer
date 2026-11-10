@@ -27,7 +27,7 @@
       Python。在「设置 → 应用」里搜 `Microsoft Visual C++` 和 `Vulkan`
       核对一遍。
 - [ ] 构建机上先跑静态审计（不需要干净机）：
-      `python tool/pe_audit.py dist --expect-qt 6.9 --expect-openssl 3.0`
+      `python tool/pe_audit.py dist --expect-qt 6.11 --expect-openssl 3.5`
       必须打印 `PE_AUDIT_OK`；再手工确认 `dist/` 与 `dist/player/` 两边
       都能看到 `MSVCP140.dll`、`VCRUNTIME140.dll`、`VCRUNTIME140_1.dll`，
       且 `dist/player/` 里还能看到 `vulkan-1.dll`。
@@ -56,7 +56,7 @@
    exe，会把找不到的 DLL 标红。**分别**打开 `dist/sealplayer.exe` 和
    `dist/player/sealPlayer-player.exe`，因为两边搜索起点不同。
 3. 干净机没 Python 跑不了 `pe_audit.py` 时，把同一份 `dist/` 拿回构建机
-   跑 `python tool/pe_audit.py dist --expect-qt 6.9 --expect-openssl 3.0`，
+   跑 `python tool/pe_audit.py dist --expect-qt 6.11 --expect-openssl 3.5`，
    它会一次列出所有 `MISSING_RUNTIME_DLL`。
 
 ### 第 2 步：点播，确认子进程也起得来（最容易漏）
