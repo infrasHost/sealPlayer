@@ -190,6 +190,8 @@ target_link_libraries(sealPlayer-player PRIVATE
     QWindowKit::Quick
     # SetWindowSubclass (src/child_window_guard.cpp)
     comctl32
+    # CoInitializeEx (src/main.cpp)
+    ole32
     "${MPV_LIBRARY}")
 
 # libmpv-2.dll must sit beside the exe at runtime.
