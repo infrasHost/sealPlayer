@@ -1,30 +1,35 @@
 /// Launches the external Qt/libmpv player process.
 ///
-/// Responsibilities (see docs/protocol.md §1-2):
-///   1. Serialize the [StartupPayload] to JSON.
-///   2. Encrypt it with [PayloadCipher] (HKDF salt = deviceId).
-///   3. Write the envelope to a temp file.
-///   4. Spawn `sealPlayer-player.exe --playbackData <file> --deviceId <id>`.
-///   5. Surface the process's stdout lines (the `HILLS_MPV_EVENT:` stream) and
-///      lifecycle so the caller can wire up reporting.
+/// Startup protocol (see docs/protocol.md §1-2): the shell spawns the player
+/// with no payload CLI arguments and writes exactly one framed, plaintext JSON
+/// payload to the child's *inherited stdin pipe*:
 ///
-/// The player deletes the payload file after reading; we also best-effort delete
-/// it on exit in case the player never launched.
+///   [uint32 little-endian byte length][UTF-8 JSON bytes]
+///
+/// The parent flushes and closes its stdin write end immediately after the
+/// frame; the child reads exactly that many bytes and continues. Credentials
+/// (accessToken / api_key) never touch disk and never appear on the command
+/// line. `--danmakuFile` remains an optional CLI argument.
+///
+/// The player's stdout carries the `HILLS_MPV_EVENT:` lines. Consumers must
+/// never pause the stdout subscription: doing so lets the OS pipe fill, blocks
+/// the player's `fwrite(stdout)` and freezes its window (historical regression;
+/// see the "a slow Emby report never stops draining player stdout" test).
 library;
 
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:meta/meta.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 
-import '../crypto/payload_cipher.dart';
 import 'startup_payload.dart';
 
 /// A running player process handle.
 class PlayerProcess {
-  PlayerProcess._(Process process, this._payloadFile)
+  PlayerProcess._(Process process)
       : _process = process,
         onKill = null {
     _initControllers();
@@ -51,8 +56,7 @@ class PlayerProcess {
     Stream<String>? stderrLines,
     required Future<int> exitCode,
     this.onKill,
-  })  : _process = null,
-        _payloadFile = null {
+  }) : _process = null {
     _initControllers();
     _stdoutSub = stdoutLines.listen(_lines.add, onError: _lines.addError);
     _stderrSub =
@@ -61,7 +65,6 @@ class PlayerProcess {
   }
 
   final Process? _process;
-  final File? _payloadFile;
 
   /// Fake-only hook invoked by [kill].
   final void Function()? onKill;
@@ -106,18 +109,7 @@ class PlayerProcess {
     await _stderrSub.cancel();
     await _lines.close();
     await _stderr.close();
-    await _bestEffortDelete();
     if (!_exit.isCompleted) _exit.complete(code);
-  }
-
-  Future<void> _bestEffortDelete() async {
-    final payload = _payloadFile;
-    if (payload == null) return;
-    try {
-      if (await payload.exists()) await payload.delete();
-    } catch (_) {
-      // Player normally deletes it; ignore races.
-    }
   }
 
   /// Ask the player to terminate.
@@ -133,52 +125,35 @@ class PlayerProcess {
 
 /// Spawns player processes.
 class PlayerLauncher {
-  PlayerLauncher({
-    required this.executablePath,
-    PayloadCipher? cipher,
-    Directory? tempDir,
-  })  : _cipher = cipher ?? PayloadCipher(),
-        _tempDir = tempDir;
+  PlayerLauncher({required this.executablePath});
 
   /// Absolute path to `sealPlayer-player.exe`.
   final String executablePath;
-  final PayloadCipher _cipher;
-  final Directory? _tempDir;
 
-  /// Encrypt [payload], write it to a temp file, and launch the player.
+  /// Serialize [payload] to UTF-8 JSON, frame it, and pipe it to the player's
+  /// inherited stdin. The single frame is written and the write end closed
+  /// before the handle is returned.
   Future<PlayerProcess> launch(StartupPayload payload) async {
     final deviceId = payload.playerConfig.deviceId;
     if (deviceId.isEmpty) {
       throw ArgumentError('playerConfig.deviceId must not be empty');
     }
-
-    final envelope =
-        _cipher.encryptToEnvelope(payload.toJsonString(), deviceId);
-
-    final dir = await _ensureTempDir();
-    final file = File(p.join(
-      dir.path,
-      'payload_${DateTime.now().microsecondsSinceEpoch}.bin',
-    ));
-    await file.writeAsBytes(envelope, flush: true);
-
     if (!await File(executablePath).exists()) {
-      await file.delete();
       throw StateError('player executable not found: $executablePath');
     }
 
+    final bytes = utf8.encode(payload.toJsonString());
+    final frame = Uint8List(4 + bytes.length)
+      ..buffer.asByteData().setUint32(0, bytes.length, Endian.little)
+      ..setRange(4, 4 + bytes.length, bytes);
     final process = await Process.start(
       executablePath,
-      ['--playbackData', file.path, '--deviceId', deviceId],
+      [],
       workingDirectory: p.dirname(executablePath),
     );
-    return PlayerProcess._(process, file);
-  }
-
-  Future<Directory> _ensureTempDir() async {
-    final dir =
-        _tempDir ?? Directory(p.join(Directory.systemTemp.path, 'sealPlayer'));
-    if (!await dir.exists()) await dir.create(recursive: true);
-    return dir;
+    process.stdin.add(frame);
+    await process.stdin.flush();
+    await process.stdin.close();
+    return PlayerProcess._(process);
   }
 }

@@ -165,38 +165,19 @@ int main(int argc, char* argv[]) {
     QCommandLineParser parser;
     parser.setApplicationDescription(
         QStringLiteral("sealPlayer external libmpv player process"));
-    QCommandLineOption playbackDataOpt(
-        QStringLiteral("playbackData"),
-        QStringLiteral("Path to the encrypted startup payload file."),
-        QStringLiteral("file"));
-    QCommandLineOption deviceIdOpt(
-        QStringLiteral("deviceId"),
-        QStringLiteral("Stable device id (HKDF salt for decryption)."),
-        QStringLiteral("id"));
     QCommandLineOption danmakuFileOpt(
         QStringLiteral("danmakuFile"),
         QStringLiteral("Local dandanplay XML file to load on start."),
         QStringLiteral("file"));
-    parser.addOption(playbackDataOpt);
-    parser.addOption(deviceIdOpt);
     parser.addOption(danmakuFileOpt);
     parser.addHelpOption();
     parser.addVersionOption();
     parser.process(app);
 
-    const QString payloadFile = parser.value(playbackDataOpt);
-    const QString deviceId = parser.value(deviceIdOpt);
-    if (payloadFile.isEmpty()) {
-        return fail(QStringLiteral("--playbackData is required."));
-    }
-    if (deviceId.isEmpty()) {
-        return fail(QStringLiteral("--deviceId is required."));
-    }
-
-    // --- decrypt + validate the startup payload -----------------------------
+    // --- read + validate the startup payload (stdin frame) -----------------
     StartupData startup;
     try {
-        startup = loadStartupDataFromFile(payloadFile, deviceId);
+        startup = loadStartupDataFromStdin();
     } catch (const std::exception& e) {
         return fail(QString::fromUtf8(e.what()));
     }

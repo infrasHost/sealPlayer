@@ -21,8 +21,11 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Qml Network Widgets PrintSup
 
 qt_standard_project_setup(REQUIRES 6.5)
 
-# OpenSSL — for AES-256-CBC decryption of the startup payload.
-# Qt ships its own; if not found, set OPENSSL_ROOT_DIR.
+# OpenSSL — kept bundled and linked on purpose (planned 3.5 upgrade, see S4).
+# The startup payload is now a plaintext JSON frame over the inherited stdin
+# pipe, so OpenSSL is no longer used to decrypt it; the find_package / link /
+# POST_BUILD wiring below is retained. Qt ships its own; if not found, set
+# OPENSSL_ROOT_DIR.
 find_package(OpenSSL REQUIRED)
 
 # QWindowKit — frameless-window support (custom title bar). Vendored + built
@@ -68,8 +71,6 @@ qt_add_executable(sealPlayer-player
     src/main.cpp
     src/startup_data.cpp
     src/startup_data.h
-    src/payload_cipher.cpp
-    src/payload_cipher.h
     src/mpv_player.cpp
     src/mpv_player.h
     src/child_window_guard.cpp
@@ -153,6 +154,30 @@ foreach(_src IN LISTS _sealplayer_qml_on_disk)
     endif()
 endforeach()
 
+# --- QML textFormat guard -------------------------------------------------
+# Qt 6 defaults Text / FluText to Text.AutoText, which treats external
+# strings as HTML (<img> can trigger a remote request). Every first-party
+# Text/FluText must opt out with textFormat: Text.PlainText. Fail configure
+# if any block is missing it; tool/package.sh enforces the same check so a
+# configure without Python here is still covered downstream.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    execute_process(
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tool/check_qml_textformat.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/qml"
+        RESULT_VARIABLE _rc)
+    if(NOT _rc EQUAL 0)
+        message(FATAL_ERROR
+            "player/qml has a Text/FluText without textFormat: Text.PlainText; "
+            "run tool/check_qml_textformat.py for details.")
+    endif()
+else()
+    message(WARNING
+        "Python3 interpreter not found; skipping the QML textFormat guard "
+        "(tool/package.sh still enforces it).")
+endif()
+
 qt_add_qml_module(sealPlayer-player
     URI SealPlayer
     VERSION 1.0
@@ -202,8 +227,23 @@ foreach(_dll ${MPV_RUNTIME_DLLS})
             "${_dll}" "$<TARGET_FILE_DIR:sealPlayer-player>/")
 endforeach()
 
-# OpenSSL runtime DLLs (libcrypto) must sit beside the exe: payload decryption
-# links OpenSSL::Crypto. OpenSSL_ROOT_DIR/bin holds the DLLs (e.g. Qt's
+# Bundled runtime DLLs: Vulkan Loader + SwiftShader + VC++ CRT. libmpv-2.dll
+# has a load-time (ordinary) import of vulkan-1.dll and both exes import the
+# VC CRT, so these must sit next to the player exe in dist/player/. The shell
+# exe in dist/ starts its DLL search in its OWN directory and does NOT fall
+# back here, so the three base CRT DLLs are installed separately next to it
+# by app/windows/CMakeLists.txt. See tool/runtime/LICENSES.txt.
+file(GLOB SEALPLAYER_RUNTIME_DLLS
+    "${CMAKE_CURRENT_SOURCE_DIR}/../tool/runtime/*.dll")
+foreach(_dll ${SEALPLAYER_RUNTIME_DLLS})
+    add_custom_command(TARGET sealPlayer-player POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${_dll}" "$<TARGET_FILE_DIR:sealPlayer-player>/")
+endforeach()
+
+# OpenSSL runtime DLLs (libcrypto/libssl) must sit beside the exe: the
+# OpenSSL::Crypto link is retained even though the startup payload is now a
+# plaintext stdin frame. OpenSSL_ROOT_DIR/bin holds the DLLs (e.g. Qt's
 # C:/Qt/Tools/OpenSSLv3/Win_x64/bin/libcrypto-3-x64.dll).
 get_filename_component(_openssl_lib_dir "${OPENSSL_CRYPTO_LIBRARY}" DIRECTORY)
 file(GLOB OPENSSL_RUNTIME_DLLS
@@ -266,8 +306,6 @@ if(BUILD_TESTING)
         tests/playback_contract_test.cpp
         src/startup_data.cpp
         src/startup_data.h
-        src/payload_cipher.cpp
-        src/payload_cipher.h
         src/emby_stream.cpp
         src/emby_stream.h
         src/playback_contract.cpp

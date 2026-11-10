@@ -2,62 +2,52 @@
 
 主壳 (Flutter/Dart) 与播放器子进程 (Qt6+libmpv/C++) 之间的通信契约。两端实现必须严格遵守本文档。
 
-版本: v3
+版本: v4
 
 ---
 
 ## 1. 进程启动
 
-主壳以命令行参数拉起播放器子进程:
+主壳以 `Process.start` 拉起播放器子进程,**不带任何负载命令行参数**;启动载荷仅经
+**继承的 stdin 匿名管道**传递一帧明文 JSON:
 
 ```
-sealPlayer-player.exe --playbackData <加密负载文件的绝对路径> --deviceId <稳定设备ID> [--danmakuFile <弹幕XML>]
+[uint32 LE 长度 N][N 字节 UTF-8 明文 JSON]     1 <= N <= 8 * 1024 * 1024
 ```
 
-- 负载文件写入系统临时目录 (如 `%TEMP%\sealPlayer\<uuid>.bin`)。
-- 子进程读取并解密后应立即删除该文件 (避免明文/密文残留)。
-- `--deviceId` 传入解密所需的 HKDF salt。deviceId 本身不是要保护的机密 (要保护的是
-  accessToken/api_key),而密钥派生需要在解密**之前**拿到它,故经命令行传入。解密后应校验其与
-  payload 内 `playerConfig.deviceId` 一致。
-- 若 `--playbackData` / `--deviceId` 缺失、文件不存在、解密失败、或校验不过,子进程以非零退出码退出
-  并向 stderr 打印原因。
-- `--danmakuFile` 为可选参数:启动时预载一个 dandanplay 格式的弹幕 XML (可选功能,主壳不传时
-  弹幕仍可在播放器内搜索/匹配/打开本地文件)。
+- 主壳把 `StartupPayload` 序列化为 UTF-8 JSON,在前面拼 4 字节小端长度,一次性写入子进程 stdin,
+  随后 `flush()` + `close()` 关闭写端;子进程按长度读满这一帧即继续,**不读 EOF、不等待父进程退出**。
+- 子进程在读取**之前**把 stdin 切到二进制模式 (Windows `_setmode(_fileno(stdin), _O_BINARY)`);
+  否则 Windows 文本模式会把 `0x1A` (`^Z`) 当 EOF、翻译 CRLF,把帧截断。
+- `accessToken` / `api_key` 等凭据不再落盘、不再出现在命令行,仅经匿名管道传递。
+- `--danmakuFile <弹幕XML>` 仍为可选 CLI:启动时预载一个 dandanplay 格式的弹幕 XML (主壳不传时
+  弹幕仍可在播放器内搜索/匹配/打开本地文件)。`--help` / `--version` 由 `QCommandLineParser` 在
+  读 stdin 之前处理,不会触发握手。
+- 缺帧 / stdin 提前关闭 / 长度头短读 / 帧体短读 / 长度越界 (0 或 > 8 MiB) / JSON 非法 /
+  `playerConfig`、`playbackData` 校验失败 / `deviceId` 为空:子进程向 stderr 打印原因并以
+  **退出码 2** 退出 (见 `docs/troubleshooting.md`)。
 
 ---
 
-## 2. 加密负载 (Encrypted Payload)
+## 2. 启动帧（明文 JSON）
 
-### 2.1 算法
+启动握手经继承的 stdin 匿名管道传**一帧**明文 JSON,格式:
 
-- **AES-256-CBC** + PKCS7 padding。
-- Key: 32 字节。派生方式: `HKDF-SHA256(masterKey, salt=deviceId, info="sealPlayer-payload-v1")`。
-  - `masterKey`: 两端硬编码的同一 32 字节 app 密钥。
-  - `deviceId`: 来自 playerConfig,作为 salt。
-  - 说明: 此方案目的是避免 accessToken / api_key 明文落盘,**不是抗逆向**。后续可加固。
-- IV: 每次随机生成 16 字节。
-
-### 2.2 文件封装格式
-
-负载文件内容是一个 UTF-8 JSON 文本:
-
-```json
-{
-  "version": 1,
-  "algorithm": "AES-256-CBC",
-  "iv": "<base64, 16 字节>",
-  "data": "<base64, 密文>"
-}
+```
+[uint32 小端长度 N][N 字节 UTF-8 JSON]     1 <= N <= 8 * 1024 * 1024
 ```
 
-校验规则 (任一不满足即报错退出):
-- `version == 1`
-- `algorithm == "AES-256-CBC"`
-- `iv` base64 解码后长度 == 16
-- `data` 可 base64 解码且解密成功
-- 解密后是合法 JSON 且含 `playerConfig` 与 `playbackData` 两个对象
+- 长度头 4 字节小端无符号整数;帧体恰好 N 字节;整帧 = 4 + N 字节。
+- 主壳写完即 `flush()` + `close()` 写端;子进程循环 `fread` 读满 4 字节头、校验长度上限、
+  再循环读满 N 字节帧体,不多读一个字节、不 close stdin。
+- 帧体必须是合法 UTF-8、顶层为 JSON object、且含 `playerConfig` / `playbackData` 两个对象;
+  短读 / 长度越界 (0 或 > 8 MiB) / 长度与实长不符 / JSON 非法 → stderr 原因 + 退出码 2。
 
 ### 2.3 明文负载结构
+
+此 JSON 即帧体。相对 v3: `accessToken` 不再落盘、不再出现在命令行,仅经匿名管道传递;
+`playerConfig.deviceId` 现为普通负载字段 (播放器仍用作 Emby DeviceId),**不再有解密交叉校验**,
+仅在 `loadStartupDataFromStdin()` 内做非空检查。业务字段校验由 `StartupData::parse` 负责。
 
 ```json
 {
@@ -391,5 +381,7 @@ HILLS_MPV_EVENT:<单行紧凑 JSON>\n
 
 ## 7. 未来扩展 (预留, 首期不实现)
 
-- 反向控制通道 (Shell → Player): 目前靠子进程独立 UI 控制;后续如需主壳控制播放,可加 stdin 命令或本地 socket。
+- 反向控制通道 (Shell → Player): 目前靠子进程独立 UI 控制。**stdin 已被启动握手占用**
+  (长度前缀帧 + 父写完即关闭写端),后续如需主壳控制播放,必须改用本地 socket / 命名管道,
+  **不得复用 stdin**。
 - 其他播放器能力应通过新的结构化字段扩展，不得复用或覆盖认证与事件协议选项。

@@ -82,3 +82,85 @@
 
 - 不提供转码回退（`docs/protocol.md §5.1`）。
 - 诊断日志只为定位，不改变播放行为；加载看门狗只发提示，不会替用户重载或退出播放器。
+
+## 6. 启动失败：stdin 握手（v4）
+
+**症状**：点播后播放器窗口根本不出现，进程秒退，主壳提示「没能载入内容」；主壳错误详情
+(`diagnostic_*.log` 的 `[stderr]`) 里是 `sealPlayer-player: <原因>`，**退出码 2**。
+
+**背景**：v4 起启动载荷不再走 `--playbackData` 加密文件，改经**继承的 stdin 匿名管道**传一帧
+明文 JSON：`[uint32 小端长度 N][N 字节 UTF-8 JSON]`（`1 <= N <= 8 MiB`）。主壳 `Process.start`
+拉起子进程后一次性写帧、`flush()` + `close()` 关闭写端；子进程循环 `fread` 读满 4 字节头、
+校验长度上限、再读满 N 字节帧体，读满即继续，**不读 EOF、不 close stdin**。任何一步失败都
+向 stderr 打印原因并以退出码 2 退出。
+
+| stderr 原因 | 含义 / 处理 |
+|---|---|
+| `stdin closed before frame header (no startup payload)` | 父进程根本没写帧：直接双击/控制台手动启动 exe、或被旧版主壳拉起。必须由 `PlayerLauncher.launch()` 经 stdin 喂帧 |
+| `short read on length header: got X of 4 bytes` / `read error on length header` | 长度头被截断或管道读错误：写端提前关闭、父进程崩溃 |
+| `Startup frame length N is out of range (1..8388608 bytes)` | 长度头为 0 或 > 8 MiB：帧被破坏，或把 v3 信封文件/其它字节流当帧读（版本不匹配） |
+| `short read on frame body: got X of Y bytes` / `read error on frame body` | 帧体被截断：父进程写到一半退出，或大帧（>64 KiB）写入未完成 |
+| `Startup frame declares N body bytes but received M` | 长度头与实长不符（多/少字节） |
+| `Startup frame body is not a valid JSON object: ...` / `Startup frame is missing playerConfig/playbackData objects.` | 帧体不是合法 UTF-8 JSON、顶层不是 object、或缺必需对象 |
+| `Failed to switch stdin to binary mode (_setmode)` | Windows 上 `_setmode(_fileno(stdin), _O_BINARY)` 失败，stdin 句柄异常 |
+| `playerConfig.deviceId must not be empty` / `playerConfig is missing embyServerUrl/accessToken.` / `playbackData is missing ItemId.` | 帧合法但负载字段校验失败（`StartupData::parse` + loader 的 deviceId 非空检查） |
+
+**Windows 文本模式陷阱**：CRT 默认文本模式会把 `0x1A`(`^Z`) 当 EOF、把 `\r\n` 翻译成 `\n`。
+读取前**必须** `_setmode(_fileno(stdin), _O_BINARY)`，否则含这些字节的帧会被截断（实测 55 字节
+会被截成 41 字节），表现为「长度头/帧体短读」或「JSON 非法」。若看到帧长度明显偏小且载荷含
+`0x1A`/CRLF，先确认二进制模式这一行还在。
+
+**排查顺序**：① 确认主壳与 `sealPlayer-player.exe` 同为 v4（旧 v3 exe 期望 `--playbackData` 文件，
+必然握手失败）；② 用 `app/tool/player_smoke.dart` 真启动复现，看 stderr 具体原因；③ 检查
+`%TEMP%/sealPlayer/` 下**不应**再有 `payload_*.bin`（v4 不再落盘）；④ 若原因指向字段，核对
+`StartupPayload` 序列化结果。详见 `docs/protocol.md §1-2`。
+
+## 7. 播放器进程起不来 / `0xC0000135`（缺 DLL）
+
+**症状**：双击主壳就报「无法启动此程序，因为计算机中丢失 XXX.dll」，或
+主壳能开、点播后播放器子进程秒退并提示「没能载入内容」。退出码常见
+`0xC0000135`（`STATUS_DLL_NOT_FOUND`）、`0xC0000139`（入口点找不到）、
+`0xC0000142`（DLL 初始化失败）。这类问题只在**没装运行库的干净 Windows**
+上出现；开发机装了 Vulkan / VC++ 运行库、Qt，反而复现不了。
+
+**根因（已核实）**：
+
+- `dist/player/libmpv-2.dll` 的 PE **普通导入表**里硬写了 `vulkan-1.dll`，
+  延迟导入目录为空 → 加载期硬依赖，和 `vo` / `gpu-context` 设置无关
+  （默认 `vo=gpu-next` + `gpu-context=d3d11` 也救不了）。
+- `dist/sealplayer.exe` 与 `dist/player/sealPlayer-player.exe` 都动态链
+  `MSVCP140.dll` / `VCRUNTIME140.dll` / `VCRUNTIME140_1.dll`，外加
+  `api-ms-win-crt-*`（UCRT，系统自带，不需要随包）。
+- **两个 exe 各自以自身所在目录为 DLL 搜索起点**，`dist/player/` 不会
+  回退到 `dist/`：所以 `dist/` 和 `dist/player/` 必须各自放好三个基础
+  CRT，`dist/player/` 还要放 `vulkan-1.dll`。这是最易漏的一点。
+
+**修复 / 随包**：DLL 入库在 `tool/runtime/`（来源、版本、再分发条款见
+`tool/runtime/LICENSES.txt`，**绝不拷 `C:\Windows\System32\vulkan-1.dll`**）；
+`player/CMakeLists.txt` 的 POST_BUILD、`app/windows/CMakeLists.txt` 的
+`install(FILES)`、`tool/package.sh` step 4 的 `cp -n` 幂等兜底与 step 5
+的 `check` 一起保证两处目录都到位。`windeployqt --compiler-runtime` 只是
+player 侧基础 CRT 的补充来源。
+
+**自检（构建机上就能跑）**：
+
+```
+python tool/pe_audit.py dist --expect-qt 6.9 --expect-openssl 3.0
+```
+
+打印 `PE_AUDIT_OK` 才算过；缺任一运行时 DLL 会列
+`MISSING_RUNTIME_DLL <dll> imported by <pe>`，版本不对列
+`VERSION_MISMATCH`，PE 结构坏列 `PE_PARSE_ERROR`，并以 `exit 1` 结束。
+`tool/package.sh` step 5 也会自动跑这一步（`QT_EXPECT` /
+`OPENSSL_EXPECT` 可覆盖，S4 升级后改成 6.11 / 3.5）。
+
+**现场定位**：事件查看器 → Windows 日志 → 应用程序里的「应用程序错误」/
+「SideBySide」事件常直接写出缺哪个 DLL；用 Dependencies 打开报错的 exe
+可把找不到的 DLL 标红。记得**分别**打开 `dist/sealplayer.exe` 和
+`dist/player/sealPlayer-player.exe`，两边搜索起点不同。逐项真机验收步骤
+见 `docs/clean_machine_acceptance.md`。
+
+**兜底**：最省事是装官方 `vc_redist.x64.exe`（VC++ 2015-2022
+Redistributable），Vulkan 侧也可装 Vulkan Runtime。但**便携发行目录优先
+app-local**（DLL 放 exe 同目录），不依赖目标机预装运行库——这也是本项目
+的做法；装运行库只是临时把问题盖过去，不能替代随包。

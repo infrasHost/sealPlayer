@@ -196,6 +196,14 @@ count(time-pos) <= (T / 100).ceil() + 2
       没有刷屏。
 - [ ] **关闭无崩溃**：播放中直接关窗、播完自然退出，确认进程干净退出、无卡死、
       stdout 管道未写满导致的未响应。
+- [ ] **进程命令行无凭据/无文件入口**：播放中查 `sealPlayer-player.exe` 的命令行
+      （任务管理器 / Process Explorer / `wmic process get CommandLine`），确认**不含**
+      `--playbackData` / `--deviceId`，也不含任何令牌。
+- [ ] **无临时载荷文件**：确认 `%TEMP%/sealPlayer/` 下没有 `payload_*.bin` 残留
+      （v4 起只经 stdin 匿名管道传明文帧，不再落盘）。
+- [ ] **stdin 握手失败可见**：故意不喂帧（旧版主壳或直接双击 exe）启动，确认 stderr
+      打印具体原因（如 `stdin closed before frame header`）且**退出码为 2**
+      （见 `docs/troubleshooting.md §6`）。
 
 冒烟全过、且确认当前实现就是标准答案后，才允许在改造前 `--record`；改造后一律
 `--compare`。

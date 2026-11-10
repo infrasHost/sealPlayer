@@ -1,8 +1,8 @@
 /// The plaintext startup payload the shell hands to the player process.
 ///
-/// Serialized to JSON, encrypted (see [PayloadCipher]), and written to the
-/// `--playbackData` file. Mirrors the C++ `StartupData` reader. See
-/// docs/protocol.md §2.3.
+/// Serialized to UTF-8 JSON and written as a single length-prefixed frame to
+/// the child's inherited stdin pipe (never to disk, never on the command
+/// line). Mirrors the C++ `StartupData` reader. See docs/protocol.md §1-2.
 ///
 /// - [playerConfig] uses camelCase (our own contract).
 /// - [playbackData] keeps Emby's PascalCase verbatim (passed through from the
