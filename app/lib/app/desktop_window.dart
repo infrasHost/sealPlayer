@@ -46,11 +46,14 @@ class DesktopWindowController with WindowListener, TrayListener {
   Future<void> _ensureTray() async {
     if (_trayReady) return;
     final data = await rootBundle.load('windows/runner/resources/app_icon.ico');
+    final bytes =
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
     final support = await getApplicationSupportDirectory();
     final icon = File(p.join(support.path, 'sealplayer_tray.ico'));
-    if (!await icon.exists() || await icon.length() != data.lengthInBytes) {
-      await icon.writeAsBytes(data.buffer.asUint8List(), flush: true);
-    }
+    // Always rewrite: the old guard compared only the byte length, so swapping
+    // the artwork for an ICO of the same size left the old tray icon cached.
+    // This is a few KB written once per tray activation.
+    await icon.writeAsBytes(bytes, flush: true);
     await trayManager.setIcon(icon.path);
     await trayManager.setToolTip('SealPlayer');
     await trayManager.setContextMenu(

@@ -40,6 +40,7 @@ Widget _app({
   required AppState state,
   required Widget home,
   Locale locale = const Locale('zh'),
+  Brightness brightness = Brightness.dark,
 }) =>
     ChangeNotifierProvider<AppState>.value(
       value: state,
@@ -52,7 +53,7 @@ Widget _app({
           GlobalCupertinoLocalizations.delegate,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
-        theme: buildSealTheme(),
+        theme: buildSealTheme(brightness: brightness),
         home: Material(
           color: SealColors.background,
           child: home,
@@ -1577,6 +1578,33 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('v1.2.3+45 · dev'), findsOneWidget);
+  });
+
+  testWidgets('about logo follows the shell brightness', (tester) async {
+    _useDesktopView(tester);
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        _app(
+          state: AppState.test(),
+          home: const SettingsScreen(),
+          locale: const Locale('en'),
+          brightness: brightness,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('About'));
+      await tester.pumpAndSettle();
+
+      final image = tester.widget<Image>(
+        find.byKey(const ValueKey('about-logo')),
+      );
+      expect(
+        (image.image as AssetImage).assetName,
+        brightness == Brightness.dark
+            ? 'assets/logo/sealplayer_logo_night.png'
+            : 'assets/logo/sealplayer_logo_day.png',
+      );
+    }
   });
 
   testWidgets('about page checks for updates and shows the newer release',

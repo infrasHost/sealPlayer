@@ -2335,15 +2335,17 @@ class _AboutSettingsState extends State<_AboutSettings> {
             padding: const EdgeInsets.only(top: 52),
             child: Column(
               children: [
-                Container(
+                // Brand logo follows the shell theme. The exe / tray icon is a
+                // compile-time static resource and always uses the night
+                // artwork; see tool/build_logo_assets.py.
+                Image.asset(
+                  Theme.of(context).brightness == Brightness.dark
+                      ? 'assets/logo/sealplayer_logo_night.png'
+                      : 'assets/logo/sealplayer_logo_day.png',
+                  key: const ValueKey('about-logo'),
                   width: 76,
                   height: 76,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primary,
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                  child: Icon(Icons.play_arrow_rounded,
-                      size: 52, color: context.seal.onAccent),
+                  semanticLabel: 'SealPlayer',
                 ),
                 const SizedBox(height: 18),
                 const Text(

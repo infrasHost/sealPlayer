@@ -49,6 +49,8 @@ flutter:
   assets:
     - windows/runner/resources/app_icon.ico
     - assets/fonts/NOTICE.txt
+    - assets/logo/sealplayer_logo_day.png
+    - assets/logo/sealplayer_logo_night.png
   fonts:
     - family: MiSans VF
       fonts:
