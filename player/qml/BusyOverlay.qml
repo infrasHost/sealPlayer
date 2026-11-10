@@ -47,6 +47,7 @@ Item {
         }
 
         FluText {
+            textFormat: Text.PlainText
             visible: root.errorText === ""
             Layout.alignment: Qt.AlignHCenter
             text: root.label
@@ -57,6 +58,7 @@ Item {
         // Failure state: the message itself is the status (text redundancy,
         // never colour alone).
         FluText {
+            textFormat: Text.PlainText
             visible: root.errorText !== ""
             Layout.fillWidth: true
             wrapMode: Text.Wrap

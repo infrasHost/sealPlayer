@@ -1,12 +1,9 @@
 import QtQuick
 import FluentUI
 
-// A single danmaku comment.
-//
-// The overlay owns the lifecycle: it fills in the properties, calls start()
-// and receives finished() when the comment has left the screen (scrolling).
-// Pinned comments (top / bottom) are additionally expired by the overlay,
-// which knows the playback position; the animation only provides the fade.
+// A single danmaku comment. The overlay owns the lifecycle and drives every
+// frame from the video position (seconds), so 2x playback fast-forwards the
+// comment on the same clock as the picture instead of a wall-clock animation.
 Item {
     id: root
 
@@ -19,14 +16,12 @@ Item {
     property bool bold: false
     // Where the comment is placed (set by the overlay).
     property real trackY: 0
-    // Viewport the comment travels in.
     property real viewportWidth: 0
-    // Pixels per second for scrolling comments.
-    property real speedPxPerSec: 120
-    // How long a pinned comment stays on screen (seconds).
-    property real displayDuration: 4.0
 
-    signal finished()
+    // Video-time lifecycle, all set by the overlay in video seconds.
+    property real birthPos: 0
+    property real lifeVideo: 4.0
+    property real startX: 0
 
     implicitWidth: label.implicitWidth
     implicitHeight: label.implicitHeight
@@ -44,77 +39,46 @@ Item {
         // A dark outline keeps the comment readable over bright video.
         style: Text.Raised
         styleColor: "#000000"
+        textFormat: Text.PlainText
     }
 
-    // Scrolling comment: enters from the right and leaves on the left.
-    NumberAnimation {
-        id: scrollAnimation
-        target: root
-        property: "x"
-        from: root.viewportWidth
-        to: -root.width
-        duration: Math.max(
-            600, (root.viewportWidth + root.width) / Math.max(1, root.speedPxPerSec) * 1000)
-        onFinished: root.finished()
-    }
-
-    // Pinned comment: fades in, waits, fades out. The whole sequence lasts
-    // exactly displayDuration so the overlay can expire it on the same clock.
-    SequentialAnimation {
-        id: pinnedAnimation
-        NumberAnimation {
-            target: root
-            property: "opacity"
-            from: 0
-            to: 1
-            duration: 150
-        }
-        PauseAnimation {
-            duration: Math.max(200, root.displayDuration * 1000 - 550)
-        }
-        NumberAnimation {
-            target: root
-            property: "opacity"
-            from: 1
-            to: 0
-            duration: 400
+    // Pure function of the video position. The overlay calls this on every
+    // tick and is the sole authority for recycling (expiresAt), so nothing
+    // here stops an animation or emits a finished() signal.
+    function updateAt(pos) {
+        var life = Math.max(0.001, root.lifeVideo)
+        var p = (pos - root.birthPos) / life
+        p = Math.max(0, Math.min(1, p))
+        if (root.mode === 1) {
+            root.x = root.startX - p * (root.viewportWidth + root.width)
+            root.opacity = 1
+        } else {
+            // Pinned comments do not move (x stays at 0 from start()).
+            // Fade in over the first 4% of the lifetime, hold, then fade out
+            // over the last 10% - all in video-time ratios, never wall ms.
+            if (p < 0.04)
+                root.opacity = p / 0.04
+            else if (p > 0.9)
+                root.opacity = Math.max(0, (1 - p) / 0.1)
+            else
+                root.opacity = 1
         }
     }
 
     function start() {
-        stop()
-        x = 0
-        y = root.trackY
-        opacity = 1
-        visible = true
-        if (root.mode === 1)
-            scrollAnimation.start()
-        else
-            pinnedAnimation.start()
-    }
-
-    function stop() {
-        scrollAnimation.stop()
-        pinnedAnimation.stop()
-    }
-
-    // Pause the animations without losing their position (the player was
-    // paused). The reference player does the same via pauseItems() /
-    // resumeItems() on its overlay.
-    function pauseAnimation() {
-        scrollAnimation.paused = true
-        pinnedAnimation.paused = true
-    }
-
-    function resumeAnimation() {
-        scrollAnimation.paused = false
-        pinnedAnimation.paused = false
+        root.x = 0
+        root.y = root.trackY
+        root.visible = true
+        root.updateAt(root.birthPos)
     }
 
     // Called by the overlay when the comment is recycled.
     function recycle() {
-        stop()
-        visible = false
-        opacity = 0
+        root.visible = false
+        root.opacity = 0
+        // Clear the video-time state; spawn() re-fills it for the next use.
+        root.birthPos = 0
+        root.lifeVideo = 0
+        root.startX = 0
     }
 }

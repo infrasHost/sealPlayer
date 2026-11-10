@@ -31,7 +31,6 @@ Item {
     })
     property int cursor: 0
     property double lastPosition: -1
-    property bool paused: false
 
     // Track bookkeeping: [{freeAt: seconds}]
     property var scrollTracks: []
@@ -112,16 +111,6 @@ Item {
         root.activeCount = 0
     }
 
-    // Freeze the on-screen comments while the video is paused.
-    function setPaused(paused) {
-        if (root.paused === paused) return
-        root.paused = paused
-        for (var i = 0; i < root.pool.length; ++i) {
-            if (paused) root.pool[i].pauseAnimation()
-            else root.pool[i].resumeAnimation()
-        }
-    }
-
     // Rough text width: CJK glyphs are about one font size wide, latin
     // letters about half. Used for the track spacing; the real width is
     // measured by the item itself.
@@ -141,7 +130,6 @@ Item {
         }
         var item = danmakuItemComponent.createObject(root)
         if (!item) return null
-        item.finished.connect(function() { root.releaseItem(item) })
         root.pool.push(item)
         return item
     }
@@ -189,6 +177,15 @@ Item {
         var text = comment.text || ""
         var now = root.lastPosition
         var width = root.estimateWidth(text, fontSize)
+        // The whole lifetime is expressed in VIDEO seconds, so a mid-gesture
+        // speed change needs no re-timing: `pos` simply advances faster or
+        // slower. Scrolling travels viewport + text width at baseSpeed px per
+        // video second (same run as the old wall-clock animation); pinned
+        // comments last pinnedDuration. Pause needs no handling either: pos
+        // stops, so the output freezes on its own.
+        var lifeVideo = (mode === 1)
+            ? (root.width + width) / Math.max(1, baseSpeed)
+            : root.pinnedDuration
         var track = -1
         var y = 0
 
@@ -223,15 +220,17 @@ Item {
         item.bold = root.cfg.bold
         item.repeatCount = comment.count !== undefined ? comment.count : 1
         item.viewportWidth = root.width
-        item.speedPxPerSec = baseSpeed
-        item.displayDuration = root.pinnedDuration
         item.trackY = y
+        item.birthPos = now
+        item.lifeVideo = lifeVideo
+        item.startX = root.width
         root.activeItems.push({
             item: item,
             mode: mode,
-            // Pinned comments are expired by the overlay (the animation only
-            // fades them out); scrolling ones end with their animation.
-            expiresAt: (mode === 1) ? 0 : now + root.pinnedDuration
+            // One clock for every mode: a video-second deadline. The overlay
+            // is the sole recycling authority; no wall-clock animation can be
+            // cut short or let a track be reused early.
+            expiresAt: now + lifeVideo
         })
         root.activeCount += 1
         item.start()
@@ -242,8 +241,6 @@ Item {
         if (!root.player || !root.manager) return
         var pos = root.player.position
         if (pos === undefined || pos < 0) pos = 0
-        root.setPaused(root.player.paused === true)
-        if (root.paused) return
         if (root.lastPosition < 0) {
             root.lastPosition = pos
             return
@@ -260,11 +257,18 @@ Item {
         var lineHeight = Math.max(12, Math.round(25 * scale * 1.3))
         var baseSpeed = Math.max(40, root.width / 8) * (root.cfg.scrollSpeed || 1)
 
-        // Expire the pinned comments whose time is up.
-        for (var i = root.activeItems.length - 1; i >= 0; --i) {
-            var entry = root.activeItems[i]
-            if (entry.mode !== 1 && pos >= entry.expiresAt)
-                root.releaseItem(entry.item)
+        // Drive every on-screen item from the video position first. Pinned
+        // fades and scrolling travel are pure functions of `pos`, so a pause
+        // (pos stops) freezes output and a speed change needs no re-timing.
+        for (var i = 0; i < root.activeItems.length; ++i)
+            root.activeItems[i].item.updateAt(pos)
+
+        // Recycle on the same video clock for every mode. expiresAt and the
+        // track freeAt values are both in video seconds, so 2x playback keeps
+        // the fade, the recycling and the next track in agreement.
+        for (var j = root.activeItems.length - 1; j >= 0; --j) {
+            if (pos >= root.activeItems[j].expiresAt)
+                root.releaseItem(root.activeItems[j].item)
         }
 
         while (root.cursor < root.comments.length) {
@@ -282,7 +286,12 @@ Item {
 
     Timer {
         id: tick
-        interval: 40
+        // Position-driven frames: the tick rate is now the animation frame
+        // rate, so 40 fps (25 ms) keeps scrolling smooth. The old 40 ms was
+        // fine when a NumberAnimation interpolated between wall-clock ticks;
+        // now each tick computes x/opacity directly. Cost is ~60% more idle
+        // wakeups, negligible next to video decode.
+        interval: 25
         repeat: true
         running: root.visible && root.player !== null
         onTriggered: root.advance()

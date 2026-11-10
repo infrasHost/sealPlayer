@@ -63,6 +63,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 FluText {
+                    textFormat: Text.PlainText
                     text: qsTr("快捷键")
                     font: tokens.title
                     Layout.fillWidth: true
@@ -102,6 +103,7 @@ Item {
                                 Layout.bottomMargin: 8
                                 spacing: 16
                                 FluText {
+                                    textFormat: Text.PlainText
                                     Layout.fillWidth: true
                                     text: modelData.action
                                     wrapMode: Text.WordWrap
@@ -115,6 +117,7 @@ Item {
                                     border.width: 1
                                     border.color: FluTheme.dividerColor
                                     FluText {
+                                        textFormat: Text.PlainText
                                         id: keyLabel
                                         anchors.centerIn: parent
                                         text: modelData.key

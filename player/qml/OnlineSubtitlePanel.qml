@@ -96,6 +96,37 @@ Item {
         return qsTr("字幕文件")
     }
 
+    // Keyboard activation of a search result (Enter / Space / Accessible
+    // press). Mirrors rowArea.onClicked, including the downloading guard.
+    function activateRow(i) {
+        if (root.downloading || !root.manager) return
+        var results = root.searchState.results || []
+        if (i < 0 || i >= results.length) return
+        root.manager.download(results[i], root.primarySub)
+    }
+
+    // Toggle one ASSRT file's selection. The list owns Space / Enter so a
+    // single press fires exactly once (the inline FluCheckBox is not
+    // tab-focusable and no longer has its own clickListener).
+    function toggleFileAt(i) {
+        if (root.downloading || !root.manager) return
+        var files = root.fileSelection.files || []
+        if (i < 0 || i >= files.length) return
+        root.manager.updateFileSelection(files[i].file.id, !files[i].selected)
+    }
+
+    // Main.qml calls this when the panel opens. Focus whichever result list
+    // is on screen; fall back to the keyword box while the search is still
+    // loading so the always-focused shortcuts Item cannot swallow arrow keys.
+    function focusResults() {
+        if (root.fileSelection.visible === true)
+            fileList.forceActiveFocus()
+        else if (resultList.visible)
+            resultList.forceActiveFocus()
+        else
+            keywordBox.forceActiveFocus()
+    }
+
     Rectangle {
         anchors.fill: parent
         color: tokens.scrimColor
@@ -130,17 +161,20 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 FluText {
+                    textFormat: Text.PlainText
                     text: root.primarySub ? qsTr("在线搜索字幕") : qsTr("在线搜索次字幕")
                     font: tokens.title
                     Layout.fillWidth: true
                 }
                 IconButton {
+                    id: closeButton
                     iconSource: FluentIcons.ChromeClose
                     iconSize: 14
                     tip: qsTr("关闭")
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
                     enabled: !root.downloading
+                    KeyNavigation.tab: keywordBox
                     onClicked: root.open = false
                 }
             }
@@ -160,6 +194,7 @@ Item {
                         Layout.fillWidth: true
                         cleanEnabled: false
                         placeholderText: session.subtitleSearchKeyword !== "" ? session.subtitleSearchKeyword : qsTr("关键词")
+                        KeyNavigation.tab: resultList
                         onTextChanged: debounce.restart()
                         Timer {
                             id: debounce
@@ -201,6 +236,7 @@ Item {
                     }
                     Item { Layout.fillWidth: true }
                     FluText {
+                        textFormat: Text.PlainText
                         text: qsTr("字幕由 %1 提供").arg(root.providerName(root.manager ? root.manager.provider : 0))
                         font: tokens.caption
                         color: FluTheme.fontSecondaryColor
@@ -209,6 +245,7 @@ Item {
 
                 // Missing credential hint (set in the shell's settings).
                 FluText {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     visible: root.manager && !root.providerConfigured
                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
@@ -239,6 +276,7 @@ Item {
                         iconColor: FluTheme.fontSecondaryColor
                     }
                     FluText {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
@@ -268,6 +306,7 @@ Item {
                         iconColor: FluTheme.fontSecondaryColor
                     }
                     FluText {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         text: qsTr("没有找到字幕")
@@ -296,7 +335,25 @@ Item {
                     ScrollBar.vertical: FluScrollBar {}
                     model: root.searchState.results
 
+                    // Single tab stop; arrow keys select, Enter / Space
+                    // download the current result.
+                    focus: root.open && !root.fileSelection.visible
+                    activeFocusOnTab: true
+                    onCurrentIndexChanged:
+                        positionViewAtIndex(currentIndex, ListView.Contain)
+                    Keys.onUpPressed:
+                        resultList.currentIndex = Math.max(0, resultList.currentIndex - 1)
+                    Keys.onDownPressed:
+                        resultList.currentIndex = Math.min(resultList.count - 1,
+                                                           resultList.currentIndex + 1)
+                    Keys.onReturnPressed: root.activateRow(resultList.currentIndex)
+                    Keys.onSpacePressed: root.activateRow(resultList.currentIndex)
+                    Accessible.role: Accessible.List
+                    Accessible.name: qsTr("字幕搜索结果")
+
                     delegate: Rectangle {
+                        id: resultRow
+                        required property int index
                         width: resultList.width
                         height: row.implicitHeight + 20
                         radius: tokens.radiusChip
@@ -304,6 +361,14 @@ Item {
                         color: rowArea.containsMouse
                                ? Qt.rgba(1, 1, 1, 0.08)
                                : Qt.rgba(1, 1, 1, 0.04)
+                        border.width: (resultList.activeFocus
+                                       && ListView.isCurrentItem) ? 2 : 0
+                        border.color: FluTheme.primaryColor
+
+                        Accessible.role: Accessible.ListItem
+                        Accessible.name: root.hasText(modelData.title)
+                                         ? modelData.title : String(modelData.id)
+                        Accessible.onPressAction: root.activateRow(resultRow.index)
 
                         RowLayout {
                             id: row
@@ -339,6 +404,7 @@ Item {
                                 Layout.fillWidth: true
                                 spacing: 3
                                 FluText {
+                                    textFormat: Text.PlainText
                                     Layout.fillWidth: true
                                     text: root.hasText(modelData.title) ? modelData.title : modelData.id
                                     font: tokens.bodyStrong
@@ -347,6 +413,7 @@ Item {
                                     elide: Text.ElideRight
                                 }
                                 FluText {
+                                    textFormat: Text.PlainText
                                     Layout.fillWidth: true
                                     visible: root.hasText(modelData.comments)
                                     text: modelData.comments
@@ -357,6 +424,7 @@ Item {
                                     elide: Text.ElideRight
                                 }
                                 FluText {
+                                    textFormat: Text.PlainText
                                     Layout.fillWidth: true
                                     visible: root.hasText(modelData.subtitleFormat)
                                     text: qsTr("格式：%1").arg(modelData.subtitleFormat)
@@ -364,6 +432,7 @@ Item {
                                     color: FluTheme.fontSecondaryColor
                                 }
                                 FluText {
+                                    textFormat: Text.PlainText
                                     Layout.fillWidth: true
                                     visible: root.hasText(modelData.language)
                                     text: qsTr("语言：%1").arg(modelData.language)
@@ -371,6 +440,7 @@ Item {
                                     color: FluTheme.fontSecondaryColor
                                 }
                                 FluText {
+                                    textFormat: Text.PlainText
                                     Layout.fillWidth: true
                                     visible: modelData.downloadCount > 0
                                     text: qsTr("下载次数：%1").arg(modelData.downloadCount)
@@ -385,7 +455,11 @@ Item {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             enabled: !root.downloading
-                            onClicked: if (root.manager) root.manager.download(modelData, root.primarySub)
+                            onClicked: {
+                                resultList.currentIndex = resultRow.index
+                                resultList.forceActiveFocus()
+                                root.activateRow(resultRow.index)
+                            }
                         }
                     }
 
@@ -403,7 +477,7 @@ Item {
                                 Layout.alignment: Qt.AlignHCenter
                                 visible: root.searchState.pagination.isLoadingMore === true
                                 FluProgressRing { Layout.preferredWidth: 16; Layout.preferredHeight: 16; strokeWidth: 2 }
-                                FluText { text: qsTr("正在加载…"); font: tokens.caption; color: FluTheme.fontSecondaryColor }
+                                FluText { textFormat: Text.PlainText; text: qsTr("正在加载…"); font: tokens.caption; color: FluTheme.fontSecondaryColor }
                             }
                             FluButton {
                                 Layout.alignment: Qt.AlignHCenter
@@ -421,6 +495,7 @@ Item {
                                 onClicked: if (root.manager) root.manager.loadMore()
                             }
                             FluText {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 horizontalAlignment: Text.AlignHCenter
                                 visible: root.searchState.pagination.isLoadingMore !== true
@@ -443,6 +518,7 @@ Item {
                 visible: root.fileSelection.visible === true
 
                 FluText {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: {
                         var r = root.fileSelection.result
@@ -469,6 +545,7 @@ Item {
                     visible: root.fileSelection.loading !== true && root.hasText(root.fileSelection.errorMessage)
                     Item { Layout.fillHeight: true }
                     FluText {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
@@ -493,6 +570,7 @@ Item {
                     }
                     Item { Layout.fillWidth: true }
                     FluText {
+                        textFormat: Text.PlainText
                         text: qsTr("已选择 %1 个文件").arg(root.selectedFileCount())
                         font: tokens.caption
                         color: FluTheme.fontSecondaryColor
@@ -508,13 +586,42 @@ Item {
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: FluScrollBar {}
                     model: root.fileSelection.files || []
+
+                    // Single tab stop; Space / Enter toggle the current row's
+                    // selection exactly once (the inline FluCheckBox is no
+                    // longer independently clickable).
+                    focus: root.open && root.fileSelection.visible === true
+                    activeFocusOnTab: true
+                    onCurrentIndexChanged:
+                        positionViewAtIndex(currentIndex, ListView.Contain)
+                    Keys.onUpPressed:
+                        fileList.currentIndex = Math.max(0, fileList.currentIndex - 1)
+                    Keys.onDownPressed:
+                        fileList.currentIndex = Math.min(fileList.count - 1,
+                                                         fileList.currentIndex + 1)
+                    Keys.onReturnPressed: root.toggleFileAt(fileList.currentIndex)
+                    Keys.onSpacePressed: root.toggleFileAt(fileList.currentIndex)
+                    Accessible.role: Accessible.List
+                    Accessible.name: qsTr("字幕文件列表")
                     delegate: Rectangle {
+                        id: fileRowBg
+                        required property int index
                         width: fileList.width
                         height: Math.max(fileRow.implicitHeight + 20, 48)
                         // Player is intentionally always dark; see docs/protocol.md.
                         color: index % 2 === 0
                                ? Qt.rgba(1, 1, 1, 0.06)
                                : Qt.rgba(1, 1, 1, 0.025)
+                        border.width: (fileList.activeFocus
+                                       && ListView.isCurrentItem) ? 2 : 0
+                        border.color: FluTheme.primaryColor
+
+                        Accessible.role: Accessible.CheckBox
+                        Accessible.name: root.fileName(modelData)
+                        Accessible.checkable: true
+                        Accessible.checked: modelData.selected === true
+                        Accessible.onPressAction: root.toggleFileAt(fileRowBg.index)
+
                         RowLayout {
                             id: fileRow
                             anchors.fill: parent
@@ -524,11 +631,13 @@ Item {
                             FluCheckBox {
                                 checked: modelData.selected === true
                                 enabled: !root.downloading
-                                clickListener: function() {
-                                    if (root.manager) root.manager.updateFileSelection(modelData.file.id, !modelData.selected)
-                                }
+                                // Not a separate tab stop and no clickListener:
+                                // the full-row MouseArea / list Keys own the
+                                // single toggle, so a press fires exactly once.
+                                activeFocusOnTab: false
                             }
                             FluText {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: root.fileName(modelData)
                                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
@@ -540,7 +649,11 @@ Item {
                             anchors.fill: parent
                             enabled: !root.downloading
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: if (root.manager) root.manager.updateFileSelection(modelData.file.id, !modelData.selected)
+                            onClicked: {
+                                fileList.currentIndex = fileRowBg.index
+                                fileList.forceActiveFocus()
+                                root.toggleFileAt(fileRowBg.index)
+                            }
                         }
                     }
                 }

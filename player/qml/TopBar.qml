@@ -114,6 +114,7 @@ Item {
         }
 
         FluText {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
             text: root.mediaTitle

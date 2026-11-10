@@ -75,6 +75,7 @@ Item {
                 Layout.fillWidth: true
                 spacing: 10
                 FluText {
+                    textFormat: Text.PlainText
                     text: qsTr("字幕样式")
                     font: tokens.title
                     Layout.fillWidth: true
@@ -104,6 +105,7 @@ Item {
                                        ? Qt.rgba(1, 1, 1, 0.12)
                                        : "transparent"
                                 FluText {
+                                    textFormat: Text.PlainText
                                     anchors.centerIn: parent
                                     text: modelData ? "1" : "2"
                                     font: tokens.caption
@@ -146,7 +148,7 @@ Item {
                         Layout.fillWidth: true
                         visible: root.primary
                         spacing: 6
-                        FluText { text: qsTr("字体"); font: tokens.bodyStrong }
+                        FluText { textFormat: Text.PlainText; text: qsTr("字体"); font: tokens.bodyStrong }
                         FluComboBox {
                             id: fontBox
                             Layout.fillWidth: true
@@ -227,7 +229,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         visible: root.primary
-                        FluText { text: qsTr("粗体"); font: tokens.bodyStrong; Layout.fillWidth: true }
+                        FluText { textFormat: Text.PlainText; text: qsTr("粗体"); font: tokens.bodyStrong; Layout.fillWidth: true }
                         FluToggleSwitch {
                             checked: root.style.bold
                             onClicked: root.style.bold = checked
@@ -238,7 +240,7 @@ Item {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 6
-                        FluText { text: qsTr("覆盖 ASS/SSA 样式"); font: tokens.bodyStrong }
+                        FluText { textFormat: Text.PlainText; text: qsTr("覆盖 ASS/SSA 样式"); font: tokens.bodyStrong }
                         FluComboBox {
                             Layout.fillWidth: true
                             readonly property var values: ["no", "yes", "scale", "force", "strip"]
@@ -285,8 +287,8 @@ Item {
         spacing: 4
         RowLayout {
             Layout.fillWidth: true
-            FluText { text: label; font: tokens.bodyStrong; Layout.fillWidth: true }
-            FluText { text: display; color: FluTheme.fontSecondaryColor }
+            FluText { textFormat: Text.PlainText; text: label; font: tokens.bodyStrong; Layout.fillWidth: true }
+            FluText { textFormat: Text.PlainText; text: display; color: FluTheme.fontSecondaryColor }
         }
         FluSlider {
             id: slider

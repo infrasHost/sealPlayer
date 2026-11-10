@@ -104,7 +104,33 @@ Window {
     function activateOverlay() {
         if (root.overlayWindow) root.overlayWindow.requestActivate()
     }
-    onActiveChanged: if (active && root.overlayWindow) Qt.callLater(root.activateOverlay)
+
+    // Escape strings shown by the vendor FluInfoBar, whose two FluText labels
+    // are Text.AutoText: unescaped external data (an error string containing
+    // <img>, a filename, ...) would be interpreted as rich text and could
+    // trigger a remote image request. First-party Text/FluText are already
+    // Text.PlainText, so never pass their output through here (double escape).
+    function plainText(s) {
+        return String(s === undefined || s === null ? "" : s)
+            .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;")
+    }
+
+    // Hand keyboard focus to a panel's result list when it opens. The
+    // shortcuts Item holds focus:true and would otherwise swallow the arrow
+    // keys the list needs. activateOverlay() first because in native video
+    // mode key events go to the overlay window, not this one.
+    function focusPanelResults(panel) {
+        root.activateOverlay()
+        Qt.callLater(function() { panel.focusResults() })
+    }
+
+    onActiveChanged: {
+        if (active && root.overlayWindow) Qt.callLater(root.activateOverlay)
+        // Losing window activation is one of the unified restore paths for a
+        // hold-to-speed-up gesture (see holdSpeedTimer.forceRestore).
+        if (!active) holdSpeedTimer.forceRestore()
+    }
 
     // Report placement changes (debounced) so the shell can remember them.
     Timer {
@@ -132,7 +158,7 @@ Window {
 
     // Native video mode: mpv must let go of the video window before Qt
     // destroys it, or closing deadlocks (see MpvPlayer::releaseVideoOutput).
-    onClosing: player.releaseVideoOutput()
+    onClosing: { player.releaseVideoOutput(); holdSpeedTimer.forceRestore() }
     Connections {
         target: Qt.application
         function onAboutToQuit() { player.releaseVideoOutput() }
@@ -255,16 +281,19 @@ Window {
             }
             onPressed: (mouse) => {
                 if (mouse.button === Qt.RightButton)
-                    holdSpeedTimer.restart()
+                    holdSpeedTimer.begin(holdSpeedTimer.sourceMouse)
             }
             onReleased: (mouse) => {
-                if (mouse.button === Qt.RightButton) {
-                    if (!holdSpeedTimer.release()) {
-                        root.revealChrome()
-                        contextMenu.showAt(mouse.x, mouse.y)
-                    }
+                if (mouse.button === Qt.RightButton
+                        && holdSpeedTimer.release(holdSpeedTimer.sourceMouse)
+                           !== holdSpeedTimer.holdRestored) {
+                    root.revealChrome()
+                    contextMenu.showAt(mouse.x, mouse.y)
                 }
             }
+            // Mouse grab cancelled (system stole the pointer / another item
+            // took over): restore unconditionally, never as a short tap.
+            onCanceled: holdSpeedTimer.forceRestore()
             onDoubleClicked: (mouse) => {
                 if (mouse.button === Qt.LeftButton) root.toggleFullScreen()
             }
@@ -276,29 +305,86 @@ Window {
             // Don't eat clicks meant for the chrome; those items sit above this.
         }
 
-        // Shared by the right-button hold and the -> key hold: remembers the speed
-        // to restore (reference `originalSpeedUp`, -1 while inactive).
+        // Hold-to-speed-up gesture, shared by the right mouse button and the
+        // Right arrow key. Exactly one input owns the gesture at a time
+        // (last press wins); a release from any other input is ignored so the
+        // two cannot interleave into a stray seek or a stuck speed.
         Timer {
             id: holdSpeedTimer
             interval: 350
             repeat: false
+
+            // Which input currently owns the gesture.
+            property int gestureSource: 0
+            readonly property int sourceNone: 0
+            readonly property int sourceMouse: 1
+            readonly property int sourceKey: 2
+
+            // release() result codes (readable names for the three outcomes).
+            readonly property int ignored: 0       // not the owner
+            readonly property int shortTap: 1      // owner, hold never fired
+            readonly property int holdRestored: 2   // owner, speed restored
+
+            // The speed to put back (reference `originalSpeedUp`, -1 idle).
             property bool activeSpeed: false
             property double originalSpeed: -1
+
+            function begin(source) {
+                if (activeSpeed) {
+                    // Already holding: just hand ownership to the latest
+                    // press; never re-sample the original speed or restart.
+                    gestureSource = source
+                    return
+                }
+                gestureSource = source
+                restart()
+            }
+
             onTriggered: {
+                // A stray trigger with no owner (e.g. after forceRestore)
+                // must not change the speed.
+                if (gestureSource === sourceNone)
+                    return
                 activeSpeed = true
                 originalSpeed = player.speed
                 player.setSpeed(session.holdSpeed)
                 root.revealChrome()
             }
-            function release() {
+
+            function release(source) {
+                if (gestureSource !== source)
+                    return ignored
                 var wasHold = activeSpeed
                 stop()
-                if (wasHold) {
+                if (wasHold)
                     player.setSpeed(originalSpeed > 0 ? originalSpeed : 1.0)
-                    activeSpeed = false
-                    originalSpeed = -1
-                }
-                return wasHold
+                activeSpeed = false
+                originalSpeed = -1
+                gestureSource = sourceNone
+                return wasHold ? holdRestored : shortTap
+            }
+
+            // Single restore path for focus loss, mouse cancellation and
+            // window close: unconditional, never reports a short tap.
+            function forceRestore() {
+                stop()
+                if (activeSpeed)
+                    player.setSpeed(originalSpeed > 0 ? originalSpeed : 1.0)
+                activeSpeed = false
+                originalSpeed = -1
+                gestureSource = sourceNone
+            }
+        }
+
+        // Losing application activation (Alt+Tab, minimise, another window
+        // taking focus) must restore the speed. Qt.application.state is the
+        // primary hook: it also covers the native-video layout where the
+        // overlay window, not this one, really holds keyboard focus.
+        Connections {
+            target: Qt.application
+            function onStateChanged() {
+                if (Qt.application.state !== Qt.ApplicationActive)
+                    holdSpeedTimer.forceRestore()
             }
         }
 
@@ -324,6 +410,7 @@ Window {
                     iconColor: "white"
                 }
                 FluText {
+                    textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     text: player.speed.toFixed(1) + "x"
                     color: "white"
@@ -389,6 +476,7 @@ Window {
                     iconColor: "white"
                 }
                 FluText {
+                    textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     text: player.volume + "%"
                     color: "white"
@@ -411,7 +499,7 @@ Window {
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: tokens.chromeDuration; easing.type: Easing.OutCubic } }
             onSettingsRequested: settings.open = true
-            onPlaylistRequested: playlist.open = true
+            onPlaylistRequested: { playlist.open = true; root.focusPanelResults(playlist) }
             onDanmakuRequested: danmakuPanel.open = true
         }
 
@@ -435,6 +523,7 @@ Window {
             onOnlineSubtitleRequested: (primary) => {
                 onlineSubtitles.primarySub = primary
                 onlineSubtitles.open = true
+                root.focusPanelResults(onlineSubtitles)
             }
         }
         SubtitleStylePanel {
@@ -480,7 +569,7 @@ Window {
             player: player
             onShortcutGuideRequested: shortcutGuide.open = true
             onSettingsRequested: settings.open = true
-            onPlaylistRequested: playlist.open = true
+            onPlaylistRequested: { playlist.open = true; root.focusPanelResults(playlist) }
             onSubtitleStyleRequested: subtitleStyle.open = true
             onSkipSettingsRequested: skipSettings.open = true
         }
@@ -501,37 +590,41 @@ Window {
             target: session
             function onLastErrorChanged() {
                 if (session.lastError !== "")
-                    infoBar.showError(session.lastError, 0,
+                    infoBar.showError(root.plainText(session.lastError), 0,
                                       qsTr("请重试，或返回主程序重新打开本片。"))
             }
         }
         Connections {
             target: session.onlineSubtitles
             function onDownloadFailed(message) {
-                infoBar.showError(qsTr("字幕下载失败: %1").arg(message), 0,
-                                  qsTr("请在「在线搜索字幕」中重试，或检查网络与 API 配置。"))
+                infoBar.showError(
+                    root.plainText(qsTr("字幕下载失败: %1").arg(message)), 0,
+                    qsTr("请在「在线搜索字幕」中重试，或检查网络与 API 配置。"))
             }
             function onSubtitleDownloadCompleted(count) {
-                infoBar.showSuccess(qsTr("已添加 %1 个字幕").arg(count), 0)
+                infoBar.showSuccess(
+                    root.plainText(qsTr("已添加 %1 个字幕").arg(count)), 0)
             }
         }
         Connections {
             target: session.danmaku
             function onErrorOccurred(message) {
-                infoBar.showError(qsTr("弹幕: %1").arg(message), 0,
-                                  qsTr("请在「弹幕」面板中重试，或检查接口凭据。"))
+                infoBar.showError(
+                    root.plainText(qsTr("弹幕: %1").arg(message)), 0,
+                    qsTr("请在「弹幕」面板中重试，或检查接口凭据。"))
             }
             function onInfoMessage(message) {
-                infoBar.showSuccess(message, 0)
+                infoBar.showSuccess(root.plainText(message), 0)
             }
         }
         Connections {
             target: player
             function onScreenshotSaved(path) {
-                infoBar.showSuccess(qsTr("截图已保存: %1").arg(path), 0)
+                infoBar.showSuccess(
+                    root.plainText(qsTr("截图已保存: %1").arg(path)), 0)
             }
             function onScreenshotFailed() {
-                infoBar.showError(qsTr("截图保存失败"), 0,
+                infoBar.showError(root.plainText(qsTr("截图保存失败")), 0,
                                   qsTr("请重试截图，或检查保存目录权限。"))
             }
         }
@@ -548,6 +641,9 @@ Window {
             id: shortcuts
             anchors.fill: parent
             focus: true
+            // A panel taking focus (or the window losing it) must never leave
+            // a hold gesture running with the speed cranked up.
+            onActiveFocusChanged: if (!activeFocus) holdSpeedTimer.forceRestore()
             Keys.onPressed: (event) => {
                 switch (event.key) {
                 case Qt.Key_Space:
@@ -558,8 +654,8 @@ Window {
                 // Right arrow: tap seeks forward, holding it speeds playback up
                 // until release (reference shortPress / longPressStarted).
                 case Qt.Key_Right:
-                    if (!event.isAutoRepeat && !holdSpeedTimer.activeSpeed)
-                        holdSpeedTimer.restart()
+                    if (!event.isAutoRepeat)
+                        holdSpeedTimer.begin(holdSpeedTimer.sourceKey)
                     break
                 case Qt.Key_Up:
                     root.setVolume(player.volume + 5); break
@@ -616,8 +712,11 @@ Window {
             }
             Keys.onReleased: (event) => {
                 if (event.key !== Qt.Key_Right || event.isAutoRepeat) return
-                var pending = holdSpeedTimer.running
-                if (!holdSpeedTimer.release() && pending) {
+                // Only an owner short tap seeks forward. A completed hold
+                // already restored the speed; a non-owner release is ignored,
+                // so interleaving the two inputs never causes a stray seek.
+                if (holdSpeedTimer.release(holdSpeedTimer.sourceKey)
+                        === holdSpeedTimer.shortTap) {
                     player.seekRelative(session.seekForwardSeconds)
                     root.revealChrome()
                 }

@@ -99,6 +99,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 FluText {
+                    textFormat: Text.PlainText
                     text: root.page === 0 ? qsTr("搜索弹幕")
                         : (root.page === 1 ? qsTr("选择剧集") : qsTr("匹配结果"))
                     font: tokens.title
@@ -136,6 +137,7 @@ Item {
             }
 
             FluText {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 visible: root.manager && !root.manager.credentialsConfigured
                          && root.page !== 2
@@ -175,6 +177,7 @@ Item {
                         iconColor: FluTheme.fontSecondaryColor
                     }
                     FluText {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
@@ -235,6 +238,7 @@ Item {
                             anchors.margins: 8
                             spacing: 2
                             FluText {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: modelData.animeTitle
                                 font: tokens.bodyStrong
@@ -244,11 +248,13 @@ Item {
                                 Layout.fillWidth: true
                                 spacing: 8
                                 FluText {
+                                    textFormat: Text.PlainText
                                     text: modelData.typeDescription
                                     font: tokens.caption
                                     color: FluTheme.fontSecondaryColor
                                 }
                                 FluText {
+                                    textFormat: Text.PlainText
                                     text: qsTr("共 %1 集")
                                           .arg(String(modelData.episodeCount !== undefined
                                                      ? modelData.episodeCount : 0))
@@ -289,6 +295,7 @@ Item {
                             }
                         }
                         FluText {
+                            textFormat: Text.PlainText
                             anchors.left: parent.left
                             anchors.leftMargin: 10
                             anchors.right: parent.right
@@ -336,12 +343,14 @@ Item {
                             anchors.margins: 8
                             spacing: 2
                             FluText {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: modelData.animeTitle
                                 font: tokens.bodyStrong
                                 elide: Text.ElideRight
                             }
                             FluText {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: modelData.episodeTitle
                                 font: tokens.caption
@@ -372,6 +381,7 @@ Item {
                         iconColor: FluTheme.fontSecondaryColor
                     }
                     FluText {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         text: qsTr("没有找到弹幕")
