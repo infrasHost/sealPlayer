@@ -17,17 +17,21 @@
 # Overridable toolchain paths: ROOT, FLUTTER, CMAKE, QT_DIR, OPENSSL_DIR,
 # WINDEPLOYQT. Each defaults to the original build machine below; set a
 # same-named environment variable to retarget another VS/Qt install, e.g.
-#   QT_DIR=C:/Qt/6.10.0/msvc2022_64 FLUTTER=/d/flutter/bin/flutter ./tool/package.sh
+#   QT_DIR=C:/Qt/6.11.3/msvc2022_64 FLUTTER=/d/flutter/bin/flutter ./tool/package.sh
 # DIST is always derived from ROOT.
 set -euo pipefail
 
 ROOT="${ROOT:-/d/Git/sealPlayer}"
 FLUTTER="${FLUTTER:-/c/flutter/bin/flutter}"
 CMAKE="${CMAKE:-/c/Program Files/Microsoft Visual Studio/2022/Enterprise/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe}"
-QT_DIR="${QT_DIR:-C:/Qt/6.9.3/msvc2022_64}"
-OPENSSL_DIR="${OPENSSL_DIR:-C:/Qt/Tools/OpenSSLv3/Win_x64}"
-WINDEPLOYQT="${WINDEPLOYQT:-/c/Qt/6.9.3/msvc2022_64/bin/windeployqt.exe}"
+QT_DIR="${QT_DIR:-C:/Qt/6.11.3/msvc2022_64}"
+OPENSSL_DIR="${OPENSSL_DIR:-C:/Qt/Tools/OpenSSLv3_5/Win_x64}"
+WINDEPLOYQT="${WINDEPLOYQT:-/c/Qt/6.11.3/msvc2022_64/bin/windeployqt.exe}"
 DIST="$ROOT/dist"
+# Toolchain versions asserted by tool/pe_audit.py against PE version resources.
+# Keep these in sync with QT_DIR / OPENSSL_DIR (a stale toolchain must fail).
+QT_EXPECT="${QT_EXPECT:-6.11}"
+OPENSSL_EXPECT="${OPENSSL_EXPECT:-3.5}"
 
 VERSION_LINE=$(grep -E '^version:[[:space:]]*[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+[[:space:]]*$' \
   "$ROOT/app/pubspec.yaml" | head -n 1)
@@ -83,7 +87,7 @@ test -f "$PLAYER_OUT/sealPlayer-player.exe" || { echo "FATAL: player exe not bui
 
 # --- 2. Stage Qt runtime for the player -----------------------------------
 echo "=== [2/5] windeployqt for player ==="
-"$WINDEPLOYQT" --release --qmldir "$ROOT/player/qml" \
+"$WINDEPLOYQT" --release --compiler-runtime --qmldir "$ROOT/player/qml" \
   "$PLAYER_OUT/sealPlayer-player.exe"
 
 # --- 3. Build the Flutter shell (release) ---------------------------------
@@ -111,6 +115,19 @@ if [ ! -f "$DIST/player/sealPlayer-player.exe" ]; then
   mkdir -p "$DIST/player"
   cp -r "$PLAYER_OUT"/. "$DIST/player/"
 fi
+# Idempotent fallback for the bundled runtime DLLs. install(DIRECTORY ...) in
+# app/windows/CMakeLists.txt copies the player bundle but does not guarantee
+# newly-added files are present in an existing build tree, and windeployqt's
+# --compiler-runtime is only a secondary source for the base CRT. The shell
+# exe and the player exe each search for DLLs in their OWN directory and
+# dist/player/ does NOT fall back to dist/, so stage both explicitly.
+# cp -n never overwrites a file already delivered by CMake / windeployqt.
+RUNTIME_DIR="$ROOT/tool/runtime"
+mkdir -p "$DIST/player"
+for _crt in MSVCP140.dll VCRUNTIME140.dll VCRUNTIME140_1.dll; do
+  cp -n "$RUNTIME_DIR/$_crt" "$DIST/"
+done
+cp -n "$RUNTIME_DIR"/*.dll "$DIST/player/"
 # The Qt player loads the bundled MiSans VF fonts from <exe>/fonts/. The shell
 # gets its own copies via data/flutter_assets (declared in pubspec.yaml), so
 # stage a second set for the child process. Both are produced by [0/5].
@@ -168,6 +185,16 @@ check "player/fonts/MiSansVF.ttf"
 check "player/fonts/MiSansLatinVF.ttf"
 check "player/fonts/MiSansTCVF.ttf"
 check "player/fonts/NOTICE.txt"
+# Bundled runtime DLLs. Two independent DLL search roots: dist/ (shell) and
+# dist/player/ (player child). dist/player/ does NOT fall back to dist/, so
+# both directories must be checked. See docs/clean_machine_acceptance.md.
+check "player/vulkan-1.dll"
+check "player/MSVCP140.dll"
+check "player/VCRUNTIME140.dll"
+check "player/VCRUNTIME140_1.dll"
+check "MSVCP140.dll"
+check "VCRUNTIME140.dll"
+check "VCRUNTIME140_1.dll"
 # The shell's font assets are staged by Flutter itself; verify by name rather
 # than by a hard-coded path, which the toolchain is free to change.
 FONT_COUNT=$(find "$DIST/data/flutter_assets" -type f -name 'MiSans*VF.ttf' 2>/dev/null | wc -l)
@@ -185,6 +212,14 @@ if [ -n "$TEST_EXES" ]; then
   printf '%s\n' "$TEST_EXES"
   exit 1
 fi
+# Guard: no Text / FluText may render external strings with Qt's AutoText.
+python "$ROOT/tool/check_qml_textformat.py" "$ROOT/player/qml" || exit 1
+# Static PE import-table audit: catches load-time deps the layout check above
+# cannot see (libmpv's ordinary vulkan-1.dll import, both exes' VC CRT), and
+# pins Qt / OpenSSL versions from PE version resources. QT_EXPECT /
+# OPENSSL_EXPECT are overridable; keep them in sync with QT_DIR / OPENSSL_DIR.
+python "$ROOT/tool/pe_audit.py" "$DIST" \
+  --expect-qt "$QT_EXPECT" --expect-openssl "$OPENSSL_EXPECT" || exit 1
 echo "------------------------------------------"
 if [ "$MISSING" = "0" ]; then
   echo "PACKAGE OK -> $DIST"

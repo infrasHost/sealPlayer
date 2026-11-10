@@ -39,6 +39,19 @@ Item {
                            ListView.Center)
     }
 
+    // Keyboard activation of a row (Enter / Space / Accessible press).
+    function activateRow(i) {
+        if (i < 0 || i >= session.playlist.count) return
+        session.playPlaylistIndex(i)
+        root.open = false
+    }
+
+    // Main.qml calls this when the panel opens so the ListView, not the
+    // always-focused shortcuts Item, receives the arrow keys.
+    function focusResults() {
+        list.forceActiveFocus()
+    }
+
     Rectangle {
         anchors.fill: parent
         color: tokens.scrimColor
@@ -80,23 +93,27 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 FluText {
+                    textFormat: Text.PlainText
                     text: qsTr("剧集")
                     font: tokens.title
                     color: "white"
                     Layout.fillWidth: true
                 }
                 FluText {
+                    textFormat: Text.PlainText
                     text: (session.playlist.currentIndex + 1) + " / "
                           + session.playlist.count
                     color: Qt.rgba(1, 1, 1, 0.6)
                     font: tokens.caption
                 }
                 IconButton {
+                    id: closeButton
                     iconSource: FluentIcons.ChromeClose
                     iconSize: 14
                     tip: qsTr("关闭")
                     Layout.preferredWidth: 32
                     Layout.preferredHeight: 32
+                    KeyNavigation.tab: list
                     onClicked: root.open = false
                 }
             }
@@ -110,6 +127,21 @@ Item {
                 model: session.playlist
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: FluScrollBar {}
+
+                // Single tab stop for the whole list; arrow keys move the
+                // current item, Enter / Space activate it.
+                focus: root.open
+                activeFocusOnTab: true
+                onCurrentIndexChanged:
+                    positionViewAtIndex(currentIndex, ListView.Contain)
+                Keys.onUpPressed:
+                    list.currentIndex = Math.max(0, list.currentIndex - 1)
+                Keys.onDownPressed:
+                    list.currentIndex = Math.min(list.count - 1, list.currentIndex + 1)
+                Keys.onReturnPressed: root.activateRow(list.currentIndex)
+                Keys.onSpacePressed: root.activateRow(list.currentIndex)
+                Accessible.role: Accessible.List
+                Accessible.name: qsTr("剧集列表")
 
                 delegate: Rectangle {
                     id: row
@@ -126,6 +158,15 @@ Item {
                     radius: tokens.radiusCard
                     color: rowMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.10)
                          : (isCurrent ? Qt.rgba(1, 1, 1, 0.06) : "transparent")
+                    // 2px accent focus ring (same treatment as ControlBar's
+                    // keyboard buttons), only while the list itself is focused.
+                    border.width: (list.activeFocus && ListView.isCurrentItem) ? 2 : 0
+                    border.color: FluTheme.primaryColor
+
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: (isCurrent ? qsTr("正在播放") + " · " : "") + title
+                    Accessible.description: runtime
+                    Accessible.onPressAction: root.activateRow(row.index)
 
                     RowLayout {
                         anchors.fill: parent
@@ -177,6 +218,7 @@ Item {
                             Layout.fillWidth: true
                             spacing: 2
                             FluText {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: row.title
                                 font: tokens.bodyStrong
@@ -188,6 +230,7 @@ Item {
                             // A textual "now playing" marker so the current row
                             // is not identified by colour alone (P2-5).
                             FluText {
+                                textFormat: Text.PlainText
                                 text: (row.isCurrent ? qsTr("正在播放") + " · " : "") + row.runtime
                                 font: tokens.caption
                                 color: row.isCurrent ? FluTheme.primaryColor
@@ -203,8 +246,9 @@ Item {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            session.playPlaylistIndex(row.index)
-                            root.open = false
+                            list.currentIndex = row.index
+                            list.forceActiveFocus()
+                            root.activateRow(row.index)
                         }
                     }
                 }

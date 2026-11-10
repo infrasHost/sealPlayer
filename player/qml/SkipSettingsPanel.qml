@@ -164,6 +164,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 FluText {
+                    textFormat: Text.PlainText
                     text: qsTr("跳过片头片尾")
                     font: tokens.title
                     Layout.fillWidth: true
@@ -179,6 +180,7 @@ Item {
             }
 
             FluText {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: session.seriesName !== "" ? session.seriesName : session.mediaTitle
                 color: FluTheme.fontSecondaryColor
@@ -202,7 +204,7 @@ Item {
                     // --- Intro ------------------------------------------------
                     RowLayout {
                         Layout.fillWidth: true
-                        FluText { text: qsTr("跳过片头"); font: tokens.bodyStrong; Layout.fillWidth: true }
+                        FluText { textFormat: Text.PlainText; text: qsTr("跳过片头"); font: tokens.bodyStrong; Layout.fillWidth: true }
                         FluToggleSwitch {
                             checked: root.skipIntro
                             onClicked: root.skipIntro = checked
@@ -228,7 +230,7 @@ Item {
                     // --- Outro ------------------------------------------------
                     RowLayout {
                         Layout.fillWidth: true
-                        FluText { text: qsTr("跳过片尾"); font: tokens.bodyStrong; Layout.fillWidth: true }
+                        FluText { textFormat: Text.PlainText; text: qsTr("跳过片尾"); font: tokens.bodyStrong; Layout.fillWidth: true }
                         FluToggleSwitch {
                             checked: root.skipOutro
                             onClicked: root.skipOutro = checked
@@ -249,7 +251,7 @@ Item {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 6
-                        FluText { text: qsTr("跳过方式"); font: tokens.bodyStrong }
+                        FluText { textFormat: Text.PlainText; text: qsTr("跳过方式"); font: tokens.bodyStrong }
                         FluComboBox {
                             Layout.fillWidth: true
                             model: [qsTr("显示跳过按钮"), qsTr("自动跳过（5 秒倒计时）")]
@@ -269,6 +271,7 @@ Item {
                             spacing: 8
                             visible: root.confirmClear
                             FluText {
+                                textFormat: Text.PlainText
                                 text: qsTr("确定清除？")
                                 Layout.fillWidth: true
                                 color: FluTheme.fontPrimaryColor
@@ -289,6 +292,7 @@ Item {
                             spacing: 8
                             visible: root.undoAvailable
                             FluText {
+                                textFormat: Text.PlainText
                                 text: qsTr("已清除本剧设置")
                                 Layout.fillWidth: true
                                 color: FluTheme.fontSecondaryColor
@@ -342,8 +346,8 @@ Item {
         spacing: 4
         RowLayout {
             Layout.fillWidth: true
-            FluText { text: label; Layout.fillWidth: true }
-            FluText { text: root.fmt(value); color: FluTheme.fontSecondaryColor }
+            FluText { textFormat: Text.PlainText; text: label; Layout.fillWidth: true }
+            FluText { textFormat: Text.PlainText; text: root.fmt(value); color: FluTheme.fontSecondaryColor }
             FluTextButton {
                 text: qsTr("用当前位置")
                 onClicked: useCurrent()

@@ -75,6 +75,22 @@ set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 
+# VC++ CRT for the Flutter shell. sealplayer.exe lives in dist/ and starts its
+# DLL search in that directory; it does NOT fall back to dist/player/, so the
+# three base CRT DLLs must also be installed next to the shell exe. The player
+# child gets the full runtime set (including vulkan-1.dll) from the player's
+# POST_BUILD step. See docs/clean_machine_acceptance.md and
+# tool/runtime/LICENSES.txt.
+get_filename_component(SEALPLAYER_TOOL_RUNTIME_DIR
+  "${CMAKE_CURRENT_SOURCE_DIR}/../../tool/runtime" ABSOLUTE)
+set(RUNTIME_REDIST_CRT_DLLS
+  "${SEALPLAYER_TOOL_RUNTIME_DIR}/MSVCP140.dll"
+  "${SEALPLAYER_TOOL_RUNTIME_DIR}/VCRUNTIME140.dll"
+  "${SEALPLAYER_TOOL_RUNTIME_DIR}/VCRUNTIME140_1.dll")
+install(FILES ${RUNTIME_REDIST_CRT_DLLS}
+  DESTINATION "${CMAKE_INSTALL_PREFIX}"
+  COMPONENT Runtime)
+
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   COMPONENT Runtime)
 

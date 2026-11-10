@@ -85,6 +85,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 FluText {
+                    textFormat: Text.PlainText
                     text: qsTr("弹幕")
                     font: tokens.title
                     Layout.fillWidth: true
@@ -101,6 +102,7 @@ Item {
 
             // --- loaded state ------------------------------------------------
             FluText {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 visible: root.manager && root.manager.commentCount > 0
                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
@@ -131,6 +133,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         FluText {
+                            textFormat: Text.PlainText
                             text: qsTr("显示弹幕")
                             font: tokens.bodyStrong
                             Layout.fillWidth: true
@@ -221,6 +224,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         FluText {
+                            textFormat: Text.PlainText
                             text: qsTr("粗体")
                             font: tokens.bodyStrong
                             Layout.fillWidth: true
@@ -235,6 +239,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         FluText {
+                            textFormat: Text.PlainText
                             text: qsTr("合并重复弹幕")
                             font: tokens.bodyStrong
                             Layout.fillWidth: true
@@ -251,6 +256,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: 6
                         FluText {
+                            textFormat: Text.PlainText
                             text: qsTr("弹幕简繁体转换")
                             font: tokens.bodyStrong
                         }
@@ -274,10 +280,12 @@ Item {
                         Layout.fillWidth: true
                         spacing: 6
                         FluText {
+                            textFormat: Text.PlainText
                             text: qsTr("弹幕接口")
                             font: tokens.bodyStrong
                         }
                         FluText {
+                            textFormat: Text.PlainText
                             Layout.fillWidth: true
                             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                             font: tokens.caption
@@ -397,8 +405,8 @@ Item {
         spacing: 4
         RowLayout {
             Layout.fillWidth: true
-            FluText { text: label; font: tokens.bodyStrong; Layout.fillWidth: true }
-            FluText { text: display; color: FluTheme.fontSecondaryColor }
+            FluText { textFormat: Text.PlainText; text: label; font: tokens.bodyStrong; Layout.fillWidth: true }
+            FluText { textFormat: Text.PlainText; text: display; color: FluTheme.fontSecondaryColor }
         }
         FluSlider {
             id: slider

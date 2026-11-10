@@ -14,6 +14,7 @@
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QUrlQuery>
+#include <QtEndian>
 #include <QtTest>
 
 using namespace seal;
@@ -97,6 +98,12 @@ private slots:
     // PR3 wiring: the two playlist_pos priority rules and end-file error.
     void playlistPosPriorityMatchesTheRetiredLuaRules();
     void endFileErrorIsAStringAndReasonIsMapped();
+    // S1: stdin startup frame (decodeStartupFrame pure helper).
+    void startupFrameDecodesValidJson();
+    void startupFrameRejectsShortHeader();
+    void startupFrameRejectsOversizedLength();
+    void startupFrameRejectsBodyLengthMismatch();
+    void startupFrameRejectsMalformedJson();
 };
 
 void PlaybackContractTest::startupParsesPlaybackOptions() {
@@ -2058,4 +2065,113 @@ void PlaybackContractTest::endFileErrorIsAStringAndReasonIsMapped() {
     data.errorString.clear();
     QVERIFY(!decodeAnyEvent(endFileEventLine(data))
                  .contains(QStringLiteral("error")));
+}
+
+// --- S1: stdin startup frame -----------------------------------------------
+// decodeStartupFrame() is a pure helper (no I/O), so the framing checks are
+// testable directly. The deviceId presence check lives in
+// loadStartupDataFromStdin(), NOT here and NOT in the frozen
+// StartupData::parse(); startupFrameDecodesValidJson() pins that fact.
+
+namespace {
+
+QByteArray makeStartupFrameWithLength(const QByteArray& body,
+                                      quint32 declaredLen) {
+    QByteArray raw(4, '\0');
+    qToLittleEndian<quint32>(declaredLen, raw.data());
+    raw.append(body);
+    return raw;
+}
+
+QByteArray makeStartupFrame(const QByteArray& body) {
+    return makeStartupFrameWithLength(body,
+                                      static_cast<quint32>(body.size()));
+}
+
+const char* const kValidStartupJson =
+    "{\"playerConfig\":{\"embyServerUrl\":\"https://media.example\","
+    "\"embyUserId\":\"user\",\"accessToken\":\"token\",\"deviceId\":\"dev\"},"
+    "\"playbackData\":{\"ItemId\":\"item\",\"MediaSourceId\":\"src\","
+    "\"MediaSources\":[]},\"playbackOptions\":{}}";
+
+} // namespace
+
+void PlaybackContractTest::startupFrameDecodesValidJson() {
+    const QByteArray body(kValidStartupJson);
+    const QByteArray raw = makeStartupFrame(body);
+    QCOMPARE(decodeStartupFrame(raw), body);
+
+    QJsonParseError err{};
+    const QJsonDocument doc =
+        QJsonDocument::fromJson(decodeStartupFrame(raw), &err);
+    QVERIFY(err.error == QJsonParseError::NoError);
+    QVERIFY(doc.isObject());
+    QVERIFY(doc.object().value(QStringLiteral("playerConfig")).isObject());
+    QVERIFY(doc.object().value(QStringLiteral("playbackData")).isObject());
+
+    // A frame with no deviceId is still a *valid frame*: decodeStartupFrame()
+    // does not check it, and the frozen StartupData::parse() does not either.
+    // The presence check is deliberately in loadStartupDataFromStdin().
+    QByteArray noDeviceId(kValidStartupJson);
+    noDeviceId.replace(QByteArray(",\"deviceId\":\"dev\""), QByteArray());
+    QVERIFY(!noDeviceId.contains("deviceId"));
+    const QByteArray noDeviceFrame = makeStartupFrame(noDeviceId);
+    QCOMPARE(decodeStartupFrame(noDeviceFrame), noDeviceId);
+    const StartupData parsed =
+        StartupData::parse(QString::fromUtf8(noDeviceId));
+    QVERIFY(parsed.config.deviceId.isEmpty());
+}
+
+void PlaybackContractTest::startupFrameRejectsShortHeader() {
+    for (int size = 0; size < 4; ++size) {
+        const QByteArray raw(size, '\0');
+        QVERIFY_EXCEPTION_THROWN(decodeStartupFrame(raw), StartupDataError);
+    }
+    // A 3-byte buffer that could be a partial length header is still rejected.
+    const QByteArray threeBytes("abc");
+    QVERIFY_EXCEPTION_THROWN(decodeStartupFrame(threeBytes),
+                             StartupDataError);
+}
+
+void PlaybackContractTest::startupFrameRejectsOversizedLength() {
+    constexpr quint32 kMax = 8u * 1024u * 1024u;
+    // Zero and anything above the 8 MiB cap are rejected before any body read.
+    const QByteArray zeroLen = makeStartupFrameWithLength(QByteArray(), 0);
+    QVERIFY_EXCEPTION_THROWN(decodeStartupFrame(zeroLen), StartupDataError);
+    const QByteArray tooBig =
+        makeStartupFrameWithLength(QByteArray("{}"), kMax + 1);
+    QVERIFY_EXCEPTION_THROWN(decodeStartupFrame(tooBig), StartupDataError);
+    const QByteArray maxU32 =
+        makeStartupFrameWithLength(QByteArray(), 0xffffffffu);
+    QVERIFY_EXCEPTION_THROWN(decodeStartupFrame(maxU32), StartupDataError);
+}
+
+void PlaybackContractTest::startupFrameRejectsBodyLengthMismatch() {
+    // Header declares 10 bytes; body is short (truncated) or long.
+    const QByteArray shortBody =
+        makeStartupFrameWithLength(QByteArray("{}", 2), 10);
+    QVERIFY_EXCEPTION_THROWN(decodeStartupFrame(shortBody),
+                             StartupDataError);
+    const QByteArray longBody =
+        makeStartupFrameWithLength(QByteArray("0123456789", 10), 9);
+    QVERIFY_EXCEPTION_THROWN(decodeStartupFrame(longBody),
+                             StartupDataError);
+    // Declared length is right but there are trailing bytes after the frame.
+    QByteArray withExtra = makeStartupFrame(QByteArray("{}"));
+    withExtra.append('x');
+    QVERIFY_EXCEPTION_THROWN(decodeStartupFrame(withExtra),
+                             StartupDataError);
+}
+
+void PlaybackContractTest::startupFrameRejectsMalformedJson() {
+    const QByteArray garbage = makeStartupFrame(QByteArray("not json"));
+    QVERIFY_EXCEPTION_THROWN(decodeStartupFrame(garbage), StartupDataError);
+    const QByteArray array("[1,2,3]");
+    const QByteArray arrayFrame = makeStartupFrame(array);
+    QVERIFY_EXCEPTION_THROWN(decodeStartupFrame(arrayFrame),
+                             StartupDataError);
+    const QByteArray missing("{\"playerConfig\":{}}");
+    const QByteArray missingFrame = makeStartupFrame(missing);
+    QVERIFY_EXCEPTION_THROWN(decodeStartupFrame(missingFrame),
+                             StartupDataError);
 }

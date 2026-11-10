@@ -1,13 +1,41 @@
 #include "startup_data.h"
 
-#include "payload_cipher.h"
-
-#include <QFile>
 #include <QJsonDocument>
 #include <QJsonValue>
-#include <QTextStream>
+#include <QtEndian>
+
+#include <cstdio>
+
+#ifdef Q_OS_WIN
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 namespace seal {
+
+namespace {
+
+// The startup frame body is capped at 8 MiB. The loader checks the length
+// before allocating; decodeStartupFrame() repeats the check for direct calls
+// from the contract tests.
+constexpr quint32 kMaxFrameBody = 8u * 1024u * 1024u;
+
+// Read exactly `count` bytes from the inherited stdin pipe into `dst`.
+// fread() on a pipe may return a short read, so loop until full or EOF/error.
+// Returns the number of bytes actually obtained.
+size_t readStdinExact(unsigned char* dst, size_t count) {
+    size_t total = 0;
+    while (total < count) {
+        const size_t n = std::fread(dst + total, 1, count - total, stdin);
+        total += n;
+        if (n == 0) {
+            break; // EOF or error; caller inspects ferror()/feof().
+        }
+    }
+    return total;
+}
+
+} // namespace
 
 StartupDataError::StartupDataError(const QString& message)
     : std::runtime_error(message.toStdString()), m_message(message) {}
@@ -103,40 +131,108 @@ StartupData StartupData::parse(const QString& plaintextJson) {
     return out;
 }
 
-StartupData loadStartupDataFromFile(const QString& filePath,
-                                    const QString& deviceId,
-                                    bool deleteAfterRead) {
-    QFile file(filePath);
-    if (!file.open(QIODevice::ReadOnly)) {
-        throw StartupDataError(
-            QStringLiteral("StartupDataHelper: Failed to open playbackData "
-                           "file: %1")
-                .arg(filePath));
-    }
-    const QByteArray envelope = file.readAll();
-    file.close();
-
-    PayloadCipher cipher;
-    const QString plaintext = cipher.decryptFromEnvelope(envelope, deviceId);
-    StartupData data = StartupData::parse(plaintext);
-
-    // Cross-check: the deviceId used to derive the key should match the one
-    // inside the payload. A mismatch (including an empty payload id, which
-    // must not bypass the check) means the wrong key/device combination.
-    if (data.config.deviceId.isEmpty() || data.config.deviceId != deviceId) {
+QByteArray decodeStartupFrame(const QByteArray& raw) {
+    if (raw.size() < 4) {
         throw StartupDataError(QStringLiteral(
-            "playerConfig deviceId does not match the provided deviceId."));
+            "Startup frame is shorter than the 4-byte length header."));
+    }
+    const quint32 len = qFromLittleEndian<quint32>(raw.constData());
+    if (len == 0 || len > kMaxFrameBody) {
+        throw StartupDataError(
+            QStringLiteral(
+                "Startup frame length %1 is out of range (1..%2 bytes).")
+                .arg(len)
+                .arg(kMaxFrameBody));
+    }
+    if (raw.size() != 4 + static_cast<int>(len)) {
+        throw StartupDataError(
+            QStringLiteral(
+                "Startup frame declares %1 body bytes but received %2.")
+                .arg(len)
+                .arg(raw.size() - 4));
     }
 
-    if (deleteAfterRead) {
-        // Remove the payload only after decryption, parsing and the deviceId
-        // cross-check all succeeded, so neither ciphertext nor the derived
-        // plaintext lingers on disk. Failure is non-fatal but must be visible.
-        if (!file.remove()) {
-            QTextStream(stderr)
-                << "StartupDataHelper: failed to remove playbackData file: "
-                << filePath << '\n';
+    const QByteArray body = raw.mid(4);
+    QJsonParseError parseErr{};
+    const QJsonDocument doc = QJsonDocument::fromJson(body, &parseErr);
+    if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+        throw StartupDataError(
+            QStringLiteral("Startup frame body is not a valid JSON object: %1")
+                .arg(parseErr.errorString()));
+    }
+    const QJsonObject root = doc.object();
+    if (!root.value(QStringLiteral("playerConfig")).isObject() ||
+        !root.value(QStringLiteral("playbackData")).isObject()) {
+        throw StartupDataError(QStringLiteral(
+            "Startup frame is missing playerConfig/playbackData objects."));
+    }
+    // Frame-level validation only (UTF-8 / JSON object / required keys).
+    // StartupData::parse() owns the payload validation and is frozen.
+    return body;
+}
+
+StartupData loadStartupDataFromStdin() {
+#ifdef Q_OS_WIN
+    // Windows' default text mode translates CRLF and treats 0x1A (^Z) as EOF,
+    // which truncates a binary frame (e.g. a length byte of 0x1A). Switch the
+    // inherited stdin pipe to binary BEFORE any read.
+    if (_setmode(_fileno(stdin), _O_BINARY) == -1) {
+        throw StartupDataError(QStringLiteral(
+            "Failed to switch stdin to binary mode (_setmode)."));
+    }
+#endif
+
+    unsigned char header[4] = {};
+    const size_t headerRead = readStdinExact(header, 4);
+    if (headerRead == 0) {
+        throw StartupDataError(QStringLiteral(
+            "stdin closed before frame header (no startup payload)."));
+    }
+    if (headerRead < 4) {
+        if (std::ferror(stdin)) {
+            throw StartupDataError(
+                QStringLiteral("read error on length header."));
         }
+        throw StartupDataError(
+            QStringLiteral("short read on length header: got %1 of 4 bytes.")
+                .arg(headerRead));
+    }
+
+    const quint32 len = qFromLittleEndian<quint32>(header);
+    if (len == 0 || len > kMaxFrameBody) {
+        throw StartupDataError(
+            QStringLiteral(
+                "Startup frame length %1 is out of range (1..%2 bytes).")
+                .arg(len)
+                .arg(kMaxFrameBody));
+    }
+
+    QByteArray raw(reinterpret_cast<const char*>(header), 4);
+    const int bodySize = static_cast<int>(len);
+    raw.resize(4 + bodySize);
+    unsigned char* body = reinterpret_cast<unsigned char*>(raw.data() + 4);
+    const size_t bodyRead =
+        readStdinExact(body, static_cast<size_t>(bodySize));
+    if (bodyRead < static_cast<size_t>(bodySize)) {
+        if (std::ferror(stdin)) {
+            throw StartupDataError(QStringLiteral("read error on frame body."));
+        }
+        throw StartupDataError(
+            QStringLiteral("short read on frame body: got %1 of %2 bytes.")
+                .arg(bodyRead)
+                .arg(bodySize));
+    }
+
+    const QByteArray bodyBytes = decodeStartupFrame(raw);
+    const QString plaintext = QString::fromUtf8(bodyBytes);
+    StartupData data = StartupData::parse(plaintext);
+    // deviceId used to be the HKDF salt cross-checked against the payload. It
+    // is now a plain Emby DeviceId field: keep a presence check here (NOT in
+    // StartupData::parse, whose signature/validation is frozen for CTest) as
+    // the replacement for that cross-check.
+    if (data.config.deviceId.isEmpty()) {
+        throw StartupDataError(
+            QStringLiteral("playerConfig.deviceId must not be empty."));
     }
     return data;
 }

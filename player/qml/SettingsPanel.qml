@@ -100,6 +100,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 FluText {
+                    textFormat: Text.PlainText
                     text: qsTr("播放设置")
                     font: tokens.title
                     Layout.fillWidth: true
@@ -133,6 +134,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: 8
                         FluText {
+                            textFormat: Text.PlainText
                             text: qsTr("播放速度")
                             font: tokens.bodyStrong
                         }
@@ -153,6 +155,7 @@ Item {
                                     border.width: active ? 0 : 1
                                     border.color: FluTheme.dividerColor
                                     FluText {
+                                        textFormat: Text.PlainText
                                         anchors.centerIn: parent
                                         text: modelData.toFixed(2) + "x"
                                         color: parent.active ? "white"
@@ -190,10 +193,12 @@ Item {
                         visible: session !== null
                                   && session.videoDisplayKind !== "Unknown"
                         FluText {
+                            textFormat: Text.PlainText
                             text: qsTr("视频动态范围")
                             font: tokens.bodyStrong
                         }
                         FluText {
+                            textFormat: Text.PlainText
                             text: session !== null ? session.videoDisplayKind : ""
                             font: tokens.body
                         }
@@ -207,6 +212,7 @@ Item {
                         spacing: 8
                         visible: session.sources.length > 1
                         FluText {
+                            textFormat: Text.PlainText
                             text: qsTr("版本")
                             font: tokens.bodyStrong
                         }
@@ -241,6 +247,7 @@ Item {
                                         Layout.fillWidth: true
                                         spacing: 2
                                         FluText {
+                                            textFormat: Text.PlainText
                                             Layout.fillWidth: true
                                             text: modelData.title
                                             elide: Text.ElideRight
@@ -248,6 +255,7 @@ Item {
                                                                : FluTheme.fontPrimaryColor
                                         }
                                         FluText {
+                                            textFormat: Text.PlainText
                                             Layout.fillWidth: true
                                             text: modelData.detail
                                             visible: text !== ""
@@ -282,6 +290,7 @@ Item {
                         spacing: 8
                         visible: root.tracks && root.tracks.audioTracks.count > 0
                         FluText {
+                            textFormat: Text.PlainText
                             text: qsTr("音轨")
                             font: tokens.bodyStrong
                         }
@@ -309,6 +318,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: 8
                         FluText {
+                            textFormat: Text.PlainText
                             text: qsTr("字幕")
                             font: tokens.bodyStrong
                         }
@@ -335,6 +345,7 @@ Item {
                         visible: root.tracks
                             && root.tracks.secondarySubtitleTracks.count > 1
                         FluText {
+                            textFormat: Text.PlainText
                             text: qsTr("次字幕")
                             font: tokens.bodyStrong
                         }
@@ -365,6 +376,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: 8
                         FluText {
+                            textFormat: Text.PlainText
                             text: qsTr("字幕")
                             font: tokens.bodyStrong
                             visible: !(root.tracks && root.tracks.audioTracks.count > 0)
@@ -424,6 +436,7 @@ Item {
                 Layout.preferredWidth: 16
             }
             FluText {
+                textFormat: Text.PlainText
                 text: rowLabel
                 Layout.fillWidth: true
                 elide: Text.ElideRight

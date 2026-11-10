@@ -42,6 +42,7 @@ Item {
         }
 
         FluText {
+            textFormat: Text.PlainText
             id: label
             anchors.centerIn: parent
             color: "white"

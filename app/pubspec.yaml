@@ -16,9 +16,6 @@ dependencies:
   dio: ^5.7.0
   # Stable per-device id for the auth header DeviceId field.
   flutter_udid: ^3.0.0
-  # AES-256-CBC + HKDF for the encrypted startup payload (symmetric with the C++ side).
-  pointycastle: ^3.9.1
-  # base64 / utf8 helpers live in dart:convert (no dep needed).
   path_provider: ^2.1.4
   path: ^1.9.0
   # Simple ChangeNotifier-based state propagation for the UI.

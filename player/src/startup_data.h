@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
@@ -63,15 +64,12 @@ struct StartupData {
     static StartupData parse(const QString& plaintextJson);
 };
 
-/// Read the --playbackData file, decrypt it, and parse the StartupData.
-///
-/// The device id needed to derive the decryption key is embedded in the
-/// payload's playerConfig; since key derivation needs it up front, we require
-/// the caller to pass the same deviceId used at encryption time. In practice
-/// the shell and player share the machine device id, so the player derives it
-/// the same way (see main.cpp). Throws on any failure.
-StartupData loadStartupDataFromFile(const QString& filePath,
-                                    const QString& deviceId,
-                                    bool deleteAfterRead = true);
+/// Read one framed startup payload from the inherited stdin pipe.
+/// Frame = [uint32 LE byte length][UTF-8 JSON]. Throws StartupDataError.
+StartupData loadStartupDataFromStdin();
+
+/// Pure helper for tests: validate + extract the JSON body from one frame.
+/// Throws StartupDataError on a truncated, oversized or malformed frame.
+QByteArray decodeStartupFrame(const QByteArray& raw);
 
 } // namespace seal

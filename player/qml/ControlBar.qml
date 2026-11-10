@@ -94,6 +94,7 @@ Item {
                 spacing: 0
                 visible: session.episodeTitle !== ""
                 FluText {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: session.seriesName !== "" ? session.seriesName
                                                     : session.episodeTitle
@@ -104,6 +105,7 @@ Item {
                     elide: Text.ElideRight
                 }
                 FluText {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     visible: session.seriesName !== ""
                     text: session.episodeTitle
@@ -117,6 +119,7 @@ Item {
             Item { Layout.fillWidth: true; visible: !titleBlock.visible }
             // Buffering rate, only while data is actually flowing.
             FluText {
+                textFormat: Text.PlainText
                 visible: root.player && root.player.bufferSpeed > 0
                 text: root.player ? root.readableRate(root.player.bufferSpeed) : ""
                 color: Qt.rgba(1, 1, 1, 0.6)
@@ -133,6 +136,7 @@ Item {
             spacing: 12
 
             FluText {
+                textFormat: Text.PlainText
                 text: root.player ? root.fmt(root.player.position) : "0:00"
                 color: "white"
                 font: tokens.caption
@@ -148,6 +152,7 @@ Item {
             }
 
             FluText {
+                textFormat: Text.PlainText
                 text: root.player ? root.fmt(root.player.duration) : "0:00"
                 color: "white"
                 font: tokens.caption
@@ -254,6 +259,7 @@ Item {
                 color: speedHover.containsMouse ? Qt.rgba(1, 1, 1, 0.18)
                                                 : Qt.rgba(1, 1, 1, 0.08)
                 FluText {
+                    textFormat: Text.PlainText
                     id: speedText
                     anchors.centerIn: parent
                     text: root.formatSpeed(root.player ? root.player.speed : 1.0)
@@ -302,6 +308,7 @@ Item {
                 Keys.onReturnPressed: session.toggleDecodeMode()
                 Keys.onSpacePressed: session.toggleDecodeMode()
                 FluText {
+                    textFormat: Text.PlainText
                     id: decodeText
                     anchors.centerIn: parent
                     text: session.decodeMode === "SW" ? qsTr("软解") : qsTr("硬解")
