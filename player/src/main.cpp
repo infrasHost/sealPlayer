@@ -24,7 +24,7 @@
 #include <QWKQuick/qwkquickglobal.h>
 
 #ifdef Q_OS_WIN
-#include <windows.h>
+#include <objbase.h>
 #endif
 
 using namespace seal;
@@ -108,27 +108,23 @@ void configureBundledFonts() {
 }
 
 #ifdef Q_OS_WIN
-// Keep Windows.UI.dll mapped for the life of the process.
+// Hold one COM reference on the main thread for the life of the process.
 //
-// The qwindows platform plugin caches the WinRT activation factory of
-// Windows.UI.ViewManagement.UISettings (used by QWindowsTheme) and releases it
-// in ~QGuiApplicationPrivate. If Windows.UI.dll has been unloaded before that
-// (it was seen in the module list as unloaded together with
-// twinapi.appcore.dll; what unloads it is not known), the Release() call jumps
-// into unmapped memory: an access violation at qwindows.dll+0x3fce on exit,
-// and a non-zero exit code that the shell reports as a playback failure.
-// Pinning the module makes every later FreeLibrary on it a no-op.
-void pinWindowsUiModule() {
-    if (!LoadLibraryExW(L"Windows.UI.dll", nullptr,
-                        LOAD_LIBRARY_SEARCH_SYSTEM32)) {
-        qWarning("could not load Windows.UI.dll to pin it (error %lu)",
-                 GetLastError());
-        return;
-    }
-    HMODULE pinned = nullptr;
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, L"Windows.UI.dll",
-                            &pinned)) {
-        qWarning("could not pin Windows.UI.dll (error %lu)", GetLastError());
+// The qwindows platform plugin caches WinRT activation factories (UISettings
+// for QWindowsTheme; Qt Core caches one for GlobalizationPreferences) and
+// releases them in ~QGuiApplicationPrivate. By then Qt has destroyed its
+// windows, and destroying the last one lets the text input framework (MSCTF)
+// call CoUninitialize on this thread. If that is the thread's last COM
+// reference, COM unloads every WinRT DLL (Windows.UI.dll,
+// Windows.Globalization.dll, ...), and the cached factories' Release() calls
+// jump into unmapped memory: an access violation at exit, which the shell
+// reports as a playback failure. This extra reference is never released, so
+// COM stays initialized until the process ends.
+void holdMainThreadCom() {
+    const HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(hr)) {
+        qWarning("CoInitializeEx failed on the main thread (0x%08lx)",
+                 static_cast<unsigned long>(hr));
     }
 }
 #endif
@@ -158,7 +154,7 @@ int main(int argc, char* argv[]) {
     // channel on the surface.
     QQuickWindow::setDefaultAlphaBuffer(true);
 #ifdef Q_OS_WIN
-    pinWindowsUiModule();
+    holdMainThreadCom();
 #endif
 
     QGuiApplication app(argc, argv);
