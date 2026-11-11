@@ -218,6 +218,9 @@ if [ -n "$TEST_EXES" ]; then
 fi
 # Guard: no Text / FluText may render external strings with Qt's AutoText.
 python "$ROOT/tool/check_qml_textformat.py" "$ROOT/player/qml" || exit 1
+# Guard: every obscured Flutter field must declare a password keyboard, or
+# Windows raises the IME candidate window over password inputs.
+python "$ROOT/tool/check_password_fields.py" || exit 1
 # Static PE import-table audit: catches load-time deps the layout check above
 # cannot see (libmpv's ordinary vulkan-1.dll import, both exes' VC CRT), and
 # pins Qt / OpenSSL versions from PE version resources. QT_EXPECT /

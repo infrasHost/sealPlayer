@@ -876,7 +876,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get httpProxy => 'HTTP 代理';
 
   @override
-  String get httpProxyDescription => '留空表示直连；仅支持 HTTP 代理';
+  String get httpProxyDescription => '仅支持 HTTP 代理地址，例如 http://127.0.0.1:7890';
+
+  @override
+  String get proxyMode => '网络代理';
+
+  @override
+  String get proxyModeDescription => '配置应用请求和 mpv 播放使用的代理';
+
+  @override
+  String get proxyModeSystem => '跟随系统';
+
+  @override
+  String get proxyModeNone => '不使用代理';
+
+  @override
+  String get proxyModeHttp => 'HTTP 代理';
+
+  @override
+  String get httpProxyAddress => 'HTTP 代理地址';
 
   @override
   String get security => '安全';

@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import '../app/app_state.dart';
 import '../app/server_history.dart';
+import '../app/windows_ime.dart';
 import '../l10n/app_localizations.dart';
 import 'theme.dart';
 
@@ -121,14 +122,19 @@ class _LoginScreenState extends State<LoginScreen> {
                             : null,
                       ),
                       const SizedBox(height: SealSpace.md),
-                      TextFormField(
-                        controller: _pass,
-                        obscureText: true,
-                        decoration: InputDecoration(
-                          labelText: l10n.password,
-                          prefixIcon: const Icon(Icons.lock_outline),
+                      PasswordImeScope(
+                        child: TextFormField(
+                          controller: _pass,
+                          obscureText: true,
+                          keyboardType: TextInputType.visiblePassword,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          decoration: InputDecoration(
+                            labelText: l10n.password,
+                            prefixIcon: const Icon(Icons.lock_outline),
+                          ),
+                          onFieldSubmitted: (_) => _submit(app),
                         ),
-                        onFieldSubmitted: (_) => _submit(app),
                       ),
                       const SizedBox(height: SealSpace.xl),
                       SizedBox(

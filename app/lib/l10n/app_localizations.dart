@@ -1787,8 +1787,44 @@ abstract class AppLocalizations {
   /// No description provided for @httpProxyDescription.
   ///
   /// In zh, this message translates to:
-  /// **'留空表示直连；仅支持 HTTP 代理'**
+  /// **'仅支持 HTTP 代理地址，例如 http://127.0.0.1:7890'**
   String get httpProxyDescription;
+
+  /// No description provided for @proxyMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络代理'**
+  String get proxyMode;
+
+  /// No description provided for @proxyModeDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'配置应用请求和 mpv 播放使用的代理'**
+  String get proxyModeDescription;
+
+  /// No description provided for @proxyModeSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随系统'**
+  String get proxyModeSystem;
+
+  /// No description provided for @proxyModeNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不使用代理'**
+  String get proxyModeNone;
+
+  /// No description provided for @proxyModeHttp.
+  ///
+  /// In zh, this message translates to:
+  /// **'HTTP 代理'**
+  String get proxyModeHttp;
+
+  /// No description provided for @httpProxyAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'HTTP 代理地址'**
+  String get httpProxyAddress;
 
   /// No description provided for @security.
   ///

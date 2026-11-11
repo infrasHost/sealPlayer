@@ -915,7 +915,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get httpProxyDescription =>
-      'Leave blank for a direct connection; only HTTP proxies are supported';
+      'HTTP proxy URL only, e.g. http://127.0.0.1:7890';
+
+  @override
+  String get proxyMode => 'Network proxy';
+
+  @override
+  String get proxyModeDescription =>
+      'Configure the proxy used by app requests and mpv playback';
+
+  @override
+  String get proxyModeSystem => 'Follow system';
+
+  @override
+  String get proxyModeNone => 'No proxy';
+
+  @override
+  String get proxyModeHttp => 'HTTP proxy';
+
+  @override
+  String get httpProxyAddress => 'HTTP proxy address';
 
   @override
   String get security => 'Security';

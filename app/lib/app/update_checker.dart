@@ -2,10 +2,10 @@
 /// docs/versioning.md: tags are `vMAJOR.MINOR.PATCH`).
 library;
 
-import 'dart:io';
-
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
+
+import 'proxy_config.dart';
 
 class UpdateInfo {
   const UpdateInfo({
@@ -29,6 +29,7 @@ class UpdateChecker {
     this.repository = defaultRepository,
     Dio? dio,
     String httpProxy = '',
+    ProxySettings? proxy,
   }) : _dio = dio ??
             Dio(BaseOptions(
               connectTimeout: const Duration(seconds: 10),
@@ -40,17 +41,10 @@ class UpdateChecker {
               },
             )) {
     final adapter = _dio.httpClientAdapter;
-    final proxy = httpProxy.trim();
-    if (adapter is IOHttpClientAdapter && proxy.isNotEmpty) {
-      adapter.createHttpClient = () {
-        final client = HttpClient();
-        final uri = Uri.tryParse(proxy);
-        if (uri != null && uri.host.isNotEmpty) {
-          final port = uri.hasPort ? uri.port : 8080;
-          client.findProxy = (_) => 'PROXY ${uri.host}:$port';
-        }
-        return client;
-      };
+    if (adapter is IOHttpClientAdapter) {
+      final settings = proxy ?? ProxySettings.fromLegacy(httpProxy);
+      adapter.createHttpClient = () =>
+          createProxyAwareHttpClient(settings);
     }
   }
 

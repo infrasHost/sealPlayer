@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 
 import '../app/app_logs.dart';
 import '../app/app_preferences.dart';
+import '../app/proxy_config.dart';
 import '../emby/emby_auth.dart';
 import '../emby/emby_client.dart';
 import '../emby/models/base_item.dart';
@@ -130,6 +131,16 @@ class PlaybackService {
   final Future<void> Function()? afterExit;
 
   PlayerProcess? _current;
+
+  /// Proxy policy shared by the player payload and the child's process
+  /// environment, so Qt, mpv and the shell never disagree.
+  ProxySettings get _proxySettings {
+    final network = networkPreferences?.call();
+    return network == null
+        ? const ProxySettings()
+        : ProxySettings.fromPreferences(network);
+  }
+
   PlaybackReporter? _reporter;
 
   /// The item the shell prepared and the id of the item that is playing
@@ -319,7 +330,7 @@ class PlaybackService {
     await beforeLaunch?.call();
     PlayerProcess process;
     try {
-      process = await _launcher.launch(payload);
+      process = await _launcher.launch(payload, proxy: _proxySettings);
     } catch (_) {
       await afterExit?.call();
       rethrow;
@@ -735,7 +746,7 @@ class PlaybackService {
       ),
       playbackOptions: {
         ...player.toPlayerJson(),
-        'httpProxy': networkPreferences?.call().httpProxy ?? '',
+        'httpProxy': _proxySettings.playerProxy,
         'ignoreCertificateErrors':
             networkPreferences?.call().ignoreCertificateErrors ?? false,
         'http2': networkPreferences?.call().http2Enabled ?? true,

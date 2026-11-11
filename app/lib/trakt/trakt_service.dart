@@ -8,6 +8,7 @@ library;
 import 'dart:convert';
 
 import '../app/app_preferences.dart';
+import '../app/proxy_config.dart';
 import '../emby/models/base_item.dart';
 import 'trakt_client.dart';
 
@@ -68,7 +69,7 @@ class TraktService {
   })  : _network = network ?? (() => const NetworkPreferences()),
         _clientFactory = clientFactory ??
             ((prefs, net) => TraktClient(
-                  httpProxy: net.httpProxy,
+                  proxy: ProxySettings.fromPreferences(net),
                   ignoreCertificateErrors: net.ignoreCertificateErrors,
                 ));
 

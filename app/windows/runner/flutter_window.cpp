@@ -25,7 +25,16 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  HWND view_hwnd = flutter_controller_->view()->GetNativeWindow();
+  SetChildContent(view_hwnd);
+
+  // The Flutter text-input plugin never disables the IME for password fields
+  // on Windows, so the view window needs a subclass that suppresses it while
+  // a password field has focus. Hook the *view* HWND: that is the window that
+  // owns the native focus and receives WM_IME_* / WM_CHAR messages.
+  ime_guard_ = std::make_unique<ImeGuard>(
+      flutter_controller_->engine()->messenger());
+  ime_guard_->Attach(view_hwnd);
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -40,6 +49,11 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  // Detach the subclass before the view window and its messenger go away.
+  if (ime_guard_) {
+    ime_guard_->Detach();
+    ime_guard_.reset();
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
