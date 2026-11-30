@@ -33,6 +33,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navDebugPlayer => 'Player debug';
 
   @override
+  String get navCollapsePane => 'Collapse navigation';
+
+  @override
+  String get navExpandPane => 'Expand navigation';
+
+  @override
+  String get navOpenPane => 'Open navigation';
+
+  @override
   String get settingsLanguage => 'Language';
 
   @override
@@ -116,6 +125,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get resume => 'Resume';
+
+  @override
+  String get rowScrollBack => 'Previous page';
+
+  @override
+  String get rowScrollForward => 'Next page';
 
   @override
   String get play => 'Play';
@@ -759,18 +774,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get traktSyncNow => 'Sync now';
 
   @override
-  String get traktApp => 'Trakt application';
+  String get traktBrowserSignIn => 'Sign in with browser';
 
   @override
-  String get traktAppHint =>
-      'Create an application at trakt.tv/oauth/applications with the redirect URI urn:ietf:wg:oauth:2.0:oob, then enter its Client ID here.';
+  String get traktDeviceSignIn => 'Use a device code';
 
   @override
-  String get traktClientSecret => 'Client Secret (optional)';
+  String get traktBrowserSteps =>
+      'Your browser opens Trakt\'s sign-in page. Finish there, then come back to this window.';
 
   @override
-  String get traktSecretHint =>
-      'New Trakt applications work without the Client Secret. Enter it only if signing in or staying signed in fails.';
+  String get traktSignInUnavailable =>
+      'The local sign-in listener could not start. Try the device code instead.';
 
   @override
   String get traktRequesting => 'Asking Trakt for a code…';
@@ -794,6 +809,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get traktExpired => 'The code has expired. Try again.';
+
+  @override
+  String get traktBrowserTimeout => 'Trakt did not answer in time. Try again.';
 
   @override
   String get traktFailed =>
@@ -958,5 +976,5 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get traktNeedsClientId =>
-      'Enter the Client ID under \"Trakt application\" below before signing in.';
+      'This build has no Trakt Client ID, so sign-in is unavailable.';
 }

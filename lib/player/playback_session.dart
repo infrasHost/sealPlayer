@@ -153,8 +153,9 @@ class PlaybackSession extends ChangeNotifier {
   BaseItem? get next => item == null ? null : nextEpisode(episodes, item!);
   BaseItem? get previous => item == null ? null : previousEpisode(episodes, item!);
 
-  /// Loads [itemId] and starts playing at [startTicks].
-  Future<void> open(String itemId, {int startTicks = 0, String? sourceId}) async {
+  /// Loads [itemId] and starts playing at [startTicks]. [selection] are the tracks picked on
+  /// the detail page; without one the remembered version and the source's own defaults apply.
+  Future<void> open(String itemId, {int startTicks = 0, PlaybackSelection? selection}) async {
     final generation = ++_generation;
     _cancelTimers();
     unawaited(_reporter?.stopped());
@@ -188,12 +189,18 @@ class PlaybackSession extends ChangeNotifier {
       if (info.mediaSources.isEmpty) throw EmbyApiException('no playable version');
       item = loaded;
       sources = info.mediaSources;
-      final chosen = chooseSource(sources, sourceId ?? _state.get('version.$itemId') as String?);
+      final requested = selection ?? PlaybackSelection(sourceId: _state.get('version.$itemId') as String?);
+      final sameSource = requested.sourceId == null || sources.any((s) => s.id == requested.sourceId);
+      final chosen = chooseSource(sources, requested.sourceId);
       source = chosen;
-      audioIndex = chosen.defaultAudioStreamIndex;
-      final subtitle = chosen.defaultSubtitleStreamIndex;
-      subtitleIndex = subtitle == null || subtitle < 0 ? null : subtitle;
-      secondaryIndex = null;
+      // Track indexes belong to the version they were picked in. When the server no longer
+      // offers that version, the fallback version's own defaults are used instead of its
+      // same-numbered but unrelated tracks.
+      final tracks = sameSource ? resolveSelection(chosen, requested) : resolveSelection(chosen, PlaybackSelection.none);
+      audioIndex = tracks.audio;
+      subtitleIndex = tracks.subtitle;
+      secondaryIndex = tracks.secondary;
+      if (requested.sourceId != null) _state.put('version.$itemId', requested.sourceId!);
       localSubtitle = null;
       subDelay = 0;
       duration = ticksToSeconds(chosen.runTimeTicks ?? loaded.runTimeTicks ?? 0);
@@ -423,8 +430,16 @@ class PlaybackSession extends ChangeNotifier {
   void retry() {
     final current = item;
     if (current == null) return;
-    unawaited(open(current.id, startTicks: secondsToTicks(position), sourceId: source?.id));
+    unawaited(open(current.id, startTicks: secondsToTicks(position), selection: currentSelection));
   }
+
+  /// The tracks in use, so reopening at another position keeps them.
+  PlaybackSelection get currentSelection => PlaybackSelection(
+        sourceId: source?.id,
+        audioIndex: audioIndex,
+        subtitleIndex: subtitleIndex ?? -1,
+        secondaryIndex: secondaryIndex ?? -1,
+      );
 
   // --- Teardown ---------------------------------------------------------------
 

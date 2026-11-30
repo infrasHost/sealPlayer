@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/emby/cached.dart';
@@ -11,16 +12,29 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
+import '../../core/widgets/media_title.dart';
 import '../library/library_page.dart';
 
+/// Bumped by every intentional Home navigation click.
+final _homeRefresh = StateProvider<int>((ref) => 0);
+
+/// Re-requests the whole Home page, once per call. Only the nav click calls it,
+/// so a plain rebuild does not reload anything.
+void refreshHome(WidgetRef ref) {
+  ref.read(_homeRefresh.notifier).state++;
+  ref.invalidate(viewsProvider);
+  ref.invalidate(resumeProvider);
+  ref.invalidate(_latestProvider);
+}
+
 /// Five random unwatched titles that have a backdrop. Fixed for the day, so the hero
-/// does not reshuffle every time the page is opened.
+/// does not reshuffle every time the page is opened; a Home click refreshes it.
 final _heroProvider = StreamProvider.autoDispose<List<BaseItem>>((ref) {
   final now = DateTime.now();
   return cachedItems(
     ref,
     'hero|${now.year}-${now.month}-${now.day}',
-    refresh: false,
+    refresh: ref.watch(_homeRefresh) > 0,
     (client) async {
       final result = await client.getItems(
         recursive: true,
@@ -28,7 +42,14 @@ final _heroProvider = StreamProvider.autoDispose<List<BaseItem>>((ref) {
         isPlayed: false,
         limit: 40,
         sortBy: 'Random',
-        fields: const ['Overview', 'Genres', 'ProductionYear', 'OfficialRating'],
+        fields: const [
+          'Overview',
+          'Genres',
+          'ProductionYear',
+          'OfficialRating',
+          'ParentLogoItemId',
+          'ParentLogoImageTag',
+        ],
       );
       return result.items.where((item) => item.hasBackdrop).take(5).toList();
     },
@@ -74,11 +95,13 @@ class HomePage extends ConsumerWidget {
           title: l10n.continueWatching,
           items: ref.watch(resumeProvider).value ?? const [],
           wide: true,
+          pager: true,
         ),
         for (final view in libraries)
           MediaRow(
             title: l10n.latestIn(view.name),
             items: ref.watch(_latestProvider(view.id)).value ?? const [],
+            pager: true,
             onSeeAll: () => context.push(
               listPath(title: view.name, parentId: view.id, collectionType: view.collectionType, library: true),
             ),
@@ -128,7 +151,7 @@ class _HeroState extends State<_Hero> {
       if (item.productionYear != null) '${item.productionYear}',
       if (item.officialRating?.isNotEmpty ?? false) item.officialRating!,
       ...item.genres.take(3),
-    ].join('  ·  ');
+    ];
     final height = (MediaQuery.sizeOf(context).height * .52).clamp(300.0, 460.0);
     return MouseRegion(
       onEnter: (_) => _hovered = true,
@@ -183,16 +206,13 @@ class _HeroState extends State<_Hero> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        item.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      MediaTitle(
+                        item: item,
+                        meta: meta,
                         style: typography.titleLarge?.copyWith(height: 1.15),
+                        height: 88,
+                        maxWidth: 420,
                       ),
-                      if (meta.isNotEmpty) ...[
-                        const SizedBox(height: SealSpace.sm),
-                        Text(meta, style: const TextStyle(color: SealColors.textSecondary)),
-                      ],
                       if (item.overview?.isNotEmpty ?? false) ...[
                         const SizedBox(height: SealSpace.md),
                         Text(

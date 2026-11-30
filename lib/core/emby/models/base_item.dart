@@ -167,6 +167,8 @@ class BaseItem {
     this.imageTags = const {},
     this.backdropImageTags = const [],
     this.seriesPrimaryImageTag,
+    this.parentLogoItemId,
+    this.parentLogoImageTag,
     this.communityRating,
     this.officialRating,
     this.criticRating,
@@ -229,6 +231,11 @@ class BaseItem {
   /// poster even though the episode itself only has a thumbnail).
   final String? seriesPrimaryImageTag;
 
+  /// For Episodes: the ancestor (usually the series) that has a logo, and its
+  /// cache tag. Emby supplies these instead of an own logo.
+  final String? parentLogoItemId;
+  final String? parentLogoImageTag;
+
   /// TMDB-style 0-10 rating, MPAA/age rating, and critic (Rotten Tomatoes) %.
   final double? communityRating;
   final String? officialRating;
@@ -269,6 +276,19 @@ class BaseItem {
 
   bool get hasPrimaryImage => imageTags.containsKey('Primary');
   String? get primaryImageTag => imageTags['Primary'];
+
+  String? get logoImageTag => imageTags['Logo'];
+
+  /// Where to fetch this item's logo: its own, else the inherited parent/series
+  /// logo. The tag is also the cache version, so an image change gets a new URL.
+  ({String itemId, String tag})? get logo {
+    final own = logoImageTag;
+    if (own != null) return (itemId: id, tag: own);
+    final tag = parentLogoImageTag;
+    if (tag == null) return null;
+    final parent = parentLogoItemId ?? (type == 'Episode' ? seriesId : null);
+    return parent == null ? null : (itemId: parent, tag: tag);
+  }
 
   bool get hasBackdrop => backdropImageTags.isNotEmpty;
   String? get backdropImageTag =>
@@ -325,6 +345,8 @@ class BaseItem {
       imageTags: tags,
       backdropImageTags: stringList('BackdropImageTags'),
       seriesPrimaryImageTag: json['SeriesPrimaryImageTag'] as String?,
+      parentLogoItemId: json['ParentLogoItemId'] as String?,
+      parentLogoImageTag: json['ParentLogoImageTag'] as String?,
       communityRating: (json['CommunityRating'] as num?)?.toDouble(),
       officialRating: json['OfficialRating'] as String?,
       criticRating: (json['CriticRating'] as num?)?.toDouble(),
@@ -406,6 +428,9 @@ class BaseItem {
         'BackdropImageTags': backdropImageTags,
         if (seriesPrimaryImageTag != null)
           'SeriesPrimaryImageTag': seriesPrimaryImageTag,
+        if (parentLogoItemId != null) 'ParentLogoItemId': parentLogoItemId,
+        if (parentLogoImageTag != null)
+          'ParentLogoImageTag': parentLogoImageTag,
         if (communityRating != null) 'CommunityRating': communityRating,
         if (officialRating != null) 'OfficialRating': officialRating,
         if (criticRating != null) 'CriticRating': criticRating,

@@ -14,7 +14,7 @@ extension PlaybackControls on PlaybackSession {
     final target = seconds.clamp(0.0, duration > 0 ? duration : double.maxFinite);
     if (finished) {
       // Leaving the end: this play was already reported as stopped, so it starts again.
-      unawaited(open(item!.id, startTicks: secondsToTicks(target), sourceId: source?.id));
+      unawaited(open(item!.id, startTicks: secondsToTicks(target), selection: currentSelection));
       return;
     }
     position = target;
@@ -106,7 +106,16 @@ extension PlaybackControls on PlaybackSession {
     final current = item;
     if (current == null || chosen.id == source?.id) return;
     _state.put('version.${current.id}', chosen.id);
-    unawaited(open(current.id, startTicks: secondsToTicks(position), sourceId: chosen.id));
+    unawaited(open(
+      current.id,
+      startTicks: secondsToTicks(position),
+      selection: PlaybackSelection(
+        sourceId: chosen.id,
+        audioIndex: audioIndex,
+        subtitleIndex: subtitleIndex ?? -1,
+        secondaryIndex: secondaryIndex ?? -1,
+      ),
+    ));
   }
 
   /// Saves the current frame into [directory] and returns the file path.

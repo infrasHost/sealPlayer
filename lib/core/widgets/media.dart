@@ -1,7 +1,6 @@
 // Shared building blocks for every browsing page: images, cards, rows, and load states.
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -13,6 +12,7 @@ import '../router/router.dart';
 import '../servers/servers.dart';
 import '../theme/tokens.dart';
 import 'image_cache.dart';
+import 'section_rail.dart';
 
 /// An image of an Emby item, cached on disk. Shows [icon] when the item has no such image.
 class EmbyImage extends ConsumerWidget {
@@ -25,6 +25,9 @@ class EmbyImage extends ConsumerWidget {
     this.icon = FluentIcons.video,
     this.alignment = Alignment.center,
     this.fit = BoxFit.cover,
+    this.fallback,
+    this.placeholder,
+    this.onError,
   });
 
   final String? itemId;
@@ -37,14 +40,30 @@ class EmbyImage extends ConsumerWidget {
   final Alignment alignment;
   final BoxFit fit;
 
+  /// Shown instead of [icon] when the image cannot be loaded.
+  final Widget? fallback;
+
+  /// Shown while loading; a plain surface by default.
+  final Widget? placeholder;
+
+  /// Called when the image fails, so a caller can swap to its own fallback.
+  final VoidCallback? onError;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final client = ref.watch(embyProvider);
-    final fallback = ColoredBox(
-      color: SealColors.surfaceHigh,
-      child: Center(child: Icon(icon, size: 28, color: SealColors.textFaint)),
-    );
-    if (client == null || itemId == null || tag == null) return fallback;
+    final fallbackWidget =
+        fallback ??
+        ColoredBox(
+          color: SealColors.surfaceHigh,
+          child: Center(
+            child: Icon(icon, size: 28, color: SealColors.textFaint),
+          ),
+        );
+    if (client == null || itemId == null || tag == null) {
+      onError?.call();
+      return fallbackWidget;
+    }
     return CachedNetworkImage(
       imageUrl: client.imageUrl(itemId!, type, tag: tag, maxWidth: width),
       httpHeaders: client.imageHeaders,
@@ -56,8 +75,12 @@ class EmbyImage extends ConsumerWidget {
       memCacheWidth: width,
       fadeInDuration: const Duration(milliseconds: 150),
       fadeOutDuration: Duration.zero,
-      placeholder: (context, url) => const ColoredBox(color: SealColors.surfaceHigh),
-      errorWidget: (context, url, error) => fallback,
+      placeholder: (context, url) =>
+          placeholder ?? const ColoredBox(color: SealColors.surfaceHigh),
+      errorWidget: (context, url, error) {
+        onError?.call();
+        return fallbackWidget;
+      },
     );
   }
 }
@@ -70,7 +93,8 @@ void openItem(BuildContext context, BaseItem item) {
     case 'BoxSet' || 'Folder' || 'CollectionFolder' || 'UserView':
       context.push(listPath(title: item.name, parentId: item.id, collectionType: item.collectionType));
     default:
-      context.push(itemPath(item.id));
+      // The card is the detail page's fallback while it loads, or if it cannot.
+      context.push(itemPath(item.id), extra: item);
   }
 }
 
@@ -239,57 +263,44 @@ class SectionTitle extends StatelessWidget {
 }
 
 /// A titled, horizontally scrolling row of cards. Renders nothing when [items] is empty.
-class MediaRow extends StatefulWidget {
-  const MediaRow({super.key, required this.title, required this.items, this.wide = false, this.onSeeAll});
+class MediaRow extends StatelessWidget {
+  const MediaRow({
+    super.key,
+    required this.title,
+    required this.items,
+    this.wide = false,
+    this.onSeeAll,
+    this.pager = false,
+    this.pagerAlways = false,
+  });
 
   final String title;
   final List<BaseItem> items;
   final bool wide;
   final VoidCallback? onSeeAll;
 
-  @override
-  State<MediaRow> createState() => _MediaRowState();
-}
+  /// Overlay left/right page buttons instead of the bar underneath (the home page).
+  final bool pager;
 
-class _MediaRowState extends State<MediaRow> {
-  final _scroll = ScrollController();
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
+  /// Keep the page buttons up while a side can scroll, not only on hover or focus.
+  final bool pagerAlways;
 
   @override
   Widget build(BuildContext context) {
-    if (widget.items.isEmpty) return const SizedBox.shrink();
-    final width = widget.wide ? 264.0 : 148.0;
+    if (items.isEmpty) return const SizedBox.shrink();
+    final width = wide ? 264.0 : 148.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionTitle(widget.title, onSeeAll: widget.onSeeAll),
-        SizedBox(
-          // Room below the cards for the scrollbar, so it never covers their text.
-          height: MediaCard.heightFor(width, wide: widget.wide) + SealSpace.lg,
-          // A mouse wheel only scrolls vertically, so let the row be dragged too.
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(
-              dragDevices: {...PointerDeviceKind.values},
-            ),
-            child: Scrollbar(
-              controller: _scroll,
-              child: ListView.separated(
-                controller: _scroll,
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(pageInset, 0, pageInset, SealSpace.lg),
-                itemCount: widget.items.length,
-                separatorBuilder: (context, index) => const SizedBox(width: SealSpace.lg),
-                itemBuilder: (context, index) => SizedBox(
-                  width: width,
-                  child: MediaCard(item: widget.items[index], wide: widget.wide),
-                ),
-              ),
-            ),
+        SectionTitle(title, onSeeAll: onSeeAll),
+        SectionRail(
+          // Room below the cards, so the arrows and card text never crowd the next row.
+          height: MediaCard.heightFor(width, wide: wide) + SealSpace.lg,
+          itemCount: items.length,
+          arrows: pager ? (pagerAlways ? RailArrows.always : RailArrows.onHover) : RailArrows.none,
+          itemBuilder: (context, index) => SizedBox(
+            width: width,
+            child: MediaCard(item: items[index], wide: wide),
           ),
         ),
       ],

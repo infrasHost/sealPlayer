@@ -15,7 +15,11 @@ try {
     try {
         flutter pub get --enforce-lockfile
         if ($LASTEXITCODE) { throw 'Locked dependency resolution failed' }
-        flutter build windows --release --no-pub
+        # The Trakt Client ID is public; without one the app still builds, but Trakt sign-in
+        # stays disabled.
+        $buildArgs = @('build', 'windows', '--release', '--no-pub')
+        if ($env:TRAKT_CLIENT_ID) { $buildArgs += "--dart-define=TRAKT_CLIENT_ID=$env:TRAKT_CLIENT_ID" }
+        flutter @buildArgs
         if ($LASTEXITCODE) { throw 'Release build failed' }
     } finally { Pop-Location }
     $payload = "$src\build\windows\x64\runner\Release"
@@ -40,7 +44,7 @@ try {
     if (!$iscc) { throw 'Install Inno Setup 6 before packaging' }
     & $iscc /Qp "/DSourceDir=$payload" "/DOutputDir=$out" "$root\installer\installer.iss"
     if ($LASTEXITCODE) { throw 'Installer compile failed' }
-    $name = 'SealPlayer-2.0.0-windows-x64'
+    $name = 'SealPlayer-2.1.0-windows-x64'
     if (!(Test-Path "$out\$name-setup.exe")) { throw 'Installer output name mismatch' }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, "$out\$name.zip")

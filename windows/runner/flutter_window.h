@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "app_window.h"
+#include "ime_guard.h"
 #include "video_host.h"
 #include "win32_window.h"
 
@@ -30,6 +31,7 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+  std::unique_ptr<ImeGuard> ime_guard_;
 
   // Close button, tray icon, bringing the window back.
   std::unique_ptr<AppWindow> app_window_;

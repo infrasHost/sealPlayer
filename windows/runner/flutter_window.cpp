@@ -26,6 +26,8 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  ime_guard_ = std::make_unique<ImeGuard>(flutter_controller_->engine()->messenger());
+  ime_guard_->Attach(flutter_controller_->view()->GetNativeWindow());
   video_host_ = std::make_unique<VideoHost>(
       GetHandle(), flutter_controller_->engine()->messenger());
   app_window_ = std::make_unique<AppWindow>(
@@ -44,6 +46,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  ime_guard_.reset();
   app_window_ = nullptr;
   video_host_ = nullptr;
   if (flutter_controller_) {

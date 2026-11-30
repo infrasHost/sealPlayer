@@ -194,9 +194,12 @@ class EmbyClient {
                 'RunTimeTicks',
                 'Size',
                 'MediaStreams',
+                'ParentLogoItemId',
+                'ParentLogoImageTag',
               ])
           .join(','),
       'Recursive': recursive.toString(),
+      'EnableImageTypes': 'Primary,Logo,Backdrop',
     };
     if (parentId != null) query['ParentId'] = parentId;
     if (includeItemTypes != null && includeItemTypes.isNotEmpty) {
@@ -240,7 +243,8 @@ class EmbyClient {
         'Fields': 'Overview,Genres,Studios,People,CommunityRating,'
             'OfficialRating,CriticRating,PremiereDate,PrimaryImageAspectRatio,'
             'Chapters,MediaSources,MediaStreams,ProviderIds,Path,DateCreated,'
-            'Taglines,ExternalUrls',
+            'Taglines,ExternalUrls,ParentLogoItemId,ParentLogoImageTag',
+        'EnableImageTypes': 'Primary,Logo,Backdrop',
       },
     );
     return BaseItem.fromJson(_asMap(resp.data));
@@ -257,7 +261,9 @@ class EmbyClient {
       'Limit': limit,
       'Recursive': 'true',
       'Fields': 'Overview,PrimaryImageAspectRatio,ProductionYear,SeriesId,'
-          'SeriesPrimaryImageTag,CommunityRating',
+          'SeriesPrimaryImageTag,CommunityRating,ParentLogoItemId,'
+          'ParentLogoImageTag',
+      'EnableImageTypes': 'Primary,Thumb,Backdrop,Logo',
       'MediaTypes': 'Video',
     };
     if (parentId != null) query['ParentId'] = parentId;
@@ -281,7 +287,9 @@ class EmbyClient {
     final query = <String, dynamic>{
       'Limit': limit,
       'Fields': 'Overview,PrimaryImageAspectRatio,ProductionYear,SeriesId,'
-          'SeriesPrimaryImageTag,CommunityRating',
+          'SeriesPrimaryImageTag,CommunityRating,ParentLogoItemId,'
+          'ParentLogoImageTag',
+      'EnableImageTypes': 'Primary,Thumb,Backdrop,Logo',
     };
     if (parentId != null) query['ParentId'] = parentId;
     if (includeItemTypes != null && includeItemTypes.isNotEmpty) {
@@ -308,7 +316,8 @@ class EmbyClient {
       'Limit': limit,
       'SeriesId': ?seriesId,
       'Fields': 'Overview,PrimaryImageAspectRatio,SeriesId,'
-          'SeriesPrimaryImageTag',
+          'SeriesPrimaryImageTag,ParentLogoItemId,ParentLogoImageTag',
+      'EnableImageTypes': 'Primary,Logo,Backdrop',
     });
     return ItemsResult.fromJson(_asMap(resp.data));
   }
@@ -326,7 +335,9 @@ class EmbyClient {
   Future<ItemsResult> getEpisodes(String seriesId, {String? seasonId}) async {
     final query = <String, dynamic>{
       'UserId': _credentials.userId,
-      'Fields': 'Overview,PrimaryImageAspectRatio,Chapters',
+      'Fields': 'Overview,PrimaryImageAspectRatio,Chapters,'
+          'ParentLogoItemId,ParentLogoImageTag',
+      'EnableImageTypes': 'Primary,Logo,Backdrop',
     };
     if (seasonId != null) query['SeasonId'] = seasonId;
     final resp =

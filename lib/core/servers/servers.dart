@@ -9,7 +9,7 @@ import '../emby/emby_client.dart';
 import '../storage/app_storage.dart';
 import '../storage/pref.dart';
 
-const appVersion = '2.0.0';
+const appVersion = '2.1.0';
 
 /// One base URL of a server (LAN address, reverse proxy, relay...).
 class ServerRoute {

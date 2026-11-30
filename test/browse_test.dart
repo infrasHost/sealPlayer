@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:fluent_ui/fluent_ui.dart';
@@ -110,7 +111,7 @@ void main() {
   });
 
   group('browsing', () {
-    Future<void> pumpApp(WidgetTester tester, {bool signedIn = true}) async {
+    Future<void> pumpApp(WidgetTester tester, {bool signedIn = true, StubResponse? respond}) async {
       tester.view.physicalSize = const Size(1400, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -122,7 +123,7 @@ void main() {
           stateBoxProvider.overrideWithValue(state),
           cacheBoxProvider.overrideWithValue(cache),
           deviceIdProvider.overrideWithValue('test-device'),
-          embyProvider.overrideWithValue(stubClient(StubHttpAdapter((r) => _fakeServer(r.path)))),
+          embyProvider.overrideWithValue(stubClient(StubHttpAdapter(respond ?? (r) => _fakeServer(r.path)))),
         ],
         child: const SealApp(),
       ));
@@ -154,6 +155,118 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('A rabbit has a bad day.'), findsOneWidget);
       expect(find.text('播放'), findsOneWidget);
+    });
+
+    testWidgets('narrow detail shows tagline, every genre, and an exact resume position', (tester) async {
+      await pumpApp(tester, respond: (r) => r.path.endsWith('/Items/m1') ? {
+        'Id': 'm1', 'Type': 'Movie', 'Name': 'Big Buck Bunny', 'Taglines': ['Five tags'],
+        'Genres': ['Genre 1', 'Genre 2', 'Genre 3', 'Genre 4', 'Genre 5'],
+        'UserData': {'PlaybackPositionTicks': 43350000000},
+        'MediaSources': [{'Id': 'source1', 'Container': 'mkv'}],
+      } : _fakeServer(r.path));
+      await tester.tap(find.text('Big Buck Bunny').first);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(540, 800);
+      await tester.pumpAndSettle();
+      expect(find.text('Five tags'), findsOneWidget);
+      expect(find.widgetWithText(Button, 'Genre 5'), findsOneWidget);
+      expect(find.textContaining('1:12:15'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('detail request failure keeps the tapped item and offers retry', (tester) async {
+      var fail = true;
+      await pumpApp(tester, respond: (r) => r.path.endsWith('/Items/m1') && fail
+          ? (503, <String, Object?>{}) : _fakeServer(r.path));
+      await tester.tap(find.text('Big Buck Bunny').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Big Buck Bunny'), findsOneWidget);
+      expect(find.textContaining('未能更新详情'), findsOneWidget);
+      fail = false;
+      final retry = find.descendant(of: find.byType(InfoBar), matching: find.byType(Button));
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(find.text('A rabbit has a bad day.'), findsOneWidget);
+    });
+
+    testWidgets('failed favorite write disables repeat clicks and rolls the icon back', (tester) async {
+      final response = Completer<Object?>();
+      var writes = 0;
+      await pumpApp(tester, respond: (r) {
+        if (r.method == 'POST' && r.path.contains('/FavoriteItems/')) {
+          writes++;
+          return response.future;
+        }
+        return _fakeServer(r.path);
+      });
+      await tester.tap(find.text('Big Buck Bunny').first);
+      await tester.pumpAndSettle();
+      final heart = find.descendant(of: find.byType(IconButton), matching: find.byIcon(FluentIcons.heart));
+      await tester.ensureVisible(heart.last);
+      await tester.tap(heart.last);
+      await tester.pump();
+      final filled = find.byIcon(FluentIcons.heart_fill);
+      expect(tester.widget<IconButton>(find.ancestor(of: filled, matching: find.byType(IconButton))).onPressed, isNull);
+      await tester.tap(filled);
+      for (var i = 0; i < 12 && writes == 0; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(writes, 1);
+      response.complete((503, <String, Object?>{}));
+      await tester.pumpAndSettle();
+      expect(filled, findsNothing);
+      expect(find.byType(InfoBar), findsOneWidget);
+    });
+
+    testWidgets('the pane toggle collapses the pane and expanding restores it', (tester) async {
+      await pumpApp(tester);
+      final toggle = find.byIcon(WindowsIcons.global_nav_button);
+      void expectAligned() => expect(tester.getCenter(toggle).dx,
+          closeTo(tester.getCenter(find.byIcon(FluentIcons.home)).dx, 0.5));
+      expectAligned();
+      expect(find.byTooltip('收起导航'), findsOneWidget);
+
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(state.get('nav.collapsed'), isTrue);
+      expectAligned();
+      expect(find.byTooltip('展开导航'), findsOneWidget);
+      expect(find.text('首页'), findsNothing, reason: 'collapsed pane shows icons only');
+
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(state.get('nav.collapsed'), isFalse);
+      expect(find.text('首页'), findsOneWidget);
+    });
+
+    testWidgets('dragging the pane edge resizes it and the width is remembered', (tester) async {
+      await pumpApp(tester);
+      final handle = find.byKey(const Key('paneResize'));
+      expect(handle, findsOneWidget);
+
+      await tester.drag(handle, const Offset(60, 0));
+      await tester.pumpAndSettle();
+      expect((state.get('nav.width') as double), closeTo(380, 1));
+    });
+
+    testWidgets('a narrow window opens and closes the pane with the same toggle', (tester) async {
+      await pumpApp(tester);
+      tester.view.physicalSize = const Size(520, 800);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('paneResize')), findsNothing);
+
+      // The closed pane still builds its items off-canvas, so ask the pane itself.
+      bool isOpen() => tester.state<NavigationViewState>(find.byType(NavigationView)).isMinimalPaneOpen;
+
+      final toggle = find.byIcon(WindowsIcons.global_nav_button);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(isOpen(), isTrue);
+
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(isOpen(), isFalse);
     });
   });
 }

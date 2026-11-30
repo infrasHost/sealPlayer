@@ -146,6 +146,24 @@ abstract class AppLocalizations {
   /// **'播放器调试'**
   String get navDebugPlayer;
 
+  /// No description provided for @navCollapsePane.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起导航'**
+  String get navCollapsePane;
+
+  /// No description provided for @navExpandPane.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开导航'**
+  String get navExpandPane;
+
+  /// No description provided for @navOpenPane.
+  ///
+  /// In zh, this message translates to:
+  /// **'导航菜单'**
+  String get navOpenPane;
+
   /// No description provided for @settingsLanguage.
   ///
   /// In zh, this message translates to:
@@ -301,6 +319,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'继续播放'**
   String get resume;
+
+  /// No description provided for @rowScrollBack.
+  ///
+  /// In zh, this message translates to:
+  /// **'向左翻页'**
+  String get rowScrollBack;
+
+  /// No description provided for @rowScrollForward.
+  ///
+  /// In zh, this message translates to:
+  /// **'向右翻页'**
+  String get rowScrollForward;
 
   /// No description provided for @play.
   ///
@@ -1466,29 +1496,29 @@ abstract class AppLocalizations {
   /// **'立即同步'**
   String get traktSyncNow;
 
-  /// No description provided for @traktApp.
+  /// No description provided for @traktBrowserSignIn.
   ///
   /// In zh, this message translates to:
-  /// **'Trakt 应用'**
-  String get traktApp;
+  /// **'用浏览器登录'**
+  String get traktBrowserSignIn;
 
-  /// No description provided for @traktAppHint.
+  /// No description provided for @traktDeviceSignIn.
   ///
   /// In zh, this message translates to:
-  /// **'在 trakt.tv/oauth/applications 新建一个应用，Redirect URI 填 urn:ietf:wg:oauth:2.0:oob，然后把它的 Client ID 填到这里。'**
-  String get traktAppHint;
+  /// **'使用设备码'**
+  String get traktDeviceSignIn;
 
-  /// No description provided for @traktClientSecret.
+  /// No description provided for @traktBrowserSteps.
   ///
   /// In zh, this message translates to:
-  /// **'Client Secret（选填）'**
-  String get traktClientSecret;
+  /// **'浏览器会打开 Trakt 的登录页。在网页上完成后，回到这个窗口。'**
+  String get traktBrowserSteps;
 
-  /// No description provided for @traktSecretHint.
+  /// No description provided for @traktSignInUnavailable.
   ///
   /// In zh, this message translates to:
-  /// **'新建的 Trakt 应用不需要 Client Secret。登录或自动续期失败时再填。'**
-  String get traktSecretHint;
+  /// **'无法启动本机登录监听。请改用设备码。'**
+  String get traktSignInUnavailable;
 
   /// No description provided for @traktRequesting.
   ///
@@ -1531,6 +1561,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'验证码已过期。请重试。'**
   String get traktExpired;
+
+  /// No description provided for @traktBrowserTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'Trakt 长时间没有响应。请重试。'**
+  String get traktBrowserTimeout;
 
   /// No description provided for @traktFailed.
   ///
@@ -1793,7 +1829,7 @@ abstract class AppLocalizations {
   /// No description provided for @traktNeedsClientId.
   ///
   /// In zh, this message translates to:
-  /// **'先在下面的“Trakt 应用”里填写 Client ID，才能登录。'**
+  /// **'此版本没有内置 Trakt Client ID，暂时无法登录。'**
   String get traktNeedsClientId;
 }
 

@@ -8,6 +8,9 @@
   "navServers": "Servers",
   "navSettings": "Settings",
   "navDebugPlayer": "Player debug",
+  "navCollapsePane": "Collapse navigation",
+  "navExpandPane": "Expand navigation",
+  "navOpenPane": "Open navigation",
   "settingsLanguage": "Language",
   "settingsLanguageSystem": "Follow system",
   "seeAll": "See all",
@@ -34,6 +37,8 @@
   "continueWatching": "Continue watching",
   "latestIn": "Latest · {library}",
   "resume": "Resume",
+  "rowScrollBack": "Previous page",
+  "rowScrollForward": "Next page",
   "play": "Play",
   "details": "Details",
   "kindMovies": "Movies",
@@ -228,10 +233,10 @@
   "traktSignedInAs": "Signed in as {name}",
   "traktPending": "{count} watched items waiting to sync",
   "traktSyncNow": "Sync now",
-  "traktApp": "Trakt application",
-  "traktAppHint": "Create an application at trakt.tv/oauth/applications with the redirect URI urn:ietf:wg:oauth:2.0:oob, then enter its Client ID here.",
-  "traktClientSecret": "Client Secret (optional)",
-  "traktSecretHint": "New Trakt applications work without the Client Secret. Enter it only if signing in or staying signed in fails.",
+  "traktBrowserSignIn": "Sign in with browser",
+  "traktDeviceSignIn": "Use a device code",
+  "traktBrowserSteps": "Your browser opens Trakt's sign-in page. Finish there, then come back to this window.",
+  "traktSignInUnavailable": "The local sign-in listener could not start. Try the device code instead.",
   "traktRequesting": "Asking Trakt for a code…",
   "traktSteps": "Open this address in a browser, sign in to Trakt, and enter this code:",
   "traktOpenPage": "Open the page",
@@ -239,6 +244,7 @@
   "traktWaiting": "Waiting for you to confirm on the page…",
   "traktDenied": "The request was refused, or the code is no longer valid. Try again.",
   "traktExpired": "The code has expired. Try again.",
+  "traktBrowserTimeout": "Trakt did not answer in time. Try again.",
   "traktFailed": "Could not get a code from Trakt. Check the Client ID and your network, then try again.",
   "backupHint": "A backup holds your servers and sign-ins, the app's settings, and the keys of the online services. Watch history is not included; it lives on your Emby server.",
   "backupPassword": "Backup password (optional)",
@@ -287,5 +293,5 @@
       "count": { "type": "int" }
     }
   },
-  "traktNeedsClientId": "Enter the Client ID under \"Trakt application\" below before signing in."
+  "traktNeedsClientId": "This build has no Trakt Client ID, so sign-in is unavailable."
 }
