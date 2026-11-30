@@ -1,8 +1,11 @@
-// Trakt: sign in with a device code, and add what the user watched to their Trakt history.
-// Signed in means on; there is no separate switch.
+// Trakt: sign in through the browser (PKCE) or with a device code, and add what the user
+// watched to their Trakt history. Signed in means on; there is no separate switch.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,11 +15,16 @@ import '../../core/servers/servers.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/storage/secret.dart';
 
-/// The user's own Trakt application (trakt.tv/oauth/applications).
+/// Client ID baked in at build time with `--dart-define=TRAKT_CLIENT_ID=...`. Empty when the
+/// build has none, and then sign-in stays disabled.
+const traktClientId = String.fromEnvironment('TRAKT_CLIENT_ID');
+
+/// Overrides [traktClientId]: the ID the stored token was issued to, and a stand-in for a
+/// build without one (tests, local runs).
 final secretTraktClientId = Secret('trakt.clientId');
 
-/// Only applications created before Trakt dropped the secret for the device flow need it.
-final secretTraktClientSecret = Secret('trakt.clientSecret');
+/// The build ID behind a provider, so tests can stand in for another build.
+final traktBuildClientIdProvider = Provider((ref) => traktClientId);
 
 /// JSON: access, refresh, expires (milliseconds since the epoch), username.
 final secretTraktToken = Secret('trakt.token');
@@ -85,7 +93,63 @@ Map<String, List<Object?>> traktHistoryBody(List<Map<String, Object?>> queue) {
 typedef TraktDeviceCode = ({String deviceCode, String userCode, String url, int interval, int expiresIn});
 
 /// How a sign-in attempt ended.
-enum TraktSignIn { done, denied, expired, cancelled }
+enum TraktSignIn { done, denied, expired, cancelled, unavailable }
+
+/// What the loopback page carried back. [error] is Trakt's own code, or `state` when the
+/// answer did not belong to this attempt.
+typedef TraktCallback = ({String? code, String? error});
+
+/// 64 characters from PKCE's unreserved set, so the exchange needs nothing else secret.
+String codeVerifier([Random? random]) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+  final source = random ?? Random.secure();
+  return String.fromCharCodes(
+    Iterable.generate(64, (_) => alphabet.codeUnitAt(source.nextInt(alphabet.length))),
+  );
+}
+
+/// S256, the only method Trakt accepts.
+String codeChallenge(String verifier) =>
+    base64Url.encode(sha256.convert(utf8.encode(verifier)).bytes).replaceAll('=', '');
+
+const _redirectPort = 45873;
+
+/// Must be registered exactly like this on the Trakt application.
+String redirectUri(int port) => 'http://127.0.0.1:$port/callback';
+
+Uri authorizeUrl({
+  required String clientId,
+  required String redirect,
+  required String challenge,
+  required String state,
+}) =>
+    Uri.parse('$_auth/oauth/authorize').replace(queryParameters: {
+      'response_type': 'code',
+      'client_id': clientId,
+      'redirect_uri': redirect,
+      'code_challenge': challenge,
+      'code_challenge_method': 'S256',
+      'state': state,
+    });
+
+/// A code is only usable when it comes back with the state this attempt started with.
+TraktCallback parseCallback(Uri uri, String state) {
+  final query = uri.queryParameters;
+  if (query['state'] != state) return (code: null, error: 'state');
+  return (code: query['code'], error: query['error']);
+}
+
+/// The page the browser lands on. The exchange is still running when it is sent, so it must not claim success.
+String callbackPage(bool success) => '''
+<!doctype html>
+<meta charset="utf-8">
+<title>Seal Player</title>
+<style>
+  body { margin: 4rem; font: 16px/1.6 "Segoe UI", sans-serif; background: #1f1f1f; color: #e6e6e6; }
+</style>
+<p>${success ? 'Trakt answered Seal Player.' : 'Signing in to Trakt did not finish.'}</p>
+<p>You can close this tab and return to Seal Player.</p>
+''';
 
 typedef TraktState = ({bool signedIn, String username, int pending});
 
@@ -129,15 +193,28 @@ class TraktNotifier extends Notifier<TraktState> {
     }
   }
 
-  String get _clientId => ref.read(secretTraktClientId.provider);
-
-  Map<String, String> get _secret {
-    final secret = ref.read(secretTraktClientSecret.provider);
-    return {if (secret.isNotEmpty) 'client_secret': secret};
+  /// The ID a new sign-in uses: the build value, or the stored one in builds and tests
+  /// that have none.
+  String get _signInClientId {
+    final build = ref.read(traktBuildClientIdProvider);
+    return build.isNotEmpty ? build : ref.read(secretTraktClientId.provider);
   }
 
-  Options _options([String? accessToken]) => Options(headers: {
-        'trakt-api-key': _clientId,
+  /// The ID the stored token was issued to. A build carrying another ID must not end an
+  /// existing sign-in, so refresh and revoke keep using it; the next sign-in replaces it.
+  String get _tokenClientId {
+    final stored = ref.read(secretTraktClientId.provider);
+    return stored.isNotEmpty ? stored : ref.read(traktBuildClientIdProvider);
+  }
+
+  /// The loopback listener of the running browser sign-in, so cancelling can end its wait.
+  HttpServer? _pending;
+
+  /// Completes when the user closes the dialog, also while the listener is still binding.
+  Completer<void>? _cancelWait;
+
+  Options _options([String? accessToken, String? clientId]) => Options(headers: {
+        'trakt-api-key': clientId ?? _tokenClientId,
         if (accessToken != null) 'Authorization': 'Bearer $accessToken',
       });
 
@@ -160,12 +237,106 @@ class TraktNotifier extends Notifier<TraktState> {
 
   // --- Sign-in ------------------------------------------------------------------
 
+  /// Signs in on Trakt's own page in the browser. The answer comes back to a loopback
+  /// listener that exists only for this attempt, and the exchange proves it with PKCE.
+  Future<TraktSignIn> signInWithBrowser({Future<void> Function(Uri)? open, int port = _redirectPort}) async {
+    final clientId = _signInClientId;
+    if (clientId.isEmpty) return TraktSignIn.unavailable;
+    // Before the bind: the dialog can already close while the listener is still coming up.
+    final cancelled = Completer<void>();
+    _cancelWait = cancelled;
+    final HttpServer server;
+    try {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+    } on SocketException {
+      if (_cancelWait == cancelled) _cancelWait = null;
+      return TraktSignIn.unavailable;
+    }
+    if (cancelled.isCompleted) {
+      await server.close(force: true);
+      return TraktSignIn.cancelled;
+    }
+    final verifier = codeVerifier();
+    final state = codeVerifier();
+    final redirect = redirectUri(server.port);
+    _pending = server;
+    try {
+      await (open ?? _openBrowser)(
+        authorizeUrl(clientId: clientId, redirect: redirect, challenge: codeChallenge(verifier), state: state),
+      );
+      final callback = await _awaitCallback(server, state);
+      if (callback == null) return TraktSignIn.cancelled;
+      if (callback.code == null) {
+        return callback.error == 'access_denied' ? TraktSignIn.denied : TraktSignIn.expired;
+      }
+      return _exchange(callback.code!, verifier, redirect, clientId);
+    } on TimeoutException {
+      return TraktSignIn.expired;
+    } finally {
+      _pending = null;
+      if (_cancelWait == cancelled) _cancelWait = null;
+      await server.close(force: true);
+    }
+  }
+
+  /// Ends the wait of a browser sign-in; the flow then answers cancelled.
+  void cancelBrowserSignIn() {
+    final cancelled = _cancelWait;
+    if (cancelled != null && !cancelled.isCompleted) cancelled.complete();
+    _pending?.close(force: true);
+  }
+
+  /// The first answer on the callback path, or null when the wait ran out or was cancelled.
+  Future<TraktCallback?> _awaitCallback(HttpServer server, String state) async {
+    await for (final request in server.timeout(const Duration(minutes: 5))) {
+      if (request.uri.path != '/callback') {
+        request.response.statusCode = HttpStatus.notFound;
+        await request.response.close();
+        continue;
+      }
+      final callback = parseCallback(request.uri, state);
+      request.response
+        ..headers.contentType = ContentType.html
+        ..write(callbackPage(callback.code != null));
+      await request.response.close();
+      return callback;
+    }
+    return null;
+  }
+
+  Future<TraktSignIn> _exchange(String code, String verifier, String redirect, String clientId) async {
+    final response = await _dio.post<dynamic>(
+      '$_auth/oauth/token',
+      data: {
+        'grant_type': 'authorization_code',
+        'code': code,
+        'client_id': clientId,
+        'redirect_uri': redirect,
+        'code_verifier': verifier,
+      },
+      options: _options(null, clientId),
+    );
+    if (response.statusCode != 200) return TraktSignIn.expired;
+    final access = (response.data as Map<String, dynamic>)['access_token'] as String;
+    // The token belongs to this ID now; refresh and revoke must keep using it.
+    await ref.read(secretTraktClientId.provider.notifier).set(clientId);
+    await _storeToken(response.data, username: await _username(access, clientId));
+    // What was watched while signed out of a lapsed session goes out now.
+    unawaited(flush());
+    return TraktSignIn.done;
+  }
+
+  Future<void> _openBrowser(Uri url) async {
+    final result = await Process.run('rundll32', ['url.dll,FileProtocolHandler', url.toString()]);
+    if (result.exitCode != 0) throw TraktException(result.exitCode);
+  }
+
   /// Asks Trakt for a code the user confirms in a browser.
   Future<TraktDeviceCode> requestCode() async {
     final response = await _dio.post<dynamic>(
       '$_auth/oauth/device/code',
-      data: {'client_id': _clientId},
-      options: _options(),
+      data: {'client_id': _signInClientId},
+      options: _options(null, _signInClientId),
     );
     final json = response.data;
     if (response.statusCode != 200 || json is! Map<String, dynamic>) {
@@ -188,15 +359,18 @@ class TraktNotifier extends Notifier<TraktState> {
     while (DateTime.now().isBefore(deadline)) {
       await Future<void>.delayed(Duration(seconds: interval));
       if (cancelled()) return TraktSignIn.cancelled;
+      final clientId = _signInClientId;
       final response = await _dio.post<dynamic>(
         '$_auth/oauth/device/token',
-        data: {'code': code.deviceCode, 'client_id': _clientId, ..._secret},
-        options: _options(),
+        data: {'code': code.deviceCode, 'client_id': clientId},
+        options: _options(null, clientId),
       );
       switch (response.statusCode) {
         case 200:
           final access = (response.data as Map<String, dynamic>)['access_token'] as String;
-          await _storeToken(response.data, username: await _username(access));
+          // The token belongs to this ID now; refresh and revoke must keep using it.
+          await ref.read(secretTraktClientId.provider.notifier).set(clientId);
+          await _storeToken(response.data, username: await _username(access, clientId));
           // What was watched while signed out of a lapsed session goes out now.
           unawaited(flush());
           return TraktSignIn.done;
@@ -216,9 +390,9 @@ class TraktNotifier extends Notifier<TraktState> {
   }
 
   /// The account name, for the settings page only. Empty when it cannot be read.
-  Future<String> _username(String accessToken) async {
+  Future<String> _username(String accessToken, String clientId) async {
     try {
-      final response = await _dio.get<dynamic>('$_api/users/me', options: _options(accessToken));
+      final response = await _dio.get<dynamic>('$_api/users/me', options: _options(accessToken, clientId));
       final data = response.data;
       return data is Map<String, dynamic> ? data['username'] as String? ?? '' : '';
     } on DioException {
@@ -235,7 +409,7 @@ class TraktNotifier extends Notifier<TraktState> {
     try {
       await _dio.post<dynamic>(
         '$_auth/oauth/revoke',
-        data: {'token': token['access'], 'client_id': _clientId, ..._secret},
+        data: {'token': token['access'], 'client_id': _tokenClientId},
         options: _options(),
       );
     } on DioException catch (error) {
@@ -345,9 +519,7 @@ class TraktNotifier extends Notifier<TraktState> {
       data: {
         'grant_type': 'refresh_token',
         'refresh_token': token['refresh'],
-        'client_id': _clientId,
-        'redirect_uri': 'urn:ietf:wg:oauth:2.0:oob',
-        ..._secret,
+        'client_id': _tokenClientId,
       },
       options: _options(),
     );

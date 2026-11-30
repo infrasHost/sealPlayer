@@ -132,13 +132,15 @@ final _filterValuesProvider = FutureProvider.autoDispose
   },
 );
 
-/// Poster wall of a library ([library] true), of a person's work, or of a collection's children.
+/// Poster wall of a library ([library] true), of a person's work, of a genre on
+/// the current server, or of a collection's children.
 class ItemListPage extends ConsumerStatefulWidget {
   const ItemListPage({
     super.key,
     required this.title,
     this.parentId,
     this.personId,
+    this.genre,
     this.collectionType,
     this.library = false,
   });
@@ -146,6 +148,9 @@ class ItemListPage extends ConsumerStatefulWidget {
   final String title;
   final String? parentId;
   final String? personId;
+
+  /// Shows only this genre, across the current server's movies and series.
+  final String? genre;
   final String? collectionType;
   final bool library;
 
@@ -158,7 +163,7 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
   var _descending = false;
   // ComboBox shows nothing for a null value, so "all" is a real value in each filter.
   var _played = '';
-  var _genre = '';
+  late var _genre = widget.genre ?? '';
   var _year = 0;
 
   @override
@@ -174,10 +179,10 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
       personId: widget.personId,
       types: widget.library
           ? _libraryTypes(widget.collectionType)
-          : widget.personId != null
+          : widget.personId != null || widget.genre != null
               ? const ['Movie', 'Series']
               : null,
-      recursive: widget.library || widget.personId != null,
+      recursive: widget.library || widget.personId != null || widget.genre != null,
       sortBy: _sortBy,
       descending: _descending,
       played: _played.isEmpty ? null : _played == 'played',

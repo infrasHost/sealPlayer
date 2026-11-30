@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -234,6 +235,220 @@ void main() {
     BaseItem movie(String imdb) => item({'Type': 'Movie', 'ProviderIds': {'Imdb': imdb}});
     List<Object?> movies(RequestOptions request) => (request.data as Map)['movies'] as List<Object?>;
 
+    /// A signed-out notifier whose requests [adapter] answers in Trakt's place.
+    Future<ProviderContainer> signedOut(StubHttpAdapter adapter) async {
+      final state = await tempState();
+      FlutterSecureStorage.setMockInitialValues({});
+      final container = ProviderContainer(overrides: [
+        stateBoxProvider.overrideWithValue(state),
+        initialSecretsProvider.overrideWithValue({'secret.trakt.clientId': 'client'}),
+      ]);
+      addTearDown(container.dispose);
+      container.read(traktDioProvider).httpClientAdapter = adapter;
+      return container;
+    }
+
+    test('the PKCE verifier stays in the allowed set and hashes to the challenge', () {
+      final verifier = codeVerifier(Random(1));
+      expect(verifier, hasLength(64));
+      expect(RegExp(r'^[A-Za-z0-9\-._~]+$').hasMatch(verifier), isTrue);
+      // The example verifier of RFC 7636, appendix B.
+      expect(
+        codeChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'),
+        'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+      );
+    });
+
+    test('the authorize address asks for S256 and the registered callback', () {
+      final url = authorizeUrl(clientId: 'id', redirect: redirectUri(45873), challenge: 'ch', state: 'st');
+      expect((url.host, url.path), ('auth.trakt.tv', '/oauth/authorize'));
+      expect(url.queryParameters, {
+        'response_type': 'code',
+        'client_id': 'id',
+        'redirect_uri': 'http://127.0.0.1:45873/callback',
+        'code_challenge': 'ch',
+        'code_challenge_method': 'S256',
+        'state': 'st',
+      });
+    });
+
+    test('the callback only counts with the state of this attempt', () {
+      const state = 's1';
+      expect(parseCallback(Uri.parse('http://127.0.0.1/callback?code=c&state=s1'), state).code, 'c');
+      expect(
+        parseCallback(Uri.parse('http://127.0.0.1/callback?code=c&state=other'), state),
+        (code: null, error: 'state'),
+      );
+      expect(
+        parseCallback(Uri.parse('http://127.0.0.1/callback?error=access_denied&state=s1'), state),
+        (code: null, error: 'access_denied'),
+      );
+    });
+
+    test('browser sign-in sends the code back with the verifier and no secret', () async {
+      final adapter = StubHttpAdapter((request) => switch (request.uri.path) {
+            '/oauth/token' => (200, {'access_token': 'a', 'refresh_token': 'r', 'expires_in': 900}),
+            '/users/me' => (200, {'username': 'me'}),
+            _ => (200, <String, Object?>{}),
+          });
+      final container = await signedOut(adapter);
+      final result = await container.read(traktProvider.notifier).signInWithBrowser(
+        port: 0,
+        open: (url) async {
+          final redirect = Uri.parse(url.queryParameters['redirect_uri']!);
+          final state = url.queryParameters['state']!;
+          // The flow waits on the callback, so the browser must not be awaited here.
+          unawaited(() async {
+            final client = HttpClient();
+            final request = await client.getUrl(
+              redirect.replace(queryParameters: {'code': 'the-code', 'state': state}),
+            );
+            await (await request.close()).drain<void>();
+            client.close();
+          }());
+        },
+      );
+
+      expect(result, TraktSignIn.done);
+      final body = adapter.requests.singleWhere((request) => request.uri.path == '/oauth/token').data as Map;
+      expect(body['grant_type'], 'authorization_code');
+      expect(body['code'], 'the-code');
+      expect(body['code_verifier'], hasLength(64));
+      expect(body['redirect_uri'], startsWith('http://127.0.0.1:'));
+      expect(body.containsKey('client_secret'), isFalse);
+      expect(container.read(traktProvider).signedIn, isTrue);
+    });
+
+    test('a callback with another state is not exchanged', () async {
+      final adapter = StubHttpAdapter((request) => (200, <String, Object?>{}));
+      final container = await signedOut(adapter);
+      final result = await container.read(traktProvider.notifier).signInWithBrowser(
+        port: 0,
+        open: (url) async {
+          final redirect = Uri.parse(url.queryParameters['redirect_uri']!);
+          unawaited(() async {
+            final client = HttpClient();
+            final request = await client.getUrl(
+              redirect.replace(queryParameters: {'code': 'the-code', 'state': 'wrong'}),
+            );
+            await (await request.close()).drain<void>();
+            client.close();
+          }());
+        },
+      );
+
+      expect(result, TraktSignIn.expired);
+      expect(adapter.requests.where((request) => request.uri.path == '/oauth/token'), isEmpty);
+    });
+
+    test('a dialog closed while the listener is still coming up opens no browser', () async {
+      final adapter = StubHttpAdapter((request) => (200, <String, Object?>{}));
+      final container = await signedOut(adapter);
+      final notifier = container.read(traktProvider.notifier);
+      var opened = false;
+      final result = notifier.signInWithBrowser(port: 0, open: (url) async => opened = true);
+
+      notifier.cancelBrowserSignIn();
+
+      expect(await result, TraktSignIn.cancelled);
+      expect(opened, isFalse);
+    });
+
+    test('a token from an older Client ID keeps refreshing and revoking with that ID', () async {
+      final state = await tempState();
+      FlutterSecureStorage.setMockInitialValues({});
+      final container = ProviderContainer(overrides: [
+        stateBoxProvider.overrideWithValue(state),
+        initialSecretsProvider.overrideWithValue({
+          'secret.trakt.clientId': 'old',
+          'secret.trakt.token': jsonEncode({
+            'access': 'a1',
+            'refresh': 'r1',
+            'expires': DateTime.now().subtract(const Duration(minutes: 1)).millisecondsSinceEpoch,
+            'username': 'me',
+          }),
+        }),
+        // The build now carries another ID; the stored token is still good.
+        traktBuildClientIdProvider.overrideWithValue('new'),
+      ]);
+      addTearDown(container.dispose);
+      final adapter = StubHttpAdapter((request) => switch (request.uri.path) {
+            '/oauth/token' => (200, {'access_token': 'a2', 'refresh_token': 'r2', 'expires_in': 900}),
+            _ => (201, <String, Object?>{}),
+          });
+      container.read(traktDioProvider).httpClientAdapter = adapter;
+      final notifier = container.read(traktProvider.notifier);
+
+      await notifier.watched(movie('tt1'));
+      await notifier.signOut();
+
+      final tokenRequests = adapter.requests.where((request) => request.uri.path == '/oauth/token');
+      expect((tokenRequests.single.data as Map)['client_id'], 'old');
+      final revoke = adapter.requests.singleWhere((request) => request.uri.path == '/oauth/revoke');
+      expect((revoke.data as Map)['client_id'], 'old');
+      expect(revoke.headers['trakt-api-key'], 'old');
+      expect(adapter.requests.first.headers['trakt-api-key'], 'old');
+    });
+
+    test('a new sign-in uses the ID of the build and keeps it for later', () async {
+      final state = await tempState();
+      FlutterSecureStorage.setMockInitialValues({});
+      final container = ProviderContainer(overrides: [
+        stateBoxProvider.overrideWithValue(state),
+        initialSecretsProvider.overrideWithValue({'secret.trakt.clientId': 'old'}),
+        traktBuildClientIdProvider.overrideWithValue('new'),
+      ]);
+      addTearDown(container.dispose);
+      final adapter = StubHttpAdapter((request) => switch (request.uri.path) {
+            '/oauth/token' => (200, {'access_token': 'a', 'refresh_token': 'r', 'expires_in': 900}),
+            '/users/me' => (200, {'username': 'me'}),
+            _ => (200, <String, Object?>{}),
+          });
+      container.read(traktDioProvider).httpClientAdapter = adapter;
+
+      final result = await container.read(traktProvider.notifier).signInWithBrowser(
+        port: 0,
+        open: (url) async {
+          final redirect = Uri.parse(url.queryParameters['redirect_uri']!);
+          unawaited(() async {
+            final client = HttpClient();
+            final request = await client.getUrl(
+              redirect.replace(queryParameters: {'code': 'c', 'state': url.queryParameters['state']}),
+            );
+            await (await request.close()).drain<void>();
+            client.close();
+          }());
+        },
+      );
+
+      expect(result, TraktSignIn.done);
+      final exchange = adapter.requests.singleWhere((request) => request.uri.path == '/oauth/token');
+      expect((exchange.data as Map)['client_id'], 'new');
+      expect(container.read(secretTraktClientId.provider), 'new');
+    });
+
+    test('the device code exchange no longer sends a secret', () async {
+      final adapter = StubHttpAdapter((request) => switch (request.uri.path) {
+            '/oauth/device/code' => (200, {
+                'device_code': 'd',
+                'user_code': 'u',
+                'verification_url': 'https://auth.trakt.tv/activate',
+                'interval': 0,
+                'expires_in': 60,
+              }),
+            '/oauth/device/token' => (200, {'access_token': 'a', 'refresh_token': 'r', 'expires_in': 900}),
+            '/users/me' => (200, {'username': 'me'}),
+            _ => (200, <String, Object?>{}),
+          });
+      final container = await signedOut(adapter);
+      final notifier = container.read(traktProvider.notifier);
+      final code = await notifier.requestCode();
+
+      expect(await notifier.waitForApproval(code, cancelled: () => false), TraktSignIn.done);
+      final body = adapter.requests.singleWhere((request) => request.uri.path == '/oauth/device/token').data as Map;
+      expect(body.containsKey('client_secret'), isFalse);
+    });
+
     test('a refused access token is renewed once, and the history is sent again', () async {
       final adapter = StubHttpAdapter((request) {
         if (request.uri.path == '/oauth/token') {
@@ -251,6 +466,8 @@ void main() {
         'https://api.trakt.tv/sync/history',
       ]);
       expect((adapter.requests[1].data as Map)['refresh_token'], 'r1');
+      expect((adapter.requests[1].data as Map).containsKey('client_secret'), isFalse);
+      expect((adapter.requests[1].data as Map).containsKey('redirect_uri'), isFalse);
       expect(adapter.requests.last.headers['trakt-api-key'], 'client');
       expect(movies(adapter.requests.last), hasLength(1));
       expect(container.read(traktProvider), (signedIn: true, username: 'me', pending: 0));

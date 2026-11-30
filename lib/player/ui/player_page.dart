@@ -21,8 +21,7 @@ import '../danmaku/dandanplay.dart';
 import '../danmaku/danmaku_overlay.dart';
 import '../danmaku/danmaku_stage.dart';
 import '../playback_logic.dart';
-import '../playback_session.dart';
-import '../player_prefs.dart';
+import '../playback_session.dart';import '../player_prefs.dart';
 import 'player_controls.dart';
 import 'player_overlays.dart';
 import 'search_dialogs.dart';
@@ -33,9 +32,12 @@ const _hideAfter = Duration(seconds: 3);
 enum _Panel { subtitleStyle, danmaku }
 
 class PlayerPage extends ConsumerStatefulWidget {
-  const PlayerPage({super.key, required this.itemId, this.startTicks = 0});
+  const PlayerPage({super.key, required this.itemId, this.startTicks = 0, this.selection = PlaybackSelection.none});
   final String itemId;
   final int startTicks;
+
+  /// Tracks picked on the detail page; the source's own defaults when empty.
+  final PlaybackSelection selection;
 
   @override
   ConsumerState<PlayerPage> createState() => _PlayerPageState();
@@ -73,7 +75,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     // After the assignment: opening notifies at once, and the listener reads `_session`.
     _session
       ..addListener(_changed)
-      ..open(widget.itemId, startTicks: widget.startTicks);
+      ..open(widget.itemId, startTicks: widget.startTicks, selection: widget.selection);
     _danmaku.addListener(_changed);
     final appId = ref.read(secretDandanplayAppId.provider), appSecret = ref.read(secretDandanplayAppSecret.provider);
     if (appId.isNotEmpty && appSecret.isNotEmpty) {

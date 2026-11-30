@@ -1,469 +1,603 @@
-// Detail page for a movie, an episode or a series (which adds season tabs and episodes).
+// Movie, episode and series details.
+import 'dart:async';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/emby/models/base_item.dart';
 import '../../core/emby/models/media_source_info.dart';
-import '../../core/emby/models/media_stream.dart';
+import '../../core/emby/models/device_profile.dart';
+import '../../core/emby/models/playback_info.dart';
 import '../../core/emby/ticks.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
+import '../../core/widgets/media_title.dart';
 import '../trakt/trakt.dart';
+import '../../player/playback_logic.dart'
+    show PlaybackSelection, chooseSource, formatPosition;
+import '../home/home_page.dart' show resumeProvider;
+import 'detail_summary.dart';
+import 'detail_text.dart';
+import 'detail_sections.dart';
+import 'detail_playback.dart';
+import 'detail_series.dart';
 
 final itemProvider = FutureProvider.autoDispose.family<BaseItem, String>(
   (ref, id) => ref.watch(embyProvider)!.getItem(id),
 );
 
-final _seasonsProvider = FutureProvider.autoDispose.family<List<BaseItem>, String>(
-  (ref, seriesId) async => (await ref.watch(embyProvider)!.getSeasons(seriesId)).items,
-);
-
-final episodesProvider = FutureProvider.autoDispose.family<List<BaseItem>, ({String seriesId, String seasonId})>(
-  (ref, season) async =>
-      (await ref.watch(embyProvider)!.getEpisodes(season.seriesId, seasonId: season.seasonId)).items,
-);
-
-final _similarProvider = FutureProvider.autoDispose.family<List<BaseItem>, String>(
-  (ref, id) async => (await ref.watch(embyProvider)!.getSimilar(id, limit: 16)).items,
-);
-
-/// The episode a series' play button starts: the next unwatched one, else the first.
-final nextUpProvider = FutureProvider.autoDispose.family<BaseItem?, String>((ref, seriesId) async {
-  final client = ref.watch(embyProvider)!;
-  final next = (await client.getNextUp(seriesId: seriesId, limit: 1)).items.firstOrNull;
-  return next ?? (await client.getEpisodes(seriesId)).items.firstOrNull;
-});
-
-String formatRuntime(AppLocalizations l10n, int ticks) {
-  final minutes = ticksToDuration(ticks).inMinutes;
-  return minutes >= 60 ? l10n.durationHm(minutes ~/ 60, minutes % 60) : l10n.durationM(minutes.clamp(1, 59));
-}
-
-class DetailPage extends ConsumerWidget {
-  const DetailPage({super.key, required this.itemId});
-  final String itemId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final item = ref.watch(itemProvider(itemId));
-    if (!item.hasValue) {
-      return Stack(
-        children: [
-          item.hasError
-              ? ErrorView(error: item.error!, onRetry: () => ref.invalidate(itemProvider(itemId)))
-              : const LoadingView(),
-          Positioned(top: SealSpace.lg, left: SealSpace.lg, child: BackButton(onPressed: context.pop)),
-        ],
+final _previewSources = FutureProvider.autoDispose
+    .family<List<MediaSourceInfo>, String>((ref, id) async {
+      final client = ref.watch(embyProvider)!;
+      final response = await client.getPlaybackInfo(
+        id,
+        PlaybackInfoRequest(
+          userId: client.credentials.userId,
+          deviceProfile: DeviceProfile.libmpvDefault(),
+          isPlayback: false,
+          autoOpenLiveStream: false,
+        ),
       );
-    }
-    return _Detail(item: item.requireValue);
-  }
-}
+      return response.mediaSources;
+    });
 
-class _Detail extends ConsumerWidget {
-  const _Detail({required this.item});
-  final BaseItem item;
+final episodesProvider = FutureProvider.autoDispose
+    .family<List<BaseItem>, ({String seriesId, String seasonId})>(
+      (ref, season) async =>
+          (await ref
+                  .watch(embyProvider)!
+                  .getEpisodes(season.seriesId, seasonId: season.seasonId))
+              .items,
+    );
 
-  Future<void> _toggle(WidgetRef ref, Future<void> Function() change) async {
-    await change();
-    ref.invalidate(itemProvider(item.id));
-  }
+final _similarProvider = FutureProvider.autoDispose
+    .family<List<BaseItem>, String>(
+      (ref, id) async =>
+          (await ref.watch(embyProvider)!.getSimilar(id, limit: 16)).items,
+    );
+
+/// Banner artwork with a fade into the page background, plus what sits on top of it.
+class HeroHeader extends StatelessWidget {
+  const HeroHeader({
+    super.key,
+    required this.height,
+    required this.backdrop,
+    required this.child,
+  });
+
+  final double height;
+  final Widget backdrop;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final typography = FluentTheme.of(context).typography;
-    final client = ref.watch(embyProvider)!;
-    final isSeries = item.type == 'Series';
-    final isEpisode = item.type == 'Episode';
-    final data = item.userData;
-    final toPlay = isSeries ? ref.watch(nextUpProvider(item.id)).value : item;
-    final resumeTicks = toPlay?.userData?.playbackPositionTicks ?? 0;
-    final meta = [
-      if (isEpisode) episodeCode(item),
-      if (item.productionYear != null) '${item.productionYear}',
-      if (item.runTimeTicks != null) formatRuntime(l10n, item.runTimeTicks!),
-      if (item.officialRating?.isNotEmpty ?? false) item.officialRating!,
-      if (item.communityRating != null) '★ ${item.communityRating!.toStringAsFixed(1)}',
-    ].join('  ·  ');
-    final similar = ref.watch(_similarProvider(item.id)).value ?? const [];
-    final backdropHeight = (MediaQuery.sizeOf(context).height * .58).clamp(340.0, 520.0);
-
-    final header = SizedBox(
-      height: backdropHeight,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (item.hasBackdrop)
-            EmbyImage(
-              itemId: item.id,
-              tag: item.backdropImageTag,
-              type: 'Backdrop',
-              width: 1920,
-              alignment: Alignment.topCenter,
-            )
-          else if (item.parentBackdropItemId != null)
-            // Episodes borrow the series backdrop; the server resolves it without a tag.
-            EmbyImage(
-              itemId: item.parentBackdropItemId,
-              tag: '',
-              type: 'Backdrop',
-              width: 1920,
-              alignment: Alignment.topCenter,
-            ),
-          const DecoratedBox(
+  Widget build(BuildContext context) => SizedBox(
+    height: height,
+    child: Stack(
+      fit: StackFit.expand,
+      // The fade runs past the bottom edge; a fractional row at odd DPIs would otherwise
+      // leave a hairline of artwork between it and the page background.
+      clipBehavior: Clip.none,
+      children: [
+        backdrop,
+        const Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: -SealSpace.xs,
+          child: DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0x59202020), Color(0xB3202020), SealColors.background],
+                colors: [
+                  Color(0x59202020),
+                  Color(0xB3202020),
+                  SealColors.background,
+                ],
                 stops: [0, .55, 1],
               ),
             ),
           ),
-          Positioned(top: SealSpace.lg, left: SealSpace.lg, child: BackButton(onPressed: context.pop)),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(pageInset, 0, pageInset, SealSpace.sm),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (!isEpisode) ...[
-                  SizedBox(
-                    width: 168,
-                    height: 252,
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(
-                        boxShadow: [BoxShadow(color: Color(0x80000000), blurRadius: 24, offset: Offset(0, 8))],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(SealRadius.md),
-                        child: EmbyImage(itemId: item.id, tag: item.primaryImageTag),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: SealSpace.xl),
-                ],
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (isEpisode && item.seriesId != null)
-                        HyperlinkButton(
-                          style: const ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.zero)),
-                          onPressed: () => context.push(itemPath(item.seriesId!)),
-                          child: Text(item.seriesName ?? ''),
-                        ),
-                      Text(
-                        item.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: typography.title?.copyWith(height: 1.2),
-                      ),
-                      const SizedBox(height: SealSpace.sm),
-                      if (meta.isNotEmpty) Text(meta, style: const TextStyle(color: SealColors.textSecondary)),
-                      if (item.genres.isNotEmpty) ...[
-                        const SizedBox(height: SealSpace.xs),
-                        Text(
-                          item.genres.take(4).join(' / '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: SealColors.textSecondary),
-                        ),
-                      ],
-                      const SizedBox(height: SealSpace.lg),
-                      Row(
-                        spacing: SealSpace.sm,
-                        children: [
-                          FilledButton(
-                            onPressed: toPlay == null
-                                ? null
-                                : () => context.push(playPath(toPlay.id, startTicks: resumeTicks)),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: SealSpace.sm, vertical: 2),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                spacing: SealSpace.sm,
-                                children: [
-                                  const Icon(FluentIcons.play_solid, size: 12),
-                                  Text([
-                                    resumeTicks > 0 ? l10n.resume : l10n.play,
-                                    if (isSeries && toPlay != null) episodeCode(toPlay),
-                                  ].join(' ')),
-                                ],
-                              ),
-                            ),
-                          ),
-                          if (toPlay != null && resumeTicks > 0)
-                            Button(
-                              onPressed: () => context.push(playPath(toPlay.id)),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 2),
-                                child: Text(l10n.playFromStart),
-                              ),
-                            ),
-                          Tooltip(
-                            message: (data?.isFavorite ?? false) ? l10n.favoriteRemove : l10n.favoriteAdd,
-                            child: IconButton(
-                              icon: Icon(
-                                (data?.isFavorite ?? false) ? FluentIcons.heart_fill : FluentIcons.heart,
-                                size: 16,
-                                color: (data?.isFavorite ?? false) ? SealColors.star : null,
-                              ),
-                              onPressed: () => _toggle(
-                                ref,
-                                () => client.setFavorite(item.id, !(data?.isFavorite ?? false)),
-                              ),
-                            ),
-                          ),
-                          Tooltip(
-                            message: (data?.played ?? false) ? l10n.markUnplayed : l10n.markPlayed,
-                            child: IconButton(
-                              icon: Icon(
-                                FluentIcons.check_mark,
-                                size: 16,
-                                color: (data?.played ?? false) ? SealColors.accent : null,
-                              ),
-                              onPressed: () {
-                                final played = !(data?.played ?? false);
-                                if (played) ref.read(traktProvider.notifier).watched(item);
-                                _toggle(ref, () => client.setPlayed(item.id, played));
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-
-    return ListView(
-      padding: const EdgeInsets.only(bottom: SealSpace.xxl),
-      children: [
-        header,
-        if (item.overview?.isNotEmpty ?? false)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(pageInset, SealSpace.lg, pageInset, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
-                child: SelectableText(item.overview!, style: const TextStyle(height: 1.65)),
-              ),
-            ),
-          ),
-        if (isSeries) _Seasons(seriesId: item.id),
-        if (item.mediaSources.isNotEmpty) ...[
-          SectionTitle(l10n.sectionMediaInfo),
-          for (final source in item.mediaSources)
-            _MediaInfo(source: source, showName: item.mediaSources.length > 1),
-        ],
-        MediaRow(title: l10n.sectionCast, items: [for (final person in item.people) person.toBaseItem()]),
-        MediaRow(title: l10n.sectionSimilar, items: similar),
+        ),
+        child,
       ],
+    ),
+  );
+}
+
+/// The next-up episode when Emby supplies one, used only after an unfinished
+/// episode when a series overview picks its initial selection.
+final nextUpProvider = FutureProvider.autoDispose.family<BaseItem?, String>((
+  ref,
+  seriesId,
+) async {
+  final client = ref.watch(embyProvider)!;
+  return (await client.getNextUp(
+    seriesId: seriesId,
+    limit: 1,
+  )).items.firstOrNull;
+});
+
+String formatRuntime(AppLocalizations l10n, int ticks) {
+  final minutes = ticksToDuration(ticks).inMinutes;
+  return minutes >= 60
+      ? l10n.durationHm(minutes ~/ 60, minutes % 60)
+      : l10n.durationM(minutes.clamp(1, 59));
+}
+
+class DetailPage extends ConsumerWidget {
+  const DetailPage({super.key, required this.itemId, this.seed});
+  final String itemId;
+  final BaseItem? seed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final detail = ref.watch(itemProvider(itemId));
+    final item = detail.value ?? (seed?.id == itemId ? seed : null);
+    if (item == null) {
+      return Stack(
+        children: [
+          if (detail.hasError)
+            ErrorView(
+              error: detail.error!,
+              onRetry: () => ref.invalidate(itemProvider(itemId)),
+            )
+          else
+            const LoadingView(),
+          Positioned(
+            top: SealSpace.lg,
+            left: SealSpace.lg,
+            child: BackButton(onPressed: context.pop),
+          ),
+        ],
+      );
+    }
+    return _Detail(
+      key: ValueKey(itemId),
+      item: item,
+      loading: detail.isLoading,
+      error: detail.error,
     );
   }
 }
 
-class _Seasons extends ConsumerStatefulWidget {
-  const _Seasons({required this.seriesId});
-  final String seriesId;
+class _Detail extends ConsumerStatefulWidget {
+  const _Detail({
+    super.key,
+    required this.item,
+    this.error,
+    required this.loading,
+  });
+  final BaseItem item;
+  final Object? error;
+  final bool loading;
 
   @override
-  ConsumerState<_Seasons> createState() => _SeasonsState();
+  ConsumerState<_Detail> createState() => _DetailState();
 }
 
-class _SeasonsState extends ConsumerState<_Seasons> {
-  String? _seasonId;
+class _DetailState extends ConsumerState<_Detail> {
+  final _series = SeriesDetailController();
+  final _scroll = ScrollController();
+  double _overviewOffset = 0;
+  bool _wasSeasonOpen = false;
+  @override
+  void initState() {
+    super.initState();
+    _series.addListener(_changedSeason);
+  }
+
+  void _changedSeason() {
+    if (!mounted) return;
+    final entering = _series.isSeasonOpen;
+    setState(() {});
+    if (entering == _wasSeasonOpen) return;
+    _wasSeasonOpen = entering;
+    if (entering && _scroll.hasClients) _overviewOffset = _scroll.offset;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients || entering != _series.isSeasonOpen) {
+        return;
+      }
+      _scroll.jumpTo(
+        entering
+            ? 0
+            : _overviewOffset.clamp(0, _scroll.position.maxScrollExtent),
+      );
+    });
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final seasons = ref.watch(_seasonsProvider(widget.seriesId)).value;
-    if (seasons == null || seasons.isEmpty) return const SizedBox(height: SealSpace.xl);
-    // Opens on the first season that still has something to watch.
-    final seasonId = _seasonId ??
-        (seasons.where((s) => (s.userData?.unplayedItemCount ?? 0) > 0).firstOrNull ?? seasons.first).id;
-    final provider = episodesProvider((seriesId: widget.seriesId, seasonId: seasonId));
-    final episodes = ref.watch(provider);
+  void dispose() {
+    _series.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _back() {
+    if (!_series.back()) context.pop();
+  }
+
+  void _playSeries(BaseItem episode) {
+    context.push(
+      playPath(
+        episode.id,
+        startTicks: episode.userData?.playbackPositionTicks ?? 0,
+      ),
+    );
+  }
+
+  bool? _favorite, _played;
+  String? _writeError;
+
+  Future<void> _toggle({required bool favorite}) async {
+    final item = widget.item;
+    if ((favorite ? _favorite : _played) != null || widget.error != null) {
+      return;
+    }
+    final value = !(favorite
+        ? item.userData?.isFavorite ?? false
+        : item.userData?.played ?? false);
+    setState(() {
+      if (favorite) {
+        _favorite = value;
+      } else {
+        _played = value;
+      }
+      _writeError = null;
+    });
+    try {
+      final client = ref.read(embyProvider)!;
+      if (favorite) {
+        await client.setFavorite(item.id, value);
+      } else {
+        await client.setPlayed(item.id, value);
+        if (mounted && value) {
+          unawaited(ref.read(traktProvider.notifier).watched(item));
+        }
+      }
+      if (!mounted) return;
+      if (!favorite) ref.invalidate(resumeProvider);
+      ref.invalidate(itemProvider(item.id));
+      await ref.read(itemProvider(item.id).future);
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () =>
+              _writeError = describeError(AppLocalizations.of(context), error),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (favorite) {
+            _favorite = null;
+          } else {
+            _played = null;
+          }
+        });
+      }
+    }
+  }
+
+  Widget _statusButtons(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final data = widget.item.userData;
+    final favorite = _favorite ?? data?.isFavorite ?? false;
+    final played = _played ?? data?.played ?? false;
+    return Wrap(
+      spacing: SealSpace.sm,
+      children: [
+        Tooltip(
+          message: favorite ? l10n.favoriteRemove : l10n.favoriteAdd,
+          child: IconButton(
+            icon: Icon(
+              favorite ? FluentIcons.heart_fill : FluentIcons.heart,
+              size: 16,
+              color: favorite ? SealColors.star : null,
+            ),
+            onPressed: _favorite == null && widget.error == null
+                ? () => _toggle(favorite: true)
+                : null,
+          ),
+        ),
+        Tooltip(
+          message: played ? l10n.markUnplayed : l10n.markPlayed,
+          child: IconButton(
+            icon: Icon(
+              FluentIcons.check_mark,
+              size: 16,
+              color: played ? SealColors.accent : null,
+            ),
+            onPressed: _played == null && widget.error == null
+                ? () => _toggle(favorite: false)
+                : null,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _heading(
+    BaseItem item, {
+    required List<Widget> actions,
+    required Widget selectors,
+  }) {
+    final l10n = AppLocalizations.of(context);
+    final episode = item.type == 'Episode';
+    final meta = [
+      if (episode) episodeCode(item),
+      if (item.productionYear != null) '${item.productionYear}',
+      if (item.runTimeTicks != null) formatRuntime(l10n, item.runTimeTicks!),
+      if (item.officialRating?.isNotEmpty ?? false) item.officialRating!,
+      if (item.communityRating != null)
+        '★ ${item.communityRating!.toStringAsFixed(1)}',
+    ].where((s) => s.isNotEmpty).toList();
+    final tagline =
+        item.taglines.isNotEmpty && item.taglines.first.trim().isNotEmpty
+        ? item.taglines.first
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: SealSpace.sm,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(pageInset, SealSpace.xxl, pageInset, SealSpace.md),
-          child: Wrap(
-            spacing: SealSpace.sm,
-            runSpacing: SealSpace.sm,
+        if (episode && item.seriesId != null && item.seriesName != null)
+          HyperlinkButton(
+            onPressed: () => context.push(itemPath(item.seriesId!)),
+            child: Text(item.seriesName!),
+          ),
+        MediaTitle(
+          item: item,
+          meta: meta,
+          style: FluentTheme.of(context).typography.title,
+          tagline: tagline,
+        ),
+        if (item.genres.isNotEmpty)
+          Wrap(
+            spacing: SealSpace.xs,
+            runSpacing: SealSpace.xs,
             children: [
-              for (final season in seasons)
-                ToggleButton(
-                  checked: season.id == seasonId,
-                  onChanged: (_) => setState(() => _seasonId = season.id),
-                  child: Text(season.name),
+              for (final genre in item.genres)
+                Button(
+                  onPressed: () =>
+                      context.push(listPath(title: genre, genre: genre)),
+                  child: Text(genre),
                 ),
             ],
           ),
+        Wrap(
+          spacing: SealSpace.sm,
+          runSpacing: SealSpace.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [...actions, _statusButtons(context)],
         ),
-        if (episodes.hasValue)
-          for (final episode in episodes.requireValue) _EpisodeTile(episode: episode)
-        else
-          SizedBox(
-            height: 160,
-            child: episodes.hasError
-                ? ErrorView(error: episodes.error!, onRetry: () => ref.invalidate(provider))
-                : const LoadingView(),
-          ),
+        selectors,
       ],
     );
   }
-}
 
-class _EpisodeTile extends StatelessWidget {
-  const _EpisodeTile({required this.episode});
-  final BaseItem episode;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _body({
+    required Widget selectors,
+    required Widget technicalInfo,
+    required MediaSourceInfo? source,
+    required void Function(int ticks)? play,
+  }) {
+    final item = widget.item;
     final l10n = AppLocalizations.of(context);
-    final data = episode.userData;
-    final progress = (data?.playedPercentage ?? 0) / 100;
-    return HoverButton(
-      onPressed: () => context.push(itemPath(episode.id)),
-      builder: (context, states) => FocusBorder(
-        focused: states.isFocused,
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: pageInset - SealSpace.sm),
-          padding: const EdgeInsets.all(SealSpace.sm),
-          decoration: BoxDecoration(
-            color: states.isHovered ? SealColors.surfaceHigh : null,
-            borderRadius: BorderRadius.circular(SealRadius.md),
-          ),
+    final series = item.type == 'Series';
+    final resume = item.userData?.playbackPositionTicks ?? 0;
+    final similar = ref.watch(_similarProvider(item.id)).value ?? const [];
+    final canWrite = widget.error == null && !widget.loading;
+    final client = ref.watch(embyProvider);
+    final seasonOpen = series && _series.isSeasonOpen;
+    final selectedEpisode = series ? _series.selection : null;
+    final selectedResume = selectedEpisode?.userData?.playbackPositionTicks ?? 0;
+    final actions = <Widget>[
+      if (series && !seasonOpen)
+        FilledButton(
+          key: const ValueKey('series-play'),
+          onPressed: selectedEpisode == null || !canWrite
+              ? null
+              : () => _playSeries(selectedEpisode),
           child: Row(
-            spacing: SealSpace.lg,
+            mainAxisSize: MainAxisSize.min,
+            spacing: SealSpace.sm,
             children: [
-              SizedBox(
-                width: 192,
-                height: 108,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(SealRadius.sm),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      EmbyImage(itemId: episode.id, tag: episode.primaryImageTag, width: 480),
-                      if (progress > 0 && progress < 1)
-                        Align(
-                          alignment: Alignment.bottomLeft,
-                          child: FractionallySizedBox(
-                            widthFactor: progress,
-                            child: const ColoredBox(
-                              color: SealColors.accent,
-                              child: SizedBox(height: 3, width: double.infinity),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: SealSpace.xs,
-                  children: [
-                    Text(
-                      [if (episode.indexNumber != null) '${episode.indexNumber}.', episode.name].join(' '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: FluentTheme.of(context).typography.bodyStrong,
-                    ),
-                    Text(
-                      [
-                        if (episode.runTimeTicks != null) formatRuntime(l10n, episode.runTimeTicks!),
-                        if (data?.played ?? false) l10n.filterPlayed,
-                      ].join('  ·  '),
-                      style: const TextStyle(fontSize: 12, color: SealColors.textSecondary),
-                    ),
-                    if (episode.overview?.isNotEmpty ?? false)
-                      Text(
-                        episode.overview!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: SealColors.textSecondary, height: 1.5),
-                      ),
-                  ],
-                ),
-              ),
-              Tooltip(
-                message: l10n.play,
-                child: IconButton(
-                  icon: const Icon(FluentIcons.play_solid, size: 14),
-                  onPressed: () => context.push(
-                    playPath(episode.id, startTicks: data?.playbackPositionTicks ?? 0),
-                  ),
-                ),
+              const Icon(FluentIcons.play_solid, size: 12),
+              Text(
+                selectedResume > 0
+                    ? '${l10n.resume} · ${formatPosition(ticksToSeconds(selectedResume))}'
+                    : l10n.play,
               ),
             ],
           ),
         ),
+      if (series && !seasonOpen)
+        Button(
+          key: const ValueKey('series-details'),
+          onPressed: selectedEpisode == null
+              ? null
+              : () => context.push(itemPath(selectedEpisode.id), extra: selectedEpisode),
+          child: Text(l10n.details),
+        ),
+      if (!series)
+        FilledButton(
+          onPressed: play == null || !canWrite ? null : () => play(resume),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: SealSpace.sm,
+            children: [
+              const Icon(FluentIcons.play_solid, size: 12),
+              Text(
+                resume > 0
+                    ? '${l10n.resume} · ${formatPosition(ticksToSeconds(resume))}'
+                    : l10n.play,
+              ),
+            ],
+          ),
+        ),
+      if (!series && resume > 0)
+        Button(
+          onPressed: play == null || !canWrite ? null : () => play(0),
+          child: Text(l10n.playFromStart),
+        ),
+      if (resume > 0 && canWrite)
+        RemoveFromContinueWatchingButton(key: ValueKey(item.id), item: item),
+      if (!series)
+        DirectLinkButton(
+          url: !canWrite || source == null || client == null
+              ? null
+              : directLinkFor(client, item.id, source),
+        ),
+    ];
+    return SingleChildScrollView(
+      controller: _scroll,
+      key: PageStorageKey('detail-${item.id}'),
+      padding: const EdgeInsets.only(bottom: SealSpace.xxl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!seasonOpen)
+            DetailSummary(
+              item: item,
+              onBack: _back,
+              summary: _heading(item, actions: actions, selectors: selectors),
+            ),
+          if (widget.loading) const ProgressBar(),
+          if (widget.error != null)
+            Padding(
+              padding: const EdgeInsets.all(pageInset),
+              child: InfoBar(
+                severity: InfoBarSeverity.warning,
+                isLong: true,
+                title: Text(
+                  detailText(
+                    context,
+                    '未能更新详情，仍显示已有资料。',
+                    'Could not refresh details. Showing the available information.',
+                  ),
+                ),
+                action: Button(
+                  onPressed: () => ref.invalidate(itemProvider(item.id)),
+                  child: Text(l10n.retry),
+                ),
+              ),
+            ),
+          if (_writeError != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: pageInset),
+              child: InfoBar(
+                title: Text(_writeError!),
+                severity: InfoBarSeverity.error,
+                isLong: true,
+              ),
+            ),
+          if (!seasonOpen && (item.overview?.isNotEmpty ?? false))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                pageInset,
+                SealSpace.lg,
+                pageInset,
+                0,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: SelectableText(
+                    item.overview!,
+                    style: const TextStyle(height: 1.65),
+                  ),
+                ),
+              ),
+            ),
+          if (series)
+            SeriesDetail(
+              key: ValueKey('seasons-${item.id}'),
+              series: item,
+              controller: _series,
+            ),
+          if (!seasonOpen) ...[
+            if (!series && item.chapters.isNotEmpty && play != null && canWrite)
+              ChaptersSection(item: item, onStart: play),
+            if (item.people.isNotEmpty) PeopleSection(people: item.people),
+            if (similar.isNotEmpty)
+              MediaRow(
+                title: l10n.sectionSimilar,
+                items: similar,
+                pager: true,
+                pagerAlways: true,
+              ),
+            if (item.type == 'Episode') SeasonSiblingsRow(episode: item),
+            if (item.studios.isNotEmpty) StudiosSection(studios: item.studios),
+            if (item.externalUrls.isNotEmpty)
+              ExternalLinksSection(links: item.externalUrls),
+            technicalInfo,
+          ],
+        ],
       ),
     );
   }
-}
-
-/// The facts about one version of the file: container, size, bitrate and every stream.
-class _MediaInfo extends StatelessWidget {
-  const _MediaInfo({required this.source, required this.showName});
-  final MediaSourceInfo source;
-  final bool showName;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    String streams(bool Function(MediaStream stream) test) => [
-          for (final stream in source.mediaStreams)
-            if (test(stream)) stream.displayTitle ?? stream.label,
-        ].join('\n');
-    final rows = {
-      l10n.mediaFile: [
-        if (source.container != null) source.container!.toUpperCase(),
-        if (source.size != null) '${(source.size! / (1 << 30)).toStringAsFixed(2)} GB',
-        if (source.bitrate != null) '${(source.bitrate! / 1e6).toStringAsFixed(1)} Mbps',
-      ].join('  ·  '),
-      l10n.mediaVideo: streams((s) => s.isVideo),
-      l10n.mediaAudio: streams((s) => s.isAudio),
-      l10n.mediaSubtitles: streams((s) => s.isSubtitle),
-    };
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(pageInset, 0, pageInset, SealSpace.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: SealSpace.sm,
-        children: [
-          if (showName && source.name != null)
-            Text(source.name!, style: FluentTheme.of(context).typography.bodyStrong),
-          for (final row in rows.entries)
-            if (row.value.isNotEmpty)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 88,
-                    child: Text(row.key, style: const TextStyle(color: SealColors.textSecondary)),
-                  ),
-                  Expanded(child: SelectableText(row.value, style: const TextStyle(height: 1.5))),
-                ],
-              ),
-        ],
+    final item = widget.item;
+    if (item.type == 'Series') {
+      return _body(
+        selectors: const SizedBox.shrink(),
+        technicalInfo: const SizedBox.shrink(),
+        source: null,
+        play: null,
+      );
+    }
+    final preview =
+        item.mediaSources.isEmpty && !widget.loading && widget.error == null
+        ? ref.watch(_previewSources(item.id))
+        : null;
+    final sources = preview?.value ?? item.mediaSources;
+    final selection = ref.watch(detailSelectionProvider(item.id));
+    final source = sources.isEmpty
+        ? null
+        : chooseSource(sources, selection.sourceId);
+    final hydrated = identical(sources, item.mediaSources) || sources.isEmpty
+        ? item
+        : BaseItem.fromJson({
+            ...item.toJson(),
+            'MediaSources': [for (final s in sources) s.toJson()],
+          });
+    return _body(
+      source: source,
+      play: (ticks) => context.push(
+        playPath(
+          item.id,
+          startTicks: ticks,
+          selection: PlaybackSelection(
+            sourceId: source?.id,
+            audioIndex: selection.audioIndex,
+            subtitleIndex: selection.subtitleIndex,
+            secondaryIndex: selection.secondaryIndex,
+          ),
+        ),
       ),
+      selectors: preview?.hasError == true
+          ? InfoBar(
+              severity: InfoBarSeverity.warning,
+              title: Text(
+                detailText(
+                  context,
+                  '未能载入片源信息。',
+                  'Could not load media sources.',
+                ),
+              ),
+              action: Button(
+                onPressed: () => ref.invalidate(_previewSources(item.id)),
+                child: Text(AppLocalizations.of(context).retry),
+              ),
+            )
+          : PlaybackSelectors(item: hydrated),
+      technicalInfo: PlaybackTechCards(item: hydrated),
     );
   }
 }

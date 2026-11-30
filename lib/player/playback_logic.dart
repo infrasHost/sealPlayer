@@ -39,6 +39,68 @@ Map<String, String> mpvOptions(int wid) => {
 MediaSourceInfo chooseSource(List<MediaSourceInfo> sources, String? rememberedId) =>
     sources.where((s) => s.id == rememberedId).firstOrNull ?? sources.first;
 
+/// The version, audio and subtitles chosen on the detail page for one playback.
+///
+/// A null audio or subtitle means the source's own default; a subtitle or secondary of -1
+/// means off. Only the version is remembered across openings, by [PlaybackSession].
+class PlaybackSelection {
+  const PlaybackSelection({this.sourceId, this.audioIndex, this.subtitleIndex, this.secondaryIndex});
+
+  final String? sourceId;
+  final int? audioIndex;
+  final int? subtitleIndex;
+  final int? secondaryIndex;
+
+  static const none = PlaybackSelection();
+
+  bool get isEmpty => sourceId == null && audioIndex == null && subtitleIndex == null && secondaryIndex == null;
+
+  Map<String, String> toQuery() => {
+        'source': ?sourceId,
+        if (audioIndex != null) 'audio': '$audioIndex',
+        if (subtitleIndex != null) 'sub': '$subtitleIndex',
+        if (secondaryIndex != null) 'sub2': '$secondaryIndex',
+      };
+
+  factory PlaybackSelection.fromQuery(Map<String, String> query) => PlaybackSelection(
+        sourceId: query['source'],
+        audioIndex: int.tryParse(query['audio'] ?? ''),
+        subtitleIndex: int.tryParse(query['sub'] ?? ''),
+        secondaryIndex: int.tryParse(query['sub2'] ?? ''),
+      );
+}
+
+int? _validIndex(MediaSourceInfo source, int? index, bool Function(MediaStream stream) test) => index == null
+    ? null
+    : source.mediaStreams.where((s) => s.index == index && test(s)).firstOrNull?.index;
+
+/// Turns [requested] into concrete tracks of [source]: a choice the source no longer has
+/// falls back to the source's default. Subtitles stay off for -1 and follow the default for null.
+({int? audio, int? subtitle, int? secondary}) resolveSelection(
+  MediaSourceInfo source,
+  PlaybackSelection requested,
+) {
+  final fallbackSubtitle = switch (source.defaultSubtitleStreamIndex) {
+    final index? when index >= 0 => index,
+    _ => null,
+  };
+  final audio = requested.audioIndex == null
+      ? source.defaultAudioStreamIndex
+      : _validIndex(source, requested.audioIndex, (s) => s.isAudio) ?? source.defaultAudioStreamIndex;
+  final int? subtitle;
+  if (requested.subtitleIndex == null) {
+    subtitle = fallbackSubtitle;
+  } else if (requested.subtitleIndex! < 0) {
+    subtitle = null;
+  } else {
+    subtitle = _validIndex(source, requested.subtitleIndex, (s) => s.isSubtitle) ?? fallbackSubtitle;
+  }
+  final secondary = requested.secondaryIndex == null || requested.secondaryIndex! < 0
+      ? null
+      : _validIndex(source, requested.secondaryIndex, (s) => s.isSubtitle);
+  return (audio: audio, subtitle: subtitle, secondary: secondary);
+}
+
 List<MediaStream> audioStreams(MediaSourceInfo source) => [
       for (final s in source.mediaStreams)
         if (s.isAudio) s,

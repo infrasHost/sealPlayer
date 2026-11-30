@@ -1,0 +1,414 @@
+import 'dart:async';
+
+import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:sealplayer2/core/emby/emby_client.dart';
+import 'package:sealplayer2/core/emby/models/base_item.dart';
+import 'package:sealplayer2/core/l10n/app_localizations.dart';
+import 'package:sealplayer2/core/servers/servers.dart';
+import 'package:sealplayer2/core/theme/tokens.dart';
+import 'package:sealplayer2/core/widgets/media.dart';
+import 'package:sealplayer2/core/widgets/section_rail.dart';
+import 'package:sealplayer2/features/detail/detail_series.dart';
+
+import 'support/fake_emby.dart';
+
+const _server = Server(
+  id: 's1:user-1',
+  name: 'Home',
+  username: 'me',
+  userId: 'user-1',
+  routes: [ServerRoute(name: '', url: 'http://example.test')],
+);
+
+final _series = BaseItem(
+  id: 's1',
+  name: 'Show',
+  type: 'Series',
+  childCount: 2,
+  imageTags: const {'Primary': 'seriestag'},
+);
+
+Map<String, Object?> _items(List<Map<String, Object?>> items) => {'Items': items, 'TotalRecordCount': items.length};
+
+Map<String, Object?> _episode(int number, {bool image = true}) => {
+      'Id': 'e$number',
+      'Name': 'Episode $number',
+      'Type': 'Episode',
+      'SeriesId': 's1',
+      'SeriesName': 'Show',
+      'SeasonId': 'sea1',
+      'ParentIndexNumber': 1,
+      'IndexNumber': number,
+      'Overview': 'Episode $number overview',
+      'RunTimeTicks': 18000000000,
+      'UserData': {'PlaybackPositionTicks': 0},
+      if (image) 'ImageTags': {'Primary': 'tag$number'},
+    };
+
+Map<String, Object?> _resumeItem(int number, int ticks) => {
+      ..._episode(number),
+      'UserData': {'PlaybackPositionTicks': ticks, 'PlayedPercentage': 10.0},
+    };
+
+const _seasons = [
+  {'Id': 'sea1', 'Name': 'Season 1', 'Type': 'Season', 'IndexNumber': 1, 'UserData': {'UnplayedItemCount': 2}},
+  {'Id': 'sea2', 'Name': 'Season 2', 'Type': 'Season', 'IndexNumber': 2},
+];
+
+const _seasonsWithSpecials = [
+  {'Id': 'sea0', 'Name': 'Specials', 'Type': 'Season', 'IndexNumber': 0},
+  {'Id': 'sea1', 'Name': 'Season 1', 'Type': 'Season', 'IndexNumber': 1},
+];
+
+EmbyClient _client({
+  List<Map<String, Object?>> seasons = _seasons,
+  Map<String, List<Map<String, Object?>>>? episodes,
+  List<Map<String, Object?>> resume = const [],
+  bool nextUp = true,
+}) {
+  final bySeason = episodes ??
+      {'sea1': [for (var i = 1; i <= 12; i++) _episode(i, image: i != 8)], 'sea2': <Map<String, Object?>>[]};
+  return stubClient(StubHttpAdapter((request) {
+    final path = request.path;
+    if (path.endsWith('/Shows/s1/Seasons')) return _items(seasons);
+    if (path.endsWith('/Items/Resume')) return _items(resume);
+    if (path.endsWith('/Shows/s1/Episodes')) {
+      return _items(bySeason[request.queryParameters['SeasonId']] ?? []);
+    }
+    if (path.endsWith('/Shows/NextUp')) return _items(nextUp ? [_episode(3)] : []);
+    if (path.endsWith('/Items/e3')) {
+      return {..._episode(3), 'SeriesName': 'Show', 'ParentIndexNumber': 1};
+    }
+    return emptyItems();
+  }));
+}
+
+Widget _app(Widget child, {EmbyClient? client, Locale locale = const Locale('zh')}) => ProviderScope(
+      overrides: [
+        embyProvider.overrideWithValue(client ?? _client()),
+        currentServerProvider.overrideWithValue(_server),
+      ],
+      child: FluentApp.router(
+        locale: locale,
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          FluentLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        routerConfig: GoRouter(routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => ScaffoldPage(content: SingleChildScrollView(child: child)),
+          ),
+          GoRoute(
+            path: '/item/:id',
+            builder: (context, state) => ScaffoldPage(content: Text('item ${state.pathParameters['id']}')),
+          ),
+          GoRoute(
+            path: '/play/:id',
+            builder: (context, state) => ScaffoldPage(
+              content: Text('play ${state.pathParameters['id']} ${state.uri.queryParameters['start']}'),
+            ),
+          ),
+        ]),
+      ),
+    );
+
+Future<void> _pump(
+  WidgetTester tester,
+  Widget child, {
+  EmbyClient? client,
+  Locale locale = const Locale('zh'),
+  bool settle = true,
+}) async {
+  tester.view.physicalSize = const Size(1200, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(_app(child, client: client, locale: locale));
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<void> _openSeason(WidgetTester tester, String id) async {
+  await tester.tap(find.byKey(ValueKey('season-$id')));
+  await tester.pumpAndSettle();
+}
+
+BoxDecoration _cardDecoration(WidgetTester tester, String id) {
+  final container = tester.widget<AnimatedContainer>(
+    find.descendant(
+      of: find.byKey(ValueKey('rail-card-$id')),
+      matching: find.byType(AnimatedContainer),
+    ).first,
+  );
+  return container.decoration! as BoxDecoration;
+}
+
+bool _isSelected(WidgetTester tester, String id) =>
+    (_cardDecoration(tester, id).border! as Border).top.color == SealColors.accent;
+
+void main() {
+  testWidgets('overview shows the chosen season rail with the next-up episode selected', (tester) async {
+    late final SeriesDetailController controller;
+    await _pump(
+      tester,
+      SeriesDetail(series: _series, controller: controller = SeriesDetailController()),
+    );
+    addTearDown(controller.dispose);
+
+    expect(find.text('季 (2)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('season-sea1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('season-sea2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('next-up-image')), findsNothing);
+    // With history but nothing in progress, the rail opens on the next-up episode.
+    expect(controller.selection?.id, 'e3');
+    expect(_isSelected(tester, 'e3'), isTrue);
+    expect(_isSelected(tester, 'e1'), isFalse);
+  });
+
+  testWidgets('a conflict between resume and next up starts on the most recently unfinished episode', (tester) async {
+    late final SeriesDetailController controller;
+    final client = _client(resume: [_resumeItem(5, 9000000000)]);
+    await _pump(
+      tester,
+      SeriesDetail(series: _series, controller: controller = SeriesDetailController()),
+      client: client,
+    );
+    addTearDown(controller.dispose);
+
+    expect(controller.selection?.id, 'e5');
+    expect(controller.selection?.userData?.playbackPositionTicks, 9000000000);
+    expect(_isSelected(tester, 'e5'), isTrue);
+    expect(_isSelected(tester, 'e3'), isFalse);
+  });
+
+  testWidgets('without history it starts on the first regular episode and skips Specials', (tester) async {
+    late final SeriesDetailController controller;
+    final client = _client(
+      seasons: _seasonsWithSpecials,
+      episodes: {
+        'sea0': [_episode(1)],
+        'sea1': [for (var i = 1; i <= 3; i++) _episode(i)],
+      },
+      nextUp: false,
+    );
+    await _pump(
+      tester,
+      SeriesDetail(series: _series, controller: controller = SeriesDetailController()),
+      client: client,
+    );
+    addTearDown(controller.dispose);
+
+    expect(controller.selection?.id, 'e1');
+    expect(_isSelected(tester, 'e1'), isTrue);
+    expect(find.byKey(const ValueKey('rail-episode-e1')), findsOneWidget);
+    // The Specials season is still a card, but its episode is not the start.
+    expect(find.byKey(const ValueKey('season-sea0')), findsOneWidget);
+  });
+
+  testWidgets('clicking an episode selects it and the separate detail action opens the episode', (tester) async {
+    late final SeriesDetailController controller;
+    await _pump(
+      tester,
+      SeriesDetail(series: _series, controller: controller = SeriesDetailController()),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.tap(find.byKey(const ValueKey('rail-episode-e1')));
+    await tester.pumpAndSettle();
+    expect(controller.selection?.id, 'e1');
+    expect(_isSelected(tester, 'e1'), isTrue);
+    expect(find.text('item e1'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('episode-details-e1')));
+    await tester.pumpAndSettle();
+    expect(find.text('item e1'), findsOneWidget);
+  });
+
+  testWidgets('an offscreen selected episode is scrolled into view', (tester) async {
+    late final SeriesDetailController controller;
+    final client = _client(resume: [_resumeItem(11, 1000000000)]);
+    await _pump(
+      tester,
+      SeriesDetail(series: _series, controller: controller = SeriesDetailController()),
+      client: client,
+    );
+    addTearDown(controller.dispose);
+
+    expect(controller.selection?.id, 'e11');
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(of: find.byType(SectionRail), matching: find.byType(Scrollable)),
+    );
+    expect(scrollable.position.pixels, greaterThan(0));
+  });
+
+  testWidgets('an async episode update keeps the header selection a member of the list', (tester) async {
+    late final SeriesDetailController controller;
+    final gate = Completer<void>();
+    final client = stubClient(StubHttpAdapter((request) {
+      final path = request.path;
+      if (path.endsWith('/Shows/s1/Seasons')) return _items(_seasons);
+      if (path.endsWith('/Items/Resume')) return _items([_resumeItem(5, 9000000000)]);
+      if (path.endsWith('/Shows/s1/Episodes')) {
+        return gate.future.then((_) => _items([_episode(1), _episode(2), _episode(4)]));
+      }
+      if (path.endsWith('/Shows/NextUp')) return _items([_episode(3)]);
+      return emptyItems();
+    }));
+    await _pump(
+      tester,
+      SeriesDetail(series: _series, controller: controller = SeriesDetailController()),
+      client: client,
+      settle: false,
+    );
+    addTearDown(controller.dispose);
+
+    expect(controller.selection?.id, 'e5');
+    gate.complete();
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    // Episode 5 vanished from the refresh, so both the header selection and the
+    // highlighted card move to the first episode together.
+    expect(controller.selection?.id, 'e1');
+    expect(_isSelected(tester, 'e1'), isTrue);
+    expect(find.byKey(const ValueKey('rail-episode-e5')), findsNothing);
+  });
+
+  testWidgets('a season drills in with its episode count, and back returns to the overview', (tester) async {
+    late final SeriesDetailController controller;
+    await _pump(tester, SeriesDetail(series: _series, controller: controller = SeriesDetailController()));
+    addTearDown(controller.dispose);
+
+    await _openSeason(tester, 'sea1');
+    expect(find.text('12 集'), findsOneWidget);
+    expect(find.text('1. Episode 1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('jump-episode')), findsOneWidget);
+    expect(tester.widget<PopScope>(find.byWidgetPredicate((widget) => widget is PopScope)).canPop, isFalse);
+
+    await tester.tap(find.text('返回季列表'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('season-sea1')), findsOneWidget);
+    expect(find.text('季 (2)'), findsOneWidget);
+    expect(tester.widget<PopScope>(find.byWidgetPredicate((widget) => widget is PopScope)).canPop, isTrue);
+  });
+
+  testWidgets('the controller handles system back before the page can pop', (tester) async {
+    late final SeriesDetailController controller;
+    await _pump(tester, SeriesDetail(series: _series, controller: controller = SeriesDetailController()));
+    addTearDown(controller.dispose);
+
+    expect(controller.back(), isFalse);
+    await _openSeason(tester, 'sea2');
+    expect(find.text('这一季还没有剧集。'), findsOneWidget);
+
+    // System/route back closes the season first, not the page.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('季 (2)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('series-overview')), findsOneWidget);
+    expect(controller.back(), isFalse);
+
+    await _openSeason(tester, 'sea1');
+    expect(controller.back(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('季 (2)'), findsOneWidget);
+  });
+
+  testWidgets('an episode without artwork falls back to the series poster', (tester) async {
+    late final SeriesDetailController controller;
+    await _pump(tester, SeriesDetail(series: _series, controller: controller = SeriesDetailController()));
+    addTearDown(controller.dispose);
+
+    await _openSeason(tester, 'sea1');
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is EmbyImage && widget.itemId == 's1' && widget.tag == 'seriestag' && widget.width == 480,
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('jumping to an episode number scrolls to it and highlights the row', (tester) async {
+    late final SeriesDetailController controller;
+    await _pump(tester, SeriesDetail(series: _series, controller: controller = SeriesDetailController()));
+    addTearDown(controller.dispose);
+
+    await _openSeason(tester, 'sea1');
+    final scrollable = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    expect(scrollable.position.pixels, 0);
+
+    await tester.tap(find.byKey(const ValueKey('jump-episode')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('jump-episode-input')), '9');
+    await tester.tap(find.byKey(const ValueKey('jump-episode-go')));
+    await tester.pumpAndSettle();
+
+    expect(scrollable.position.pixels, greaterThan(0));
+    final highlighted = tester
+        .widgetList<Container>(find.byType(Container))
+        .where((container) {
+          final decoration = container.decoration;
+          return decoration is BoxDecoration &&
+              decoration.border is Border &&
+              (decoration.border! as Border).top.width == 2;
+        })
+        .toList();
+    expect(highlighted, hasLength(1));
+    expect((highlighted.single.decoration! as BoxDecoration).border!.top.color, SealColors.accent);
+  });
+
+  testWidgets('a missing episode number says so', (tester) async {
+    late final SeriesDetailController controller;
+    await _pump(tester, SeriesDetail(series: _series, controller: controller = SeriesDetailController()));
+    addTearDown(controller.dispose);
+
+    await _openSeason(tester, 'sea1');
+    await tester.tap(find.byKey(const ValueKey('jump-episode')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('jump-episode-input')), '99');
+    await tester.tap(find.byKey(const ValueKey('jump-episode-go')));
+    await tester.pumpAndSettle();
+    expect(find.text('找不到第 99 集。'), findsOneWidget);
+  });
+
+  testWidgets('an empty season and an empty series both say so', (tester) async {
+    late final SeriesDetailController controller;
+    await _pump(tester, SeriesDetail(series: _series, controller: controller = SeriesDetailController()));
+    addTearDown(controller.dispose);
+
+    await _openSeason(tester, 'sea2');
+    expect(find.text('这一季还没有剧集。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('jump-episode')), findsNothing);
+  });
+
+  testWidgets('a series without seasons says so', (tester) async {
+    late final SeriesDetailController controller;
+    final client = _client(seasons: [], nextUp: false);
+    await _pump(tester, SeriesDetail(series: _series, controller: controller = SeriesDetailController()), client: client);
+    addTearDown(controller.dispose);
+
+    expect(find.text('这部剧还没有季。'), findsOneWidget);
+    expect(find.byType(MediaCard), findsNothing);
+  });
+
+  testWidgets('the episode siblings rail lists the same season minus the current episode, paged', (tester) async {
+    final episode = BaseItem.fromJson(_episode(3) as Map<String, dynamic>);
+    await _pump(tester, SeasonSiblingsRow(episode: episode));
+
+    expect(find.text('本季其他剧集'), findsOneWidget);
+    expect(find.byType(MediaCard), findsWidgets);
+    expect(find.byWidgetPredicate((widget) => widget is MediaCard && widget.item.id == 'e3'), findsNothing);
+    final row = tester.widget<MediaRow>(find.byType(MediaRow));
+    expect(row.pager, isTrue);
+    expect(row.pagerAlways, isTrue);
+    expect(row.wide, isTrue);
+  });
+}

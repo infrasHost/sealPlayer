@@ -1,4 +1,4 @@
-// Settings: the Trakt application, sign-in and what waits to be synced.
+// Settings: Trakt sign-in and what waits to be synced.
 import 'dart:io';
 
 import 'package:fluent_ui/fluent_ui.dart';
@@ -18,7 +18,7 @@ class TraktSettings extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final trakt = ref.watch(traktProvider);
-    final hasClientId = ref.watch(secretTraktClientId.provider).isNotEmpty;
+    final canSignIn = ref.watch(secretTraktClientId.provider).isNotEmpty || traktClientId.isNotEmpty;
     return SettingsColumn(
       children: [
         SettingsSection(
@@ -38,15 +38,26 @@ class TraktSettings extends ConsumerWidget {
                   ),
                 ],
               )
-            else
-              FilledButton(
-                // Trakt hands out codes per application, so there is nothing to ask for yet.
-                onPressed: hasClientId
-                    ? () => showDialog<void>(context: context, builder: (context) => const _SignInDialog())
-                    : null,
-                child: Text(l10n.traktSignIn),
+            else ...[
+              Row(
+                spacing: SealSpace.sm,
+                children: [
+                  FilledButton(
+                    onPressed: canSignIn
+                        ? () => showDialog<void>(context: context, builder: (context) => const _BrowserSignInDialog())
+                        : null,
+                    child: Text(l10n.traktBrowserSignIn),
+                  ),
+                  Button(
+                    onPressed: canSignIn
+                        ? () => showDialog<void>(context: context, builder: (context) => const _SignInDialog())
+                        : null,
+                    child: Text(l10n.traktDeviceSignIn),
+                  ),
+                ],
               ),
-            if (!trakt.signedIn && !hasClientId) Hint(l10n.traktNeedsClientId),
+              if (!canSignIn) Hint(l10n.traktNeedsClientId),
+            ],
             if (trakt.pending > 0)
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -62,15 +73,71 @@ class TraktSettings extends ConsumerWidget {
               ),
           ],
         ),
-        SettingsSection(
-          title: l10n.traktApp,
-          children: [
-            Hint(l10n.traktAppHint),
-            SecretBox(label: 'Client ID', secret: secretTraktClientId, hidden: false),
-            SecretBox(label: l10n.traktClientSecret, secret: secretTraktClientSecret),
-            Hint(l10n.traktSecretHint),
-          ],
-        ),
+      ],
+    );
+  }
+}
+
+/// Opens the browser on Trakt's page and waits for the loopback answer.
+class _BrowserSignInDialog extends ConsumerStatefulWidget {
+  const _BrowserSignInDialog();
+
+  @override
+  ConsumerState<_BrowserSignInDialog> createState() => _BrowserSignInDialogState();
+}
+
+class _BrowserSignInDialogState extends ConsumerState<_BrowserSignInDialog> {
+  // Kept so dispose does not read the ref.
+  late final _trakt = ref.read(traktProvider.notifier);
+  String? _problem;
+
+  @override
+  void initState() {
+    super.initState();
+    _signIn();
+  }
+
+  @override
+  void dispose() {
+    // Also on Escape or a click outside: the listener must not stay behind.
+    _trakt.cancelBrowserSignIn();
+    super.dispose();
+  }
+
+  void _retry() {
+    setState(() => _problem = null);
+    _signIn();
+  }
+
+  Future<void> _signIn() async {
+    try {
+      final result = await ref.read(traktProvider.notifier).signInWithBrowser();
+      if (!mounted || result == TraktSignIn.cancelled) return;
+      if (result == TraktSignIn.done) return Navigator.pop(context);
+      final l10n = AppLocalizations.of(context);
+      setState(() => _problem = switch (result) {
+            TraktSignIn.denied => l10n.traktDenied,
+            TraktSignIn.expired => l10n.traktBrowserTimeout,
+            _ => l10n.traktSignInUnavailable,
+          });
+    } on Object catch (error, stack) {
+      AppLog.error('trakt: browser sign-in failed', error, stack);
+      if (mounted) setState(() => _problem = AppLocalizations.of(context).traktFailed);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final problem = _problem;
+    return ContentDialog(
+      title: Text(l10n.traktBrowserSignIn),
+      content: problem != null
+          ? InfoBar(title: Text(problem), severity: InfoBarSeverity.error)
+          : _Waiting(l10n.traktBrowserSteps),
+      actions: [
+        if (problem != null) FilledButton(onPressed: _retry, child: Text(l10n.retry)),
+        Button(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
       ],
     );
   }

@@ -11,6 +11,7 @@ import '../../core/router/router.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
+import '../../core/widgets/windows_ime.dart';
 import '../settings/network_settings.dart';
 
 /// Adds the scheme people leave out. Emby's own default is plain HTTP.
@@ -111,7 +112,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     const SizedBox(height: SealSpace.md),
                     InfoLabel(
                       label: l10n.loginPassword,
-                      child: PasswordBox(controller: _password, onSubmitted: (_) => _submit()),
+                      child: PasswordImeScope(
+                        child: PasswordBox(controller: _password, onSubmitted: (_) => _submit()),
+                      ),
                     ),
                     if (error != null) ...[
                       const SizedBox(height: SealSpace.lg),

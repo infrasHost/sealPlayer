@@ -6,16 +6,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/detail/detail_page.dart';
-import '../../features/home/home_page.dart';
-import '../../features/library/library_page.dart';
+import '../../features/home/home_page.dart';import '../../features/library/library_page.dart';
 import '../../features/live/live_page.dart';
 import '../../features/search/search_page.dart';
 import '../../features/servers/login_page.dart';
 import '../../features/servers/servers_page.dart';
 import '../../features/settings/licenses_page.dart';
 import '../../features/settings/settings_page.dart';
+import '../../player/playback_logic.dart';
 import '../../player/ui/debug_player_page.dart';
 import '../../player/ui/player_page.dart';
+import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
 import '../servers/servers.dart';
 import 'app_shell.dart';
@@ -60,7 +61,8 @@ const licensesPath = '/licenses';
 
 String itemPath(String id) => '/item/$id';
 
-String playPath(String id, {int startTicks = 0}) => '/play/$id?start=$startTicks';
+String playPath(String id, {int startTicks = 0, PlaybackSelection selection = PlaybackSelection.none}) =>
+    Uri(path: '/play/$id', queryParameters: {'start': '$startTicks', ...selection.toQuery()}).toString();
 
 /// The live TV channels; [title] is the name the server gives its live TV library.
 String livePath(String title) => Uri(path: '/live', queryParameters: {'title': title}).toString();
@@ -71,6 +73,7 @@ String listPath({
   String? parentId,
   String? personId,
   String? collectionType,
+  String? genre,
   bool library = false,
 }) =>
     Uri(path: '/list', queryParameters: {
@@ -78,6 +81,7 @@ String listPath({
       'parentId': ?parentId,
       'personId': ?personId,
       'collectionType': ?collectionType,
+      'genre': ?genre,
       if (library) 'library': '1',
     }).toString();
 
@@ -110,7 +114,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/item/:id',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: DetailPage(itemId: state.pathParameters['id']!),
+              child: DetailPage(
+                itemId: state.pathParameters['id']!,
+                seed: state.extra is BaseItem ? state.extra as BaseItem : null,
+              ),
             ),
           ),
           GoRoute(
@@ -131,6 +138,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                   parentId: query['parentId'],
                   personId: query['personId'],
                   collectionType: query['collectionType'],
+                  genre: query['genre'],
                   library: query['library'] == '1',
                 ),
               );
@@ -151,6 +159,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           child: PlayerPage(
             itemId: state.pathParameters['id']!,
             startTicks: int.tryParse(state.uri.queryParameters['start'] ?? '') ?? 0,
+            selection: PlaybackSelection.fromQuery(state.uri.queryParameters),
           ),
         ),
       ),

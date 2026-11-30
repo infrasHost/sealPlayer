@@ -33,6 +33,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get navDebugPlayer => '播放器调试';
 
   @override
+  String get navCollapsePane => '收起导航';
+
+  @override
+  String get navExpandPane => '展开导航';
+
+  @override
+  String get navOpenPane => '导航菜单';
+
+  @override
   String get settingsLanguage => '语言';
 
   @override
@@ -114,6 +123,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get resume => '继续播放';
+
+  @override
+  String get rowScrollBack => '向左翻页';
+
+  @override
+  String get rowScrollForward => '向右翻页';
 
   @override
   String get play => '播放';
@@ -739,17 +754,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get traktSyncNow => '立即同步';
 
   @override
-  String get traktApp => 'Trakt 应用';
+  String get traktBrowserSignIn => '用浏览器登录';
 
   @override
-  String get traktAppHint =>
-      '在 trakt.tv/oauth/applications 新建一个应用，Redirect URI 填 urn:ietf:wg:oauth:2.0:oob，然后把它的 Client ID 填到这里。';
+  String get traktDeviceSignIn => '使用设备码';
 
   @override
-  String get traktClientSecret => 'Client Secret（选填）';
+  String get traktBrowserSteps => '浏览器会打开 Trakt 的登录页。在网页上完成后，回到这个窗口。';
 
   @override
-  String get traktSecretHint => '新建的 Trakt 应用不需要 Client Secret。登录或自动续期失败时再填。';
+  String get traktSignInUnavailable => '无法启动本机登录监听。请改用设备码。';
 
   @override
   String get traktRequesting => '正在向 Trakt 申请验证码…';
@@ -771,6 +785,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get traktExpired => '验证码已过期。请重试。';
+
+  @override
+  String get traktBrowserTimeout => 'Trakt 长时间没有响应。请重试。';
 
   @override
   String get traktFailed => '无法向 Trakt 申请验证码。请检查 Client ID 和网络后重试。';
@@ -920,5 +937,5 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get traktNeedsClientId => '先在下面的“Trakt 应用”里填写 Client ID，才能登录。';
+  String get traktNeedsClientId => '此版本没有内置 Trakt Client ID，暂时无法登录。';
 }
