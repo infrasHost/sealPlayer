@@ -1,0 +1,145 @@
+// Live TV: the channels of the current server, each with the programme on air now.
+import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/emby/models/base_item.dart';
+import '../../core/l10n/app_localizations.dart';
+import '../../core/router/router.dart';
+import '../../core/servers/servers.dart';
+import '../../core/theme/tokens.dart';
+import '../../core/widgets/media.dart';
+
+/// Not cached: the programme on air changes all the time.
+final liveChannelsProvider = FutureProvider.autoDispose<List<BaseItem>>(
+  (ref) async => await ref.watch(embyProvider)?.getLiveChannels() ?? const [],
+);
+
+class LivePage extends ConsumerWidget {
+  const LivePage({super.key, required this.title});
+  final String title;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    return ScaffoldPage(
+      padding: EdgeInsets.zero,
+      header: SealHeader(title: title),
+      content: AsyncItems(
+        value: ref.watch(liveChannelsProvider),
+        onRetry: () => ref.invalidate(liveChannelsProvider),
+        builder: (channels) => channels.isEmpty
+            ? EmptyView(message: l10n.liveEmpty, icon: FluentIcons.t_v_monitor)
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final inner = constraints.maxWidth - pageInset * 2;
+                  final columns = ((inner + SealSpace.lg) / (208 + SealSpace.lg)).floor().clamp(2, 10);
+                  final width = (inner - SealSpace.lg * (columns - 1)) / columns;
+                  return GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(pageInset, 0, pageInset, pageInset),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: SealSpace.lg,
+                      mainAxisSpacing: SealSpace.lg,
+                      mainAxisExtent: MediaCard.heightFor(width, wide: true),
+                    ),
+                    itemCount: channels.length,
+                    itemBuilder: (context, index) => _ChannelTile(channel: channels[index]),
+                  );
+                },
+              ),
+      ),
+    );
+  }
+}
+
+/// How far the programme that runs from [start] to [end] has got, from 0 to 1.
+double programmeProgress(DateTime? start, DateTime? end, DateTime now) {
+  if (start == null || end == null || !end.isAfter(start)) return 0;
+  return (now.difference(start).inSeconds / end.difference(start).inSeconds).clamp(0, 1).toDouble();
+}
+
+class _ChannelTile extends ConsumerWidget {
+  const _ChannelTile({required this.channel});
+  final BaseItem channel;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final programme = channel.currentProgram;
+    final progress = programmeProgress(programme?.startDate, programme?.endDate, DateTime.now());
+    return HoverButton(
+      onPressed: () async {
+        await context.push(playPath(channel.id));
+        // What is on air has moved on while the user watched.
+        ref.invalidate(liveChannelsProvider);
+      },
+      builder: (context, states) => FocusBorder(
+        focused: states.isFocused,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(SealRadius.md),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(
+                      color: states.isHovered ? SealColors.surfaceHover : SealColors.surfaceHigh,
+                      child: Padding(
+                        // Channel logos are drawn to their edges; give them air.
+                        padding: const EdgeInsets.all(SealSpace.xl),
+                        child: EmbyImage(
+                          itemId: channel.id,
+                          tag: channel.primaryImageTag,
+                          width: 320,
+                          icon: FluentIcons.t_v_monitor,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                    if (progress > 0)
+                      Align(
+                        alignment: Alignment.bottomLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: progress,
+                          child: const ColoredBox(
+                            color: SealColors.accent,
+                            child: SizedBox(height: 3, width: double.infinity),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(
+              height: MediaCard.textHeight,
+              child: Padding(
+                padding: const EdgeInsets.only(top: SealSpace.sm, left: 2, right: 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      [?channel.channelNumber, channel.name].join('  '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                    if (programme != null)
+                      Text(
+                        programme.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: SealColors.textSecondary),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,361 @@
+// Panels that slide over the right edge of the player and change settings while the
+// picture stays visible: subtitle style and danmaku.
+import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/l10n/app_localizations.dart';
+import '../../core/storage/pref.dart';
+import '../../core/theme/tokens.dart';
+import '../../core/widgets/seal_slider.dart';
+import '../danmaku/dandanplay.dart';
+import '../danmaku/danmaku_overlay.dart';
+import '../playback_session.dart';
+import '../player_prefs.dart';
+
+class SidePanel extends StatelessWidget {
+  const SidePanel({super.key, required this.title, required this.onClose, required this.children});
+  final String title;
+  final VoidCallback onClose;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Container(
+      width: 340,
+      decoration: const BoxDecoration(
+        color: Color(0xF21C1C1C),
+        border: Border(left: BorderSide(color: SealColors.divider)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(SealSpace.lg, SealSpace.md, SealSpace.sm, SealSpace.sm),
+            child: Row(
+              children: [
+                Expanded(child: Text(title, style: FluentTheme.of(context).typography.bodyStrong)),
+                Tooltip(
+                  message: l10n.close,
+                  child: IconButton(icon: const Icon(FluentIcons.chrome_close, size: 12), onPressed: onClose),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(SealSpace.lg, 0, SealSpace.lg, SealSpace.xl),
+              children: children,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Turns the input method on while a text field inside has the focus.
+class ImeScope extends StatelessWidget {
+  const ImeScope({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Focus(canRequestFocus: false, skipTraversal: true, onFocusChange: setInputMethod, child: child);
+}
+
+/// A labelled slider bound to a numeric setting.
+class PrefSlider extends ConsumerWidget {
+  const PrefSlider({
+    super.key,
+    required this.label,
+    required this.pref,
+    required this.min,
+    required this.max,
+    this.divisions,
+    this.format,
+  });
+
+  final String label;
+  final Pref<double> pref;
+  final double min;
+  final double max;
+  final int? divisions;
+  final String Function(double value)? format;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final value = ref.watch(pref.provider).clamp(min, max);
+    final shown = format?.call(value) ?? value.toStringAsFixed(value == value.roundToDouble() ? 0 : 1);
+    return Padding(
+      padding: const EdgeInsets.only(top: SealSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(label)),
+              Text(
+                shown,
+                style: const TextStyle(color: SealColors.textSecondary, fontFeatures: [FontFeature.tabularFigures()]),
+              ),
+            ],
+          ),
+          SealSlider(
+            semanticLabel: '$label $shown',
+            min: min,
+            max: max,
+            divisions: divisions,
+            value: value,
+            onChanged: (v) => ref.read(pref.provider.notifier).set(v),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class PrefSwitch extends ConsumerWidget {
+  const PrefSwitch({super.key, required this.label, required this.pref});
+  final String label;
+  final Pref<bool> pref;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+    padding: const EdgeInsets.only(top: SealSpace.md),
+    child: Row(
+      children: [
+        Expanded(child: Text(label)),
+        ToggleSwitch(checked: ref.watch(pref.provider), onChanged: (v) => ref.read(pref.provider.notifier).set(v)),
+      ],
+    ),
+  );
+}
+
+/// A swatch that opens a colour picker. The setting holds ARGB.
+class PrefColor extends ConsumerStatefulWidget {
+  const PrefColor({super.key, required this.label, required this.pref});
+  final String label;
+  final Pref<int> pref;
+
+  @override
+  ConsumerState<PrefColor> createState() => _PrefColorState();
+}
+
+class _PrefColorState extends ConsumerState<PrefColor> {
+  final _flyout = FlyoutController();
+
+  @override
+  void dispose() {
+    _flyout.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Color(ref.watch(widget.pref.provider));
+    return Padding(
+      padding: const EdgeInsets.only(top: SealSpace.md),
+      child: Row(
+        children: [
+          Expanded(child: Text(widget.label)),
+          FlyoutTarget(
+            controller: _flyout,
+            child: Button(
+              onPressed: () => _flyout.showFlyout<void>(
+                placementMode: FlyoutPlacementMode.leftCenter,
+                builder: (context) => FlyoutContent(
+                  child: ColorPicker(
+                    color: color,
+                    isMoreButtonVisible: false,
+                    isColorChannelTextInputVisible: false,
+                    isAlphaTextInputVisible: false,
+                    onChanged: (c) => ref.read(widget.pref.provider.notifier).set(c.toARGB32()),
+                  ),
+                ),
+              ),
+              child: Container(
+                width: 44,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(SealRadius.sm),
+                  border: Border.all(color: SealColors.divider),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: SealSpace.xl),
+    child: Text(text, style: const TextStyle(color: SealColors.textSecondary, fontSize: 12)),
+  );
+}
+
+class SubtitleStylePanel extends ConsumerWidget {
+  const SubtitleStylePanel({super.key, required this.session, required this.onClose});
+  final PlaybackSession session;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    String seconds(double v) => '${v > 0 ? '+' : ''}${v.toStringAsFixed(1)} s';
+    return SidePanel(
+      title: l10n.subStyleTitle,
+      onClose: onClose,
+      children: [
+        Text(l10n.subStyleAssNote, style: const TextStyle(color: SealColors.textSecondary, fontSize: 12)),
+        Padding(
+          padding: const EdgeInsets.only(top: SealSpace.md),
+          child: Row(
+            children: [
+              Expanded(child: Text(l10n.subStyleDelay)),
+              IconButton(
+                icon: const Icon(FluentIcons.remove, size: 12),
+                onPressed: () => session.setSubDelay(session.subDelay - 0.1),
+              ),
+              SizedBox(
+                width: 64,
+                child: Text(
+                  seconds(session.subDelay),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(FluentIcons.add, size: 12),
+                onPressed: () => session.setSubDelay(session.subDelay + 0.1),
+              ),
+            ],
+          ),
+        ),
+        PrefSlider(label: l10n.subStyleFontSize, pref: prefSubFontSize, min: 20, max: 100, divisions: 80),
+        PrefSlider(label: l10n.subStyleScale, pref: prefSubScale, min: 0.5, max: 3, divisions: 25),
+        PrefSlider(label: l10n.subStylePosition, pref: prefSubPos, min: 0, max: 150, divisions: 150),
+        PrefSlider(label: l10n.subStyleSecondPosition, pref: prefSecondarySubPos, min: 0, max: 150, divisions: 150),
+        Padding(
+          padding: const EdgeInsets.only(top: SealSpace.md),
+          child: InfoLabel(
+            label: l10n.subStyleFont,
+            child: ImeScope(
+              child: TextFormBox(
+                initialValue: ref.read(prefSubFont.provider),
+                placeholder: l10n.subStyleFontHint,
+                onChanged: (v) => ref.read(prefSubFont.provider.notifier).set(v.trim()),
+              ),
+            ),
+          ),
+        ),
+        PrefSwitch(label: l10n.subStyleBold, pref: prefSubBold),
+        PrefColor(label: l10n.subStyleColor, pref: prefSubColor),
+        PrefSlider(label: l10n.subStyleBorder, pref: prefSubBorderSize, min: 0, max: 12, divisions: 24),
+        PrefColor(label: l10n.subStyleBorderColor, pref: prefSubBorderColor),
+        PrefSlider(label: l10n.subStyleShadow, pref: prefSubShadow, min: 0, max: 20, divisions: 40),
+        PrefColor(label: l10n.subStyleShadowColor, pref: prefSubShadowColor),
+        Padding(
+          padding: const EdgeInsets.only(top: SealSpace.lg),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Button(
+              onPressed: () {
+                for (final pref in subtitleStylePrefs) {
+                  ref.read(pref.provider.notifier).set(pref.fallback);
+                }
+              },
+              child: Text(l10n.subStyleReset),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class DanmakuPanel extends ConsumerWidget {
+  const DanmakuPanel({super.key, required this.loader, required this.onClose, required this.onMatch});
+  final DanmakuLoader loader;
+  final VoidCallback onClose;
+
+  /// Opens the search for another anime.
+  final VoidCallback onMatch;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final status = switch (loader.status) {
+      DanmakuStatus.off => l10n.danmakuOff,
+      DanmakuStatus.needsCredentials => l10n.danmakuNeedsCredentials,
+      DanmakuStatus.loading => l10n.danmakuLoading,
+      DanmakuStatus.loaded => l10n.danmakuLoaded(loader.matched ?? '', loader.comments.length),
+      DanmakuStatus.notFound => l10n.danmakuNotFound,
+      DanmakuStatus.failed => l10n.danmakuFailed,
+    };
+    String percent(double v) => '${(v * 100).round()}%';
+    return SidePanel(
+      title: l10n.danmaku,
+      onClose: onClose,
+      children: [
+        PrefSwitch(label: l10n.danmakuShow, pref: prefDanmakuOn),
+        const SizedBox(height: SealSpace.sm),
+        Text(status, style: const TextStyle(color: SealColors.textSecondary, fontSize: 12)),
+        if (loader.client != null && loader.status != DanmakuStatus.off)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: HyperlinkButton(onPressed: onMatch, child: Text(l10n.danmakuChangeMatch)),
+          ),
+        PrefSlider(
+          label: l10n.danmakuOpacity,
+          pref: prefDanmakuOpacity,
+          min: 0.1,
+          max: 1,
+          divisions: 18,
+          format: percent,
+        ),
+        PrefSlider(label: l10n.danmakuSize, pref: prefDanmakuScale, min: 0.5, max: 2.5, divisions: 20, format: percent),
+        PrefSlider(label: l10n.danmakuSpeed, pref: prefDanmakuSpeed, min: 0.3, max: 3, divisions: 27, format: percent),
+        PrefSlider(label: l10n.danmakuArea, pref: prefDanmakuArea, min: 0.25, max: 1, divisions: 3, format: percent),
+        PrefSlider(label: l10n.danmakuMax, pref: prefDanmakuMax, min: 10, max: 300, divisions: 29),
+        PrefSlider(
+          label: l10n.danmakuOffset,
+          pref: prefDanmakuOffset,
+          min: -30,
+          max: 30,
+          divisions: 120,
+          format: (v) => '${v > 0 ? '+' : ''}${v.toStringAsFixed(1)} s',
+        ),
+        PrefSwitch(label: l10n.subStyleBold, pref: prefDanmakuBold),
+        PrefSwitch(label: l10n.danmakuOutline, pref: prefDanmakuOutline),
+        _Heading(l10n.danmakuBlock),
+        PrefSwitch(label: l10n.danmakuBlockScroll, pref: prefDanmakuBlockScroll),
+        PrefSwitch(label: l10n.danmakuBlockTop, pref: prefDanmakuBlockTop),
+        PrefSwitch(label: l10n.danmakuBlockBottom, pref: prefDanmakuBlockBottom),
+        PrefSwitch(label: l10n.danmakuBlockColored, pref: prefDanmakuBlockColored),
+        Padding(
+          padding: const EdgeInsets.only(top: SealSpace.md),
+          child: InfoLabel(
+            label: l10n.danmakuKeywords,
+            child: ImeScope(
+              child: TextFormBox(
+                initialValue: ref.read(prefDanmakuKeywords.provider),
+                placeholder: l10n.danmakuKeywordsHint,
+                maxLines: 3,
+                onChanged: (v) => ref.read(prefDanmakuKeywords.provider.notifier).set(v),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

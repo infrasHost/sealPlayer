@@ -1,0 +1,29 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  release:
+    types: [published]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          # Keep in step with the local toolchain.
+          flutter-version: 3.44.4
+          cache: true
+      - run: tool/build.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'release'
+        with:
+          name: SealPlayer-windows-x64
+          if-no-files-found: error
+          path: |
+            build/dist/SealPlayer-*-windows-x64.zip
+            build/dist/SealPlayer-*-windows-x64-setup.exe
+            build/dist/SHA256SUMS.txt

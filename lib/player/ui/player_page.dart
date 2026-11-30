@@ -1,0 +1,405 @@
+// The player page: video shows through wherever this page paints nothing.
+import 'dart:async';
+
+import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/l10n/app_localizations.dart';
+import '../../core/log/app_log.dart';
+import '../../core/router/router.dart';
+import '../../core/servers/servers.dart';
+import '../../core/storage/app_storage.dart';
+import '../../core/theme/tokens.dart';
+import '../../core/widgets/media.dart' show ErrorView, BackButton, episodeCode;
+import '../../features/detail/detail_page.dart';
+import '../../features/home/home_page.dart';
+import '../../features/trakt/trakt.dart';
+import '../danmaku/dandanplay.dart';
+import '../danmaku/danmaku_overlay.dart';
+import '../danmaku/danmaku_stage.dart';
+import '../playback_logic.dart';
+import '../playback_session.dart';
+import '../player_prefs.dart';
+import 'player_controls.dart';
+import 'player_overlays.dart';
+import 'search_dialogs.dart';
+import 'side_panels.dart';
+
+const _hideAfter = Duration(seconds: 3);
+
+enum _Panel { subtitleStyle, danmaku }
+
+class PlayerPage extends ConsumerStatefulWidget {
+  const PlayerPage({super.key, required this.itemId, this.startTicks = 0});
+  final String itemId;
+  final int startTicks;
+
+  @override
+  ConsumerState<PlayerPage> createState() => _PlayerPageState();
+}
+
+class _PlayerPageState extends ConsumerState<PlayerPage> {
+  late final PlaybackSession _session;
+  late final ProviderContainer _container;
+  final _focus = FocusNode();
+  Timer? _hideTimer;
+  Timer? _toastTimer;
+  String? _toast;
+  bool _chrome = true;
+  int _openMenus = 0;
+  _Panel? _panel;
+
+  late final _danmaku = DanmakuLoader(ref.read(stateBoxProvider));
+  String? _danmakuItem;
+  List<DanmakuComment> _shown = const [];
+  Object? _shownFrom;
+
+  @override
+  void initState() {
+    super.initState();
+    _container = ProviderScope.containerOf(context, listen: false);
+    _session = PlaybackSession(
+      ref.read(embyProvider)!,
+      ref.read(stateBoxProvider),
+      options: ref.read(playerOptionsProvider),
+      userOptions: ref.read(userMpvConfProvider).options,
+      subtitleDir: subtitleFilesDir(ref.read(supportDirProvider)),
+      liveDirect: ref.read(prefLiveDirect.provider),
+      onWatched: (item) => ref.read(traktProvider.notifier).watched(item),
+    );
+    // After the assignment: opening notifies at once, and the listener reads `_session`.
+    _session
+      ..addListener(_changed)
+      ..open(widget.itemId, startTicks: widget.startTicks);
+    _danmaku.addListener(_changed);
+    final appId = ref.read(secretDandanplayAppId.provider), appSecret = ref.read(secretDandanplayAppSecret.provider);
+    if (appId.isNotEmpty && appSecret.isNotEmpty) {
+      _danmaku.client = DandanplayClient(appId: appId, appSecret: appSecret);
+    }
+    _wake();
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    _toastTimer?.cancel();
+    _focus.dispose();
+    _session.removeListener(_changed);
+    _danmaku.dispose();
+    final container = _container;
+    // The pages underneath show progress and "next up"; refresh them once the server has the stop report.
+    unawaited(_session.close().whenComplete(() {
+      container
+        ..invalidate(itemProvider)
+        ..invalidate(nextUpProvider)
+        ..invalidate(episodesProvider)
+        ..invalidate(resumeProvider);
+    }));
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    // A new item (first load, or the next episode) needs its own comments.
+    final item = _session.item;
+    if (item != null && item.id != _danmakuItem && !_session.live && ref.read(prefDanmakuOn.provider)) {
+      _danmakuItem = item.id;
+      unawaited(_danmaku.load(item));
+    }
+    setState(() {});
+  }
+
+  void _danmakuSwitched(bool on) {
+    _danmakuItem = null;
+    on ? _changed() : _danmaku.clear();
+  }
+
+  /// Text fields need the input method that playback turns off for the shortcuts' sake.
+  Future<T?> _dialog<T>(Widget dialog) async {
+    _openMenus++;
+    await setInputMethod(true);
+    if (!mounted) return null;
+    final result = await showDialog<T>(context: context, builder: (context) => dialog);
+    await setInputMethod(false);
+    _openMenus--;
+    if (mounted) {
+      _focus.requestFocus();
+      _wake();
+    }
+    return result;
+  }
+
+  Future<void> _searchSubtitles() async {
+    final item = _session.item;
+    if (item == null) return;
+    final path = await _dialog<String>(OnlineSubtitleDialog(item: item));
+    if (path != null) _session.setLocalSubtitle(path);
+  }
+
+  Future<void> _matchDanmaku() async {
+    final item = _session.item, client = _danmaku.client;
+    if (item == null || client == null) return;
+    final anime = await _dialog<DanmakuAnime>(
+      DanmakuMatchDialog(client: client, keyword: item.seriesName ?? item.name),
+    );
+    if (anime != null) await _danmaku.choose(anime);
+  }
+
+  void _switchRoute(int index) {
+    final server = ref.read(currentServerProvider);
+    if (server == null || index == server.route) return;
+    ref.read(serversProvider.notifier).put(server.copyWith(route: index));
+    _session.switchClient(ref.read(embyProvider)!);
+  }
+
+  void _togglePanel(_Panel panel) => setState(() => _panel = _panel == panel ? null : panel);
+
+  /// Shows the bars and restarts the timer that hides them.
+  void _wake() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(_hideAfter, () {
+      if (mounted && _openMenus == 0 && !_session.paused) setState(() => _chrome = false);
+    });
+    if (!_chrome) setState(() => _chrome = true);
+  }
+
+  void _say(String message) {
+    _toastTimer?.cancel();
+    setState(() => _toast = message);
+    _toastTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _toast = null);
+    });
+  }
+
+  void _leave() => context.canPop() ? context.pop() : context.go(AppDestination.home.path);
+
+  void _volume(int delta) {
+    _session.setVolume(_session.volume + delta);
+    _say(AppLocalizations.of(context).playerVolume(_session.volume));
+  }
+
+  void _speed(int step) {
+    final index = (speeds.indexOf(_session.speed) + step).clamp(0, speeds.length - 1);
+    _session.setSpeed(speeds[index]);
+    _say('${speeds[index]}×');
+  }
+
+  void _screenshot() {
+    final l10n = AppLocalizations.of(context);
+    final directory = ref.read(prefScreenshotDir.provider);
+    try {
+      final path = _session.screenshot(
+        directory: directory.isEmpty ? defaultScreenshotDir() : directory,
+        format: ref.read(prefScreenshotFormat.provider),
+        subtitles: ref.read(prefScreenshotSubtitles.provider),
+      );
+      _say(l10n.playerScreenshotSaved(path));
+    } on Object catch (error, stack) {
+      AppLog.error('screenshot failed', error, stack);
+      _say(l10n.playerScreenshotFailed);
+    }
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final ctrl = HardwareKeyboard.instance.isControlPressed;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.space) {
+      _session.togglePause();
+    } else if (key == LogicalKeyboardKey.arrowLeft) {
+      _session.seekBy(ctrl ? -30 : -5);
+    } else if (key == LogicalKeyboardKey.arrowRight) {
+      _session.seekBy(ctrl ? 30 : 5);
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      _volume(5);
+    } else if (key == LogicalKeyboardKey.arrowDown) {
+      _volume(-5);
+    } else if (key == LogicalKeyboardKey.keyF) {
+      _session.setFullscreen(!_session.fullscreen);
+    } else if (key == LogicalKeyboardKey.escape) {
+      _session.fullscreen ? _session.setFullscreen(false) : _leave();
+    } else if (key == LogicalKeyboardKey.keyM) {
+      _session.toggleMute();
+    } else if (key == LogicalKeyboardKey.keyS) {
+      _screenshot();
+    } else if (key == LogicalKeyboardKey.bracketLeft) {
+      _speed(-1);
+    } else if (key == LogicalKeyboardKey.bracketRight) {
+      _speed(1);
+    } else if (key == LogicalKeyboardKey.keyN) {
+      _session.playNext();
+    } else if (key == LogicalKeyboardKey.keyP) {
+      _session.playPrevious();
+    } else if (key == LogicalKeyboardKey.pageUp) {
+      _session.previousChapter();
+    } else if (key == LogicalKeyboardKey.pageDown) {
+      _session.nextChapter();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    _wake();
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final session = _session;
+    final failed = session.error != null;
+    final chrome = _chrome || session.paused || failed || session.finished;
+    final next = session.next;
+    final server = ref.watch(currentServerProvider);
+    final skippable = session.skippable;
+    ref.listen(subtitleStyleProvider, (_, style) => session.setProperties(style));
+    ref.listen(prefDanmakuOn.provider, (_, on) => _danmakuSwitched(on));
+    final filter = ref.watch(danmakuFilterProvider);
+    final source = (_danmaku.comments, filter);
+    if (source != _shownFrom) {
+      _shownFrom = source;
+      _shown = filterDanmaku(_danmaku.comments, filter);
+    }
+    return Focus(
+      focusNode: _focus,
+      autofocus: true,
+      // Only here to receive the shortcuts. As a semantics node it would swallow the
+      // controls below into one merged node.
+      includeSemantics: false,
+      onKeyEvent: _onKey,
+      child: Listener(
+        onPointerSignal: (signal) {
+          if (signal is PointerScrollEvent && _openMenus == 0 && _panel == null) {
+            _volume(signal.scrollDelta.dy < 0 ? 5 : -5);
+          }
+        },
+        child: MouseRegion(
+          cursor: chrome ? MouseCursor.defer : SystemMouseCursors.none,
+          onHover: (_) => _wake(),
+          child: ColoredBox(
+            // Opaque until there is a picture to show, and again when playback has failed.
+            color: failed || session.loading && session.retrying == 0 && session.position == 0
+                ? const Color(0xFF000000)
+                : const Color(0x00000000),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    _focus.requestFocus();
+                    session.togglePause();
+                  },
+                  onDoubleTap: () => session.setFullscreen(!session.fullscreen),
+                ),
+                if (!failed && _shown.isNotEmpty && ref.watch(prefDanmakuOn.provider))
+                  DanmakuOverlay(session: session, comments: _shown),
+                if (failed)
+                  ErrorView(error: session.error!, onRetry: session.retry)
+                else if (session.loading || session.buffering)
+                  IgnorePointer(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: SealSpace.md,
+                        children: [
+                          const ProgressRing(),
+                          if (session.retrying > 0)
+                            Pill(l10n.playerReconnecting(session.retrying, 5))
+                          else if (session.slow)
+                            Pill(l10n.playerSlow),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (_toast != null)
+                  Align(
+                    alignment: const Alignment(0, -0.7),
+                    child: IgnorePointer(child: Pill(_toast!)),
+                  ),
+                if (session.countdown != null && next != null)
+                  Positioned(
+                    // Clear of an open side panel.
+                    right: SealSpace.xl + (_panel == null ? 0 : 340),
+                    bottom: 120,
+                    child: NextCard(
+                      title: '${episodeCode(next)} ${next.name}'.trim(),
+                      seconds: session.countdown!,
+                      onPlay: session.playNext,
+                      onCancel: session.cancelCountdown,
+                    ),
+                  ),
+                if (skippable != null)
+                  Positioned(
+                    // Clear of an open side panel.
+                    right: SealSpace.xl + (_panel == null ? 0 : 340),
+                    bottom: 120,
+                    child: FilledButton(
+                      onPressed: session.skip,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: SealSpace.sm, vertical: SealSpace.xs),
+                        child: Text(skippable == SkipKind.intro ? l10n.playerSkipIntro : l10n.playerSkipCredits),
+                      ),
+                    ),
+                  ),
+                // Hidden bars take no clicks, so a click on the bare picture pauses.
+                IgnorePointer(
+                  ignoring: !chrome,
+                  child: AnimatedOpacity(
+                    opacity: chrome ? 1 : 0,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                    child: Column(
+                      children: [
+                        PlayerTopBar(session: session, onBack: _leave),
+                        const Spacer(),
+                        if (!failed)
+                          PlayerBottomBar(
+                            session: session,
+                            onScreenshot: _screenshot,
+                            onSubtitleSearch: _searchSubtitles,
+                            onSubtitleStyle: () => _togglePanel(_Panel.subtitleStyle),
+                            onDanmaku: () => _togglePanel(_Panel.danmaku),
+                            routes: [
+                              for (final route in server?.routes ?? const <ServerRoute>[])
+                                route.name.isEmpty ? Uri.parse(route.url).host : route.name,
+                            ],
+                            route: server?.route ?? 0,
+                            onRoute: _switchRoute,
+                            onMenu: (open) {
+                              _openMenus += open ? 1 : -1;
+                              if (!open) {
+                                _focus.requestFocus();
+                                _wake();
+                              }
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_panel != null && !failed)
+                  Positioned(
+                    top: 56,
+                    right: 0,
+                    bottom: 104,
+                    child: switch (_panel!) {
+                      _Panel.subtitleStyle => SubtitleStylePanel(session: session, onClose: () => _togglePanel(_panel!)),
+                      _Panel.danmaku => DanmakuPanel(
+                          loader: _danmaku,
+                          onClose: () => _togglePanel(_panel!),
+                          onMatch: _matchDanmaku,
+                        ),
+                    },
+                  ),
+                if (failed) Positioned(top: SealSpace.lg, left: SealSpace.lg, child: BackButton(onPressed: _leave)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

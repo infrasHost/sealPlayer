@@ -1,0 +1,1832 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_en.dart';
+import 'app_localizations_zh.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppLocalizations
+/// returned by `AppLocalizations.of(context)`.
+///
+/// Applications need to include `AppLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'l10n/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppLocalizations.localizationsDelegates,
+///   supportedLocales: AppLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
+abstract class AppLocalizations {
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppLocalizations of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
+  }
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('zh'),
+  ];
+
+  /// No description provided for @appTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Seal Player'**
+  String get appTitle;
+
+  /// No description provided for @navHome.
+  ///
+  /// In zh, this message translates to:
+  /// **'首页'**
+  String get navHome;
+
+  /// No description provided for @navLibrary.
+  ///
+  /// In zh, this message translates to:
+  /// **'媒体库'**
+  String get navLibrary;
+
+  /// No description provided for @navFavorites.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏'**
+  String get navFavorites;
+
+  /// No description provided for @navSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索'**
+  String get navSearch;
+
+  /// No description provided for @navServers.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器'**
+  String get navServers;
+
+  /// No description provided for @navSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置'**
+  String get navSettings;
+
+  /// No description provided for @navDebugPlayer.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放器调试'**
+  String get navDebugPlayer;
+
+  /// No description provided for @settingsLanguage.
+  ///
+  /// In zh, this message translates to:
+  /// **'语言'**
+  String get settingsLanguage;
+
+  /// No description provided for @settingsLanguageSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随系统'**
+  String get settingsLanguageSystem;
+
+  /// No description provided for @seeAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看全部'**
+  String get seeAll;
+
+  /// No description provided for @back.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回'**
+  String get back;
+
+  /// No description provided for @retry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试'**
+  String get retry;
+
+  /// No description provided for @cancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消'**
+  String get cancel;
+
+  /// No description provided for @switchRoute.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换线路'**
+  String get switchRoute;
+
+  /// No description provided for @errorUnauthorized.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录已失效。请在服务器页移除该服务器后重新登录。'**
+  String get errorUnauthorized;
+
+  /// No description provided for @errorUnreachable.
+  ///
+  /// In zh, this message translates to:
+  /// **'连不上服务器。请检查网络，或切换到另一条线路。'**
+  String get errorUnreachable;
+
+  /// No description provided for @errorCertificate.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器的证书不受信任。如果这是你自己的服务器（比如用了自签名证书），可以在“设置 › 网络”里开启“忽略 Emby 服务器的证书错误”。'**
+  String get errorCertificate;
+
+  /// No description provided for @errorServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器返回了错误（{code}）。请稍后重试。'**
+  String errorServer(int code);
+
+  /// No description provided for @emptyList.
+  ///
+  /// In zh, this message translates to:
+  /// **'这里还没有内容'**
+  String get emptyList;
+
+  /// No description provided for @sortName.
+  ///
+  /// In zh, this message translates to:
+  /// **'按名称'**
+  String get sortName;
+
+  /// No description provided for @sortDateAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'按加入时间'**
+  String get sortDateAdded;
+
+  /// No description provided for @sortReleaseDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'按上映时间'**
+  String get sortReleaseDate;
+
+  /// No description provided for @sortRating.
+  ///
+  /// In zh, this message translates to:
+  /// **'按评分'**
+  String get sortRating;
+
+  /// No description provided for @sortAscending.
+  ///
+  /// In zh, this message translates to:
+  /// **'升序，点击改为降序'**
+  String get sortAscending;
+
+  /// No description provided for @sortDescending.
+  ///
+  /// In zh, this message translates to:
+  /// **'降序，点击改为升序'**
+  String get sortDescending;
+
+  /// No description provided for @filterAllPlayStates.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get filterAllPlayStates;
+
+  /// No description provided for @filterUnplayed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未看'**
+  String get filterUnplayed;
+
+  /// No description provided for @filterPlayed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已看'**
+  String get filterPlayed;
+
+  /// No description provided for @filterAllGenres.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部类型'**
+  String get filterAllGenres;
+
+  /// No description provided for @filterAllYears.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部年份'**
+  String get filterAllYears;
+
+  /// No description provided for @continueWatching.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续观看'**
+  String get continueWatching;
+
+  /// No description provided for @latestIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新 · {library}'**
+  String latestIn(String library);
+
+  /// No description provided for @resume.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续播放'**
+  String get resume;
+
+  /// No description provided for @play.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放'**
+  String get play;
+
+  /// No description provided for @details.
+  ///
+  /// In zh, this message translates to:
+  /// **'详情'**
+  String get details;
+
+  /// No description provided for @kindMovies.
+  ///
+  /// In zh, this message translates to:
+  /// **'电影'**
+  String get kindMovies;
+
+  /// No description provided for @kindSeries.
+  ///
+  /// In zh, this message translates to:
+  /// **'剧集'**
+  String get kindSeries;
+
+  /// No description provided for @kindEpisodes.
+  ///
+  /// In zh, this message translates to:
+  /// **'单集'**
+  String get kindEpisodes;
+
+  /// No description provided for @kindCollections.
+  ///
+  /// In zh, this message translates to:
+  /// **'合集'**
+  String get kindCollections;
+
+  /// No description provided for @kindPeople.
+  ///
+  /// In zh, this message translates to:
+  /// **'演职员'**
+  String get kindPeople;
+
+  /// No description provided for @searchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索电影、剧集、演员'**
+  String get searchHint;
+
+  /// No description provided for @searchPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入片名或人名开始搜索'**
+  String get searchPrompt;
+
+  /// No description provided for @searchEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有找到“{term}”'**
+  String searchEmpty(String term);
+
+  /// No description provided for @favoritesEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有收藏。在详情页点心形按钮即可收藏。'**
+  String get favoritesEmpty;
+
+  /// No description provided for @loginSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录你的 Emby 服务器'**
+  String get loginSubtitle;
+
+  /// No description provided for @loginServerUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器地址'**
+  String get loginServerUrl;
+
+  /// No description provided for @loginUsername.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户名'**
+  String get loginUsername;
+
+  /// No description provided for @loginPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码'**
+  String get loginPassword;
+
+  /// No description provided for @loginAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录'**
+  String get loginAction;
+
+  /// No description provided for @loginFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录失败'**
+  String get loginFailed;
+
+  /// No description provided for @loginWrongCredentials.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户名或密码不对。'**
+  String get loginWrongCredentials;
+
+  /// No description provided for @loginCertificate.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器的证书不受信任。如果这是你自己的服务器（比如用了自签名证书），可以忽略证书错误后登录。'**
+  String get loginCertificate;
+
+  /// No description provided for @loginIgnoreCertificate.
+  ///
+  /// In zh, this message translates to:
+  /// **'忽略并登录'**
+  String get loginIgnoreCertificate;
+
+  /// No description provided for @serverAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加服务器'**
+  String get serverAdd;
+
+  /// No description provided for @serverRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除'**
+  String get serverRemove;
+
+  /// No description provided for @serverRemoveTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除“{name}”？'**
+  String serverRemoveTitle(String name);
+
+  /// No description provided for @serverRemoveBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'会删除本机保存的登录信息和线路。服务器上的观看记录不受影响。'**
+  String get serverRemoveBody;
+
+  /// No description provided for @serverCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前使用'**
+  String get serverCurrent;
+
+  /// No description provided for @serverUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换到此服务器'**
+  String get serverUse;
+
+  /// No description provided for @serverRoutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'线路'**
+  String get serverRoutes;
+
+  /// No description provided for @routeAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加线路'**
+  String get routeAdd;
+
+  /// No description provided for @routeRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除线路'**
+  String get routeRemove;
+
+  /// No description provided for @routeName.
+  ///
+  /// In zh, this message translates to:
+  /// **'线路名称'**
+  String get routeName;
+
+  /// No description provided for @routeNameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如：内网、反代'**
+  String get routeNameHint;
+
+  /// No description provided for @routeCheckFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'这条线路用不了'**
+  String get routeCheckFailed;
+
+  /// No description provided for @sectionMediaInfo.
+  ///
+  /// In zh, this message translates to:
+  /// **'媒体信息'**
+  String get sectionMediaInfo;
+
+  /// No description provided for @sectionCast.
+  ///
+  /// In zh, this message translates to:
+  /// **'演职员'**
+  String get sectionCast;
+
+  /// No description provided for @sectionSimilar.
+  ///
+  /// In zh, this message translates to:
+  /// **'相似影片'**
+  String get sectionSimilar;
+
+  /// No description provided for @favoriteAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏'**
+  String get favoriteAdd;
+
+  /// No description provided for @favoriteRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消收藏'**
+  String get favoriteRemove;
+
+  /// No description provided for @markPlayed.
+  ///
+  /// In zh, this message translates to:
+  /// **'标记为已看'**
+  String get markPlayed;
+
+  /// No description provided for @markUnplayed.
+  ///
+  /// In zh, this message translates to:
+  /// **'标记为未看'**
+  String get markUnplayed;
+
+  /// No description provided for @mediaFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件'**
+  String get mediaFile;
+
+  /// No description provided for @mediaVideo.
+  ///
+  /// In zh, this message translates to:
+  /// **'视频'**
+  String get mediaVideo;
+
+  /// No description provided for @mediaAudio.
+  ///
+  /// In zh, this message translates to:
+  /// **'音频'**
+  String get mediaAudio;
+
+  /// No description provided for @mediaSubtitles.
+  ///
+  /// In zh, this message translates to:
+  /// **'字幕'**
+  String get mediaSubtitles;
+
+  /// No description provided for @durationHm.
+  ///
+  /// In zh, this message translates to:
+  /// **'{hours} 小时 {minutes} 分钟'**
+  String durationHm(int hours, int minutes);
+
+  /// No description provided for @durationM.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分钟'**
+  String durationM(int minutes);
+
+  /// No description provided for @playFromStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'从头播放'**
+  String get playFromStart;
+
+  /// No description provided for @playerPause.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂停'**
+  String get playerPause;
+
+  /// No description provided for @playerPreviousEpisode.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一集'**
+  String get playerPreviousEpisode;
+
+  /// No description provided for @playerNextEpisode.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一集'**
+  String get playerNextEpisode;
+
+  /// No description provided for @playerMute.
+  ///
+  /// In zh, this message translates to:
+  /// **'静音'**
+  String get playerMute;
+
+  /// No description provided for @playerUnmute.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消静音'**
+  String get playerUnmute;
+
+  /// No description provided for @playerVolume.
+  ///
+  /// In zh, this message translates to:
+  /// **'音量 {value}'**
+  String playerVolume(int value);
+
+  /// No description provided for @playerSubtitleOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get playerSubtitleOff;
+
+  /// No description provided for @playerSecondSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'第二字幕'**
+  String get playerSecondSubtitle;
+
+  /// No description provided for @playerChapters.
+  ///
+  /// In zh, this message translates to:
+  /// **'章节'**
+  String get playerChapters;
+
+  /// No description provided for @playerVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'版本'**
+  String get playerVersion;
+
+  /// No description provided for @playerSpeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'倍速'**
+  String get playerSpeed;
+
+  /// No description provided for @playerSoftwareDecoding.
+  ///
+  /// In zh, this message translates to:
+  /// **'软件解码'**
+  String get playerSoftwareDecoding;
+
+  /// No description provided for @playerNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前 {decoder}'**
+  String playerNow(String decoder);
+
+  /// No description provided for @playerScreenshot.
+  ///
+  /// In zh, this message translates to:
+  /// **'截图'**
+  String get playerScreenshot;
+
+  /// No description provided for @playerScreenshotSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'截图已保存到 {path}'**
+  String playerScreenshotSaved(String path);
+
+  /// No description provided for @playerScreenshotFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'截图失败。请在设置里检查截图保存目录。'**
+  String get playerScreenshotFailed;
+
+  /// No description provided for @playerFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'全屏'**
+  String get playerFullscreen;
+
+  /// No description provided for @playerExitFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出全屏'**
+  String get playerExitFullscreen;
+
+  /// No description provided for @playerReconnecting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在重新连接（{attempt}/{total}）'**
+  String playerReconnecting(int attempt, int total);
+
+  /// No description provided for @playerSlow.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载较慢。可返回后在服务器页切换线路。'**
+  String get playerSlow;
+
+  /// No description provided for @playerNextIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{seconds} 秒后播放下一集'**
+  String playerNextIn(int seconds);
+
+  /// No description provided for @playerPlayNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即播放'**
+  String get playerPlayNow;
+
+  /// No description provided for @settingsScreenshots.
+  ///
+  /// In zh, this message translates to:
+  /// **'截图'**
+  String get settingsScreenshots;
+
+  /// No description provided for @settingsScreenshotDir.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存目录'**
+  String get settingsScreenshotDir;
+
+  /// No description provided for @settingsScreenshotFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'格式'**
+  String get settingsScreenshotFormat;
+
+  /// No description provided for @settingsScreenshotSubtitles.
+  ///
+  /// In zh, this message translates to:
+  /// **'截图包含字幕'**
+  String get settingsScreenshotSubtitles;
+
+  /// No description provided for @close.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get close;
+
+  /// No description provided for @playerSkipIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳过片头'**
+  String get playerSkipIntro;
+
+  /// No description provided for @playerSkipCredits.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳过片尾'**
+  String get playerSkipCredits;
+
+  /// No description provided for @playerRoute.
+  ///
+  /// In zh, this message translates to:
+  /// **'线路'**
+  String get playerRoute;
+
+  /// No description provided for @onlineSubTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线搜索字幕'**
+  String get onlineSubTitle;
+
+  /// No description provided for @onlineSubNeedsKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有填这个来源的密钥。请到 设置 > 字幕与弹幕 填写。'**
+  String get onlineSubNeedsKey;
+
+  /// No description provided for @onlineSubFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'请求失败。请检查网络和密钥后重试。'**
+  String get onlineSubFailed;
+
+  /// No description provided for @onlineSubNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有找到字幕。换个关键词试试。'**
+  String get onlineSubNone;
+
+  /// No description provided for @onlineSubEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个结果里没有可用的字幕文件。'**
+  String get onlineSubEmpty;
+
+  /// No description provided for @onlineSubArchive.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支持 {format} 压缩包。请选择其他结果。'**
+  String onlineSubArchive(String format);
+
+  /// No description provided for @onlineSubPickFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择要加载的字幕文件'**
+  String get onlineSubPickFile;
+
+  /// No description provided for @onlineSubDownloads.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载 {count} 次'**
+  String onlineSubDownloads(int count);
+
+  /// No description provided for @subStyleTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'字幕样式'**
+  String get subStyleTitle;
+
+  /// No description provided for @subStyleAssNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'这些样式只作用于纯文本字幕（如 SRT）。ASS 特效字幕保持原样。'**
+  String get subStyleAssNote;
+
+  /// No description provided for @subStyleDelay.
+  ///
+  /// In zh, this message translates to:
+  /// **'字幕延迟'**
+  String get subStyleDelay;
+
+  /// No description provided for @subStyleFontSize.
+  ///
+  /// In zh, this message translates to:
+  /// **'字号'**
+  String get subStyleFontSize;
+
+  /// No description provided for @subStyleScale.
+  ///
+  /// In zh, this message translates to:
+  /// **'缩放'**
+  String get subStyleScale;
+
+  /// No description provided for @subStylePosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'位置'**
+  String get subStylePosition;
+
+  /// No description provided for @subStyleSecondPosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'第二字幕位置'**
+  String get subStyleSecondPosition;
+
+  /// No description provided for @subStyleFont.
+  ///
+  /// In zh, this message translates to:
+  /// **'字体'**
+  String get subStyleFont;
+
+  /// No description provided for @subStyleFontHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'字体名称，留空用默认字体'**
+  String get subStyleFontHint;
+
+  /// No description provided for @subStyleBold.
+  ///
+  /// In zh, this message translates to:
+  /// **'粗体'**
+  String get subStyleBold;
+
+  /// No description provided for @subStyleColor.
+  ///
+  /// In zh, this message translates to:
+  /// **'文字颜色'**
+  String get subStyleColor;
+
+  /// No description provided for @subStyleBorder.
+  ///
+  /// In zh, this message translates to:
+  /// **'描边粗细'**
+  String get subStyleBorder;
+
+  /// No description provided for @subStyleBorderColor.
+  ///
+  /// In zh, this message translates to:
+  /// **'描边颜色'**
+  String get subStyleBorderColor;
+
+  /// No description provided for @subStyleShadow.
+  ///
+  /// In zh, this message translates to:
+  /// **'阴影'**
+  String get subStyleShadow;
+
+  /// No description provided for @subStyleShadowColor.
+  ///
+  /// In zh, this message translates to:
+  /// **'阴影颜色'**
+  String get subStyleShadowColor;
+
+  /// No description provided for @danmaku.
+  ///
+  /// In zh, this message translates to:
+  /// **'弹幕'**
+  String get danmaku;
+
+  /// No description provided for @danmakuShow.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示弹幕'**
+  String get danmakuShow;
+
+  /// No description provided for @danmakuOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'弹幕已关闭。'**
+  String get danmakuOff;
+
+  /// No description provided for @danmakuNeedsCredentials.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有填弹弹play 的 AppId 和 AppSecret。请到 设置 > 字幕与弹幕 填写。'**
+  String get danmakuNeedsCredentials;
+
+  /// No description provided for @danmakuLoading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在加载弹幕…'**
+  String get danmakuLoading;
+
+  /// No description provided for @danmakuLoaded.
+  ///
+  /// In zh, this message translates to:
+  /// **'{title} · {count} 条'**
+  String danmakuLoaded(String title, int count);
+
+  /// No description provided for @danmakuNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有找到匹配的番剧或集数。'**
+  String get danmakuNotFound;
+
+  /// No description provided for @danmakuFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载弹幕失败。请检查网络和密钥。'**
+  String get danmakuFailed;
+
+  /// No description provided for @danmakuChangeMatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'更换匹配的番剧'**
+  String get danmakuChangeMatch;
+
+  /// No description provided for @danmakuOpacity.
+  ///
+  /// In zh, this message translates to:
+  /// **'不透明度'**
+  String get danmakuOpacity;
+
+  /// No description provided for @danmakuSize.
+  ///
+  /// In zh, this message translates to:
+  /// **'字号'**
+  String get danmakuSize;
+
+  /// No description provided for @danmakuSpeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'滚动速度'**
+  String get danmakuSpeed;
+
+  /// No description provided for @danmakuArea.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示区域'**
+  String get danmakuArea;
+
+  /// No description provided for @danmakuMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'同屏数量上限'**
+  String get danmakuMax;
+
+  /// No description provided for @danmakuOffset.
+  ///
+  /// In zh, this message translates to:
+  /// **'时间偏移'**
+  String get danmakuOffset;
+
+  /// No description provided for @danmakuOutline.
+  ///
+  /// In zh, this message translates to:
+  /// **'描边'**
+  String get danmakuOutline;
+
+  /// No description provided for @danmakuBlock.
+  ///
+  /// In zh, this message translates to:
+  /// **'屏蔽'**
+  String get danmakuBlock;
+
+  /// No description provided for @danmakuBlockScroll.
+  ///
+  /// In zh, this message translates to:
+  /// **'滚动弹幕'**
+  String get danmakuBlockScroll;
+
+  /// No description provided for @danmakuBlockTop.
+  ///
+  /// In zh, this message translates to:
+  /// **'顶部弹幕'**
+  String get danmakuBlockTop;
+
+  /// No description provided for @danmakuBlockBottom.
+  ///
+  /// In zh, this message translates to:
+  /// **'底部弹幕'**
+  String get danmakuBlockBottom;
+
+  /// No description provided for @danmakuBlockColored.
+  ///
+  /// In zh, this message translates to:
+  /// **'彩色弹幕'**
+  String get danmakuBlockColored;
+
+  /// No description provided for @danmakuKeywords.
+  ///
+  /// In zh, this message translates to:
+  /// **'屏蔽关键词'**
+  String get danmakuKeywords;
+
+  /// No description provided for @danmakuKeywordsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用逗号或换行分隔'**
+  String get danmakuKeywordsHint;
+
+  /// No description provided for @settingsPlayback.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放'**
+  String get settingsPlayback;
+
+  /// No description provided for @settingsAudioDevice.
+  ///
+  /// In zh, this message translates to:
+  /// **'音频输出设备'**
+  String get settingsAudioDevice;
+
+  /// No description provided for @settingsAudioDeviceAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动'**
+  String get settingsAudioDeviceAuto;
+
+  /// No description provided for @settingsPassthrough.
+  ///
+  /// In zh, this message translates to:
+  /// **'音频直通'**
+  String get settingsPassthrough;
+
+  /// No description provided for @settingsPassthroughHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'把 AC3、E-AC3、DTS、DTS-HD、TrueHD 原样送给功放解码。没有功放或回音壁时不要开启。'**
+  String get settingsPassthroughHint;
+
+  /// No description provided for @settingsExclusive.
+  ///
+  /// In zh, this message translates to:
+  /// **'独占模式'**
+  String get settingsExclusive;
+
+  /// No description provided for @settingsExclusiveHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放时独占音频设备，其他程序没有声音。'**
+  String get settingsExclusiveHint;
+
+  /// No description provided for @settingsFonts.
+  ///
+  /// In zh, this message translates to:
+  /// **'字幕字体'**
+  String get settingsFonts;
+
+  /// No description provided for @settingsFontsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'把 .ttf、.otf、.ttc 字体文件放进这个文件夹，下次播放时生效。现有 {count} 个文件。'**
+  String settingsFontsHint(int count);
+
+  /// No description provided for @settingsOpenFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开文件夹'**
+  String get settingsOpenFolder;
+
+  /// No description provided for @settingsMpvConf.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义 mpv 选项'**
+  String get settingsMpvConf;
+
+  /// No description provided for @settingsMpvConfHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每行一个 名称=值，与 mpv.conf 写法相同。下次播放时生效。'**
+  String get settingsMpvConfHint;
+
+  /// No description provided for @settingsMpvConfIgnored.
+  ///
+  /// In zh, this message translates to:
+  /// **'以下选项由应用控制，已忽略：{names}'**
+  String settingsMpvConfIgnored(String names);
+
+  /// No description provided for @settingsOnlineSub.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线字幕'**
+  String get settingsOnlineSub;
+
+  /// No description provided for @settingsOpenSubtitlesKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'OpenSubtitles API Key'**
+  String get settingsOpenSubtitlesKey;
+
+  /// No description provided for @settingsAssrtToken.
+  ///
+  /// In zh, this message translates to:
+  /// **'ASSRT Token'**
+  String get settingsAssrtToken;
+
+  /// No description provided for @settingsDanmaku.
+  ///
+  /// In zh, this message translates to:
+  /// **'弹幕'**
+  String get settingsDanmaku;
+
+  /// No description provided for @settingsDandanAppId.
+  ///
+  /// In zh, this message translates to:
+  /// **'弹弹play AppId'**
+  String get settingsDandanAppId;
+
+  /// No description provided for @settingsDandanAppSecret.
+  ///
+  /// In zh, this message translates to:
+  /// **'弹弹play AppSecret'**
+  String get settingsDandanAppSecret;
+
+  /// No description provided for @settingsSecretsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'密钥经 Windows DPAPI 加密后单独存放，不写入设置文件。'**
+  String get settingsSecretsHint;
+
+  /// No description provided for @subStyleReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认样式'**
+  String get subStyleReset;
+
+  /// No description provided for @trayShow.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示主窗口'**
+  String get trayShow;
+
+  /// No description provided for @trayQuit.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出'**
+  String get trayQuit;
+
+  /// No description provided for @closeAskTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭窗口时要做什么？'**
+  String get closeAskTitle;
+
+  /// No description provided for @closeAskBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'最小化到托盘后，Seal Player 留在后台，点托盘图标可以回来。以后可以在 设置 > 常规 里更改。'**
+  String get closeAskBody;
+
+  /// No description provided for @closeToTray.
+  ///
+  /// In zh, this message translates to:
+  /// **'最小化到托盘'**
+  String get closeToTray;
+
+  /// No description provided for @closeExit.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出程序'**
+  String get closeExit;
+
+  /// No description provided for @closeActionAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次询问'**
+  String get closeActionAsk;
+
+  /// No description provided for @settingsCloseAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭窗口时'**
+  String get settingsCloseAction;
+
+  /// No description provided for @settingsCloseActionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'最小化到托盘时，正在播放的视频会先停止并保存进度。托盘图标只在选择“最小化到托盘”后显示。'**
+  String get settingsCloseActionHint;
+
+  /// No description provided for @liveNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'直播'**
+  String get liveNow;
+
+  /// No description provided for @livePreviousChannel.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一个频道'**
+  String get livePreviousChannel;
+
+  /// No description provided for @liveNextChannel.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一个频道'**
+  String get liveNextChannel;
+
+  /// No description provided for @liveChannels.
+  ///
+  /// In zh, this message translates to:
+  /// **'频道'**
+  String get liveChannels;
+
+  /// No description provided for @liveEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'这台服务器上没有直播频道。'**
+  String get liveEmpty;
+
+  /// No description provided for @settingsLive.
+  ///
+  /// In zh, this message translates to:
+  /// **'直播'**
+  String get settingsLive;
+
+  /// No description provided for @settingsLiveDirect.
+  ///
+  /// In zh, this message translates to:
+  /// **'直播使用直链'**
+  String get settingsLiveDirect;
+
+  /// No description provided for @settingsLiveDirectHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'频道有自己的直播地址（IPTV 源）时，播放器直接连接这个地址，不经过 Emby 服务器。频道放不出来时请关闭。'**
+  String get settingsLiveDirectHint;
+
+  /// No description provided for @settingsGeneral.
+  ///
+  /// In zh, this message translates to:
+  /// **'常规'**
+  String get settingsGeneral;
+
+  /// No description provided for @settingsSubtitlesDanmaku.
+  ///
+  /// In zh, this message translates to:
+  /// **'字幕与弹幕'**
+  String get settingsSubtitlesDanmaku;
+
+  /// No description provided for @settingsNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络'**
+  String get settingsNetwork;
+
+  /// No description provided for @settingsTrakt.
+  ///
+  /// In zh, this message translates to:
+  /// **'Trakt'**
+  String get settingsTrakt;
+
+  /// No description provided for @settingsBackup.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份与还原'**
+  String get settingsBackup;
+
+  /// No description provided for @settingsAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于'**
+  String get settingsAbout;
+
+  /// No description provided for @settingsAudio.
+  ///
+  /// In zh, this message translates to:
+  /// **'音频'**
+  String get settingsAudio;
+
+  /// No description provided for @settingsBrowse.
+  ///
+  /// In zh, this message translates to:
+  /// **'浏览…'**
+  String get settingsBrowse;
+
+  /// No description provided for @settingsProxy.
+  ///
+  /// In zh, this message translates to:
+  /// **'代理'**
+  String get settingsProxy;
+
+  /// No description provided for @proxyDirect.
+  ///
+  /// In zh, this message translates to:
+  /// **'不使用代理'**
+  String get proxyDirect;
+
+  /// No description provided for @proxySystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用系统代理'**
+  String get proxySystem;
+
+  /// No description provided for @proxyManual.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动设置'**
+  String get proxyManual;
+
+  /// No description provided for @proxySystemNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'Windows 里现在没有开启代理，应用会直接连接。'**
+  String get proxySystemNone;
+
+  /// No description provided for @proxySystemFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'Windows 当前的代理：{server}'**
+  String proxySystemFound(String server);
+
+  /// No description provided for @proxyAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'代理地址'**
+  String get proxyAddress;
+
+  /// No description provided for @proxyAddressInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'地址格式不对。请写成 主机:端口，例如 127.0.0.1:7890。'**
+  String get proxyAddressInvalid;
+
+  /// No description provided for @proxyEmby.
+  ///
+  /// In zh, this message translates to:
+  /// **'Emby 服务器走代理'**
+  String get proxyEmby;
+
+  /// No description provided for @proxyEmbyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'包括接口、图片和视频流。'**
+  String get proxyEmbyHint;
+
+  /// No description provided for @proxyOthers.
+  ///
+  /// In zh, this message translates to:
+  /// **'第三方服务走代理'**
+  String get proxyOthers;
+
+  /// No description provided for @proxyOthersHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'Trakt、OpenSubtitles、ASSRT、弹弹play 和 WebDAV。'**
+  String get proxyOthersHint;
+
+  /// No description provided for @proxyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只支持 HTTP 代理，不支持 SOCKS。改动对之后的请求和下一次播放生效。'**
+  String get proxyHint;
+
+  /// No description provided for @settingsCertificates.
+  ///
+  /// In zh, this message translates to:
+  /// **'证书'**
+  String get settingsCertificates;
+
+  /// No description provided for @certificatesIgnore.
+  ///
+  /// In zh, this message translates to:
+  /// **'忽略 Emby 服务器的证书错误'**
+  String get certificatesIgnore;
+
+  /// No description provided for @certificatesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只在服务器使用自签名证书时开启。'**
+  String get certificatesHint;
+
+  /// No description provided for @certificatesConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'忽略证书错误？'**
+  String get certificatesConfirmTitle;
+
+  /// No description provided for @certificatesConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启后，应用不再核实 Emby 服务器的身份。别人可以冒充你的服务器，截获你的登录信息。'**
+  String get certificatesConfirmBody;
+
+  /// No description provided for @certificatesConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'仍然开启'**
+  String get certificatesConfirm;
+
+  /// No description provided for @traktHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录后，每看完一部电影或一集，就把它记到你的 Trakt 观看历史。在详情页标记为已看时也会记录。'**
+  String get traktHint;
+
+  /// No description provided for @traktSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录 Trakt'**
+  String get traktSignIn;
+
+  /// No description provided for @traktSignOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出登录'**
+  String get traktSignOut;
+
+  /// No description provided for @traktSignedIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'已登录 Trakt'**
+  String get traktSignedIn;
+
+  /// No description provided for @traktSignedInAs.
+  ///
+  /// In zh, this message translates to:
+  /// **'已登录：{name}'**
+  String traktSignedInAs(String name);
+
+  /// No description provided for @traktPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 条观看记录等待同步'**
+  String traktPending(int count);
+
+  /// No description provided for @traktSyncNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即同步'**
+  String get traktSyncNow;
+
+  /// No description provided for @traktApp.
+  ///
+  /// In zh, this message translates to:
+  /// **'Trakt 应用'**
+  String get traktApp;
+
+  /// No description provided for @traktAppHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 trakt.tv/oauth/applications 新建一个应用，Redirect URI 填 urn:ietf:wg:oauth:2.0:oob，然后把它的 Client ID 填到这里。'**
+  String get traktAppHint;
+
+  /// No description provided for @traktClientSecret.
+  ///
+  /// In zh, this message translates to:
+  /// **'Client Secret（选填）'**
+  String get traktClientSecret;
+
+  /// No description provided for @traktSecretHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建的 Trakt 应用不需要 Client Secret。登录或自动续期失败时再填。'**
+  String get traktSecretHint;
+
+  /// No description provided for @traktRequesting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在向 Trakt 申请验证码…'**
+  String get traktRequesting;
+
+  /// No description provided for @traktSteps.
+  ///
+  /// In zh, this message translates to:
+  /// **'在浏览器打开下面的网址，登录 Trakt 后输入这个验证码：'**
+  String get traktSteps;
+
+  /// No description provided for @traktOpenPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开网页'**
+  String get traktOpenPage;
+
+  /// No description provided for @traktCopyCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制验证码'**
+  String get traktCopyCode;
+
+  /// No description provided for @traktWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待你在网页上确认…'**
+  String get traktWaiting;
+
+  /// No description provided for @traktDenied.
+  ///
+  /// In zh, this message translates to:
+  /// **'授权被拒绝，或这个验证码已失效。请重试。'**
+  String get traktDenied;
+
+  /// No description provided for @traktExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证码已过期。请重试。'**
+  String get traktExpired;
+
+  /// No description provided for @traktFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法向 Trakt 申请验证码。请检查 Client ID 和网络后重试。'**
+  String get traktFailed;
+
+  /// No description provided for @backupHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份包含服务器和登录信息、应用设置，以及各项服务的密钥。不包含观看记录，观看记录保存在 Emby 服务器上。'**
+  String get backupHint;
+
+  /// No description provided for @backupPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份密码（选填）'**
+  String get backupPassword;
+
+  /// No description provided for @backupPasswordHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'填了密码，备份文件会被加密；还原它时在这里填同一个密码。不填密码时，文件里的登录令牌和密钥没有加密，请妥善保管。'**
+  String get backupPasswordHint;
+
+  /// No description provided for @backupLocal.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地文件'**
+  String get backupLocal;
+
+  /// No description provided for @backupSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份到文件…'**
+  String get backupSave;
+
+  /// No description provided for @backupRestoreFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'从文件还原…'**
+  String get backupRestoreFile;
+
+  /// No description provided for @backupSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已备份到 {path}'**
+  String backupSaved(String path);
+
+  /// No description provided for @backupUploaded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已上传到 WebDAV。'**
+  String get backupUploaded;
+
+  /// No description provided for @webdavHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份保存为这个文件夹里的 {file}，每次上传覆盖上一次的备份。'**
+  String webdavHint(String file);
+
+  /// No description provided for @webdavUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件夹地址'**
+  String get webdavUrl;
+
+  /// No description provided for @webdavUser.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户名'**
+  String get webdavUser;
+
+  /// No description provided for @webdavPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码'**
+  String get webdavPassword;
+
+  /// No description provided for @webdavInsecure.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个地址没有加密（http）。WebDAV 密码和备份内容会以明文传输。建议改用 https，或者给备份设置密码。'**
+  String get webdavInsecure;
+
+  /// No description provided for @webdavUpload.
+  ///
+  /// In zh, this message translates to:
+  /// **'上传备份'**
+  String get webdavUpload;
+
+  /// No description provided for @webdavRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'从 WebDAV 还原'**
+  String get webdavRestore;
+
+  /// No description provided for @restoreConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'还原这个备份？'**
+  String get restoreConfirmTitle;
+
+  /// No description provided for @restoreConfirmTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份时间：{time}'**
+  String restoreConfirmTime(String time);
+
+  /// No description provided for @restoreConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'还原会覆盖现有的服务器、设置和密钥，然后回到首页。'**
+  String get restoreConfirmBody;
+
+  /// No description provided for @restoreAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'还原'**
+  String get restoreAction;
+
+  /// No description provided for @backupErrorPasswordNeeded.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个备份设了密码。请先填写备份密码，再还原一次。'**
+  String get backupErrorPasswordNeeded;
+
+  /// No description provided for @backupErrorWrongPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份密码不对。请重新填写后再试。'**
+  String get backupErrorWrongPassword;
+
+  /// No description provided for @backupErrorInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'这不是 Seal Player 的备份文件，或者文件已损坏。'**
+  String get backupErrorInvalid;
+
+  /// No description provided for @backupErrorNewer.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个备份来自更新版本的 Seal Player。请先升级应用再还原。'**
+  String get backupErrorNewer;
+
+  /// No description provided for @backupErrorFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读写这个文件。请换一个位置再试。'**
+  String get backupErrorFile;
+
+  /// No description provided for @backupErrorOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作失败。详细原因见日志（设置 > 关于）。'**
+  String get backupErrorOther;
+
+  /// No description provided for @webdavErrorAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'WebDAV 地址不对。请写成 https://主机/文件夹。'**
+  String get webdavErrorAddress;
+
+  /// No description provided for @webdavErrorAuth.
+  ///
+  /// In zh, this message translates to:
+  /// **'WebDAV 拒绝了访问。请检查用户名和密码。'**
+  String get webdavErrorAuth;
+
+  /// No description provided for @webdavErrorMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'WebDAV 上没有找到备份文件。请先上传一次备份，或检查文件夹地址。'**
+  String get webdavErrorMissing;
+
+  /// No description provided for @webdavErrorStatus.
+  ///
+  /// In zh, this message translates to:
+  /// **'WebDAV 返回了错误（{code}）。请检查文件夹地址。'**
+  String webdavErrorStatus(int code);
+
+  /// No description provided for @webdavErrorUnreachable.
+  ///
+  /// In zh, this message translates to:
+  /// **'连不上 WebDAV 服务器。请检查地址和网络。'**
+  String get webdavErrorUnreachable;
+
+  /// No description provided for @aboutVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'版本 {version}'**
+  String aboutVersion(String version);
+
+  /// No description provided for @aboutPlayer.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放核心：{version}'**
+  String aboutPlayer(String version);
+
+  /// No description provided for @settingsLogs.
+  ///
+  /// In zh, this message translates to:
+  /// **'日志'**
+  String get settingsLogs;
+
+  /// No description provided for @settingsLogsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'日志里的令牌和密码已打码。反馈问题时请附上最新的日志文件。'**
+  String get settingsLogsHint;
+
+  /// No description provided for @settingsCache.
+  ///
+  /// In zh, this message translates to:
+  /// **'缓存'**
+  String get settingsCache;
+
+  /// No description provided for @settingsCacheHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除缓存的图片和列表数据。登录信息和设置不受影响。'**
+  String get settingsCacheHint;
+
+  /// No description provided for @settingsClearCache.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除缓存'**
+  String get settingsClearCache;
+
+  /// No description provided for @settingsCacheCleared.
+  ///
+  /// In zh, this message translates to:
+  /// **'缓存已清除。'**
+  String get settingsCacheCleared;
+
+  /// No description provided for @settingsLicenses.
+  ///
+  /// In zh, this message translates to:
+  /// **'许可证'**
+  String get settingsLicenses;
+
+  /// No description provided for @settingsLicensesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'Seal Player 是以 GNU GPLv3 发布的自由软件（GPL-3.0-only，不含“或更高版本”）。使用小米 MiSans 字体、mpv、FFmpeg 和 Vulkan Loader；许可全文与源码地址见许可列表。'**
+  String get settingsLicensesHint;
+
+  /// No description provided for @settingsViewLicenses.
+  ///
+  /// In zh, this message translates to:
+  /// **'许可证与源码'**
+  String get settingsViewLicenses;
+
+  /// No description provided for @settingsLicensesFlutter.
+  ///
+  /// In zh, this message translates to:
+  /// **'Flutter 与依赖包的许可证（{count}）'**
+  String settingsLicensesFlutter(int count);
+
+  /// No description provided for @traktNeedsClientId.
+  ///
+  /// In zh, this message translates to:
+  /// **'先在下面的“Trakt 应用”里填写 Client ID，才能登录。'**
+  String get traktNeedsClientId;
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    return SynchronousFuture<AppLocalizations>(lookupAppLocalizations(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['en', 'zh'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'en':
+      return AppLocalizationsEn();
+    case 'zh':
+      return AppLocalizationsZh();
+  }
+
+  throw FlutterError(
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
+}

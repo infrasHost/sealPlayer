@@ -1,0 +1,46 @@
+Seal Player
+Copyright (C) 2026 infrasHost
+
+Seal Player is free software under version 3 of the GNU General Public License
+and not under any later version (GPL-3.0-only). You may redistribute and/or
+modify it under those terms.
+
+Seal Player is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+The full license text is in GPL-3.0.txt in this folder and in the LICENSE file
+at the top of the package.
+
+Corresponding source code
+-------------------------
+The project page is https://github.com/infrasHost/sealPlayer
+
+The source of the exact version you are running is published there when the
+version is released, under a tag that matches the version shown in
+Settings > About. Until that release is published, the source of a build made
+from a working copy is that working copy only.
+
+Third-party components
+----------------------
+Seal Player links the following components at run time or bundles their fonts.
+Each keeps its own license; nothing here narrows those terms.
+
+- mpv and libmpv                     GPLv2+ (see mpv.txt and mpv-GPLv2.txt)
+  https://github.com/mpv-player/mpv
+- FFmpeg, built with --enable-gpl and --enable-version3, hence GPLv3
+  (see FFmpeg-GPLv3.txt)              https://ffmpeg.org
+  The libmpv build in this package comes from
+  https://github.com/shinchiro/mpv-winbuild-cmake
+- Vulkan Loader and runtime       Apache License 2.0 and MIT
+  (see Vulkan-Loader-LICENSE.txt and the runtime's own
+  VulkanRT-License.txt)             https://www.vulkan.org
+- MiSans fonts, (C) Xiaomi Inc.       MiSans Font Intellectual Property
+  License Agreement, see MiSans-License.txt and the signed PDF original
+  MiSans-License.pdf.                 https://hyperos.mi.com/font
+  Seal Player uses MiSans fonts. The font files are unmodified.
+- Flutter, Dart and the Dart/Flutter packages listed in NOTICES, which Flutter
+  generates from their license headers at build time.
+
+The Microsoft Visual C++ runtime DLLs in this package are redistributable
+runtime files published by Microsoft.

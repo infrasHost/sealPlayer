@@ -1,0 +1,475 @@
+{
+  "@@locale": "zh",
+  "appTitle": "Seal Player",
+  "navHome": "首页",
+  "navLibrary": "媒体库",
+  "navFavorites": "收藏",
+  "navSearch": "搜索",
+  "navServers": "服务器",
+  "navSettings": "设置",
+  "navDebugPlayer": "播放器调试",
+  "settingsLanguage": "语言",
+  "settingsLanguageSystem": "跟随系统",
+  "seeAll": "查看全部",
+  "back": "返回",
+  "retry": "重试",
+  "cancel": "取消",
+  "switchRoute": "切换线路",
+  "errorUnauthorized": "登录已失效。请在服务器页移除该服务器后重新登录。",
+  "errorUnreachable": "连不上服务器。请检查网络，或切换到另一条线路。",
+  "errorCertificate": "服务器的证书不受信任。如果这是你自己的服务器（比如用了自签名证书），可以在“设置 › 网络”里开启“忽略 Emby 服务器的证书错误”。",
+  "errorServer": "服务器返回了错误（{code}）。请稍后重试。",
+  "@errorServer": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "emptyList": "这里还没有内容",
+  "sortName": "按名称",
+  "sortDateAdded": "按加入时间",
+  "sortReleaseDate": "按上映时间",
+  "sortRating": "按评分",
+  "sortAscending": "升序，点击改为降序",
+  "sortDescending": "降序，点击改为升序",
+  "filterAllPlayStates": "全部",
+  "filterUnplayed": "未看",
+  "filterPlayed": "已看",
+  "filterAllGenres": "全部类型",
+  "filterAllYears": "全部年份",
+  "continueWatching": "继续观看",
+  "latestIn": "最新 · {library}",
+  "@latestIn": {
+    "placeholders": {
+      "library": {
+        "type": "String"
+      }
+    }
+  },
+  "resume": "继续播放",
+  "play": "播放",
+  "details": "详情",
+  "kindMovies": "电影",
+  "kindSeries": "剧集",
+  "kindEpisodes": "单集",
+  "kindCollections": "合集",
+  "kindPeople": "演职员",
+  "searchHint": "搜索电影、剧集、演员",
+  "searchPrompt": "输入片名或人名开始搜索",
+  "searchEmpty": "没有找到“{term}”",
+  "@searchEmpty": {
+    "placeholders": {
+      "term": {
+        "type": "String"
+      }
+    }
+  },
+  "favoritesEmpty": "还没有收藏。在详情页点心形按钮即可收藏。",
+  "loginSubtitle": "登录你的 Emby 服务器",
+  "loginServerUrl": "服务器地址",
+  "loginUsername": "用户名",
+  "loginPassword": "密码",
+  "loginAction": "登录",
+  "loginFailed": "登录失败",
+  "loginWrongCredentials": "用户名或密码不对。",
+  "loginCertificate": "服务器的证书不受信任。如果这是你自己的服务器（比如用了自签名证书），可以忽略证书错误后登录。",
+  "loginIgnoreCertificate": "忽略并登录",
+  "serverAdd": "添加服务器",
+  "serverRemove": "移除",
+  "serverRemoveTitle": "移除“{name}”？",
+  "@serverRemoveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRemoveBody": "会删除本机保存的登录信息和线路。服务器上的观看记录不受影响。",
+  "serverCurrent": "当前使用",
+  "serverUse": "切换到此服务器",
+  "serverRoutes": "线路",
+  "routeAdd": "添加线路",
+  "routeRemove": "删除线路",
+  "routeName": "线路名称",
+  "routeNameHint": "例如：内网、反代",
+  "routeCheckFailed": "这条线路用不了",
+  "sectionMediaInfo": "媒体信息",
+  "sectionCast": "演职员",
+  "sectionSimilar": "相似影片",
+  "favoriteAdd": "收藏",
+  "favoriteRemove": "取消收藏",
+  "markPlayed": "标记为已看",
+  "markUnplayed": "标记为未看",
+  "mediaFile": "文件",
+  "mediaVideo": "视频",
+  "mediaAudio": "音频",
+  "mediaSubtitles": "字幕",
+  "durationHm": "{hours} 小时 {minutes} 分钟",
+  "@durationHm": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "durationM": "{minutes} 分钟",
+  "@durationM": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "playFromStart": "从头播放",
+  "playerPause": "暂停",
+  "playerPreviousEpisode": "上一集",
+  "playerNextEpisode": "下一集",
+  "playerMute": "静音",
+  "playerUnmute": "取消静音",
+  "playerVolume": "音量 {value}",
+  "@playerVolume": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "playerSubtitleOff": "关闭",
+  "playerSecondSubtitle": "第二字幕",
+  "playerChapters": "章节",
+  "playerVersion": "版本",
+  "playerSpeed": "倍速",
+  "playerSoftwareDecoding": "软件解码",
+  "playerNow": "当前 {decoder}",
+  "@playerNow": {
+    "placeholders": {
+      "decoder": {
+        "type": "String"
+      }
+    }
+  },
+  "playerScreenshot": "截图",
+  "playerScreenshotSaved": "截图已保存到 {path}",
+  "@playerScreenshotSaved": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "playerScreenshotFailed": "截图失败。请在设置里检查截图保存目录。",
+  "playerFullscreen": "全屏",
+  "playerExitFullscreen": "退出全屏",
+  "playerReconnecting": "正在重新连接（{attempt}/{total}）",
+  "@playerReconnecting": {
+    "placeholders": {
+      "attempt": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "playerSlow": "加载较慢。可返回后在服务器页切换线路。",
+  "playerNextIn": "{seconds} 秒后播放下一集",
+  "@playerNextIn": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "playerPlayNow": "立即播放",
+  "settingsScreenshots": "截图",
+  "settingsScreenshotDir": "保存目录",
+  "settingsScreenshotFormat": "格式",
+  "settingsScreenshotSubtitles": "截图包含字幕",
+  "close": "关闭",
+  "playerSkipIntro": "跳过片头",
+  "playerSkipCredits": "跳过片尾",
+  "playerRoute": "线路",
+  "onlineSubTitle": "在线搜索字幕",
+  "onlineSubNeedsKey": "还没有填这个来源的密钥。请到 设置 > 字幕与弹幕 填写。",
+  "onlineSubFailed": "请求失败。请检查网络和密钥后重试。",
+  "onlineSubNone": "没有找到字幕。换个关键词试试。",
+  "onlineSubEmpty": "这个结果里没有可用的字幕文件。",
+  "onlineSubArchive": "不支持 {format} 压缩包。请选择其他结果。",
+  "@onlineSubArchive": {
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "onlineSubPickFile": "选择要加载的字幕文件",
+  "onlineSubDownloads": "下载 {count} 次",
+  "@onlineSubDownloads": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "subStyleTitle": "字幕样式",
+  "subStyleAssNote": "这些样式只作用于纯文本字幕（如 SRT）。ASS 特效字幕保持原样。",
+  "subStyleDelay": "字幕延迟",
+  "subStyleFontSize": "字号",
+  "subStyleScale": "缩放",
+  "subStylePosition": "位置",
+  "subStyleSecondPosition": "第二字幕位置",
+  "subStyleFont": "字体",
+  "subStyleFontHint": "字体名称，留空用默认字体",
+  "subStyleBold": "粗体",
+  "subStyleColor": "文字颜色",
+  "subStyleBorder": "描边粗细",
+  "subStyleBorderColor": "描边颜色",
+  "subStyleShadow": "阴影",
+  "subStyleShadowColor": "阴影颜色",
+  "danmaku": "弹幕",
+  "danmakuShow": "显示弹幕",
+  "danmakuOff": "弹幕已关闭。",
+  "danmakuNeedsCredentials": "还没有填弹弹play 的 AppId 和 AppSecret。请到 设置 > 字幕与弹幕 填写。",
+  "danmakuLoading": "正在加载弹幕…",
+  "danmakuLoaded": "{title} · {count} 条",
+  "@danmakuLoaded": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "danmakuNotFound": "没有找到匹配的番剧或集数。",
+  "danmakuFailed": "加载弹幕失败。请检查网络和密钥。",
+  "danmakuChangeMatch": "更换匹配的番剧",
+  "danmakuOpacity": "不透明度",
+  "danmakuSize": "字号",
+  "danmakuSpeed": "滚动速度",
+  "danmakuArea": "显示区域",
+  "danmakuMax": "同屏数量上限",
+  "danmakuOffset": "时间偏移",
+  "danmakuOutline": "描边",
+  "danmakuBlock": "屏蔽",
+  "danmakuBlockScroll": "滚动弹幕",
+  "danmakuBlockTop": "顶部弹幕",
+  "danmakuBlockBottom": "底部弹幕",
+  "danmakuBlockColored": "彩色弹幕",
+  "danmakuKeywords": "屏蔽关键词",
+  "danmakuKeywordsHint": "用逗号或换行分隔",
+  "settingsPlayback": "播放",
+  "settingsAudioDevice": "音频输出设备",
+  "settingsAudioDeviceAuto": "自动",
+  "settingsPassthrough": "音频直通",
+  "settingsPassthroughHint": "把 AC3、E-AC3、DTS、DTS-HD、TrueHD 原样送给功放解码。没有功放或回音壁时不要开启。",
+  "settingsExclusive": "独占模式",
+  "settingsExclusiveHint": "播放时独占音频设备，其他程序没有声音。",
+  "settingsFonts": "字幕字体",
+  "settingsFontsHint": "把 .ttf、.otf、.ttc 字体文件放进这个文件夹，下次播放时生效。现有 {count} 个文件。",
+  "@settingsFontsHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsOpenFolder": "打开文件夹",
+  "settingsMpvConf": "自定义 mpv 选项",
+  "settingsMpvConfHint": "每行一个 名称=值，与 mpv.conf 写法相同。下次播放时生效。",
+  "settingsMpvConfIgnored": "以下选项由应用控制，已忽略：{names}",
+  "@settingsMpvConfIgnored": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsOnlineSub": "在线字幕",
+  "settingsOpenSubtitlesKey": "OpenSubtitles API Key",
+  "settingsAssrtToken": "ASSRT Token",
+  "settingsDanmaku": "弹幕",
+  "settingsDandanAppId": "弹弹play AppId",
+  "settingsDandanAppSecret": "弹弹play AppSecret",
+  "settingsSecretsHint": "密钥经 Windows DPAPI 加密后单独存放，不写入设置文件。",
+  "subStyleReset": "恢复默认样式",
+  "trayShow": "显示主窗口",
+  "trayQuit": "退出",
+  "closeAskTitle": "关闭窗口时要做什么？",
+  "closeAskBody": "最小化到托盘后，Seal Player 留在后台，点托盘图标可以回来。以后可以在 设置 > 常规 里更改。",
+  "closeToTray": "最小化到托盘",
+  "closeExit": "退出程序",
+  "closeActionAsk": "每次询问",
+  "settingsCloseAction": "关闭窗口时",
+  "settingsCloseActionHint": "最小化到托盘时，正在播放的视频会先停止并保存进度。托盘图标只在选择“最小化到托盘”后显示。",
+  "liveNow": "直播",
+  "livePreviousChannel": "上一个频道",
+  "liveNextChannel": "下一个频道",
+  "liveChannels": "频道",
+  "liveEmpty": "这台服务器上没有直播频道。",
+  "settingsLive": "直播",
+  "settingsLiveDirect": "直播使用直链",
+  "settingsLiveDirectHint": "频道有自己的直播地址（IPTV 源）时，播放器直接连接这个地址，不经过 Emby 服务器。频道放不出来时请关闭。",
+  "settingsGeneral": "常规",
+  "settingsSubtitlesDanmaku": "字幕与弹幕",
+  "settingsNetwork": "网络",
+  "settingsTrakt": "Trakt",
+  "settingsBackup": "备份与还原",
+  "settingsAbout": "关于",
+  "settingsAudio": "音频",
+  "settingsBrowse": "浏览…",
+  "settingsProxy": "代理",
+  "proxyDirect": "不使用代理",
+  "proxySystem": "使用系统代理",
+  "proxyManual": "手动设置",
+  "proxySystemNone": "Windows 里现在没有开启代理，应用会直接连接。",
+  "proxySystemFound": "Windows 当前的代理：{server}",
+  "@proxySystemFound": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "proxyAddress": "代理地址",
+  "proxyAddressInvalid": "地址格式不对。请写成 主机:端口，例如 127.0.0.1:7890。",
+  "proxyEmby": "Emby 服务器走代理",
+  "proxyEmbyHint": "包括接口、图片和视频流。",
+  "proxyOthers": "第三方服务走代理",
+  "proxyOthersHint": "Trakt、OpenSubtitles、ASSRT、弹弹play 和 WebDAV。",
+  "proxyHint": "只支持 HTTP 代理，不支持 SOCKS。改动对之后的请求和下一次播放生效。",
+  "settingsCertificates": "证书",
+  "certificatesIgnore": "忽略 Emby 服务器的证书错误",
+  "certificatesHint": "只在服务器使用自签名证书时开启。",
+  "certificatesConfirmTitle": "忽略证书错误？",
+  "certificatesConfirmBody": "开启后，应用不再核实 Emby 服务器的身份。别人可以冒充你的服务器，截获你的登录信息。",
+  "certificatesConfirm": "仍然开启",
+  "traktHint": "登录后，每看完一部电影或一集，就把它记到你的 Trakt 观看历史。在详情页标记为已看时也会记录。",
+  "traktSignIn": "登录 Trakt",
+  "traktSignOut": "退出登录",
+  "traktSignedIn": "已登录 Trakt",
+  "traktSignedInAs": "已登录：{name}",
+  "@traktSignedInAs": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "traktPending": "{count} 条观看记录等待同步",
+  "@traktPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "traktSyncNow": "立即同步",
+  "traktApp": "Trakt 应用",
+  "traktAppHint": "在 trakt.tv/oauth/applications 新建一个应用，Redirect URI 填 urn:ietf:wg:oauth:2.0:oob，然后把它的 Client ID 填到这里。",
+  "traktClientSecret": "Client Secret（选填）",
+  "traktSecretHint": "新建的 Trakt 应用不需要 Client Secret。登录或自动续期失败时再填。",
+  "traktRequesting": "正在向 Trakt 申请验证码…",
+  "traktSteps": "在浏览器打开下面的网址，登录 Trakt 后输入这个验证码：",
+  "traktOpenPage": "打开网页",
+  "traktCopyCode": "复制验证码",
+  "traktWaiting": "等待你在网页上确认…",
+  "traktDenied": "授权被拒绝，或这个验证码已失效。请重试。",
+  "traktExpired": "验证码已过期。请重试。",
+  "traktFailed": "无法向 Trakt 申请验证码。请检查 Client ID 和网络后重试。",
+  "backupHint": "备份包含服务器和登录信息、应用设置，以及各项服务的密钥。不包含观看记录，观看记录保存在 Emby 服务器上。",
+  "backupPassword": "备份密码（选填）",
+  "backupPasswordHint": "填了密码，备份文件会被加密；还原它时在这里填同一个密码。不填密码时，文件里的登录令牌和密钥没有加密，请妥善保管。",
+  "backupLocal": "本地文件",
+  "backupSave": "备份到文件…",
+  "backupRestoreFile": "从文件还原…",
+  "backupSaved": "已备份到 {path}",
+  "@backupSaved": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "backupUploaded": "已上传到 WebDAV。",
+  "webdavHint": "备份保存为这个文件夹里的 {file}，每次上传覆盖上一次的备份。",
+  "@webdavHint": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "webdavUrl": "文件夹地址",
+  "webdavUser": "用户名",
+  "webdavPassword": "密码",
+  "webdavInsecure": "这个地址没有加密（http）。WebDAV 密码和备份内容会以明文传输。建议改用 https，或者给备份设置密码。",
+  "webdavUpload": "上传备份",
+  "webdavRestore": "从 WebDAV 还原",
+  "restoreConfirmTitle": "还原这个备份？",
+  "restoreConfirmTime": "备份时间：{time}",
+  "@restoreConfirmTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "restoreConfirmBody": "还原会覆盖现有的服务器、设置和密钥，然后回到首页。",
+  "restoreAction": "还原",
+  "backupErrorPasswordNeeded": "这个备份设了密码。请先填写备份密码，再还原一次。",
+  "backupErrorWrongPassword": "备份密码不对。请重新填写后再试。",
+  "backupErrorInvalid": "这不是 Seal Player 的备份文件，或者文件已损坏。",
+  "backupErrorNewer": "这个备份来自更新版本的 Seal Player。请先升级应用再还原。",
+  "backupErrorFile": "无法读写这个文件。请换一个位置再试。",
+  "backupErrorOther": "操作失败。详细原因见日志（设置 > 关于）。",
+  "webdavErrorAddress": "WebDAV 地址不对。请写成 https://主机/文件夹。",
+  "webdavErrorAuth": "WebDAV 拒绝了访问。请检查用户名和密码。",
+  "webdavErrorMissing": "WebDAV 上没有找到备份文件。请先上传一次备份，或检查文件夹地址。",
+  "webdavErrorStatus": "WebDAV 返回了错误（{code}）。请检查文件夹地址。",
+  "@webdavErrorStatus": {
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "webdavErrorUnreachable": "连不上 WebDAV 服务器。请检查地址和网络。",
+  "aboutVersion": "版本 {version}",
+  "@aboutVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutPlayer": "播放核心：{version}",
+  "@aboutPlayer": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsLogs": "日志",
+  "settingsLogsHint": "日志里的令牌和密码已打码。反馈问题时请附上最新的日志文件。",
+  "settingsCache": "缓存",
+  "settingsCacheHint": "删除缓存的图片和列表数据。登录信息和设置不受影响。",
+  "settingsClearCache": "清除缓存",
+  "settingsCacheCleared": "缓存已清除。",
+  "settingsLicenses": "许可证",
+  "settingsLicensesHint": "Seal Player 是以 GNU GPLv3 发布的自由软件（GPL-3.0-only，不含“或更高版本”）。使用小米 MiSans 字体、mpv、FFmpeg 和 Vulkan Loader；许可全文与源码地址见许可列表。",
+  "settingsViewLicenses": "许可证与源码",
+  "settingsLicensesFlutter": "Flutter 与依赖包的许可证（{count}）",
+  "@settingsLicensesFlutter": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "traktNeedsClientId": "先在下面的“Trakt 应用”里填写 Client ID，才能登录。"
+}

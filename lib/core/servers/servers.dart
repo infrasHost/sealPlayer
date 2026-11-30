@@ -1,0 +1,196 @@
+// Saved Emby servers, their routes, and the client for the current one.
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../emby/emby_auth.dart';
+import '../emby/emby_client.dart';
+import '../storage/app_storage.dart';
+import '../storage/pref.dart';
+
+const appVersion = '2.0.0';
+
+/// One base URL of a server (LAN address, reverse proxy, relay...).
+class ServerRoute {
+  const ServerRoute({required this.name, required this.url});
+  final String name;
+  final String url;
+
+  Map<String, Object?> toJson() => {'name': name, 'url': url};
+  factory ServerRoute.fromJson(Map<String, dynamic> json) =>
+      ServerRoute(name: json['name'] as String? ?? '', url: json['url'] as String? ?? '');
+}
+
+/// A signed-in account on one Emby server. The access token lives in secure storage.
+class Server {
+  const Server({
+    required this.id,
+    required this.name,
+    required this.username,
+    required this.userId,
+    required this.routes,
+    this.route = 0,
+  });
+
+  final String id;
+  final String name;
+  final String username;
+  final String userId;
+
+  /// Never empty. The user picks one; it stays in use until they pick another.
+  final List<ServerRoute> routes;
+  final int route;
+
+  String get url => routes[route.clamp(0, routes.length - 1)].url;
+
+  Server copyWith({String? name, List<ServerRoute>? routes, int? route}) => Server(
+        id: id,
+        name: name ?? this.name,
+        username: username,
+        userId: userId,
+        routes: routes ?? this.routes,
+        route: route ?? this.route,
+      );
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'name': name,
+        'username': username,
+        'userId': userId,
+        'routes': [for (final r in routes) r.toJson()],
+        'route': route,
+      };
+
+  factory Server.fromJson(Map<String, dynamic> json) => Server(
+        id: json['id'] as String,
+        name: json['name'] as String? ?? '',
+        username: json['username'] as String? ?? '',
+        userId: json['userId'] as String? ?? '',
+        routes: [
+          for (final r in json['routes'] as List<dynamic>) ServerRoute.fromJson(r as Map<String, dynamic>),
+        ],
+        route: json['route'] as int? ?? 0,
+      );
+}
+
+/// Stable id of this machine, sent to Emby as DeviceId. Overridden in `main`.
+final deviceIdProvider = Provider<String>((ref) => throw UnimplementedError());
+
+/// Tokens read from secure storage at startup, keyed by server id. Overridden in `main`.
+final initialTokensProvider = Provider<Map<String, String>>((ref) => const {});
+
+String _tokenKey(String serverId) => 'token.$serverId';
+
+/// Picks the tokens out of everything in secure storage; used once at startup.
+Map<String, String> tokensFrom(Map<String, String> secureEntries) => {
+      for (final entry in secureEntries.entries)
+        if (entry.key.startsWith('token.')) entry.key.substring(6): entry.value,
+    };
+
+final tokensProvider = NotifierProvider<TokensNotifier, Map<String, String>>(TokensNotifier.new);
+
+class TokensNotifier extends Notifier<Map<String, String>> {
+  @override
+  Map<String, String> build() => ref.watch(initialTokensProvider);
+
+  Future<void> put(String serverId, String token) async {
+    state = {...state, serverId: token};
+    await ref.read(secureStorageProvider).write(key: _tokenKey(serverId), value: token);
+  }
+
+  Future<void> remove(String serverId) async {
+    state = {...state}..remove(serverId);
+    await ref.read(secureStorageProvider).delete(key: _tokenKey(serverId));
+  }
+}
+
+final serversProvider = NotifierProvider<ServersNotifier, List<Server>>(ServersNotifier.new);
+
+class ServersNotifier extends Notifier<List<Server>> {
+  @override
+  List<Server> build() {
+    final raw = ref.watch(stateBoxProvider).get('servers');
+    if (raw is! String) return const [];
+    return [
+      for (final s in jsonDecode(raw) as List<dynamic>) Server.fromJson(s as Map<String, dynamic>),
+    ];
+  }
+
+  void _save(List<Server> servers) {
+    state = servers;
+    ref.read(stateBoxProvider).put('servers', jsonEncode([for (final s in servers) s.toJson()]));
+  }
+
+  /// Adds [server], or replaces the one with the same id.
+  void put(Server server) => _save([
+        for (final s in state)
+          if (s.id != server.id) s,
+        server,
+      ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())));
+
+  Future<void> remove(String id) async {
+    _save([
+      for (final s in state)
+        if (s.id != id) s,
+    ]);
+    await ref.read(tokensProvider.notifier).remove(id);
+  }
+
+  /// Signs in and saves the server. Signing in again to the same server and user
+  /// replaces the saved entry but keeps its extra routes.
+  Future<Server> login(String url, String username, String password) async {
+    final client = EmbyClient(serverUrl: url, credentials: ref.read(_blankCredentialsProvider));
+    final auth = await client.authenticateByName(username, password);
+    final info = await client.getPublicSystemInfo();
+    final serverId = auth.serverId ?? info['Id'] as String? ?? client.serverUrl;
+    final id = '$serverId:${auth.user.id}';
+    final existing = state.where((s) => s.id == id).firstOrNull;
+    final routes = [
+      ...?existing?.routes.where((r) => r.url != client.serverUrl),
+      ServerRoute(name: '', url: client.serverUrl),
+    ];
+    final server = Server(
+      id: id,
+      name: info['ServerName'] as String? ?? Uri.parse(client.serverUrl).host,
+      username: auth.user.name,
+      userId: auth.user.id,
+      routes: routes,
+      route: routes.length - 1,
+    );
+    await ref.read(tokensProvider.notifier).put(id, auth.accessToken);
+    put(server);
+    ref.read(prefCurrentServer.provider.notifier).set(id);
+    return server;
+  }
+}
+
+final _blankCredentialsProvider = Provider(
+  (ref) => EmbyCredentials(deviceId: ref.watch(deviceIdProvider), version: appVersion),
+);
+
+final prefCurrentServer = Pref<String>('currentServer', '');
+
+/// The server every page browses. Null only before the first sign-in.
+final currentServerProvider = Provider<Server?>((ref) {
+  final servers = ref.watch(serversProvider);
+  final id = ref.watch(prefCurrentServer.provider);
+  return servers.where((s) => s.id == id).firstOrNull ?? servers.firstOrNull;
+});
+
+/// Client for the current server on its selected route.
+final embyProvider = Provider<EmbyClient?>((ref) {
+  final server = ref.watch(currentServerProvider);
+  if (server == null) return null;
+  final token = ref.watch(tokensProvider.select((tokens) => tokens[server.id])) ?? '';
+  return EmbyClient(
+    serverUrl: server.url,
+    credentials: ref.watch(_blankCredentialsProvider).copyWith(userId: server.userId, token: token),
+  );
+});
+
+/// Fallback device id for platforms where the hardware id cannot be read.
+String randomDeviceId() {
+  final random = Random.secure();
+  return [for (var i = 0; i < 16; i++) random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+}

@@ -1,0 +1,84 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:sealplayer2/app.dart';
+import 'package:sealplayer2/core/log/app_log.dart';
+import 'package:sealplayer2/core/servers/servers.dart';
+import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/storage/pref.dart';
+import 'package:sealplayer2/player/player_prefs.dart';
+
+import 'support/fake_emby.dart';
+
+void main() {
+  late Box<Object?> box;
+
+  // In memory: file writes started inside testWidgets' fake clock never complete.
+  setUp(() async => box = await Hive.openBox<Object?>('state', bytes: Uint8List(0)));
+  tearDown(Hive.close);
+
+  ProviderContainer container() {
+    final c = ProviderContainer(overrides: [stateBoxProvider.overrideWithValue(box)]);
+    addTearDown(c.dispose);
+    return c;
+  }
+
+  test('Pref falls back, persists, and ignores a stored value of the wrong type', () {
+    final pref = Pref<int>('volume', 100);
+    expect(container().read(pref.provider), 100);
+
+    container().read(pref.provider.notifier).set(40);
+    expect(box.get('volume'), 40);
+    expect(container().read(pref.provider), 40);
+
+    box.put('volume', 'loud');
+    expect(container().read(pref.provider), 100);
+  });
+
+  test('redactSecrets removes tokens and shortens identifiers', () {
+    const line = 'GET /Videos/1/stream?api_key=abc123&DeviceId=0123456789 '
+        'X-Emby-Token: zzz authorization: Bearer aaa.bbb password=hunter2';
+    final out = AppLog.redactSecrets(line);
+    for (final secret in ['abc123', 'zzz', 'aaa.bbb', 'hunter2', '0123456789']) {
+      expect(out, isNot(contains(secret)));
+    }
+    expect(out, contains('DeviceId=0123...'));
+    expect(out, contains('/Videos/1/stream'));
+  });
+
+  testWidgets('shell navigates to settings and switches language', (tester) async {
+    box.put(
+      'servers',
+      '[{"id":"s","name":"Home","username":"me","userId":"user-1","routes":[{"name":"","url":"http://example.test"}]}]',
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        stateBoxProvider.overrideWithValue(box),
+        cacheBoxProvider.overrideWithValue(await Hive.openBox<Object?>('cache', bytes: Uint8List(0))),
+        deviceIdProvider.overrideWithValue('test-device'),
+        supportDirProvider.overrideWithValue(Directory.systemTemp.path),
+        // The real one loads libmpv, which tests do not have.
+        audioDevicesProvider.overrideWith((ref) async => const []),
+        embyProvider.overrideWithValue(stubClient(StubHttpAdapter((_) => emptyItems()))),
+      ],
+      child: const SealApp(),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(FluentIcons.settings));
+    await tester.pumpAndSettle();
+    expect(find.byType(ComboBox<String>), findsWidgets);
+
+    await tester.tap(find.byType(ComboBox<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English').last);
+    await tester.pumpAndSettle();
+
+    expect(box.get('locale'), 'en');
+    expect(find.text('Settings'), findsWidgets);
+  });
+}

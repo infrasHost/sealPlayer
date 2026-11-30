@@ -1,0 +1,454 @@
+// One playback: owns the player, loads items, picks tracks, recovers from failures,
+// reports to Emby and moves on to the next episode. The page only renders this and calls it.
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:hive_ce/hive.dart';
+
+import '../core/emby/emby_client.dart';
+import '../core/emby/models/base_item.dart';
+import '../core/emby/models/device_profile.dart';
+import '../core/emby/models/enums.dart';
+import '../core/emby/models/media_source_info.dart';
+import '../core/emby/models/media_stream.dart';
+import '../core/emby/models/playback_info.dart';
+import '../core/emby/ticks.dart';
+import '../core/log/app_log.dart';
+import '../core/net/proxy.dart';
+import 'mpv/mpv_player.dart';
+import 'playback_logic.dart';
+import 'playback_reporter.dart';
+
+part 'session_controls.dart';
+
+const _host = MethodChannel('sealplayer/video_host');
+const nextEpisodeCountdown = 10;
+
+/// Playback turns the input method off so letter keys reach the shortcuts. Turn it back on
+/// while a text field is in use.
+Future<void> setInputMethod(bool enabled) => _host.invokeMethod<void>('setInputMethod', enabled);
+
+class PlaybackSession extends ChangeNotifier {
+  PlaybackSession(
+    this._client,
+    this._state, {
+    this.options = const {},
+    this.userOptions = const {},
+    this.subtitleDir = '',
+    this.liveDirect = false,
+    this.onWatched,
+  }) {
+    active = this;
+  }
+
+  /// The session on screen, so that quitting the app can stop it and save the position first.
+  static PlaybackSession? active;
+  Future<void>? _closing;
+
+  /// Replaced when the user switches routes during playback.
+  EmbyClient _client;
+
+  /// mpv options from the app's settings, on top of [mpvOptions].
+  final Map<String, String> options;
+
+  /// Options the user typed in Settings. One that mpv rejects is logged and skipped.
+  final Map<String, String> userOptions;
+
+  /// Where downloaded subtitles are kept, one folder per item.
+  final String subtitleDir;
+
+  /// Live TV: play the channel's own address instead of the server's stream when it has one.
+  final bool liveDirect;
+
+  /// Called when an item has been watched to its end, or left at the credits.
+  final void Function(BaseItem item)? onWatched;
+
+  /// Remembers the version picked per item and the volume.
+  final Box<Object?> _state;
+
+  MpvPlayer? _player;
+  StreamSubscription<MpvEvent>? _events;
+  PlaybackReporter? _reporter;
+  Timer? _retryTimer;
+  Timer? _slowTimer;
+  Timer? _countdownTimer;
+  String? _url;
+  bool _disposed = false;
+  bool _fileLoaded = false;
+  int _retries = 0;
+  double _retryFrom = 0;
+  double _notifiedPosition = 0;
+
+  /// Bumped on every [open], so a slow answer for an earlier item is dropped.
+  int _generation = 0;
+
+  /// mpv track ids of subtitles added to the current file, by Emby stream index or file path.
+  final _addedSids = <Object, String>{};
+
+  BaseItem? item;
+  List<MediaSourceInfo> sources = const [];
+  MediaSourceInfo? source;
+
+  /// Every episode of the series in order, or every channel for live TV; empty for a movie.
+  List<BaseItem> episodes = const [];
+
+  /// A live channel: no seeking, no speed, and its end is a failure to recover from.
+  bool get live => item?.type == 'TvChannel';
+
+  double position = 0;
+  double duration = 0;
+  double buffered = 0;
+  bool paused = false;
+  bool buffering = false;
+  bool muted = false;
+  double speed = 1;
+  bool softwareDecoding = false;
+  String hwdecCurrent = '';
+  bool fullscreen = false;
+
+  /// Emby stream indexes; null means off (or the file's own default for audio).
+  int? audioIndex;
+  int? subtitleIndex;
+  int? secondaryIndex;
+
+  /// Path of the downloaded subtitle in use instead of [subtitleIndex].
+  String? localSubtitle;
+
+  /// Seconds the subtitles are shifted by; starts at 0 for every item.
+  double subDelay = 0;
+
+  /// True until the first frame of the current item.
+  bool loading = true;
+
+  /// The load or a buffering pause has run for 15 seconds.
+  bool slow = false;
+
+  /// Number of the automatic reload in progress, 0 when none.
+  int retrying = 0;
+
+  /// Set when playback gave up; the page offers retry and route switching.
+  Object? error;
+
+  /// The item played to its end.
+  bool finished = false;
+
+  /// Seconds until the next episode starts by itself; null when not counting.
+  int? countdown;
+
+  int get volume => (_state.get('volume') as int?) ?? 100;
+
+  List<double> get chapterStarts => [
+        for (final chapter in item?.chapters ?? const <ChapterInfo>[]) ticksToSeconds(chapter.startPositionTicks),
+      ];
+
+  /// The intro or credits the position is inside, when the server marked them.
+  SkipKind? get skippable => item == null || finished || !_fileLoaded
+      ? null
+      : skipAt(skipSegments(item!.chapters), position, duration);
+
+  void _changed() => notifyListeners();
+
+  BaseItem? get next => item == null ? null : nextEpisode(episodes, item!);
+  BaseItem? get previous => item == null ? null : previousEpisode(episodes, item!);
+
+  /// Loads [itemId] and starts playing at [startTicks].
+  Future<void> open(String itemId, {int startTicks = 0, String? sourceId}) async {
+    final generation = ++_generation;
+    _cancelTimers();
+    unawaited(_reporter?.stopped());
+    _reporter = null;
+    _fileLoaded = false;
+    loading = true;
+    slow = false;
+    finished = false;
+    countdown = null;
+    error = null;
+    retrying = 0;
+    _retries = 0;
+    position = ticksToSeconds(startTicks);
+    _retryFrom = position;
+    duration = 0;
+    buffered = 0;
+    notifyListeners();
+    try {
+      final loaded = await _client.getItem(itemId);
+      final live = loaded.type == 'TvChannel';
+      final info = await _client.getPlaybackInfo(
+        itemId,
+        PlaybackInfoRequest(
+          userId: _client.credentials.userId,
+          deviceProfile: DeviceProfile.libmpvDefault(),
+          // Live TV is the one place the server may convert the stream.
+          enableTranscoding: live,
+        ),
+      );
+      if (_disposed || generation != _generation) return;
+      if (info.mediaSources.isEmpty) throw EmbyApiException('no playable version');
+      item = loaded;
+      sources = info.mediaSources;
+      final chosen = chooseSource(sources, sourceId ?? _state.get('version.$itemId') as String?);
+      source = chosen;
+      audioIndex = chosen.defaultAudioStreamIndex;
+      final subtitle = chosen.defaultSubtitleStreamIndex;
+      subtitleIndex = subtitle == null || subtitle < 0 ? null : subtitle;
+      secondaryIndex = null;
+      localSubtitle = null;
+      subDelay = 0;
+      duration = ticksToSeconds(chosen.runTimeTicks ?? loaded.runTimeTicks ?? 0);
+      var method = PlayMethod.directPlay;
+      if (live) {
+        final stream = _client.liveStream(itemId, chosen, direct: liveDirect, playSessionId: info.playSessionId);
+        _url = stream.url;
+        method = stream.method;
+        position = 0;
+        _retryFrom = 0;
+      } else {
+        // Always the original file: this app never transcodes.
+        _url = _client.buildStreamUrl(itemId, chosen, forceStatic: true, playSessionId: info.playSessionId);
+      }
+      _reporter = PlaybackReporter(
+        _client,
+        itemId: itemId,
+        mediaSourceId: chosen.id,
+        playSessionId: info.playSessionId ?? '',
+        playMethod: method,
+        runTimeTicks: chosen.runTimeTicks ?? loaded.runTimeTicks,
+        liveStreamId: live ? chosen.liveStreamId : null,
+        read: () => (
+          position: position,
+          paused: paused,
+          muted: muted,
+          volume: volume,
+          speed: speed,
+          audioIndex: audioIndex,
+          subtitleIndex: subtitleIndex,
+        ),
+      );
+      if ((live || loaded.seriesId != null) && !episodes.any((e) => e.id == itemId)) {
+        unawaited(_loadEpisodes(live ? null : loaded.seriesId, generation));
+      }
+      await _ensurePlayer();
+      if (_disposed || generation != _generation) return;
+      _load();
+    } on Object catch (e, stack) {
+      if (_disposed || generation != _generation) return;
+      AppLog.error('could not start playback', e, stack);
+      loading = false;
+      error = e;
+      notifyListeners();
+    }
+  }
+
+  /// The episodes of [seriesId], or the channel list when it is null.
+  Future<void> _loadEpisodes(String? seriesId, int generation) async {
+    try {
+      final loaded = seriesId == null ? await _client.getLiveChannels() : (await _client.getEpisodes(seriesId)).items;
+      if (_disposed || generation != _generation) return;
+      episodes = loaded;
+      notifyListeners();
+    } on Object catch (e) {
+      // Playback goes on without next and previous.
+      AppLog.error('could not load the episode list', e);
+    }
+  }
+
+  Future<void> _ensurePlayer() async {
+    if (_player != null) return;
+    final hwnd = await _host.invokeMethod<int>('create');
+    if (_disposed) {
+      await _host.invokeMethod<void>('destroy');
+      return;
+    }
+    final player = MpvPlayer({...mpvOptions(hwnd!), ...options}, lenient: userOptions);
+    if (player.rejected.isNotEmpty) AppLog.info('mpv rejected user options: ${player.rejected.join(', ')}');
+    _player = player;
+    _events = player.events.listen(_onEvent);
+    for (final name in const [
+      'time-pos',
+      'duration',
+      'pause',
+      'paused-for-cache',
+      'eof-reached',
+      'demuxer-cache-time',
+      'hwdec-current',
+    ]) {
+      player.observe(name);
+    }
+    player.setProperty('volume', '$volume');
+  }
+
+  /// (Re)loads the current URL at [position].
+  void _load() {
+    final player = _player;
+    if (player == null || _url == null) return;
+    _fileLoaded = false;
+    _addedSids.clear();
+    player.setProperty('sub-delay', '$subDelay');
+    player.setProperty('http-proxy', mpvProxy(_url!));
+    player.setProperty('tls-verify', mpvTlsVerify(_url!));
+    player.setProperty('start', position > 0 && !live ? '+$position' : 'none');
+    player.setProperty('pause', 'no');
+    player.command(['loadfile', _url!]);
+    _armSlowTimer();
+  }
+
+  void _armSlowTimer() {
+    _slowTimer?.cancel();
+    _slowTimer = Timer(const Duration(seconds: 15), () {
+      slow = true;
+      notifyListeners();
+    });
+  }
+
+  void _clearSlow() {
+    _slowTimer?.cancel();
+    slow = false;
+  }
+
+  void _onEvent(MpvEvent event) {
+    if (_disposed) return;
+    switch (event) {
+      case MpvFileLoaded():
+        _fileLoaded = true;
+        loading = false;
+        retrying = 0;
+        _clearSlow();
+        _applyTracks();
+        unawaited(_reporter?.tick());
+        notifyListeners();
+      case MpvEndFile(:final reason):
+        if (reason == 4) _fail();
+      case MpvPropertyChange(:final name, :final value):
+        _onProperty(name, value);
+    }
+  }
+
+  void _onProperty(String name, String? value) {
+    switch (name) {
+      case 'time-pos':
+        // Null while idle between loads: keep the last position for reloads and reports.
+        final seconds = double.tryParse(value ?? '');
+        if (seconds == null || !_fileLoaded) return;
+        position = seconds;
+        if (_retries > 0 && seconds > _retryFrom + 5) _retries = 0;
+        unawaited(_reporter?.tick());
+        // The seek bar does not need every frame.
+        if ((seconds - _notifiedPosition).abs() < 0.25) return;
+        _notifiedPosition = seconds;
+      case 'duration':
+        final seconds = double.tryParse(value ?? '');
+        if (seconds == null || seconds <= 0) return;
+        duration = seconds;
+      case 'pause':
+        paused = value == 'yes';
+      case 'paused-for-cache':
+        buffering = value == 'yes';
+        buffering ? _armSlowTimer() : _clearSlow();
+      case 'demuxer-cache-time':
+        buffered = double.tryParse(value ?? '') ?? buffered;
+        return;
+      case 'hwdec-current':
+        hwdecCurrent = value ?? '';
+      case 'eof-reached':
+        if (value != 'yes' || !_fileLoaded) return;
+        live || endedEarly(position: position, duration: duration) ? _fail() : _finish();
+        return;
+      default:
+        return;
+    }
+    notifyListeners();
+  }
+
+  /// Reloads where playback stopped, up to [maxRetries] times in a row, then gives up.
+  void _fail() {
+    if (_retryTimer?.isActive ?? false) return;
+    _fileLoaded = false;
+    _clearSlow();
+    if (_retries >= maxRetries) {
+      loading = false;
+      retrying = 0;
+      error = EmbyApiException('playback stopped and could not be resumed');
+      unawaited(_reporter?.stopped(failed: true));
+      notifyListeners();
+      return;
+    }
+    _retries++;
+    _retryFrom = position;
+    retrying = _retries;
+    loading = true;
+    AppLog.info('playback interrupted at ${position.toStringAsFixed(1)}s, reload $_retries of $maxRetries');
+    _retryTimer = Timer(retryDelay(_retries), _load);
+    notifyListeners();
+  }
+
+  void _finish() {
+    if (finished) return;
+    finished = true;
+    position = duration;
+    unawaited(_reporter?.stopped());
+    onWatched?.call(item!);
+    if (next != null) {
+      countdown = nextEpisodeCountdown;
+      _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        countdown = countdown! - 1;
+        if (countdown! <= 0) {
+          playNext();
+        } else {
+          notifyListeners();
+        }
+      });
+    }
+    notifyListeners();
+  }
+
+  void cancelCountdown() {
+    _countdownTimer?.cancel();
+    countdown = null;
+    notifyListeners();
+  }
+
+  void playNext() {
+    final episode = next;
+    if (episode != null) unawaited(open(episode.id, startTicks: episode.userData?.playbackPositionTicks ?? 0));
+  }
+
+  void playPrevious() {
+    final episode = previous;
+    if (episode != null) unawaited(open(episode.id));
+  }
+
+  /// Starts over after [error], from where playback stopped.
+  void retry() {
+    final current = item;
+    if (current == null) return;
+    unawaited(open(current.id, startTicks: secondsToTicks(position), sourceId: source?.id));
+  }
+
+  // --- Teardown ---------------------------------------------------------------
+
+  void _cancelTimers() {
+    _retryTimer?.cancel();
+    _slowTimer?.cancel();
+    _countdownTimer?.cancel();
+  }
+
+  /// Stops playback and releases the video window. Completes once the server has the stop
+  /// report, or after four seconds without an answer. Safe to call twice and without awaiting.
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    _disposed = true;
+    _generation++;
+    _cancelTimers();
+    // Sent first and awaited last, so the report travels while the player is torn down.
+    final reported = _reporter?.stopped().timeout(const Duration(seconds: 4), onTimeout: () {});
+    await _events?.cancel();
+    if (fullscreen) await _host.invokeMethod<void>('setFullscreen', false);
+    await _player?.dispose();
+    if (_player != null) await _host.invokeMethod<void>('destroy');
+    await reported;
+    if (identical(active, this)) active = null;
+  }
+}

@@ -1,42 +1,28 @@
-# SealPlayer
+# Seal Player
 
-面向 Windows 的 Emby 媒体库播放器。连接你的 Emby 服务器，浏览、搜索并播放电影、剧集与电视直播，播放进度自动同步回服务器。
+Seal Player 是面向 Windows x64 的 Emby 客户端，使用 Flutter 和 libmpv 播放。目标系统为 Windows 10 1809（17763）及以上或 Windows 11。使用前需准备自己的 Emby 服务器地址和账户。
 
-## 功能
+## 安装和使用
 
-- **媒体库**：多服务器与多线路自动探测、首页每日推荐、继续观看、跨服务器聚合搜索、收藏分类、演职人员作品、剧集与季度列表、电视直播。
-- **播放**：硬解与 HDR / 杜比视界显示策略、剧集列表与自动连播、版本切换、章节与缓冲指示、片头片尾跳过、倍速、音量、窗口记忆与置顶、截图、快捷键。
-- **字幕与弹幕**：主/次字幕、自定义字体与样式、本地字幕文件、在线搜索字幕、dandanplay 弹幕（搜索匹配、本地 XML、导出）。
-- **个性化**：深浅主题与主题色、中英文界面、关闭到托盘、播放时隐藏主窗口、磁盘缓存、自定义 mpv.conf、Trakt 同步、内置更新检查。
-- **账号与数据**：修改密码、私密服务器、本地 / WebDAV 备份与还原。
+- **安装版**：运行 `SealPlayer-2.0.0-windows-x64-setup.exe`，选择为当前用户或所有用户安装。桌面快捷方式可选，不会设置开机自启动。
+- **免安装版**：将 `SealPlayer-2.0.0-windows-x64.zip` 完整解压到新目录，再运行 `SealPlayer.exe`；不要只复制 exe。程序不需要单独安装 mpv。
+- **校验下载**：在 PowerShell 中执行 `Get-FileHash -Algorithm SHA256 <文件路径>`，与同批次 `SHA256SUMS.txt` 比较。此版本未签名；哈希不能证明下载来源可信。
+- 首次启动后添加服务器并登录，从媒体库或搜索进入影片详情播放。硬件解码、音频输出和字幕受显卡驱动、外设及媒体格式影响。
+- 两种发行方式使用同一份 `%APPDATA%\infrasHost\Seal Player` 数据。免安装不代表凭据随 U 盘迁移。卸载默认保留数据；旧版无空格的 `SealPlayer` 目录不是本版数据目录。
+- 海报缓存位于 `%TEMP%\SealPlayerImages`，日志位于应用数据的 `logs` 子目录。提交问题前检查并遮盖服务器地址、令牌和个人信息；不要上传备份或凭据文件。
 
-## 环境要求
+## 从源码构建
 
-- Windows 10 / 11，64 位
-- 可访问的 Emby 服务器（局域网或远程）
-- 若启动提示缺少运行库，请安装 Microsoft Visual C++ 2015–2022 Redistributable
-- 首次运行如提示缺少 DLL，排查与验收步骤见 `docs/clean_machine_acceptance.md`
+使用 Windows x64、Flutter 3.44.4、Visual Studio 2022（桌面 C++ 工作负载、Windows SDK 及 x64 VC++ Redist）、Inno Setup 6.7.3。首次运行需联网下载固定版本的 libmpv、MiSans 和 Vulkan Loader；每次使用前都校验归档 SHA-256。不要用来源不明的系统 DLL 替换随包依赖。
 
-## 安装
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tool/build.ps1
+```
 
-1. 从项目 Releases 下载最新的 Windows x64 发布包。
-2. 解压到任意目录，运行 `sealplayer.exe`，无需安装向导。
-3. 请保持解压目录内容完整，不要单独移动或删除其中的文件与子目录。
+脚本分析代码、运行测试，在临时目录重新构建 Windows Release，生成安装器、zip 和 `SHA256SUMS.txt`，输出到 `build/dist/`。加 `-SkipBuild` 可只准备依赖、分析和测试。CI 上传相同的构建产物，不创建 GitHub Release。
 
-## 首次使用
+## 许可证与验收
 
-1. 启动后添加 Emby 服务器地址，使用 Emby 账号登录。
-2. 在「设置 → 播放器」按需调整硬解、字幕与缓存等选项。
-3. 从首页或媒体库选择内容即可播放，进度会自动回传服务器。
+应用许可证见 `LICENSE`。字体、播放器、编解码库和其他组件各自的许可见 `licenses/` 和应用内许可证。项目地址：<https://github.com/infrasHost/sealPlayer>。公开分发前需核对该版本及所附 GPL 组件的完整对应源码可获取，满足第三方许可条件。
 
-## 说明
-
-- 本软件只播放媒体原始文件，不会请求服务器转码；若服务器不提供可直连的原始文件或账号缺少直连权限，个别媒体可能无法播放。
-- 在线字幕、弹幕匹配与 Trakt 同步需在设置中自行填入对应服务的凭据。
-- 登录凭据保存在 Windows 凭据管理器中；备份文件包含账号信息，请妥善保管。
-- 播放内核基于 mpv，界面使用 Qt、FluentUI 与 QWindowKit。本软件为第三方 Emby 客户端，与 Emby 官方无关联。
-- 界面字体使用 MiSans 可变字体，版权 © 小米科技有限责任公司所有，本软件未改编字体文件；字体知识产权许可协议见 https://hyperos.mi.com/font/zh/download/ 。
-
-## 反馈
-
-遇到问题请在项目仓库提交 Issue，并附上「设置 → 日志」中的播放器日志与复现步骤。
+源码工程中的 `docs/release-checklist.md` 记录干净机验收步骤；`docs/smoke.md` 是历史开发测试，不替代本版验收。

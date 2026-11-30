@@ -1,0 +1,418 @@
+// Phase 5 logic: proxy choice, live stream address, Trakt entries, backup files, WebDAV address.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:sealplayer2/core/emby/emby_client.dart';
+import 'package:sealplayer2/core/emby/models/base_item.dart';
+import 'package:sealplayer2/core/emby/models/enums.dart';
+import 'package:sealplayer2/core/emby/models/media_source_info.dart';
+import 'package:sealplayer2/core/net/proxy.dart';
+import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/storage/secret.dart';
+import 'package:sealplayer2/features/backup/backup.dart';
+import 'package:sealplayer2/features/live/live_page.dart';
+import 'package:sealplayer2/features/trakt/trakt.dart';
+
+import 'support/fake_emby.dart';
+
+/// An empty settings box in a directory of its own, removed after the test.
+Future<Box<Object?>> tempState() async {
+  final directory = Directory.systemTemp.createTempSync('seal_test');
+  Hive.init(directory.path);
+  final state = await Hive.openBox<Object?>('state');
+  addTearDown(() async {
+    await state.close();
+    directory.deleteSync(recursive: true);
+  });
+  return state;
+}
+
+void main() {
+  group('proxy', () {
+    test('a typed address becomes host:port, with the sign-in kept', () {
+      expect(parseProxyAddress(' 127.0.0.1:7890 '), '127.0.0.1:7890');
+      expect(parseProxyAddress('http://proxy.lan:3128/'), 'proxy.lan:3128');
+      expect(parseProxyAddress('user:pass@10.0.0.2:8080'), 'user:pass@10.0.0.2:8080');
+      expect(parseProxyAddress('proxy.lan'), 'proxy.lan:80');
+      expect(parseProxyAddress('socks5://127.0.0.1:1080'), isNull);
+      expect(parseProxyAddress(''), isNull);
+    });
+
+    test('the Windows setting is followed per scheme, with its bypass list', () {
+      final https = Uri.parse('https://emby.example.com/x');
+      expect(systemProxyFor(https, '127.0.0.1:7890', ''), '127.0.0.1:7890');
+      expect(systemProxyFor(https, 'http=10.0.0.1:80;https=10.0.0.2:443', ''), '10.0.0.2:443');
+      expect(systemProxyFor(https, 'socks=127.0.0.1:1080', ''), isNull);
+      expect(systemProxyFor(https, '127.0.0.1:7890', 'localhost;*.example.com'), isNull);
+      expect(systemProxyFor(Uri.parse('http://nas/x'), '127.0.0.1:7890', '<local>'), isNull);
+      expect(systemProxyFor(Uri.parse('http://nas.lan/x'), '127.0.0.1:7890', '<local>'), '127.0.0.1:7890');
+    });
+
+    test('each kind of traffic follows its own switch', () {
+      final url = Uri.parse('https://api.trakt.tv/sync/history');
+      ProxyConfig config({String mode = 'manual', bool emby = true, bool others = true}) =>
+          (mode: mode, address: '127.0.0.1:7890', emby: emby, others: others);
+      ({String server, String bypass})? system() => (server: '10.0.0.1:8080', bypass: '');
+      ({String server, String bypass})? noSystem() => null;
+
+      expect(proxyFor(url, config(), emby: false, system: noSystem), '127.0.0.1:7890');
+      expect(proxyFor(url, config(others: false), emby: false, system: noSystem), isNull);
+      expect(proxyFor(url, config(others: false), emby: true, system: noSystem), '127.0.0.1:7890');
+      expect(proxyFor(url, config(emby: false), emby: true, system: noSystem), isNull);
+      expect(proxyFor(url, config(mode: 'direct'), emby: false, system: system), isNull);
+      expect(proxyFor(url, config(mode: 'system'), emby: false, system: system), '10.0.0.1:8080');
+      expect(proxyFor(url, config(mode: 'system'), emby: false, system: noSystem), isNull);
+      for (final local in ['http://127.0.0.1:8096/emby', 'http://localhost:5244/dav', 'http://[::1]:8096/']) {
+        expect(proxyFor(Uri.parse(local), config(), emby: false, system: noSystem), isNull, reason: local);
+      }
+    });
+
+    test('a host counts as Emby once a client for it exists', () {
+      stubClient(StubHttpAdapter((_) => emptyItems()), server: 'https://Emby.Home.example:8920/emby');
+      expect(isEmbyHost('emby.home.example'), isTrue);
+      expect(isEmbyHost('api.trakt.tv'), isFalse);
+    });
+  });
+
+  test('the player skips the certificate check only for Emby hosts, and only when asked', () {
+    embyHosts.add('emby.example.com');
+    addTearDown(() => ignoreEmbyCertificates = false);
+    expect(mpvTlsVerify('https://emby.example.com/Videos/1/stream'), 'yes');
+    ignoreEmbyCertificates = true;
+    expect(mpvTlsVerify('https://emby.example.com/Videos/1/stream'), 'no');
+    expect(mpvTlsVerify('https://tv.example.org/live.m3u8'), 'yes');
+  });
+
+  test('a refused certificate is told apart from a server that cannot be reached', () async {
+    Future<EmbyApiException> failure(Object cause) async {
+      try {
+        await stubClient(StubHttpAdapter((request) => throw cause)).getPublicSystemInfo();
+      } on EmbyApiException catch (error) {
+        return error;
+      }
+      fail('the request went through');
+    }
+
+    const refused = 'Handshake error in client (OS Error: CERTIFICATE_VERIFY_FAILED: self signed certificate)';
+    expect((await failure(const HandshakeException(refused))).badCertificate, isTrue);
+    expect((await failure(const HandshakeException('WRONG_VERSION_NUMBER'))).badCertificate, isFalse);
+    expect((await failure(const SocketException('no route to host'))).badCertificate, isFalse);
+  });
+
+  group('live stream', () {
+    final client = stubClient(StubHttpAdapter((_) => emptyItems()));
+    final iptv = MediaSourceInfo(
+      id: 'source-1',
+      protocol: MediaProtocol.http,
+      path: 'http://iptv.example/ch1.m3u8',
+      directStreamUrl: '/Videos/ch1/stream.ts?MediaSourceId=source-1',
+      transcodingUrl: '/Videos/ch1/master.m3u8?api_key=abc',
+    );
+
+    test('the direct switch picks the channel\'s own address', () {
+      final stream = client.liveStream('ch1', iptv, direct: true);
+      expect(stream.url, 'http://iptv.example/ch1.m3u8');
+      expect(stream.method, PlayMethod.directPlay);
+    });
+
+    test('without the switch the stream comes through the server, with the token added once', () {
+      final stream = client.liveStream('ch1', iptv, direct: false);
+      expect(stream.url, 'http://example.test/Videos/ch1/stream.ts?MediaSourceId=source-1&api_key=token-1');
+      expect(stream.method, PlayMethod.directStream);
+    });
+
+    test('a channel the server can only convert uses the transcode address as given', () {
+      final source = MediaSourceInfo(id: 'source-1', transcodingUrl: '/Videos/ch1/master.m3u8?api_key=abc');
+      final stream = client.liveStream('ch1', source, direct: true);
+      expect(stream.url, 'http://example.test/Videos/ch1/master.m3u8?api_key=abc');
+      expect(stream.method, PlayMethod.transcode);
+    });
+
+    test('the progress of the programme on air stays between 0 and 1', () {
+      final start = DateTime.utc(2026, 1, 1, 20), end = DateTime.utc(2026, 1, 1, 21);
+      expect(programmeProgress(start, end, DateTime.utc(2026, 1, 1, 20, 15)), 0.25);
+      expect(programmeProgress(start, end, DateTime.utc(2026, 1, 1, 22)), 1);
+      expect(programmeProgress(start, end, DateTime.utc(2026, 1, 1, 19)), 0);
+      expect(programmeProgress(null, end, start), 0);
+      expect(programmeProgress(end, start, start), 0);
+    });
+  });
+
+  group('trakt', () {
+    final at = DateTime.utc(2026, 11, 28, 12, 30, 45, 123);
+    BaseItem item(Map<String, Object?> json) => BaseItem.fromJson({'Id': 'i', 'Name': 'n', ...json});
+
+    test('provider ids are read whatever their spelling', () {
+      expect(
+        traktIds({'Imdb': 'tt0111161', 'TheMovieDb': '278', 'TVDB': '81189', 'Other': 'x', 'Tmdb': 'bad'}),
+        {'imdb': 'tt0111161', 'tmdb': 278, 'tvdb': 81189},
+      );
+      expect(traktIds({'IMDB': ''}), isEmpty);
+    });
+
+    test('a movie and an episode with ids go to their own lists', () {
+      final movie = traktEntry(item({'Type': 'Movie', 'ProviderIds': {'Imdb': 'tt1'}}), at)!;
+      expect(movie.kind, 'movies');
+      expect(movie.entry, {
+        'ids': {'imdb': 'tt1'},
+        'watched_at': '2026-11-28T12:30:45.000Z',
+      });
+      final episode = traktEntry(item({'Type': 'Episode', 'ProviderIds': {'Tvdb': '5'}}), at)!;
+      expect(episode.kind, 'episodes');
+      expect(traktEntry(item({'Type': 'Series', 'ProviderIds': {'Tmdb': '9'}}), at)!.kind, 'shows');
+    });
+
+    test('an episode without ids is found through its show', () {
+      final episode = item({'Type': 'Episode', 'ParentIndexNumber': 2, 'IndexNumber': 7});
+      expect(traktEntry(episode, at), isNull);
+      final series = item({'Type': 'Series', 'ProviderIds': {'Tvdb': '81189'}});
+      final entry = traktEntry(episode, at, series: series)!;
+      expect(entry.kind, 'shows');
+      expect(entry.entry, {
+        'ids': {'tvdb': 81189},
+        'seasons': [
+          {
+            'number': 2,
+            'episodes': [
+              {'number': 7, 'watched_at': '2026-11-28T12:30:45.000Z'},
+            ],
+          },
+        ],
+      });
+    });
+
+    test('what Trakt cannot identify is left out', () {
+      expect(traktEntry(item({'Type': 'Movie'}), at), isNull);
+      expect(traktEntry(item({'Type': 'TvChannel', 'ProviderIds': {'Imdb': 'tt1'}}), at), isNull);
+      expect(traktEntry(item({'Type': 'Episode'}), at, series: item({'Type': 'Series'})), isNull);
+    });
+
+    test('the queue becomes one request body, grouped by list', () {
+      final body = traktHistoryBody([
+        {'kind': 'movies', 'entry': {'ids': {'imdb': 'tt1'}}},
+        {'kind': 'episodes', 'entry': {'ids': {'tvdb': 5}}},
+        {'kind': 'movies', 'entry': {'ids': {'imdb': 'tt2'}}},
+      ]);
+      expect(jsonDecode(jsonEncode(body)), {
+        'movies': [
+          {'ids': {'imdb': 'tt1'}},
+          {'ids': {'imdb': 'tt2'}},
+        ],
+        'episodes': [
+          {'ids': {'tvdb': 5}},
+        ],
+      });
+    });
+
+    /// A signed-in notifier whose requests [adapter] answers in Trakt's place.
+    Future<ProviderContainer> signedIn(StubHttpAdapter adapter) async {
+      final state = await tempState();
+      FlutterSecureStorage.setMockInitialValues({});
+      final container = ProviderContainer(overrides: [
+        stateBoxProvider.overrideWithValue(state),
+        initialSecretsProvider.overrideWithValue({
+          'secret.trakt.clientId': 'client',
+          'secret.trakt.token': jsonEncode({
+            'access': 'old',
+            'refresh': 'r1',
+            'expires': DateTime.now().add(const Duration(days: 30)).millisecondsSinceEpoch,
+            'username': 'me',
+          }),
+        }),
+      ]);
+      addTearDown(container.dispose);
+      container.read(traktDioProvider).httpClientAdapter = adapter;
+      return container;
+    }
+
+    BaseItem movie(String imdb) => item({'Type': 'Movie', 'ProviderIds': {'Imdb': imdb}});
+    List<Object?> movies(RequestOptions request) => (request.data as Map)['movies'] as List<Object?>;
+
+    test('a refused access token is renewed once, and the history is sent again', () async {
+      final adapter = StubHttpAdapter((request) {
+        if (request.uri.path == '/oauth/token') {
+          return (200, {'access_token': 'new', 'refresh_token': 'r2', 'expires_in': 7776000});
+        }
+        return request.headers['Authorization'] == 'Bearer new' ? (201, <String, Object?>{}) : (401, null);
+      });
+      final container = await signedIn(adapter);
+
+      await container.read(traktProvider.notifier).watched(movie('tt1'));
+
+      expect(adapter.requests.map((request) => request.uri.toString()), [
+        'https://api.trakt.tv/sync/history',
+        'https://auth.trakt.tv/oauth/token',
+        'https://api.trakt.tv/sync/history',
+      ]);
+      expect((adapter.requests[1].data as Map)['refresh_token'], 'r1');
+      expect(adapter.requests.last.headers['trakt-api-key'], 'client');
+      expect(movies(adapter.requests.last), hasLength(1));
+      expect(container.read(traktProvider), (signedIn: true, username: 'me', pending: 0));
+      final token = jsonDecode(container.read(secretTraktToken.provider)) as Map<String, dynamic>;
+      expect((token['access'], token['refresh']), ('new', 'r2'));
+    });
+
+    test('a refresh Trakt refuses signs out and keeps the queue for the next sign-in', () async {
+      final adapter = StubHttpAdapter((request) => (401, null));
+      final container = await signedIn(adapter);
+
+      await container.read(traktProvider.notifier).watched(movie('tt1'));
+
+      expect(container.read(traktProvider), (signedIn: false, username: '', pending: 1));
+      expect(container.read(secretTraktToken.provider), isEmpty);
+    });
+
+    test('what cannot be sent stays queued; what is added during a request goes out after it', () async {
+      var online = false;
+      final held = Completer<void>();
+      final adapter = StubHttpAdapter((request) async {
+        if (!online) throw const SocketException('offline');
+        await held.future;
+        return (201, <String, Object?>{});
+      });
+      final container = await signedIn(adapter);
+      final notifier = container.read(traktProvider.notifier);
+
+      await notifier.watched(movie('tt1'));
+      expect(container.read(traktProvider).pending, 1);
+
+      online = true;
+      final second = notifier.watched(movie('tt2'));
+      final third = notifier.watched(movie('tt3'));
+      held.complete();
+      await Future.wait([second, third]);
+
+      expect(container.read(traktProvider).pending, 0);
+      expect(adapter.requests.map((request) => movies(request).length), [1, 2, 1]);
+      expect(jsonEncode(movies(adapter.requests.last)), contains('tt3'));
+    });
+
+    test('a body Trakt will never take is dropped, so it cannot block what comes later', () async {
+      final adapter = StubHttpAdapter((request) => (422, null));
+      final container = await signedIn(adapter);
+
+      await container.read(traktProvider.notifier).watched(movie('tt1'));
+
+      expect(container.read(traktProvider).pending, 0);
+    });
+  });
+
+  group('backup', () {
+    final data = <String, Object?>{
+      'format': 'sealplayer2-backup',
+      'version': 1,
+      'createdAt': '2026-11-28T00:00:00.000Z',
+      'servers': [
+        {
+          'id': 's1:u1',
+          'name': 'Home',
+          'username': 'me',
+          'userId': 'u1',
+          'routes': [
+            {'name': '', 'url': 'https://emby.example'},
+          ],
+          'route': 0,
+        },
+      ],
+      'currentServer': 's1:u1',
+      'tokens': {'s1:u1': 'token-abc'},
+      'settings': {'locale': 'en', 'sub.fontSize': 42.0, 'deviceId': 'forged', 'version.item1': 'x'},
+      'secrets': {'trakt.clientId': 'client'},
+    };
+
+    test('a backup survives the file, with and without a password', () {
+      expect(decodeBackup(encodeBackup(data)), data);
+      final encrypted = encodeBackup(data, password: 'p@ss 密码');
+      expect(utf8.decode(encrypted, allowMalformed: true), isNot(contains('token-abc')));
+      expect(decodeBackup(encrypted, password: 'p@ss 密码'), data);
+    });
+
+    BackupError? errorOf(void Function() run) {
+      try {
+        run();
+      } on BackupException catch (exception) {
+        return exception.error;
+      }
+      return null;
+    }
+
+    test('a missing or wrong password is told apart from a broken file', () {
+      final encrypted = encodeBackup(data, password: 'right');
+      expect(errorOf(() => decodeBackup(encrypted)), BackupError.passwordNeeded);
+      expect(errorOf(() => decodeBackup(encrypted, password: 'wrong')), BackupError.wrongPassword);
+      expect(errorOf(() => decodeBackup(utf8.encode('not a zip'))), BackupError.invalid);
+      expect(errorOf(() => decodeBackup(encodeBackup({'format': 'other'}))), BackupError.invalid);
+      expect(errorOf(() => decodeBackup(encodeBackup({...data, 'version': 2}))), BackupError.newer);
+      // A server entry the app cannot read must never reach the settings file.
+      final broken = {
+        ...data,
+        'servers': [
+          {'id': 's1', 'routes': <Object?>[]},
+        ],
+      };
+      expect(errorOf(() => decodeBackup(encodeBackup(broken))), BackupError.invalid);
+    });
+
+    test('only settings are settings', () {
+      expect(isSetting('locale'), isTrue);
+      expect(isSetting('proxy.mode'), isTrue);
+      for (final key in ['servers', 'currentServer', 'deviceId', 'trakt.queue', 'version.1', 'danmaku.match.1.2']) {
+        expect(isSetting(key), isFalse, reason: key);
+      }
+    });
+
+    test('restoring replaces servers, settings and keys, and nothing else', () async {
+      final state = await tempState();
+      await state.putAll({
+        'deviceId': 'this-machine',
+        'locale': 'zh',
+        'mpvConf': 'deband=yes',
+        'servers': '[]',
+        'trakt.queue': '[1]',
+      });
+      FlutterSecureStorage.setMockInitialValues({
+        'token.old': 'old-token',
+        'secret.assrt.token': 'old-key',
+        'unrelated': 'kept',
+      });
+      const storage = FlutterSecureStorage();
+
+      await restoreBackup(decodeBackup(encodeBackup(data)), state, storage);
+
+      expect(state.get('locale'), 'en');
+      expect(state.get('sub.fontSize'), 42.0);
+      expect(state.get('mpvConf'), isNull, reason: 'a setting the backup does not hold goes back to its default');
+      expect(state.get('deviceId'), 'this-machine', reason: 'a backup cannot change this install\'s identity');
+      expect(state.get('version.item1'), isNull);
+      expect(state.get('trakt.queue'), '[1]');
+      expect(state.get('currentServer'), 's1:u1');
+      expect(jsonDecode(state.get('servers')! as String), data['servers']);
+      expect(await storage.readAll(), {
+        'token.s1:u1': 'token-abc',
+        'secret.trakt.clientId': 'client',
+        'unrelated': 'kept',
+      });
+
+      // What was restored is what the next backup holds.
+      final again = collectBackup(state, await storage.readAll());
+      expect(again['tokens'], data['tokens']);
+      expect(again['secrets'], data['secrets']);
+      expect(again['settings'], {'locale': 'en', 'sub.fontSize': 42.0});
+    });
+
+    test('the backup file sits inside the WebDAV folder', () {
+      expect('${webdavFile('https://dav.example.com/dav/SealPlayer/')}',
+          'https://dav.example.com/dav/SealPlayer/sealplayer-backup.zip');
+      expect('${webdavFile(' http://nas:5005 ')}', 'http://nas:5005/sealplayer-backup.zip');
+      expect(webdavFile('dav.example.com/dav'), isNull);
+      expect(webdavFile('ftp://dav.example.com/dav'), isNull);
+      expect(webdavFile(''), isNull);
+    });
+  });
+}

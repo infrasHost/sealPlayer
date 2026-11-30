@@ -1,0 +1,431 @@
+// Shared building blocks for every browsing page: images, cards, rows, and load states.
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../emby/emby_client.dart';
+import '../emby/models/base_item.dart';
+import '../l10n/app_localizations.dart';
+import '../log/app_log.dart';
+import '../router/router.dart';
+import '../servers/servers.dart';
+import '../theme/tokens.dart';
+import 'image_cache.dart';
+
+/// An image of an Emby item, cached on disk. Shows [icon] when the item has no such image.
+class EmbyImage extends ConsumerWidget {
+  const EmbyImage({
+    super.key,
+    required this.itemId,
+    required this.tag,
+    this.type = 'Primary',
+    this.width = 400,
+    this.icon = FluentIcons.video,
+    this.alignment = Alignment.center,
+    this.fit = BoxFit.cover,
+  });
+
+  final String? itemId;
+  final String? tag;
+  final String type;
+
+  /// Requested pixel width; the server scales the image down to it.
+  final int width;
+  final IconData icon;
+  final Alignment alignment;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final client = ref.watch(embyProvider);
+    final fallback = ColoredBox(
+      color: SealColors.surfaceHigh,
+      child: Center(child: Icon(icon, size: 28, color: SealColors.textFaint)),
+    );
+    if (client == null || itemId == null || tag == null) return fallback;
+    return CachedNetworkImage(
+      imageUrl: client.imageUrl(itemId!, type, tag: tag, maxWidth: width),
+      httpHeaders: client.imageHeaders,
+      cacheManager: imageCacheManager,
+      // Without the host, so switching routes keeps the cache.
+      cacheKey: '${ref.watch(currentServerProvider)?.id}/$itemId/$type/$tag/$width',
+      fit: fit,
+      alignment: alignment,
+      memCacheWidth: width,
+      fadeInDuration: const Duration(milliseconds: 150),
+      fadeOutDuration: Duration.zero,
+      placeholder: (context, url) => const ColoredBox(color: SealColors.surfaceHigh),
+      errorWidget: (context, url, error) => fallback,
+    );
+  }
+}
+
+/// Opens the page that fits [item]'s type.
+void openItem(BuildContext context, BaseItem item) {
+  switch (item.type) {
+    case 'Person':
+      context.push(listPath(title: item.name, personId: item.id));
+    case 'BoxSet' || 'Folder' || 'CollectionFolder' || 'UserView':
+      context.push(listPath(title: item.name, parentId: item.id, collectionType: item.collectionType));
+    default:
+      context.push(itemPath(item.id));
+  }
+}
+
+String episodeCode(BaseItem item) {
+  final season = item.parentIndexNumber, episode = item.indexNumber;
+  if (episode == null) return '';
+  return season == null ? 'E$episode' : 'S$season:E$episode';
+}
+
+/// A poster with its title. [wide] uses a 16:9 still, for rows of things to resume.
+class MediaCard extends StatelessWidget {
+  const MediaCard({super.key, required this.item, this.wide = false, this.onPressed});
+
+  final BaseItem item;
+  final bool wide;
+  final VoidCallback? onPressed;
+
+  static const double textHeight = 46;
+
+  /// Height of a card that is [width] wide.
+  static double heightFor(double width, {bool wide = false}) =>
+      width / (wide ? 16 / 9 : 2 / 3) + textHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final isEpisode = item.type == 'Episode';
+    final isPerson = item.type == 'Person';
+    final title = isEpisode && wide ? (item.seriesName ?? item.name) : item.name;
+    final subtitle = switch (item.type) {
+      'Episode' => wide ? '${episodeCode(item)} ${item.name}'.trim() : episodeCode(item),
+      'Person' => '',
+      _ => item.productionYear?.toString() ?? '',
+    };
+    final Widget image;
+    if (wide) {
+      final thumb = item.imageTags['Thumb'];
+      image = isEpisode || !item.hasBackdrop && thumb == null
+          ? EmbyImage(itemId: item.id, tag: item.primaryImageTag, width: 480)
+          : thumb != null
+              ? EmbyImage(itemId: item.id, tag: thumb, type: 'Thumb', width: 480)
+              : EmbyImage(itemId: item.id, tag: item.backdropImageTag, type: 'Backdrop', width: 480);
+    } else if (!item.hasPrimaryImage && item.seriesPrimaryImageTag != null) {
+      image = EmbyImage(itemId: item.seriesId, tag: item.seriesPrimaryImageTag);
+    } else {
+      image = EmbyImage(
+        itemId: item.id,
+        tag: item.primaryImageTag,
+        icon: isPerson ? FluentIcons.contact : FluentIcons.video,
+      );
+    }
+    final data = item.userData;
+    final progress = (data?.playedPercentage ?? 0) / 100;
+    return HoverButton(
+      onPressed: onPressed ?? () => openItem(context, item),
+      builder: (context, states) => FocusBorder(
+        focused: states.isFocused,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(SealRadius.md),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    AnimatedScale(
+                      scale: states.isHovered ? 1.04 : 1,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: image,
+                    ),
+                    if (data?.played ?? false)
+                      const Positioned(
+                        top: SealSpace.sm,
+                        right: SealSpace.sm,
+                        child: _Badge(child: Icon(FluentIcons.check_mark, size: 10)),
+                      )
+                    else if ((data?.unplayedItemCount ?? 0) > 0)
+                      Positioned(
+                        top: SealSpace.sm,
+                        right: SealSpace.sm,
+                        child: _Badge(child: Text('${data!.unplayedItemCount}')),
+                      ),
+                    if (progress > 0 && progress < 1)
+                      Align(
+                        alignment: Alignment.bottomLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: progress,
+                          child: const ColoredBox(
+                            color: SealColors.accent,
+                            child: SizedBox(height: 3, width: double.infinity),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(
+              height: textHeight,
+              child: Padding(
+                padding: const EdgeInsets.only(top: SealSpace.sm, left: 2, right: 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                    if (subtitle.isNotEmpty)
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: SealColors.textSecondary),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: SealColors.accent, borderRadius: BorderRadius.circular(10)),
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF0B1230)),
+          child: IconTheme.merge(data: const IconThemeData(color: Color(0xFF0B1230)), child: child),
+        ),
+      );
+}
+
+/// Page padding shared by headers, rows and grids.
+const pageInset = SealSpace.xl;
+
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key, this.onSeeAll});
+  final String text;
+  final VoidCallback? onSeeAll;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(pageInset, SealSpace.xxl, pageInset, SealSpace.md),
+        child: Row(
+          children: [
+            Expanded(child: Text(text, style: FluentTheme.of(context).typography.subtitle)),
+            if (onSeeAll != null)
+              HyperlinkButton(onPressed: onSeeAll, child: Text(AppLocalizations.of(context).seeAll)),
+          ],
+        ),
+      );
+}
+
+/// A titled, horizontally scrolling row of cards. Renders nothing when [items] is empty.
+class MediaRow extends StatefulWidget {
+  const MediaRow({super.key, required this.title, required this.items, this.wide = false, this.onSeeAll});
+
+  final String title;
+  final List<BaseItem> items;
+  final bool wide;
+  final VoidCallback? onSeeAll;
+
+  @override
+  State<MediaRow> createState() => _MediaRowState();
+}
+
+class _MediaRowState extends State<MediaRow> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.items.isEmpty) return const SizedBox.shrink();
+    final width = widget.wide ? 264.0 : 148.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionTitle(widget.title, onSeeAll: widget.onSeeAll),
+        SizedBox(
+          // Room below the cards for the scrollbar, so it never covers their text.
+          height: MediaCard.heightFor(width, wide: widget.wide) + SealSpace.lg,
+          // A mouse wheel only scrolls vertically, so let the row be dragged too.
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(
+              dragDevices: {...PointerDeviceKind.values},
+            ),
+            child: Scrollbar(
+              controller: _scroll,
+              child: ListView.separated(
+                controller: _scroll,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(pageInset, 0, pageInset, SealSpace.lg),
+                itemCount: widget.items.length,
+                separatorBuilder: (context, index) => const SizedBox(width: SealSpace.lg),
+                itemBuilder: (context, index) => SizedBox(
+                  width: width,
+                  child: MediaCard(item: widget.items[index], wide: widget.wide),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Columns and card height for a poster grid that is [width] wide.
+SliverGridDelegate posterGridDelegate(double width) {
+  final columns = ((width - pageInset * 2 + SealSpace.lg) / (148 + SealSpace.lg)).floor().clamp(2, 12);
+  final cardWidth = (width - pageInset * 2 - SealSpace.lg * (columns - 1)) / columns;
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: columns,
+    crossAxisSpacing: SealSpace.lg,
+    mainAxisSpacing: SealSpace.lg,
+    mainAxisExtent: MediaCard.heightFor(cardWidth),
+  );
+}
+
+/// Page title with a back button when there is somewhere to go back to.
+class SealHeader extends StatelessWidget {
+  const SealHeader({super.key, required this.title, this.trailing});
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => PageHeader(
+        padding: pageInset,
+        leading: context.canPop()
+            ? Padding(
+                padding: const EdgeInsets.only(right: SealSpace.sm),
+                child: BackButton(onPressed: context.pop),
+              )
+            : null,
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        commandBar: trailing,
+      );
+}
+
+/// Back arrow with a tooltip; also used on top of artwork.
+class BackButton extends StatelessWidget {
+  const BackButton({super.key, required this.onPressed});
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: AppLocalizations.of(context).back,
+        child: IconButton(icon: const Icon(FluentIcons.back, size: 16), onPressed: onPressed),
+      );
+}
+
+class LoadingView extends StatelessWidget {
+  const LoadingView({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Center(child: ProgressRing());
+}
+
+class EmptyView extends StatelessWidget {
+  const EmptyView({super.key, required this.message, this.icon = FluentIcons.video});
+  final String message;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: SealSpace.md,
+          children: [
+            Icon(icon, size: 32, color: SealColors.textFaint),
+            Text(message, style: const TextStyle(color: SealColors.textSecondary)),
+          ],
+        ),
+      );
+}
+
+/// What went wrong, in the user's words, with the way out.
+String describeError(AppLocalizations l10n, Object error) {
+  if (error is EmbyApiException) {
+    if (error.badCertificate) return l10n.errorCertificate;
+    return switch (error.statusCode) {
+      401 || 403 => l10n.errorUnauthorized,
+      null => l10n.errorUnreachable,
+      final code => l10n.errorServer(code),
+    };
+  }
+  return AppLog.redactSecrets('$error');
+}
+
+class ErrorView extends StatelessWidget {
+  const ErrorView({super.key, required this.error, this.onRetry});
+  final Object error;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: SealSpace.md,
+          children: [
+            const Icon(FluentIcons.plug_disconnected, size: 32, color: SealColors.textFaint),
+            Text(describeError(l10n, error), textAlign: TextAlign.center),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: SealSpace.sm,
+              children: [
+                if (onRetry != null) FilledButton(onPressed: onRetry, child: Text(l10n.retry)),
+                Button(
+                  onPressed: () => context.go(AppDestination.servers.path),
+                  child: Text(l10n.switchRoute),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Renders an item list that may be showing cached data while it refreshes.
+class AsyncItems extends StatelessWidget {
+  const AsyncItems({super.key, required this.value, required this.onRetry, required this.builder});
+  final AsyncValue<List<BaseItem>> value;
+  final VoidCallback onRetry;
+  final Widget Function(List<BaseItem> items) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    // Cached data stays up when the refresh fails.
+    if (value.hasValue) return builder(value.requireValue);
+    if (value.hasError) return ErrorView(error: value.error!, onRetry: onRetry);
+    return const LoadingView();
+  }
+}
