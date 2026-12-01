@@ -21,7 +21,7 @@ Trakt 登录需要为 Seal Player 注册一个 Trakt 应用，回调地址填 `h
 powershell -NoProfile -ExecutionPolicy Bypass -File tool/build.ps1
 ```
 
-脚本分析代码、运行测试，在临时目录重新构建 Windows Release，生成安装器、zip 和 `SHA256SUMS.txt`，输出到 `build/dist/`。加 `-SkipBuild` 可只准备依赖、分析和测试。CI 上传相同的构建产物，不创建 GitHub Release。
+脚本分析代码、运行测试，在临时目录重新构建 Windows Release，生成安装器、zip 和 `SHA256SUMS.txt`，输出到 `build/dist/`。加 `-SkipBuild` 可只准备依赖、分析和测试。只有面向 `main` 的 PR 会在 GitHub 的 Windows 环境运行这套检查；同一 PR 更新时取消旧任务。GitHub Release 的下载附件来自发布时上传的正式包，不由 PR 检查创建。
 
 ## 许可证与验收
 
