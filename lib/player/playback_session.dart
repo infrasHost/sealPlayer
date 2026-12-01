@@ -294,7 +294,7 @@ class PlaybackSession extends ChangeNotifier {
     _addedSids.clear();
     player.setProperty('sub-delay', '$subDelay');
     player.setProperty('http-proxy', mpvProxy(_url!));
-    player.setProperty('tls-verify', mpvTlsVerify(_url!));
+    player.setProperty('tls-verify', _client.allowsUntrustedCertificate(_url!) ? 'no' : 'yes');
     player.setProperty('start', position > 0 && !live ? '+$position' : 'none');
     player.setProperty('pause', 'no');
     player.command(['loadfile', _url!]);

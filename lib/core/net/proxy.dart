@@ -18,9 +18,6 @@ final prefProxyEmby = Pref<bool>('proxy.emby', true);
 /// Whether everything else (Trakt, subtitle sites, dandanplay, WebDAV) uses the proxy.
 final prefProxyOthers = Pref<bool>('proxy.others', true);
 
-/// Accept any HTTPS certificate from the user's Emby servers.
-final prefIgnoreCertificates = Pref<bool>('net.ignoreCertificates', false);
-
 typedef ProxyConfig = ({String mode, String address, bool emby, bool others});
 
 /// Hosts of the Emby servers this run has talked to. Every `EmbyClient` adds its own, so a
@@ -31,7 +28,6 @@ bool isEmbyHost(String host) => embyHosts.contains(host.toLowerCase());
 
 /// The settings in force. Kept current by [networkSettingsProvider].
 ProxyConfig activeProxy = (mode: 'direct', address: '', emby: true, others: true);
-bool ignoreEmbyCertificates = false;
 
 /// Copies the network settings to where the HTTP clients and mpv read them. The app's root
 /// widget watches this.
@@ -42,7 +38,6 @@ final networkSettingsProvider = Provider<void>((ref) {
     emby: ref.watch(prefProxyEmby.provider),
     others: ref.watch(prefProxyOthers.provider),
   );
-  ignoreEmbyCertificates = ref.watch(prefIgnoreCertificates.provider);
 });
 
 /// `host:port`, with `user:password@` in front when given, from what the user typed.
@@ -117,8 +112,13 @@ String mpvProxy(String url) {
 /// The value of mpv's `tls-verify` for [url]: the player follows the certificate setting, as
 /// the app's own requests do. Without this a server with a self-signed certificate could be
 /// browsed but not played.
-String mpvTlsVerify(String url) =>
-    ignoreEmbyCertificates && isEmbyHost(Uri.tryParse(url)?.host ?? '') ? 'no' : 'yes';
+bool matchesTlsEndpoint(Uri server, Uri target) =>
+    server.scheme == 'https' && target.scheme == 'https' && server.host.isNotEmpty &&
+    server.host == target.host && server.port == target.port;
+
+HttpClient serverHttpClient(Uri endpoint) => HttpClient()
+  ..badCertificateCallback = (_, host, port) => endpoint.scheme == 'https' &&
+      host.toLowerCase() == endpoint.host && port == endpoint.port;
 
 /// Routes every `HttpClient` of the app (dio, the image cache) through [proxyFor], and applies
 /// the certificate setting. Installed once in `main`.
@@ -128,8 +128,7 @@ class SealHttpOverrides extends HttpOverrides {
     ..findProxy = (url) {
       final proxy = proxyFor(url, activeProxy);
       return proxy == null ? 'DIRECT' : 'PROXY $proxy';
-    }
-    ..badCertificateCallback = (certificate, host, port) => ignoreEmbyCertificates && isEmbyHost(host);
+    };
 }
 
 // --- The proxy set in Windows ---------------------------------------------------------

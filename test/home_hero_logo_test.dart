@@ -1,6 +1,6 @@
-import 'dart:typed_data';
-
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -23,10 +23,39 @@ const _movie = {
   'BackdropImageTags': ['backdrop'],
 };
 
-Map<String, Object?> _items(List<Object?> items) => {
-  'Items': items,
-  'TotalRecordCount': items.length,
+Map<String, Object?> _items(List<Object?> items) => {'Items': items, 'TotalRecordCount': items.length};
+
+Map<String, Object?> _movieN(int n) => {
+  'Id': 'm$n',
+  'Name': 'Hero Movie $n',
+  'Type': 'Movie',
+  'ProductionYear': 2008,
+  'BackdropImageTags': ['backdrop$n'],
 };
+
+String _backdropId(WidgetTester tester) => tester
+    .widget<EmbyImage>(find.byWidgetPredicate((widget) => widget is EmbyImage && widget.type == 'Backdrop'))
+    .itemId!;
+
+double _arrowOpacity(WidgetTester tester, String key) => tester
+    .widget<AnimatedOpacity>(find.ancestor(of: find.byKey(Key(key)), matching: find.byType(AnimatedOpacity)))
+    .opacity;
+
+FocusNode _focusNode(WidgetTester tester, Key key) => tester
+    .widget<FocusableActionDetector>(
+      find.descendant(of: find.byKey(key), matching: find.byType(FocusableActionDetector)),
+    )
+    .focusNode!;
+
+Future<TestGesture> _hoverHero(WidgetTester tester) async {
+  final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await gesture.addPointer(location: Offset.zero);
+  addTearDown(gesture.removePointer);
+  await tester.pump();
+  await gesture.moveTo(tester.getCenter(find.byKey(const Key('homeHero'))));
+  await tester.pump();
+  return gesture;
+}
 
 void main() {
   late Box<Object?> state;
@@ -38,58 +67,145 @@ void main() {
   });
   tearDown(Hive.close);
 
-  testWidgets(
-    'the hero uses the logo and still shows the title before the year',
-    (tester) async {
-      tester.view.physicalSize = const Size(1400, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      state.put('locale', 'en');
-      state.put('servers', '[$_serverJson]');
+  Future<void> pumpHome(WidgetTester tester, List<Object?> items) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    state.put('locale', 'en');
+    state.put('servers', '[$_serverJson]');
 
-      final adapter = StubHttpAdapter((request) {
-        final path = request.path;
-        if (path.endsWith('/Views')) {
-          return _items([
-            {
-              'Id': 'v1',
-              'Name': 'Films',
-              'Type': 'CollectionFolder',
-              'CollectionType': 'movies',
-            },
-          ]);
-        }
-        if (path.endsWith('/Items/Resume') || path.endsWith('/Items/Latest')) {
-          return _items([]);
-        }
-        if (path.endsWith('/Items')) return _items([_movie]);
-        return _items([]);
-      });
-
-      await tester.pumpWidget(
-        ProviderScope(
-          retry: (count, error) => null,
-          overrides: [
-            stateBoxProvider.overrideWithValue(state),
-            cacheBoxProvider.overrideWithValue(cache),
-            deviceIdProvider.overrideWithValue('test-device'),
-            embyProvider.overrideWithValue(stubClient(adapter)),
-          ],
-          child: const SealApp(),
-        ),
-      );
-      await tester.pump();
-      for (var i = 0; i < 5; i++) {
-        await tester.pump(const Duration(milliseconds: 10));
+    final adapter = StubHttpAdapter((request) {
+      final path = request.path;
+      if (path.endsWith('/Views')) {
+        return _items([
+          {'Id': 'v1', 'Name': 'Films', 'Type': 'CollectionFolder', 'CollectionType': 'movies'},
+        ]);
       }
+      if (path.endsWith('/Items/Resume') || path.endsWith('/Items/Latest')) {
+        return _items([]);
+      }
+      if (path.endsWith('/Items')) return _items(items);
+      return _items([]);
+    });
 
-      final logo = find.byWidgetPredicate(
-        (widget) => widget is EmbyImage && widget.type == 'Logo',
-      );
-      expect(logo, findsOneWidget);
-      expect(tester.widget<EmbyImage>(logo).itemId, 'm1');
-      expect(tester.widget<EmbyImage>(logo).tag, 'hero-logo');
-      expect(find.text('Hero Movie  ·  2008'), findsOneWidget);
-    },
-  );
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (count, error) => null,
+        overrides: [
+          stateBoxProvider.overrideWithValue(state),
+          cacheBoxProvider.overrideWithValue(cache),
+          deviceIdProvider.overrideWithValue('test-device'),
+          embyProvider.overrideWithValue(stubClient(adapter)),
+        ],
+        child: const SealApp(),
+      ),
+    );
+    await tester.pump();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+  }
+
+  testWidgets('the hero uses the logo and still shows the title before the year', (tester) async {
+    await pumpHome(tester, [_movie]);
+
+    final logo = find.byWidgetPredicate((widget) => widget is EmbyImage && widget.type == 'Logo');
+    expect(logo, findsOneWidget);
+    expect(tester.widget<EmbyImage>(logo).itemId, 'm1');
+    expect(tester.widget<EmbyImage>(logo).tag, 'hero-logo');
+    expect(find.text('Hero Movie  ·  2008'), findsOneWidget);
+  });
+
+  testWidgets('hero arrows switch items and wrap both ways', (tester) async {
+    await pumpHome(tester, [_movieN(1), _movieN(2), _movieN(3)]);
+    await _hoverHero(tester);
+
+    Future<void> tap(String key) async {
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    expect(_backdropId(tester), 'm1');
+    await tap('heroNext');
+    expect(_backdropId(tester), 'm2');
+    await tap('heroNext');
+    expect(_backdropId(tester), 'm3');
+    await tap('heroNext');
+    expect(_backdropId(tester), 'm1');
+    await tap('heroPrev');
+    expect(_backdropId(tester), 'm3');
+  });
+
+  testWidgets('floating arrows reserve no space in the hero content', (tester) async {
+    final movie = {..._movieN(1), 'Overview': 'Overview text ' * 40};
+    await pumpHome(tester, [movie]);
+    tester.view.physicalSize = const Size(720, 900);
+    await tester.pumpAndSettle();
+    final overview = find.text(movie['Overview']! as String);
+    final bounds = tester.getRect(overview);
+    await tester.pumpWidget(const SizedBox());
+    await cache.clear();
+    await pumpHome(tester, [movie, _movieN(2)]);
+    tester.view.physicalSize = const Size(720, 900);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(overview), bounds);
+    await _hoverHero(tester);
+    expect(_arrowOpacity(tester, 'heroNext'), 1);
+    expect(tester.getRect(overview), bounds);
+  });
+
+  testWidgets('hero arrows show only while hovered or keyboard focused', (tester) async {
+    await pumpHome(tester, [_movieN(1), _movieN(2)]);
+    expect(_arrowOpacity(tester, 'heroPrev'), 0);
+    expect(_arrowOpacity(tester, 'heroNext'), 0);
+
+    final mouse = await _hoverHero(tester);
+    final middle = tester.getCenter(find.byKey(const Key('homeHero'))).dy;
+    for (final key in ['heroPrev', 'heroNext']) {
+      expect(tester.getCenter(find.byKey(Key(key))).dy, closeTo(middle, 0.01));
+    }
+    expect(_arrowOpacity(tester, 'heroPrev'), 1);
+    expect(_arrowOpacity(tester, 'heroNext'), 1);
+    final nextButton = find.descendant(of: find.byKey(const Key('heroNext')), matching: find.byType(IconButton));
+    expect(tester.getSize(nextButton), const Size.square(48));
+    expect(
+      tester.getSize(find.descendant(of: nextButton, matching: find.byIcon(FluentIcons.chevron_right))),
+      const Size.square(24),
+    );
+
+    await mouse.moveTo(const Offset(4, 4));
+    await tester.pump();
+    expect(_arrowOpacity(tester, 'heroPrev'), 0);
+
+    _focusNode(tester, const Key('heroPlay')).requestFocus();
+    await tester.pump();
+    expect(_arrowOpacity(tester, 'heroPrev'), 1);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(_focusNode(tester, const Key('heroPrev')).hasFocus, isTrue);
+
+    _focusNode(tester, const Key('heroDetails')).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(_focusNode(tester, const Key('heroNext')).hasFocus, isTrue);
+  });
+
+  testWidgets('a single hero item shows no arrows', (tester) async {
+    await pumpHome(tester, [_movieN(1)]);
+    await _hoverHero(tester);
+    expect(find.byKey(const Key('heroPrev')), findsNothing);
+    expect(find.byKey(const Key('heroNext')), findsNothing);
+  });
+
+  testWidgets('the hero still advances on its own', (tester) async {
+    await pumpHome(tester, [_movieN(1), _movieN(2)]);
+    expect(_backdropId(tester), 'm1');
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pumpAndSettle();
+    expect(_backdropId(tester), 'm2');
+  });
 }

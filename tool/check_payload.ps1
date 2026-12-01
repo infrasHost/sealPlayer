@@ -5,7 +5,7 @@ foreach ($file in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll','vulkan
     if (!(Test-Path -LiteralPath "$Payload\$file" -PathType Leaf)) { throw "Missing app-local dependency: $file" }
 }
 $version = (Get-Item -LiteralPath "$Payload\SealPlayer.exe").VersionInfo
-if ($version.ProductName -ne 'Seal Player' -or $version.CompanyName -ne 'infrasHost' -or $version.ProductMajorPart -ne 2 -or $version.ProductMinorPart -ne 1 -or $version.ProductBuildPart -ne 0) { throw 'Wrong executable version resource' }
+if ($version.ProductName -ne 'Seal Player' -or $version.CompanyName -ne 'infrasHost' -or $version.ProductMajorPart -ne 2 -or $version.ProductMinorPart -ne 1 -or $version.ProductBuildPart -ne 1) { throw 'Wrong executable version resource' }
 $images = Get-ChildItem $Payload -File | Where-Object Extension -in '.dll','.exe'
 foreach ($image in $images) {
     $imports = & $Dumpbin /nologo /dependents $image.FullName

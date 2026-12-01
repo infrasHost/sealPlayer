@@ -80,7 +80,7 @@ void main() {
       return c;
     }
 
-    test('only the version is remembered; a picked primary line clears a same second line', () {
+    test('only the version is remembered; audio and subtitles travel with the play action', () {
       final c = container();
       final notifier = c.read(detailSelectionProvider('i').notifier);
 
@@ -91,20 +91,12 @@ void main() {
 
       notifier.chooseAudio(1);
       notifier.chooseSubtitle(3);
-      notifier.chooseSecondary(3);
       final state = c.read(detailSelectionProvider('i'));
-      expect(state.subtitleIndex, isNull);
-      expect(state.secondaryIndex, 3);
+      expect(state.audioIndex, 1);
+      expect(state.subtitleIndex, 3);
+      expect(state.secondaryIndex, isNull, reason: 'the second line is left to the player');
+      expect(box.get('audio.i'), isNull);
       expect(box.get('subtitle.i'), isNull);
-      expect(box.get('secondary.i'), isNull);
-    });
-
-    test('picking a secondary line leaves a still-defaulted primary on its default', () {
-      final c = container();
-      final notifier = c.read(detailSelectionProvider('i').notifier);
-      notifier.chooseSecondary(3);
-      expect(c.read(detailSelectionProvider('i')).subtitleIndex, isNull);
-      expect(c.read(detailSelectionProvider('i')).secondaryIndex, 3);
     });
 
     testWidgets('selected version, audio and subtitle cards carry the badge; off does not', (tester) async {
@@ -122,10 +114,26 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(find.text('Current selection'), findsNWidgets(3), reason: 'the version, its default audio and default subtitle');
+      expect(find.text('Second subtitle'), findsNWidgets(2), reason: 'both versions still list their second lines');
 
       notifier.chooseSubtitle(-1);
       await tester.pumpAndSettle();
       expect(find.text('Current selection'), findsNWidgets(2), reason: 'the off card is selected but never marked');
+    });
+
+    testWidgets('selectors offer the primary subtitle line but no second line', (tester) async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [stateBoxProvider.overrideWithValue(box)],
+        child: FluentApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ScaffoldPage(content: PlaybackSelectors(item: _item())),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(FluentIcons.closed_caption), findsOneWidget);
+      expect(find.byIcon(FluentIcons.subscript), findsNothing);
     });
 
     testWidgets('a series shows no selectors', (tester) async {

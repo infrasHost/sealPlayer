@@ -577,7 +577,6 @@ class _DetailState extends ConsumerState<_Detail> {
             sourceId: source?.id,
             audioIndex: selection.audioIndex,
             subtitleIndex: selection.subtitleIndex,
-            secondaryIndex: selection.secondaryIndex,
           ),
         ),
       ),

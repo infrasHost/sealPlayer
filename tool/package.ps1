@@ -44,7 +44,7 @@ try {
     if (!$iscc) { throw 'Install Inno Setup 6 before packaging' }
     & $iscc /Qp "/DSourceDir=$payload" "/DOutputDir=$out" "$root\installer\installer.iss"
     if ($LASTEXITCODE) { throw 'Installer compile failed' }
-    $name = 'SealPlayer-2.1.0-windows-x64'
+    $name = 'SealPlayer-2.1.1-windows-x64'
     if (!(Test-Path "$out\$name-setup.exe")) { throw 'Installer output name mismatch' }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, "$out\$name.zip")

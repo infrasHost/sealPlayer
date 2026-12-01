@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/app.dart';
 import 'package:sealplayer2/core/emby/cached.dart';
@@ -11,6 +14,7 @@ import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/widgets/windows_ime.dart';
 import 'package:sealplayer2/features/servers/login_page.dart';
 
 import 'support/fake_emby.dart';
@@ -38,6 +42,8 @@ Object? _fakeServer(String path) {
   if (path.endsWith('/Items')) return _items([movie]);
   return _items([]);
 }
+
+class _LocalHttp extends HttpOverrides {}
 
 void main() {
   late Box<Object?> state;
@@ -79,6 +85,35 @@ void main() {
     expect(reopened.read(serversProvider).single.name, 'Renamed');
     expect(reopened.read(currentServerProvider)!.url, 'http://example.test');
     expect(reopened.read(embyProvider)!.credentials.userId, 'user-1');
+  });
+
+  test('old global trust is ignored and only opted-in servers persist an exception', () async {
+    await state.put('net.ignoreCertificates', true);
+    await state.put('servers', '[${_serverJson()}]');
+    final c = container();
+    expect(c.read(embyProvider)!.ignoreCertificateErrors, isFalse);
+    c.read(serversProvider.notifier).put(_server.copyWith(ignoreCertificateErrors: true));
+    expect(container().read(embyProvider)!.ignoreCertificateErrors, isTrue);
+  });
+
+  test('adding another server preserves the current server even when sorted first', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final c = container();
+    c.read(serversProvider.notifier).put(_server);
+    final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => http.close(force: true));
+    http.listen((request) async {
+      await request.drain<void>();
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(jsonEncode(request.uri.path.endsWith('/AuthenticateByName')
+          ? {'User': {'Id':'new-user','Name':'Local'}, 'AccessToken':'fixture', 'ServerId':'new'}
+          : {'Id':'new', 'ServerName':'A first'}));
+      await request.response.close();
+    });
+    await HttpOverrides.runWithHttpOverrides(() => c.read(serversProvider.notifier).login(
+      'http://127.0.0.1:${http.port}', 'Local', '', makeCurrent: false), _LocalHttp());
+    expect(c.read(serversProvider).first.name, 'A first');
+    expect(container().read(currentServerProvider)?.id, _server.id);
   });
 
   test('cachedItems shows the cache first, refreshes it, and keeps it when the server fails', () async {
@@ -138,6 +173,21 @@ void main() {
       await pumpApp(tester, signedIn: false);
       expect(find.byType(LoginPage), findsOneWidget);
       expect(find.byType(PasswordBox), findsOneWidget);
+    });
+
+    testWidgets('server list opens a compact dialog with IME protection and returns to the list', (tester) async {
+      await pumpApp(tester);
+      await tester.tap(find.text('服务器').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('添加服务器'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ContentDialog), findsOneWidget);
+      expect(find.byType(LoginPage), findsNothing);
+      expect(find.descendant(of: find.byType(PasswordImeScope), matching: find.byType(PasswordBox)), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ContentDialog), findsNothing);
+      expect(find.text('添加服务器'), findsOneWidget);
     });
 
     testWidgets('home, library wall and detail show the server content', (tester) async {

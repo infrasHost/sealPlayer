@@ -1,10 +1,12 @@
 name: build
 
 on:
-  push:
   pull_request:
-  release:
-    types: [published]
+    branches: [main]
+
+concurrency:
+  group: build-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   windows:
@@ -20,12 +22,3 @@ jobs:
         shell: pwsh
         env:
           TRAKT_CLIENT_ID: ${{ vars.TRAKT_CLIENT_ID }}
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'release'
-        with:
-          name: SealPlayer-windows-x64
-          if-no-files-found: error
-          path: |
-            build/dist/SealPlayer-*-windows-x64.zip
-            build/dist/SealPlayer-*-windows-x64-setup.exe
-            build/dist/SHA256SUMS.txt

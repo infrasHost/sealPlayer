@@ -5,7 +5,30 @@ import 'dart:io' as io;
 import 'package:file/file.dart' as fi;
 import 'package:file/local.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:http/io_client.dart';
 import 'package:path/path.dart' as p;
+
+import '../net/proxy.dart';
+
+// Internal cache request metadata. Removed before any HTTP request is sent.
+const imageTlsOrigin = 'seal-image-tls-origin';
+
+class _ImageService extends HttpFileService {
+  @override
+  Future<FileServiceResponse> get(String url, {Map<String, String>? headers}) async {
+    final requestHeaders = {...?headers};
+    final origin = Uri.tryParse(requestHeaders.remove(imageTlsOrigin) ?? '');
+    if (origin == null || !matchesTlsEndpoint(origin, Uri.parse(url))) {
+      return super.get(url, headers: requestHeaders);
+    }
+    final client = serverHttpClient(origin);
+    try {
+      return await HttpFileService(httpClient: IOClient(client)).get(url, headers: requestHeaders);
+    } finally {
+      client.close(force: false); // Let the cache finish consuming this response.
+    }
+  }
+}
 
 final imageCacheDir = p.join(io.Directory.systemTemp.path, 'SealPlayerImages');
 
@@ -13,6 +36,7 @@ final imageCacheDir = p.join(io.Directory.systemTemp.path, 'SealPlayerImages');
 final imageCacheManager = CacheManager(
   Config(
     'libCachedImageData',
+    fileService: _ImageService(),
     fileSystem: _OneDirFileSystem(),
     repo: JsonCacheInfoRepository.withFile(_local.file(p.join(imageCacheDir, 'index.json'))),
   ),

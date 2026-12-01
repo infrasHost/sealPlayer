@@ -37,24 +37,12 @@ class DetailSelection extends Notifier<PlaybackSelection> {
         sourceId: state.sourceId,
         audioIndex: index,
         subtitleIndex: state.subtitleIndex,
-        secondaryIndex: state.secondaryIndex,
       ));
 
-  /// Passing an index used as the secondary line clears the secondary.
   void chooseSubtitle(int index) => _set(PlaybackSelection(
         sourceId: state.sourceId,
         audioIndex: state.audioIndex,
         subtitleIndex: index,
-        secondaryIndex: state.secondaryIndex == index ? null : state.secondaryIndex,
-      ));
-
-  /// -1 turns the second line off. The line the new secondary takes over is cleared,
-  /// but a still-defaulted primary stays on its default.
-  void chooseSecondary(int index) => _set(PlaybackSelection(
-        sourceId: state.sourceId,
-        audioIndex: state.audioIndex,
-        subtitleIndex: index >= 0 && state.subtitleIndex == index ? null : state.subtitleIndex,
-        secondaryIndex: index,
       ));
 }
 
@@ -122,20 +110,6 @@ class PlaybackSelectors extends ConsumerWidget {
               choice(l10n.playerSubtitleOff, tracks.subtitle == null, () => controller.chooseSubtitle(-1)),
               for (final stream in subtitles)
                 choice(stream.label, stream.index == tracks.subtitle, () => controller.chooseSubtitle(stream.index)),
-            ],
-          ),
-        if (subtitles.length > 1)
-          _SelectMenu(
-            icon: FluentIcons.subscript,
-            tooltip: l10n.playerSecondSubtitle,
-            label: tracks.secondary == null
-                ? l10n.playerSubtitleOff
-                : labelOf(subtitles, tracks.secondary, l10n.playerSecondSubtitle),
-            items: () => [
-              choice(l10n.playerSubtitleOff, tracks.secondary == null, () => controller.chooseSecondary(-1)),
-              for (final stream in subtitles)
-                if (stream.index != tracks.subtitle)
-                  choice(stream.label, stream.index == tracks.secondary, () => controller.chooseSecondary(stream.index)),
             ],
           ),
       ],
