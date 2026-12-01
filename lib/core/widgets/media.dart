@@ -66,7 +66,7 @@ class EmbyImage extends ConsumerWidget {
     }
     return CachedNetworkImage(
       imageUrl: client.imageUrl(itemId!, type, tag: tag, maxWidth: width),
-      httpHeaders: client.imageHeaders,
+      httpHeaders: {...client.imageHeaders, if (client.ignoreCertificateErrors) imageTlsOrigin: client.serverUrl},
       cacheManager: imageCacheManager,
       // Without the host, so switching routes keeps the cache.
       cacheKey: '${ref.watch(currentServerProvider)?.id}/$itemId/$type/$tag/$width',

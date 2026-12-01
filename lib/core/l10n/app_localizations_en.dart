@@ -72,7 +72,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorCertificate =>
-      'The server\'s certificate isn\'t trusted. If this is your own server, with a self-signed certificate for example, turn on “Ignore certificate errors from Emby servers” under Settings › Network.';
+      'The server\'s certificate isn\'t trusted. If you trust this server, you can change its certificate setting in the server list.';
 
   @override
   String errorServer(int code) {
@@ -730,8 +730,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsCertificates => 'Certificates';
 
   @override
-  String get certificatesIgnore =>
-      'Ignore certificate errors from Emby servers';
+  String get certificatesIgnore => 'Ignore certificate errors for this server';
 
   @override
   String get certificatesHint =>
@@ -742,7 +741,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get certificatesConfirmBody =>
-      'The app will stop checking that an Emby server is who it claims to be. Someone on the network could pose as your server and capture your sign-in.';
+      'The app will stop verifying this server\'s identity on its routes. Someone could impersonate it and capture your sign-in. Other servers are not affected.';
 
   @override
   String get certificatesConfirm => 'Turn on anyway';

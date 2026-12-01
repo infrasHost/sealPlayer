@@ -81,13 +81,15 @@ void main() {
     });
   });
 
-  test('the player skips the certificate check only for Emby hosts, and only when asked', () {
-    embyHosts.add('emby.example.com');
-    addTearDown(() => ignoreEmbyCertificates = false);
-    expect(mpvTlsVerify('https://emby.example.com/Videos/1/stream'), 'yes');
-    ignoreEmbyCertificates = true;
-    expect(mpvTlsVerify('https://emby.example.com/Videos/1/stream'), 'no');
-    expect(mpvTlsVerify('https://tv.example.org/live.m3u8'), 'yes');
+  test('certificate exceptions are opt-in per client and HTTPS origin', () {
+    final strict = stubClient(StubHttpAdapter((_) => emptyItems()), server: 'https://emby.example.com');
+    final allowed = EmbyClient(serverUrl: strict.serverUrl, credentials: strict.credentials, ignoreCertificateErrors: true);
+    addTearDown(allowed.close);
+    expect(strict.allowsUntrustedCertificate('https://emby.example.com/stream'), isFalse);
+    expect(allowed.allowsUntrustedCertificate('https://emby.example.com:443/stream'), isTrue);
+    for (final url in ['https://emby.example.com:8920', 'https://tv.example.org', 'http://emby.example.com']) {
+      expect(allowed.allowsUntrustedCertificate(url), isFalse);
+    }
   });
 
   test('a refused certificate is told apart from a server that cannot be reached', () async {

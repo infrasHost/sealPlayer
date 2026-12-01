@@ -27,7 +27,7 @@ final secretWebdavPassword = Secret('webdav.password');
 /// Whether a state-box key is a setting. The rest is this install's identity, the servers
 /// (backed up as their own part) and local records.
 bool isSetting(String key) =>
-    !const {'servers', 'currentServer', 'deviceId', 'trakt.queue'}.contains(key) &&
+    !const {'servers', 'currentServer', 'deviceId', 'trakt.queue', 'net.ignoreCertificates'}.contains(key) &&
     !key.startsWith('danmaku.match.') &&
     !key.startsWith('version.');
 

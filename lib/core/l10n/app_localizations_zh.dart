@@ -69,8 +69,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get errorUnreachable => '连不上服务器。请检查网络，或切换到另一条线路。';
 
   @override
-  String get errorCertificate =>
-      '服务器的证书不受信任。如果这是你自己的服务器（比如用了自签名证书），可以在“设置 › 网络”里开启“忽略 Emby 服务器的证书错误”。';
+  String get errorCertificate => '服务器的证书不受信任。如果你信任这台服务器，可以在服务器列表里单独修改它的证书设置。';
 
   @override
   String errorServer(int code) {
@@ -713,7 +712,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsCertificates => '证书';
 
   @override
-  String get certificatesIgnore => '忽略 Emby 服务器的证书错误';
+  String get certificatesIgnore => '忽略此服务器的证书错误';
 
   @override
   String get certificatesHint => '只在服务器使用自签名证书时开启。';
@@ -723,7 +722,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get certificatesConfirmBody =>
-      '开启后，应用不再核实 Emby 服务器的身份。别人可以冒充你的服务器，截获你的登录信息。';
+      '开启后，此服务器的各条线路将不再验证证书。别人可能冒充它并截获你的登录信息。其他服务器不受影响。';
 
   @override
   String get certificatesConfirm => '仍然开启';

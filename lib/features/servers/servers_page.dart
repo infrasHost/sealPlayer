@@ -1,11 +1,9 @@
 // Saved servers: pick the current one, pick its route, add or remove routes and servers.
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/emby/emby_client.dart';
 import '../../core/l10n/app_localizations.dart';
-import '../../core/router/router.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
@@ -26,7 +24,11 @@ class ServersPage extends ConsumerWidget {
         trailing: Align(
           alignment: Alignment.centerRight,
           child: FilledButton(
-            onPressed: () => context.push(loginPath),
+            onPressed: () => showDialog<void>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => const ServerLoginForm(dialog: true),
+            ),
             child: Text(l10n.serverAdd),
           ),
         ),
@@ -134,10 +136,12 @@ class _ServerCard extends ConsumerWidget {
                             message: l10n.routeRemove,
                             child: IconButton(
                               icon: const Icon(FluentIcons.delete, size: 14),
-                              onPressed: () => notifier.put(server.copyWith(
-                                routes: [...server.routes]..removeAt(index),
-                                route: server.route > index ? server.route - 1 : server.route,
-                              )),
+                              onPressed: () => notifier.put(
+                                server.copyWith(
+                                  routes: [...server.routes]..removeAt(index),
+                                  route: server.route > index ? server.route - 1 : server.route,
+                                ),
+                              ),
                             ),
                           ),
                       ],
@@ -147,6 +151,18 @@ class _ServerCard extends ConsumerWidget {
             ),
           ),
           HyperlinkButton(onPressed: () => _addRoute(context, ref), child: Text(l10n.routeAdd)),
+          const SizedBox(height: SealSpace.md),
+          Checkbox(
+            checked: server.ignoreCertificateErrors,
+            content: Text(l10n.certificatesIgnore),
+            onChanged: (value) async {
+              final ignore = value == true;
+              if (ignore && !await confirmServerCertificate(context, server.name)) return;
+              if (!context.mounted) return;
+              final latest = ref.read(serversProvider).where((s) => s.id == server.id).firstOrNull;
+              if (latest != null) notifier.put(latest.copyWith(ignoreCertificateErrors: ignore));
+            },
+          ),
         ],
       ),
     );
@@ -186,12 +202,17 @@ class _RouteDialogState extends ConsumerState<_RouteDialog> {
       final current = ref.read(embyProvider)!.credentials;
       final client = EmbyClient(
         serverUrl: url,
+        ignoreCertificateErrors: widget.server.ignoreCertificateErrors,
         credentials: current.copyWith(
           userId: widget.server.userId,
           token: ref.read(tokensProvider)[widget.server.id] ?? '',
         ),
       );
-      await client.validateCredentials();
+      try {
+        await client.validateCredentials();
+      } finally {
+        client.close();
+      }
       if (mounted) Navigator.pop(context, ServerRoute(name: _name.text.trim(), url: client.serverUrl));
     } on Object catch (error) {
       if (mounted) setState(() => _error = error);

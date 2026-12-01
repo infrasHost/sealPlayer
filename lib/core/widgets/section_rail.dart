@@ -111,11 +111,9 @@ class _SectionRailState extends State<SectionRail> {
     });
     // A mouse wheel only scrolls vertically, so let the row be dragged too.
     final list = ScrollConfiguration(
-      behavior: ScrollConfiguration.of(context).copyWith(
-        dragDevices: {...PointerDeviceKind.values},
-        pointerAxisModifiers: const {},
-        scrollbars: false,
-      ),
+      behavior: ScrollConfiguration.of(
+        context,
+      ).copyWith(dragDevices: {...PointerDeviceKind.values}, pointerAxisModifiers: const {}, scrollbars: false),
       child: ListView.separated(
         controller: _scroll,
         scrollDirection: Axis.horizontal,
@@ -185,29 +183,53 @@ class _SectionRailState extends State<SectionRail> {
       child: AnimatedOpacity(
         opacity: show && enabled ? 1 : 0,
         duration: const Duration(milliseconds: 150),
-        child: Center(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: SealColors.scrim,
-              shape: BoxShape.circle,
-              border: Border.all(color: SealColors.divider),
-            ),
-            child: Tooltip(
-              message: back ? l10n.rowScrollBack : l10n.rowScrollForward,
-              child: IconButton(
-                icon: Icon(back ? FluentIcons.chevron_left : FluentIcons.chevron_right, size: 24),
-                style: const ButtonStyle(
-                  padding: WidgetStatePropertyAll(EdgeInsets.all(12)),
-                  shape: WidgetStatePropertyAll(CircleBorder()),
-                ),
-                onPressed: () => _step(back ? -1 : 1),
-                // Transparent is fine: the press of Tab just made it visible.
-                focusable: enabled,
-              ),
-            ),
-          ),
+        child: RailArrow(
+          back: back,
+          tooltip: back ? l10n.rowScrollBack : l10n.rowScrollForward,
+          onPressed: () => _step(back ? -1 : 1),
+          // Transparent is fine: the press of Tab just made it visible.
+          focusable: enabled,
         ),
       ),
     );
   }
+}
+
+/// The round, scrim-backed chevron button used by rails and the home hero.
+class RailArrow extends StatelessWidget {
+  const RailArrow({
+    super.key,
+    required this.back,
+    required this.tooltip,
+    required this.onPressed,
+    this.focusable = true,
+  });
+
+  final bool back;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final bool focusable;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: SealColors.scrim,
+        shape: BoxShape.circle,
+        border: Border.all(color: SealColors.divider),
+      ),
+      child: Tooltip(
+        message: tooltip,
+        child: IconButton(
+          icon: Icon(back ? FluentIcons.chevron_left : FluentIcons.chevron_right, size: 24),
+          style: const ButtonStyle(
+            padding: WidgetStatePropertyAll(EdgeInsets.all(12)),
+            shape: WidgetStatePropertyAll(CircleBorder()),
+          ),
+          onPressed: onPressed,
+          focusable: focusable,
+        ),
+      ),
+    ),
+  );
 }

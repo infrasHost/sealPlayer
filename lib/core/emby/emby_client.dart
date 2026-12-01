@@ -12,6 +12,7 @@ library;
 import 'dart:io' show HandshakeException;
 
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 
 import '../net/proxy.dart';
 import 'emby_auth.dart';
@@ -44,6 +45,7 @@ class EmbyClient {
   EmbyClient({
     required String serverUrl,
     required this._credentials,
+    this.ignoreCertificateErrors = false,
     Dio? dio,
   })  : _serverUrl = _normalizeBase(serverUrl) {
     // So the proxy and certificate settings for Emby servers apply to this one.
@@ -56,6 +58,9 @@ class EmbyClient {
           contentType: 'application/json',
           responseType: ResponseType.json,
         ));
+    if (dio == null && ignoreCertificateErrors) {
+      _dio.httpClientAdapter = IOHttpClientAdapter(createHttpClient: () => serverHttpClient(Uri.parse(_serverUrl)));
+    }
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) {
         // Structured auth header on every request; token empty pre-auth.
@@ -71,6 +76,10 @@ class EmbyClient {
 
   late final Dio _dio;
   final String _serverUrl;
+  final bool ignoreCertificateErrors;
+  bool allowsUntrustedCertificate(String url) => ignoreCertificateErrors &&
+      matchesTlsEndpoint(Uri.parse(serverUrl), Uri.parse(url));
+  void close() => _dio.close();
   EmbyCredentials _credentials;
 
   EmbyCredentials get credentials => _credentials;

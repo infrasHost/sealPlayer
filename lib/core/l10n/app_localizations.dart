@@ -221,7 +221,7 @@ abstract class AppLocalizations {
   /// No description provided for @errorCertificate.
   ///
   /// In zh, this message translates to:
-  /// **'服务器的证书不受信任。如果这是你自己的服务器（比如用了自签名证书），可以在“设置 › 网络”里开启“忽略 Emby 服务器的证书错误”。'**
+  /// **'服务器的证书不受信任。如果你信任这台服务器，可以在服务器列表里单独修改它的证书设置。'**
   String get errorCertificate;
 
   /// No description provided for @errorServer.
@@ -1427,7 +1427,7 @@ abstract class AppLocalizations {
   /// No description provided for @certificatesIgnore.
   ///
   /// In zh, this message translates to:
-  /// **'忽略 Emby 服务器的证书错误'**
+  /// **'忽略此服务器的证书错误'**
   String get certificatesIgnore;
 
   /// No description provided for @certificatesHint.
@@ -1445,7 +1445,7 @@ abstract class AppLocalizations {
   /// No description provided for @certificatesConfirmBody.
   ///
   /// In zh, this message translates to:
-  /// **'开启后，应用不再核实 Emby 服务器的身份。别人可以冒充你的服务器，截获你的登录信息。'**
+  /// **'开启后，此服务器的各条线路将不再验证证书。别人可能冒充它并截获你的登录信息。其他服务器不受影响。'**
   String get certificatesConfirmBody;
 
   /// No description provided for @certificatesConfirm.
