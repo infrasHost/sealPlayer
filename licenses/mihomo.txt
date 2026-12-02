@@ -16,6 +16,5 @@ https://github.com/MetaCubeX/mihomo/blob/faf5a5e0a2d72a31bac4de4f50e4f2250312fd2
 
 Corresponding source
 --------------------
-The corresponding-source companion for the local phase-1 network candidate
-is named SealPlayer-2.2.0-network-source.zip. It is built from the working
-tree; it is not a published release until a release publishes that name.
+The corresponding-source companion for the bundled network components
+is named SealPlayer-2.3.0-network-source.zip. See the release checksums before extracting the archive.

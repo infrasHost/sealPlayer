@@ -1,7 +1,9 @@
 #include "app_window.h"
 
 #include <flutter/standard_method_codec.h>
+#include <commctrl.h>
 #include <shellapi.h>
+#include <windowsx.h>
 
 #include "resource.h"
 
@@ -11,6 +13,16 @@ constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kTrayId = 1;
 constexpr UINT kMenuShow = 1;
 constexpr UINT kMenuQuit = 2;
+
+double NumberAt(const flutter::EncodableList& values, size_t index) {
+  if (const auto* number = std::get_if<double>(&values[index])) {
+    return *number;
+  }
+  if (const auto* integer = std::get_if<int32_t>(&values[index])) {
+    return *integer;
+  }
+  return 0;
+}
 
 std::wstring Utf16(const std::string& text) {
   const int length = ::MultiByteToWideChar(
@@ -35,6 +47,14 @@ AppWindow::AppWindow(HWND window, flutter::BinaryMessenger* messenger)
   channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       messenger, "sealplayer/window",
       &flutter::StandardMethodCodec::GetInstance());
+  // The Flutter view is a child HWND covering the client area. Let real
+  // pointer input reach the parent only in its native non-client regions.
+  if (HWND view = ::GetWindow(window_, GW_CHILD)) {
+    ::SetWindowSubclass(view, ViewHitTest, 1, reinterpret_cast<DWORD_PTR>(this));
+  }
+  events_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      messenger, "sealplayer/window_chrome",
+      &flutter::StandardMethodCodec::GetInstance());
   channel_->SetMethodCallHandler([this](const auto& call, auto result) {
     const std::string& method = call.method_name();
     if (method == "setCloseHandled") {
@@ -46,6 +66,77 @@ AppWindow::AppWindow(HWND window, flutter::BinaryMessenger* messenger)
       show_label_ = Utf16(std::get<std::string>(arguments[2]));
       quit_label_ = Utf16(std::get<std::string>(arguments[3]));
       UpdateTray();
+    } else if (method == "chromeEnable") {
+      const auto* token = std::get_if<int32_t>(call.arguments());
+      if (!token) {
+        result->Error("bad_args", "token expected");
+        return;
+      }
+      if (chrome_token_ != *token) ClearPlayerPin();
+      chrome_token_ = *token;
+      caption_right_ = caption_left_;
+      has_chrome_drag_ = false;
+      SetHover(-1);
+      if (!chrome_enabled_) {
+        chrome_enabled_ = true;
+        ApplyChrome();
+      }
+      SendMaximized(true);
+      SendPinned(true);
+    } else if (method == "chromeTogglePin") {
+      const auto* token = std::get_if<int32_t>(call.arguments());
+      if (chrome_enabled_ && token && *token == chrome_token_) {
+        const bool pinned = (::GetWindowLongPtrW(window_, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+        if (::SetWindowPos(window_, pinned ? HWND_NOTOPMOST : HWND_TOPMOST, 0, 0, 0, 0,
+                           SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)) {
+          player_set_pin_ = !pinned;
+        }
+        SendPinned(true);
+      }
+    } else if (method == "chromeButton") {
+      const auto* index = std::get_if<int32_t>(call.arguments());
+      if (chrome_enabled_ && index && *index >= 0 && *index < 3) {
+        const int commands[] = {SC_MINIMIZE, ::IsZoomed(window_) ? SC_RESTORE : SC_MAXIMIZE, SC_CLOSE};
+        ::PostMessageW(window_, WM_SYSCOMMAND, commands[*index], 0);
+      }
+    } else if (method == "chromeDisable") {
+      const auto* token = std::get_if<int32_t>(call.arguments());
+      // A new page may have enabled its own chrome before this page is disposed.
+      if (token && *token == chrome_token_ && chrome_enabled_) {
+        ClearPlayerPin();
+        chrome_enabled_ = false;
+        has_chrome_drag_ = false;
+        SetHover(-1);
+        SetPressed(false);
+        ApplyChrome();
+      }
+    } else if (method == "chromeDrag" || method == "chromeBounds") {
+      const auto* arguments =
+          std::get_if<flutter::EncodableList>(call.arguments());
+      const auto* token =
+          arguments && !arguments->empty() ? std::get_if<int32_t>(&(*arguments)[0])
+                                           : nullptr;
+      // Token alone clears the drag region.
+      if (token && *token == chrome_token_ && chrome_enabled_) {
+        if (method == "chromeBounds") {
+          if (arguments->size() == 5) {
+            caption_left_ = NumberAt(*arguments, 1);
+            caption_top_ = NumberAt(*arguments, 2);
+            caption_right_ = NumberAt(*arguments, 3);
+            caption_bottom_ = NumberAt(*arguments, 4);
+          } else {
+            caption_right_ = caption_left_;
+          }
+        } else if (arguments->size() == 1) {
+          has_chrome_drag_ = false;
+        } else if (arguments->size() == 5) {
+          chrome_drag_left_ = NumberAt(*arguments, 1);
+          chrome_drag_top_ = NumberAt(*arguments, 2);
+          chrome_drag_right_ = NumberAt(*arguments, 3);
+          chrome_drag_bottom_ = NumberAt(*arguments, 4);
+          has_chrome_drag_ = true;
+        }
+      }
     } else if (method == "hide") {
       ::ShowWindow(window_, SW_HIDE);
     } else if (method == "show") {
@@ -63,13 +154,117 @@ AppWindow::AppWindow(HWND window, flutter::BinaryMessenger* messenger)
   });
 }
 
+LRESULT CALLBACK AppWindow::ViewHitTest(HWND view, UINT message, WPARAM wparam,
+                                        LPARAM lparam, UINT_PTR id, DWORD_PTR data) {
+  const auto* owner = reinterpret_cast<const AppWindow*>(data);
+  if (message == WM_NCHITTEST && owner->chrome_enabled_) {
+    const POINTS p = MAKEPOINTS(lparam);
+    if (owner->HitTest(POINT{p.x, p.y}) != HTCLIENT) return HTTRANSPARENT;
+  }
+  if (message == WM_NCDESTROY) ::RemoveWindowSubclass(view, ViewHitTest, id);
+  return ::DefSubclassProc(view, message, wparam, lparam);
+}
+
 AppWindow::~AppWindow() {
+  if (HWND view = ::GetWindow(window_, GW_CHILD)) {
+    ::RemoveWindowSubclass(view, ViewHitTest, 1);
+  }
   tray_ = false;
   UpdateTray();
 }
 
 std::optional<LRESULT> AppWindow::HandleMessage(UINT message, WPARAM wparam,
                                                 LPARAM lparam) {
+  if (chrome_enabled_) {
+    if (message == WM_NCCALCSIZE) {
+      // No system caption; the whole window becomes client area.
+      if (wparam) {
+        // Maximized windows overhang the work area by the resize border.
+        if (::IsZoomed(window_) && (::GetWindowLongPtr(window_, GWL_STYLE) & WS_THICKFRAME)) {
+          const UINT dpi = Dpi();
+          const LONG border_x = ::GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) +
+                                ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+          const LONG border_y = ::GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) +
+                                ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+          auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+          params->rgrc[0].left += border_x;
+          params->rgrc[0].top += border_y;
+          params->rgrc[0].right -= border_x;
+          params->rgrc[0].bottom -= border_y;
+        }
+      }
+      return 0;
+    }
+    if (message == WM_WINDOWPOSCHANGED) SendPinned();
+    if (message == WM_NCHITTEST) {
+      const POINTS point = MAKEPOINTS(lparam);
+      return HitTest(POINT{point.x, point.y});
+    }
+    if (message == WM_NCMOUSEMOVE) {
+      const POINTS point = MAKEPOINTS(lparam);
+      POINT client{point.x, point.y};
+      ::ScreenToClient(window_, &client);
+      SetHover(ButtonAt(client));
+      TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE | TME_NONCLIENT, window_,
+                            0};
+      ::TrackMouseEvent(&track);
+      return std::nullopt;
+    }
+    if (message == WM_NCMOUSELEAVE) {
+      SetHover(-1);
+      return std::nullopt;
+    }
+    if (message == WM_NCLBUTTONDOWN &&
+        (wparam == HTMINBUTTON || wparam == HTMAXBUTTON || wparam == HTCLOSE)) {
+      chrome_down_ = wparam == HTMINBUTTON ? 0 : wparam == HTMAXBUTTON ? 1 : 2;
+      ::SetCapture(window_);
+      SetPressed(true);
+      return 0;
+    }
+    if ((message == WM_LBUTTONUP || message == WM_NCLBUTTONUP) && chrome_down_ >= 0) {
+      POINT point{};
+      ::GetCursorPos(&point);
+      ::ScreenToClient(window_, &point);
+      RECT area{};
+      ::GetClientRect(window_, &area);
+      const int button = chrome_down_;
+      chrome_down_ = -1;
+      ::ReleaseCapture();
+      SetPressed(false);
+      if (::PtInRect(&area, point) && ButtonAt(point) == button) {
+        const int commands[] = {SC_MINIMIZE, ::IsZoomed(window_) ? SC_RESTORE : SC_MAXIMIZE, SC_CLOSE};
+        ::PostMessageW(window_, WM_SYSCOMMAND, commands[button], 0);
+      }
+      return 0;
+    }
+    if (message == WM_CAPTURECHANGED || message == WM_CANCELMODE) {
+      chrome_down_ = -1;
+      SetPressed(false);
+    }
+    if (message == WM_NCLBUTTONDOWN || message == WM_NCLBUTTONDBLCLK ||
+        message == WM_NCRBUTTONUP) {
+      // Flutter's top-level handler may consume these before DefWindowProc.
+      // Let Windows track the caption click (including drag-off cancellation),
+      // start the native move/resize loop, or show the system menu.
+      if (message == WM_NCLBUTTONDOWN) SetPressed(true);
+      const auto handled = ::DefWindowProcW(window_, message, wparam, lparam);
+      if (message == WM_NCLBUTTONDOWN) SetPressed(false);
+      return handled;
+    }
+    if (message == WM_NCLBUTTONUP || message == WM_CANCELMODE) {
+      SetPressed(false);
+      return std::nullopt;
+    }
+    if (message == WM_SIZE || message == WM_DPICHANGED) {
+      // The rect is stale; no drag until Flutter reports the new layout, so a
+      // stale rect cannot swallow a click on a control that moved.
+      has_chrome_drag_ = false;
+      caption_right_ = caption_left_;
+      events_->InvokeMethod("chromeLayout", nullptr);
+      if (message == WM_SIZE) SendMaximized();
+      return std::nullopt;
+    }
+  }
   if (message == WM_CLOSE) {
     if (!close_handled_ || quitting_) {
       return std::nullopt;
@@ -98,6 +293,107 @@ std::optional<LRESULT> AppWindow::HandleMessage(UINT message, WPARAM wparam,
     return 0;
   }
   return std::nullopt;
+}
+
+UINT AppWindow::Dpi() const {
+  const UINT dpi = ::GetDpiForWindow(window_);
+  return dpi == 0 ? 96 : dpi;
+}
+
+LONG AppWindow::Dips(double dips) const {
+  return static_cast<LONG>(dips * Dpi() / 96.0 + 0.5);
+}
+
+int AppWindow::ButtonAt(POINT client) const {
+  RECT buttons{Dips(caption_left_), Dips(caption_top_), Dips(caption_right_), Dips(caption_bottom_)};
+  if (!::PtInRect(&buttons, client)) return -1;
+  return static_cast<int>((client.x - buttons.left) * 3 / (buttons.right - buttons.left));
+}
+
+LRESULT AppWindow::HitTest(POINT screen) const {
+  POINT point = screen;
+  ::ScreenToClient(window_, &point);
+  RECT bounds;
+  ::GetClientRect(window_, &bounds);
+  if (!::PtInRect(&bounds, point)) {
+    return HTNOWHERE;
+  }
+
+  // Resize borders first, so the caption never steals the window edge.
+  if (!::IsZoomed(window_) && (::GetWindowLongPtr(window_, GWL_STYLE) & WS_THICKFRAME)) {
+    const LONG border_x = ::GetSystemMetricsForDpi(SM_CXSIZEFRAME, Dpi()) +
+                          ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, Dpi());
+    const LONG border_y = ::GetSystemMetricsForDpi(SM_CYSIZEFRAME, Dpi()) +
+                          ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, Dpi());
+    const bool left = point.x < border_x;
+    const bool right = point.x >= bounds.right - border_x;
+    const bool top = point.y < border_y;
+    const bool bottom = point.y >= bounds.bottom - border_y;
+    if (top && left) return HTTOPLEFT;
+    if (top && right) return HTTOPRIGHT;
+    if (bottom && left) return HTBOTTOMLEFT;
+    if (bottom && right) return HTBOTTOMRIGHT;
+    if (left) return HTLEFT;
+    if (right) return HTRIGHT;
+    if (top) return HTTOP;
+    if (bottom) return HTBOTTOM;
+  }
+
+  switch (ButtonAt(point)) {
+    case 2: return HTCLOSE;
+    case 1: return HTMAXBUTTON;
+    case 0: return HTMINBUTTON;
+  }
+  if (has_chrome_drag_) {
+    RECT drag{Dips(chrome_drag_left_), Dips(chrome_drag_top_),
+              Dips(chrome_drag_right_), Dips(chrome_drag_bottom_)};
+    if (::PtInRect(&drag, point)) return HTCAPTION;
+  }
+  return HTCLIENT;
+}
+
+void AppWindow::ApplyChrome() {
+  ::SetWindowPos(window_, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
+                     SWP_FRAMECHANGED);
+  ::InvalidateRect(window_, nullptr, TRUE);
+}
+
+void AppWindow::SetHover(int button) {
+  if (button == chrome_hover_) return;
+  chrome_hover_ = button;
+  events_->InvokeMethod(
+      "chromeHover",
+      std::make_unique<flutter::EncodableValue>(static_cast<int32_t>(button)));
+}
+
+void AppWindow::SetPressed(bool pressed) {
+  if (pressed == chrome_pressed_) return;
+  chrome_pressed_ = pressed;
+  events_->InvokeMethod("chromePressed",
+                        std::make_unique<flutter::EncodableValue>(pressed));
+}
+
+void AppWindow::SendMaximized(bool force) {
+  const bool maximized = ::IsZoomed(window_) != FALSE;
+  if (!force && maximized == chrome_maximized_) return;
+  chrome_maximized_ = maximized;
+  events_->InvokeMethod("chromeMaximized",
+                        std::make_unique<flutter::EncodableValue>(maximized));
+}
+
+void AppWindow::SendPinned(bool force) {
+  const bool pinned = (::GetWindowLongPtrW(window_, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+  if (!force && pinned == chrome_pinned_) return;
+  chrome_pinned_ = pinned;
+  events_->InvokeMethod("chromePinned", std::make_unique<flutter::EncodableValue>(pinned));
+}
+
+void AppWindow::ClearPlayerPin() {
+  if (!player_set_pin_) return;
+  player_set_pin_ = false;
+  ::SetWindowPos(window_, HWND_NOTOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
 void AppWindow::Show() {

@@ -60,7 +60,7 @@ class _SeekBarState extends State<SeekBar> {
                   ),
                   if (shown != null && session.duration > 0)
                     Positioned(
-                      left: (shown / session.duration * width - 28).clamp(0.0, width - 56),
+                      left: (shown / session.duration * width - 28).clamp(0.0, (width - 56).clamp(0.0, width)),
                       bottom: 26,
                       child: Container(
                         width: 56,

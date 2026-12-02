@@ -96,5 +96,25 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1));
     expect((views, hero, resume, latest), (3, 3, 3, 3), reason: 'rebuilds do not reload');
+
+    final refresh = find.byKey(const Key('refreshRotation'));
+    final rotation = find.descendant(of: refresh, matching: find.byType(RotationTransition));
+    await tester.tap(refresh);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    final angle = tester.widget<RotationTransition>(rotation).turns.value;
+    expect(angle, greaterThan(0));
+    expect(angle, lessThan(1));
+    await tester.pumpAndSettle();
+    expect(tester.widget<RotationTransition>(rotation).turns.value, 1);
+    expect((views, hero, resume, latest), (4, 4, 4, 4));
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(tester.widget<RotationTransition>(rotation).turns.value, 1);
+    expect((views, hero, resume, latest), (5, 5, 5, 5));
   });
 }

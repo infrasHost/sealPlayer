@@ -11,24 +11,26 @@ import '../../core/storage/app_storage.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart' show SectionTitle, pageInset;
 import '../../player/playback_logic.dart';
+import '../../player/player_prefs.dart' show versionKey;
+import '../../core/servers/servers.dart';
 import 'detail_text.dart';
 
 /// The selection for one item, read by the play buttons. Persists only the version;
 /// audio and subtitles start from the source's defaults on every visit.
 final detailSelectionProvider =
-    NotifierProvider.autoDispose.family<DetailSelection, PlaybackSelection, String>(DetailSelection.new);
+    NotifierProvider.autoDispose.family<DetailSelection, PlaybackSelection, String>(DetailSelection.new, dependencies: [currentServerProvider]);
 
 class DetailSelection extends Notifier<PlaybackSelection> {
   DetailSelection(this.itemId);
   final String itemId;
 
   @override
-  PlaybackSelection build() => PlaybackSelection(sourceId: ref.read(stateBoxProvider).get('version.$itemId') as String?);
+  PlaybackSelection build() => PlaybackSelection(sourceId: ref.read(stateBoxProvider).get(versionKey(ref.watch(currentServerProvider)?.id, itemId)) as String?);
 
   void _set(PlaybackSelection value) => state = value;
 
   void chooseSource(String sourceId) {
-    ref.read(stateBoxProvider).put('version.$itemId', sourceId);
+    ref.read(stateBoxProvider).put(versionKey(ref.read(currentServerProvider)?.id, itemId), sourceId);
     // Stream indexes only make sense inside one version, so the tracks go back to defaults.
     _set(PlaybackSelection(sourceId: sourceId));
   }

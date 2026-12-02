@@ -23,17 +23,27 @@ class DetailSummary extends StatelessWidget {
     final episode = item.type == 'Episode';
     final useSeriesPoster =
         episode && !item.hasPrimaryImage && item.seriesPrimaryImageTag != null;
-    final poster = SizedBox(
+    final poster = Container(
       width: 168,
       height: 252,
-      child: ClipRRect(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: SealColors.surfaceHigh,
         borderRadius: BorderRadius.circular(SealRadius.md),
-        child: EmbyImage(
-          itemId: useSeriesPoster ? item.seriesId : item.id,
-          tag: useSeriesPoster
-              ? item.seriesPrimaryImageTag
-              : item.primaryImageTag,
-        ),
+        border: Border.all(color: SealColors.divider),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x66000000),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: EmbyImage(
+        itemId: useSeriesPoster ? item.seriesId : item.id,
+        tag: useSeriesPoster
+            ? item.seriesPrimaryImageTag
+            : item.primaryImageTag,
       ),
     );
     final backdrop = item.hasBackdrop || item.parentBackdropItemId != null
@@ -43,8 +53,9 @@ class DetailSummary extends StatelessWidget {
             type: 'Backdrop',
             width: 1920,
             alignment: Alignment.topCenter,
+            fallback: const ColoredBox(color: SealColors.backgroundDeep),
           )
-        : const SizedBox.shrink();
+        : const ColoredBox(color: SealColors.backgroundDeep);
     return LayoutBuilder(
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < 760;

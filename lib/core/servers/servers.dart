@@ -9,7 +9,7 @@ import '../emby/emby_client.dart';
 import '../storage/app_storage.dart';
 import '../storage/pref.dart';
 
-const appVersion = '2.2.0';
+const appVersion = '2.3.0';
 
 /// One base URL of a server (LAN address, reverse proxy, relay...).
 class ServerRoute {
@@ -32,6 +32,7 @@ class Server {
     required this.username,
     required this.userId,
     required this.routes,
+    this.alias = '',
     this.route = 0,
     this.ignoreCertificateErrors = false,
     this.proxyPrivate = false,
@@ -39,6 +40,8 @@ class Server {
 
   final String id;
   final String name;
+  final String alias;
+  String get displayName => alias.isEmpty ? name : alias;
   final String username;
   final String userId;
 
@@ -54,6 +57,7 @@ class Server {
 
   Server copyWith({
     String? name,
+    String? alias,
     List<ServerRoute>? routes,
     int? route,
     bool? ignoreCertificateErrors,
@@ -61,6 +65,7 @@ class Server {
   }) => Server(
     id: id,
     name: name ?? this.name,
+    alias: alias ?? this.alias,
     username: username,
     userId: userId,
     routes: routes ?? this.routes,
@@ -73,6 +78,7 @@ class Server {
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
+    if (alias.isNotEmpty) 'alias': alias,
     'username': username,
     'userId': userId,
     'routes': [for (final r in routes) r.toJson()],
@@ -84,6 +90,7 @@ class Server {
   factory Server.fromJson(Map<String, dynamic> json) => Server(
     id: json['id'] as String,
     name: json['name'] as String? ?? '',
+    alias: json['alias'] as String? ?? '',
     username: json['username'] as String? ?? '',
     userId: json['userId'] as String? ?? '',
     routes: [
@@ -94,6 +101,10 @@ class Server {
     ignoreCertificateErrors: json['ignoreCertificateErrors'] == true,
     proxyPrivate: json['proxyPrivate'] == true,
   );
+}
+
+class ServerEditConflict implements Exception {
+  const ServerEditConflict();
 }
 
 /// [url] with a trailing slash dropped and a lower-case scheme and host, so a
@@ -133,10 +144,10 @@ class TokensNotifier extends Notifier<Map<String, String>> {
   Map<String, String> build() => ref.watch(initialTokensProvider);
 
   Future<void> put(String serverId, String token) async {
-    state = {...state, serverId: token};
     await ref
         .read(secureStorageProvider)
         .write(key: _tokenKey(serverId), value: token);
+    state = {...state, serverId: token};
   }
 
   Future<void> remove(String serverId) async {
@@ -192,6 +203,10 @@ class ServersNotifier extends Notifier<List<Server>> {
     String password, {
     bool ignoreCertificateErrors = false,
     bool makeCurrent = true,
+    Server? editing,
+    String? alias,
+    String? additionalRouteName,
+    bool? proxyPrivate,
   }) async {
     // A known route and account already decided how this server goes out, so
     // use that before there is an entry to look at. Only the hint is used; the
@@ -208,7 +223,7 @@ class ServersNotifier extends Notifier<List<Server>> {
       serverUrl: url,
       credentials: ref.read(_blankCredentialsProvider),
       ignoreCertificateErrors: ignoreCertificateErrors,
-      proxyPrivate: known?.proxyPrivate ?? false,
+      proxyPrivate: proxyPrivate ?? editing?.proxyPrivate ?? known?.proxyPrivate ?? false,
     );
     try {
       final auth = await client.authenticateByName(username, password);
@@ -217,23 +232,41 @@ class ServersNotifier extends Notifier<List<Server>> {
           auth.serverId ?? info['Id'] as String? ?? client.serverUrl;
       final id = '$serverId:${auth.user.id}';
       final existing = state.where((s) => s.id == id).firstOrNull;
+      if (editing != null && !identical(state.where((s) => s.id == editing.id).firstOrNull, editing)) {
+        throw const ServerEditConflict();
+      }
+      if (editing != null && id != editing.id && (existing != null || additionalRouteName != null)) {
+        throw const ServerEditConflict();
+      }
       final routes = [
         ...?existing?.routes.where((r) => r.url != client.serverUrl),
-        ServerRoute(name: '', url: client.serverUrl),
+        ServerRoute(name: additionalRouteName ?? existing?.routes.where((r) => r.url == client.serverUrl).firstOrNull?.name ?? '', url: client.serverUrl),
       ];
       final server = Server(
         id: id,
         name: info['ServerName'] as String? ?? Uri.parse(client.serverUrl).host,
+        alias: alias?.trim() ?? existing?.alias ?? '',
         username: auth.user.name,
         userId: auth.user.id,
         routes: routes,
-        route: routes.length - 1,
-        ignoreCertificateErrors:
-            ignoreCertificateErrors ||
-            (existing?.ignoreCertificateErrors ?? false),
-        proxyPrivate: existing?.proxyPrivate ?? known?.proxyPrivate ?? false,
+        route: additionalRouteName == null ? routes.length - 1 : routes.indexWhere((r) => r.url == editing!.url),
+        ignoreCertificateErrors: editing != null && additionalRouteName == null
+            ? ignoreCertificateErrors
+            : ignoreCertificateErrors || (existing?.ignoreCertificateErrors ?? false),
+        proxyPrivate: proxyPrivate ?? existing?.proxyPrivate ?? known?.proxyPrivate ?? false,
       );
       await ref.read(tokensProvider.notifier).put(id, auth.accessToken);
+      if (editing != null && editing.id != id) {
+        // Save the verified replacement before removing the previous local token.
+        final preferred = ref.read(prefCurrentServer.provider);
+        final defaultId = state.any((s) => s.id == preferred) ? preferred : state.firstOrNull?.id;
+        final wasCurrent = defaultId == editing.id;
+        _save([for (final s in state) if (s.id != editing.id) s, server]
+          ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())));
+        ref.read(prefCurrentServer.provider.notifier).set(wasCurrent ? id : defaultId ?? id);
+        await ref.read(tokensProvider.notifier).remove(editing.id);
+        return server;
+      }
       if (!makeCurrent && state.isNotEmpty) {
         final currentId = ref.read(prefCurrentServer.provider);
         if (!state.any((s) => s.id == currentId)) {
@@ -265,9 +298,12 @@ final currentServerProvider = Provider<Server?>((ref) {
   return servers.where((s) => s.id == id).firstOrNull ?? servers.firstOrNull;
 });
 
-/// Client for the current server on its selected route.
-final embyProvider = Provider<EmbyClient?>((ref) {
-  final server = ref.watch(currentServerProvider);
+/// Exact login identity; unlike the default selector this never falls back.
+final savedAccountProvider = Provider.family<Server?, String>((ref, id) =>
+    ref.watch(serversProvider.select((all) => all.where((s) => s.id == id).firstOrNull)));
+
+final accountClientProvider = Provider.autoDispose.family<EmbyClient?, String>((ref, id) {
+  final server = ref.watch(savedAccountProvider(id));
   if (server == null) return null;
   final token =
       ref.watch(tokensProvider.select((tokens) => tokens[server.id])) ?? '';
@@ -282,6 +318,12 @@ final embyProvider = Provider<EmbyClient?>((ref) {
   ref.onDispose(client.close);
   return client;
 });
+
+/// Default on shell pages; an account route overrides this with its exact client.
+final embyProvider = Provider<EmbyClient?>((ref) {
+  final server = ref.watch(currentServerProvider);
+  return server == null ? null : ref.watch(accountClientProvider(server.id));
+}, dependencies: [currentServerProvider]);
 
 /// Fallback device id for platforms where the hardware id cannot be read.
 String randomDeviceId() {

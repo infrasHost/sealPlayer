@@ -273,6 +273,11 @@ void Win32Window::OnDestroy() {
 }
 
 void Win32Window::UpdateTheme(HWND const window) {
+  // The Flutter child paints to the client edges; let the compositor clip the
+  // whole HWND, not just the outline drawn by Flutter. Ignored before Win11.
+  const DWORD corners = (::GetWindowLongPtrW(window, GWL_STYLE) & WS_THICKFRAME) ? 2 : 1;
+  ::DwmSetWindowAttribute(window, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */,
+                          &corners, sizeof(corners));
   DWORD light_mode;
   DWORD light_mode_size = sizeof(light_mode);
   LSTATUS result = RegGetValue(HKEY_CURRENT_USER, kGetPreferredBrightnessRegKey,

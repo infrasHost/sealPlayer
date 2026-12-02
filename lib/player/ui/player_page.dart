@@ -10,7 +10,9 @@ import 'package:go_router/go_router.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/log/app_log.dart';
 import '../../core/router/router.dart';
+import '../../core/router/window_chrome.dart';
 import '../../core/servers/servers.dart';
+import '../../core/servers/account_scope.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart' show ErrorView, BackButton, episodeCode;
@@ -46,15 +48,19 @@ class PlayerPage extends ConsumerStatefulWidget {
 class _PlayerPageState extends ConsumerState<PlayerPage> {
   late final PlaybackSession _session;
   late final ProviderContainer _container;
+  late final ProviderContainer _root;
+  ProviderSubscription<ProviderContainer>? _accountLease;
   final _focus = FocusNode();
   Timer? _hideTimer;
   Timer? _toastTimer;
   String? _toast;
   bool _chrome = true;
+  bool _overCaption = false;
+  bool _overPin = false;
   int _openMenus = 0;
   _Panel? _panel;
 
-  late final _danmaku = DanmakuLoader(ref.read(stateBoxProvider));
+  late final _danmaku = DanmakuLoader(ref.read(stateBoxProvider), _session.accountId);
   String? _danmakuItem;
   List<DanmakuComment> _shown = const [];
   Object? _shownFrom;
@@ -63,14 +69,21 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   void initState() {
     super.initState();
     _container = ProviderScope.containerOf(context, listen: false);
+    final account = ref.read(currentServerProvider)?.id;
+    _root = ref.read(appContainerProvider);
+    if (_root != _container && account != null) {
+      _accountLease = _root.listen(accountContainerProvider(account), (_, _) {});
+    }
+    final client = ref.read(embyProvider)!;
     _session = PlaybackSession(
-      ref.read(embyProvider)!,
+      client,
       ref.read(stateBoxProvider),
+      accountId: account,
       options: ref.read(playerOptionsProvider),
       userOptions: ref.read(userMpvConfProvider).options,
-      subtitleDir: subtitleFilesDir(ref.read(supportDirProvider)),
+      subtitleDir: subtitleFilesDir(ref.read(supportDirProvider), account),
       liveDirect: ref.read(prefLiveDirect.provider),
-      onWatched: (item) => ref.read(traktProvider.notifier).watched(item),
+      onWatched: (item) => ref.read(traktProvider.notifier).watched(item, source: ref.read(embyProvider)),
     );
     // After the assignment: opening notifies at once, and the listener reads `_session`.
     _session
@@ -99,6 +112,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         ..invalidate(nextUpProvider)
         ..invalidate(episodesProvider)
         ..invalidate(resumeProvider);
+      if (_root != container && _root.read(currentServerProvider)?.id == _session.accountId) _root.invalidate(resumeProvider);
+      _accountLease?.close();
     }));
     super.dispose();
   }
@@ -137,7 +152,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   Future<void> _searchSubtitles() async {
     final item = _session.item;
     if (item == null) return;
-    final path = await _dialog<String>(OnlineSubtitleDialog(item: item));
+    final path = await _dialog<String>(OnlineSubtitleDialog(item: item, directory: _session.subtitleDir));
     if (path != null) _session.setLocalSubtitle(path);
   }
 
@@ -163,7 +178,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   void _wake() {
     _hideTimer?.cancel();
     _hideTimer = Timer(_hideAfter, () {
-      if (mounted && _openMenus == 0 && !_session.paused) setState(() => _chrome = false);
+      if (mounted && !_overCaption && !_overPin && _openMenus == 0 && !_session.paused) setState(() => _chrome = false);
     });
     if (!_chrome) setState(() => _chrome = true);
   }
@@ -220,6 +235,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     } else if (key == LogicalKeyboardKey.arrowDown) {
       _volume(-5);
     } else if (key == LogicalKeyboardKey.keyF) {
+      _overPin = false;
       _session.setFullscreen(!_session.fullscreen);
     } else if (key == LogicalKeyboardKey.escape) {
       _session.fullscreen ? _session.setFullscreen(false) : _leave();
@@ -263,7 +279,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       _shownFrom = source;
       _shown = filterDanmaku(_danmaku.comments, filter);
     }
-    return Focus(
+    final back = BackButton(onPressed: _leave);
+    return WindowChromeHost(playback: true, fullscreen: session.fullscreen, onButtonHover: (over) {
+      _overCaption = over;
+      _wake();
+    }, child: Focus(
       focusNode: _focus,
       autofocus: true,
       // Only here to receive the shortcuts. As a semantics node it would swallow the
@@ -324,7 +344,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   Positioned(
                     // Clear of an open side panel.
                     right: SealSpace.xl + (_panel == null ? 0 : 340),
-                    bottom: 120,
+                    bottom: chrome ? 160 : 24,
                     child: NextCard(
                       title: '${episodeCode(next)} ${next.name}'.trim(),
                       seconds: session.countdown!,
@@ -336,7 +356,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   Positioned(
                     // Clear of an open side panel.
                     right: SealSpace.xl + (_panel == null ? 0 : 340),
-                    bottom: 120,
+                    bottom: chrome ? 160 : 24,
                     child: FilledButton(
                       onPressed: session.skip,
                       child: Padding(
@@ -355,7 +375,19 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                         : const Duration(milliseconds: 180),
                     child: Column(
                       children: [
-                        PlayerTopBar(session: session, onBack: _leave),
+                        if (!session.fullscreen && chrome)
+                          WindowChromeBar(
+                            leading: back, overVideo: true,
+                            trailing: MouseRegion(
+                              onEnter: (_) { _overPin = true; _wake(); },
+                              onExit: (_) { _overPin = false; _wake(); },
+                              child: const PlayerPinButton(),
+                            ),
+                          )
+                        else
+                          Align(alignment: AlignmentDirectional.topStart, child: Padding(
+                            padding: const EdgeInsets.all(SealSpace.lg), child: back,
+                          )),
                         const Spacer(),
                         if (!failed)
                           PlayerBottomBar(
@@ -371,6 +403,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                             route: server?.route ?? 0,
                             onRoute: _switchRoute,
                             onMenu: (open) {
+                              if (!mounted) return;
                               _openMenus += open ? 1 : -1;
                               if (!open) {
                                 _focus.requestFocus();
@@ -386,7 +419,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                   Positioned(
                     top: 56,
                     right: 0,
-                    bottom: 104,
+                    width: MediaQuery.sizeOf(context).width.clamp(0, 340).toDouble(),
+                    bottom: 140,
                     child: switch (_panel!) {
                       _Panel.subtitleStyle => SubtitleStylePanel(session: session, onClose: () => _togglePanel(_panel!)),
                       _Panel.danmaku => DanmakuPanel(
@@ -396,12 +430,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                         ),
                     },
                   ),
-                if (failed) Positioned(top: SealSpace.lg, left: SealSpace.lg, child: BackButton(onPressed: _leave)),
               ],
             ),
           ),
         ),
       ),
-    );
+    ));
   }
 }

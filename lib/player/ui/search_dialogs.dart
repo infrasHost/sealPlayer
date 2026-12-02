@@ -28,7 +28,8 @@ String _message(AppLocalizations l10n, Object error) => switch (error) {
 
 /// Searches for a subtitle, downloads it, and pops with the path of the saved file.
 class OnlineSubtitleDialog extends ConsumerStatefulWidget {
-  const OnlineSubtitleDialog({super.key, required this.item});
+  const OnlineSubtitleDialog({super.key, required this.item, this.directory});
+  final String? directory;
   final BaseItem item;
 
   @override
@@ -113,7 +114,7 @@ class _OnlineSubtitleDialogState extends ConsumerState<OnlineSubtitleDialog> {
         final empty = AppLocalizations.of(context).onlineSubEmpty;
         final subtitles = await _api.download(_provider, file);
         if (subtitles.isEmpty) throw SubtitleException(empty);
-        final directory = subtitleFilesDir(ref.read(supportDirProvider));
+        final directory = widget.directory ?? subtitleFilesDir(ref.read(supportDirProvider));
         _choose([
           for (final subtitle in subtitles)
             (

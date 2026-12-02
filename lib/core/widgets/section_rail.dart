@@ -182,7 +182,7 @@ class _SectionRailState extends State<SectionRail> {
       ignoring: !show || !enabled,
       child: AnimatedOpacity(
         opacity: show && enabled ? 1 : 0,
-        duration: const Duration(milliseconds: 150),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 150),
         child: RailArrow(
           back: back,
           tooltip: back ? l10n.rowScrollBack : l10n.rowScrollForward,

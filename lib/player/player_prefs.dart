@@ -1,3 +1,4 @@
+import 'dart:convert';
 // Player settings, and the mpv options and properties derived from them.
 import 'dart:io';
 
@@ -72,7 +73,9 @@ final subtitleStyleProvider = Provider<Map<String, String>>((ref) {
 String subtitleFontsDir(String supportDir) => '$supportDir\\fonts';
 
 /// Downloaded subtitles, one folder per item.
-String subtitleFilesDir(String supportDir) => '$supportDir\\subtitles';
+String subtitleFilesDir(String supportDir, [String? account]) => '$supportDir/subtitles${account == null ? '' : '/${base64Url.encode(utf8.encode(account))}'}';
+
+String versionKey(String? account, String item) => account == null ? 'version.$item' : 'version.${Uri.encodeComponent(account)}|$item';
 
 /// Formats a receiver that does bitstream passthrough can decode itself.
 const passthroughCodecs = 'ac3,eac3,dts-hd,truehd';

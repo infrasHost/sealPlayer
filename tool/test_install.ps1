@@ -1,8 +1,8 @@
 # Local, current-user packaging smoke. Never upgrade or remove an existing install.
-param([string]$Dist = "$PSScriptRoot\..\build\dist")
+param([string]$Dist = "$PSScriptRoot\..\build\dist\2.3.0-candidate", [string]$Version = '2.3.0')
 $ErrorActionPreference = 'Stop'
 $distPath = (Resolve-Path $Dist).Path
-$name = 'SealPlayer-2.2.0-windows-x64'
+$name = "SealPlayer-$Version-windows-x64"
 $key = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8D3B2E5A-7C41-4F0B-9A6E-3C1D5B7E2F90}_is1'
 foreach ($hive in 'HKCU:','HKLM:') {
     if (Test-Path -LiteralPath "$hive\$key") { throw 'Existing installation: smoke test cancelled' }

@@ -41,7 +41,7 @@ class _LicensesPageState extends State<LicensesPage> {
     final l10n = AppLocalizations.of(context);
     return ScaffoldPage(
       padding: EdgeInsets.zero,
-      header: SealHeader(title: l10n.settingsLicenses),
+      header: SealHeader(windowBar: true, title: l10n.settingsLicenses),
       content: Scrollbar(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(pageInset, SealSpace.sm, pageInset, pageInset),

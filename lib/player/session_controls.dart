@@ -105,7 +105,7 @@ extension PlaybackControls on PlaybackSession {
   void setSource(MediaSourceInfo chosen) {
     final current = item;
     if (current == null || chosen.id == source?.id) return;
-    _state.put('version.${current.id}', chosen.id);
+    _state.put(versionKey(accountId, current.id), chosen.id);
     unawaited(open(
       current.id,
       startTicks: secondsToTicks(position),

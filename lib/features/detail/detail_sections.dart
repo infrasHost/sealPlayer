@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/emby/emby_client.dart';
 import '../../core/emby/models/base_item.dart';
@@ -15,6 +14,7 @@ import '../../core/emby/models/media_source_info.dart';
 import '../../core/emby/ticks.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
+import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/theme/tokens.dart';
@@ -364,7 +364,7 @@ class ChaptersSection extends StatelessWidget {
               return HoverButton(
                 onPressed: () => callback != null
                     ? callback(start)
-                    : context.push(playPath(item.id, startTicks: start)),
+                    : context.pushMedia(playPath(item.id, startTicks: start)),
                 builder: (context, states) => FocusBorder(
                   focused: states.isFocused,
                   child: Padding(

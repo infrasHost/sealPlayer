@@ -10,7 +10,6 @@ import '../../features/home/home_page.dart';import '../../features/library/libra
 import '../../features/live/live_page.dart';
 import '../../features/search/search_page.dart';
 import '../../features/servers/login_page.dart';
-import '../../features/servers/servers_page.dart';
 import '../../features/settings/licenses_page.dart';
 import '../../features/settings/settings_page.dart';
 import '../../player/playback_logic.dart';
@@ -19,6 +18,7 @@ import '../../player/ui/player_page.dart';
 import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
 import '../servers/servers.dart';
+import '../servers/account_scope.dart';
 import 'app_shell.dart';
 
 /// Pages shown inside the navigation shell, in pane order.
@@ -27,7 +27,6 @@ enum AppDestination {
   library('/library', FluentIcons.library),
   favorites('/favorites', FluentIcons.favorite_star),
   search('/search', FluentIcons.search),
-  servers('/servers', FluentIcons.server, footer: true),
   settings('/settings', FluentIcons.settings, footer: true);
 
   const AppDestination(this.path, this.icon, {this.footer = false});
@@ -40,7 +39,6 @@ enum AppDestination {
         library => l10n.navLibrary,
         favorites => l10n.navFavorites,
         search => l10n.navSearch,
-        servers => l10n.navServers,
         settings => l10n.navSettings,
       };
 
@@ -49,7 +47,6 @@ enum AppDestination {
         library => const LibraryPage(),
         favorites => const FavoritesPage(),
         search => const SearchPage(),
-        servers => const ServersPage(),
         settings => const SettingsPage(),
       };
 }
@@ -85,6 +82,11 @@ String listPath({
       if (library) 'library': '1',
     }).toString();
 
+Widget _sourcePage(GoRouterState state, Widget page, {bool showSource = true}) {
+  final id = state.uri.queryParameters['account'];
+  return id == null ? page : AccountScope(accountId: id, showSource: showSource, child: page);
+}
+
 /// Debug builds only: `SEAL_DEBUG_ROUTE=/play/123` opens that page at launch, for manual checks.
 final _debugStart = kDebugMode ? Platform.environment['SEAL_DEBUG_ROUTE'] : null;
 
@@ -114,17 +116,17 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/item/:id',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: DetailPage(
+              child: _sourcePage(state, DetailPage(
                 itemId: state.pathParameters['id']!,
                 seed: state.extra is BaseItem ? state.extra as BaseItem : null,
-              ),
+              )),
             ),
           ),
           GoRoute(
             path: '/live',
             pageBuilder: (context, state) => NoTransitionPage(
               key: state.pageKey,
-              child: LivePage(title: state.uri.queryParameters['title'] ?? ''),
+              child: _sourcePage(state, LivePage(title: state.uri.queryParameters['title'] ?? '')),
             ),
           ),
           GoRoute(
@@ -133,14 +135,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               final query = state.uri.queryParameters;
               return NoTransitionPage(
                 key: state.pageKey,
-                child: ItemListPage(
+                child: _sourcePage(state, ItemListPage(
                   title: query['title'] ?? '',
                   parentId: query['parentId'],
                   personId: query['personId'],
                   collectionType: query['collectionType'],
                   genre: query['genre'],
                   library: query['library'] == '1',
-                ),
+                )),
               );
             },
           ),
@@ -156,11 +158,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/play/:id',
         pageBuilder: (context, state) => NoTransitionPage(
           key: state.pageKey,
-          child: PlayerPage(
+          child: _sourcePage(state, PlayerPage(
             itemId: state.pathParameters['id']!,
             startTicks: int.tryParse(state.uri.queryParameters['start'] ?? '') ?? 0,
             selection: PlaybackSelection.fromQuery(state.uri.queryParameters),
-          ),
+          ), showSource: false),
         ),
       ),
       if (kDebugMode)
