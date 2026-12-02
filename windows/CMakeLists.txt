@@ -113,3 +113,15 @@ if(NOT EXISTS "${MPV_DLL}")
   message(FATAL_ERROR "libmpv-2.dll missing. Run tool/fetch_mpv.ps1 first.")
 endif()
 install(FILES "${MPV_DLL}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+
+# The app never fetches an executable on first launch.
+install(FILES "${CMAKE_SOURCE_DIR}/../third_party/mihomo/mihomo.exe"
+  DESTINATION "${CMAKE_INSTALL_PREFIX}/mihomo" COMPONENT Runtime)
+
+# Locked panel assets, fetched by tool/fetch_deps.ps1 and verified on open.
+set(PANEL_TGZ "${CMAKE_SOURCE_DIR}/../third_party/metacubexd/ui.tgz")
+if(NOT EXISTS "${PANEL_TGZ}")
+  message(FATAL_ERROR "ui.tgz missing. Run tool/fetch_deps.ps1 first.")
+endif()
+install(FILES "${PANEL_TGZ}"
+  DESTINATION "${CMAKE_INSTALL_PREFIX}/metacubexd" COMPONENT Runtime)

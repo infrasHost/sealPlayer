@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -13,9 +14,14 @@ import 'package:path_provider/path_provider.dart';
 import 'app.dart';
 import 'core/log/app_log.dart';
 import 'core/net/proxy.dart';
+import 'core/net/network_boot.dart';
+import 'core/net/network_profile.dart';
+import 'features/settings/network_setup.dart';
 import 'core/servers/servers.dart';
 import 'core/storage/app_storage.dart';
 import 'core/storage/secret.dart';
+import 'core/storage/network_snapshot.dart';
+import 'player/playback_session.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,32 +35,59 @@ Future<void> main() async {
     AppLog.error('uncaught error', error, stack);
     return true;
   };
+  publishCore(null);
   HttpOverrides.global = SealHttpOverrides();
   final storage = await openStorage(support);
   AppLog.info('started, data in $support');
   final deviceId = await _deviceId(storage.state);
   var generation = 0;
+  NetworkBoot? owner;
   // Runs again after a restore: a scope with a new key drops every provider and page, and the
   // new one reads the restored data.
   Future<void> start() async {
-    final secrets = await const FlutterSecureStorage().readAll();
+    await owner?.shutdown();
+    const store = FlutterSecureStorage();
+    final snapshot = NetworkSnapshot(Directory('$support/network'));
+    final boot = NetworkBoot(
+      storage.state,
+      () async {
+        final saved = await snapshot.read();
+        if (saved != null) return saved;
+        final legacy = await store.read(key: profileStorageKey);
+        if (legacy != null) {
+          NetworkProfile.decode(legacy);
+          await snapshot.write(legacy);
+          await store.delete(key: profileStorageKey);
+        }
+        return legacy;
+      },
+      snapshot.write,
+      Directory(support),
+      isPlaying: () => PlaybackSession.active?.finished == false,
+    );
+    owner = boot;
+    final secrets = Map.of(await store.readAll())..remove(profileStorageKey);
     final tokens = tokensFrom(secrets);
     if (kDebugMode) _debugSignIn(storage.state, tokens);
-    runApp(ProviderScope(
-      key: ValueKey(generation++),
-      // Pages show their own error with a retry button; silent retries would hide it.
-      retry: (retryCount, error) => null,
-      overrides: [
-        deviceIdProvider.overrideWithValue(deviceId),
-        initialTokensProvider.overrideWithValue(tokens),
-        initialSecretsProvider.overrideWithValue(secrets),
-        supportDirProvider.overrideWithValue(support),
-        stateBoxProvider.overrideWithValue(storage.state),
-        cacheBoxProvider.overrideWithValue(storage.cache),
-        restartAppProvider.overrideWithValue(start),
-      ],
-      child: const SealApp(),
-    ));
+    runApp(
+      ProviderScope(
+        key: ValueKey(generation++),
+        // Pages show their own error with a retry button; silent retries would hide it.
+        retry: (retryCount, error) => null,
+        overrides: [
+          deviceIdProvider.overrideWithValue(deviceId),
+          initialTokensProvider.overrideWithValue(tokens),
+          initialSecretsProvider.overrideWithValue(secrets),
+          supportDirProvider.overrideWithValue(support),
+          stateBoxProvider.overrideWithValue(storage.state),
+          cacheBoxProvider.overrideWithValue(storage.cache),
+          restartAppProvider.overrideWithValue(start),
+          networkBootProvider.overrideWithValue(boot),
+        ],
+        child: NetworkGate(boot: boot, child: const SealApp()),
+      ),
+    );
+    unawaited(boot.load());
   }
 
   await start();
@@ -65,7 +98,11 @@ Future<String> _deviceId(Box<Object?> state) async {
   try {
     return await FlutterUdid.consistentUdid;
   } on Object catch (error, stack) {
-    AppLog.error('hardware id unavailable, using a stored random id', error, stack);
+    AppLog.error(
+      'hardware id unavailable, using a stored random id',
+      error,
+      stack,
+    );
     final stored = state.get('deviceId');
     if (stored is String) return stored;
     final id = randomDeviceId();

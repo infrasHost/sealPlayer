@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_localizations.dart';
 import '../../core/log/app_log.dart';
+import '../../core/net/network_boot.dart';
+import '../../core/storage/network_snapshot.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/theme/tokens.dart';
 import '../settings/settings_widgets.dart';
@@ -144,9 +146,15 @@ class _BackupSettingsState extends ConsumerState<BackupSettings> {
       ),
     );
     if (confirmed != true) return null;
+    final boot = ref.read(networkBootProvider), restart = ref.read(restartAppProvider);
+    final snapshot = data['settings'] is Map ? NetworkSnapshot(Directory('${ref.read(supportDirProvider)}/network')) : null;
     await restoreBackup(data, ref.read(stateBoxProvider), ref.read(secureStorageProvider));
+    if (snapshot != null) {
+      await boot?.shutdown();
+      await snapshot.clear();
+    }
     // Everything on screen was read before the restore: start over. This page goes with it.
-    await ref.read(restartAppProvider)();
+    await restart();
     return null;
   }
 

@@ -5,9 +5,36 @@ foreach ($file in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll','vulkan
     if (!(Test-Path -LiteralPath "$Payload\$file" -PathType Leaf)) { throw "Missing app-local dependency: $file" }
 }
 $version = (Get-Item -LiteralPath "$Payload\SealPlayer.exe").VersionInfo
-if ($version.ProductName -ne 'Seal Player' -or $version.CompanyName -ne 'infrasHost' -or $version.ProductMajorPart -ne 2 -or $version.ProductMinorPart -ne 1 -or $version.ProductBuildPart -ne 1) { throw 'Wrong executable version resource' }
-$images = Get-ChildItem $Payload -File | Where-Object Extension -in '.dll','.exe'
+if ($version.ProductName -ne 'Seal Player' -or $version.CompanyName -ne 'infrasHost' -or $version.ProductMajorPart -ne 2 -or $version.ProductMinorPart -ne 2 -or $version.ProductBuildPart -ne 0) { throw 'Wrong executable version resource' }
+$base = (Resolve-Path -LiteralPath $Payload).Path.TrimEnd('\')
+$all = @(Get-ChildItem -LiteralPath $base -Recurse -File)
+$names = @($all | ForEach-Object { $_.FullName.Substring($base.Length+1).Replace('\','/') })
+$difference = @(Compare-Object (Get-Content "$PSScriptRoot\release-files.txt") $names)
+if ($difference) {
+    foreach ($entry in $difference) {
+        $kind = if ($entry.SideIndicator -eq '<=') { 'Missing' } else { 'Unexpected' }
+        Write-Host "${kind} release file: $($entry.InputObject)"
+    }
+    throw 'Payload differs from the reviewed release-files allowlist'
+}
+$pin = Get-Content "$PSScriptRoot\mihomo-phase1.lock.json" -Raw | ConvertFrom-Json
+foreach ($pair in @(@('mihomo/mihomo.exe',$pin.mihomo.binarySha256),@('metacubexd/ui.tgz',$pin.metacubexd.archiveSha256),@('libmpv-2.dll',$pin.libmpv.binarySha256))) {
+    if ((Get-FileHash -LiteralPath (Join-Path $base $pair[0])).Hash -ne $pair[1]) { throw "Pinned dependency mismatch: $($pair[0])" }
+}
+foreach ($name in $names | Where-Object { $_ -like 'licenses/*' }) {
+    if ((Get-FileHash "$base/$name").Hash -ne (Get-FileHash "$base/data/flutter_assets/$name").Hash) { throw "In-app license mismatch: $name" }
+}
+# Flutter embeds an ELF64 x86-64 AOT image; it is not a Windows DLL.
+$aot = [IO.File]::OpenRead("$base/data/app.so")
+try { $hdr = New-Object byte[] 20; if ($aot.Read($hdr,0,20) -ne 20 -or [BitConverter]::ToString($hdr,0,6) -ne '7F-45-4C-46-02-01' -or [BitConverter]::ToUInt16($hdr,18) -ne 62) { throw 'Wrong AOT image architecture' } } finally { $aot.Dispose() }
+$images = $all | Where-Object Extension -in '.dll','.exe'
 foreach ($image in $images) {
+    $br = New-Object IO.BinaryReader([IO.File]::OpenRead($image.FullName))
+    try {
+        if ($br.ReadUInt16() -ne 0x5a4d) { throw 'Missing MZ header' }
+        $br.BaseStream.Position = 60; $pe = $br.ReadInt32(); $br.BaseStream.Position = $pe
+        if ($br.ReadUInt32() -ne 0x4550 -or $br.ReadUInt16() -ne 0x8664) { throw "Not an x64 PE: $($image.Name)" }
+    } finally { $br.Dispose() }
     $imports = & $Dumpbin /nologo /dependents $image.FullName
     if ($LASTEXITCODE) { throw "Cannot inspect $($image.Name)" }
     foreach ($line in $imports) {

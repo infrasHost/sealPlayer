@@ -11,6 +11,10 @@ try {
     if ($LASTEXITCODE -ge 8) { throw 'Cannot copy Windows project' }
     New-Item -ItemType Directory -Path "$src\third_party\mpv" -Force | Out-Null
     Copy-Item "$root\third_party\mpv\libmpv-2.dll" "$src\third_party\mpv"
+    New-Item -ItemType Directory -Path "$src\third_party\mihomo" -Force | Out-Null
+    Copy-Item -LiteralPath "$root\third_party\mihomo\mihomo.exe" -Destination "$src\third_party\mihomo"
+    New-Item -ItemType Directory -Path "$src\third_party\metacubexd" -Force | Out-Null
+    Copy-Item -LiteralPath "$root\third_party\metacubexd\ui.tgz" -Destination "$src\third_party\metacubexd"
     Push-Location $src
     try {
         flutter pub get --enforce-lockfile
@@ -23,7 +27,7 @@ try {
         if ($LASTEXITCODE) { throw 'Release build failed' }
     } finally { Pop-Location }
     $payload = "$src\build\windows\x64\runner\Release"
-    foreach ($file in 'SealPlayer.exe','libmpv-2.dll','data\app.so','data\icudtl.dat','data\flutter_assets\NOTICES.Z') {
+    foreach ($file in 'SealPlayer.exe','libmpv-2.dll','mihomo\mihomo.exe','data\app.so','data\icudtl.dat','data\flutter_assets\NOTICES.Z') {
         if (!(Test-Path -LiteralPath "$payload\$file" -PathType Leaf)) { throw "Missing release file: $file" }
     }
     $debugFiles = Get-ChildItem $payload -File -Recurse | Where-Object { $_.Name -match '^(kernel_blob.bin|vm_snapshot_data|isolate_snapshot_data)$|\.(pdb|dill|log|hive|ps1)$' }
@@ -44,13 +48,15 @@ try {
     if (!$iscc) { throw 'Install Inno Setup 6 before packaging' }
     & $iscc /Qp "/DSourceDir=$payload" "/DOutputDir=$out" "$root\installer\installer.iss"
     if ($LASTEXITCODE) { throw 'Installer compile failed' }
-    $name = 'SealPlayer-2.1.1-windows-x64'
+    $name = 'SealPlayer-2.2.0-windows-x64'
     if (!(Test-Path "$out\$name-setup.exe")) { throw 'Installer output name mismatch' }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, "$out\$name.zip")
+    & python -I -X utf8 "$PSScriptRoot\network_source.py" "$out\SealPlayer-2.2.0-network-source.zip"
+    if ($LASTEXITCODE) { throw 'Verified network source companion required' }
     $sums = Get-ChildItem $out -File | Sort-Object Name | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName).Hash.ToLowerInvariant(),$_.Name }
     $sums | Set-Content -Encoding ascii "$out\SHA256SUMS.txt"
-    $dist = [IO.Directory]::CreateDirectory("$root\build\dist").FullName
+    $dist = [IO.Directory]::CreateDirectory("$root\build\dist\2.2.0-candidate").FullName
     Copy-Item "$out\*" $dist -Force
     Write-Host "Packages: $dist"
 } finally {

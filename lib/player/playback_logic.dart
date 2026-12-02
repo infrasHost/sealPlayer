@@ -13,6 +13,13 @@ Map<String, String> mpvOptions(int wid) => {
       // HDR and Dolby Vision go to the display untouched when Windows HDR is on.
       'target-colorspace-hint': 'yes',
       'idle': 'yes',
+      'config': 'no',
+      'load-scripts': 'no',
+      'ytdl': 'no',
+      'access-references': 'no',
+      'ordered-chapters': 'no',
+      'autoload-files': 'no',
+      'tls-verify': 'yes',
       // Stay on the last frame; the session decides what the end of a file means.
       'keep-open': 'yes',
       // Flutter owns every key, click and the cursor.
@@ -197,17 +204,97 @@ SkipKind? skipAt(SkipSegments segments, double position, double duration) {
   return null;
 }
 
-/// Options the app must control itself; the same names in the user's mpv options are ignored.
+/// Options the app must control itself, plus their aliases. User entries with these names are
+/// ignored. Besides the app's own settings this keeps out everything that can change the network,
+/// the TLS trust, scripts, external readers or raw low-level option values behind its back.
 const reservedMpvOptions = {
+  // Window, output and event flow.
   'wid', 'vo', 'gpu-api', 'gpu-context', 'idle', 'keep-open', 'osc', 'start', 'pause', //
-  'input-default-bindings', 'input-vo-keyboard', 'input-cursor', 'cursor-autohide', 'input-conf',
-  'input-ipc-server', 'include', 'config', 'config-dir', 'script', 'scripts', 'script-opts',
-  'load-scripts', 'sub-auto', 'audio-file-auto', 'aid', 'sid', 'secondary-sid', 'volume', 'mute',
-  'speed', 'http-header-fields', 'http-proxy', 'tls-verify',
+  'input-default-bindings', 'input-vo-keyboard', 'input-cursor', 'cursor-autohide',
+  // Scripts and input configuration.
+  'input-conf', 'input-ipc-server', 'include', 'config', 'config-dir', 'script', 'scripts',
+  'script-opts', 'script-dir', 'load-scripts', 'load-auto-profiles',
+  // Network, TLS and buffering.
+  'user-agent', 'network-timeout', 'http-proxy', 'http-header-fields', 'http-cookie-file', //
+  'tls-verify', 'tls-ca-file', 'tls-client-cert', 'tls-client-key', 'force-seekable',
+  'cache', 'cache-secs', 'cache-pause', 'demuxer-max-bytes', 'demuxer-max-back-bytes',
+  'demuxer-readahead-secs', 'stream-lavf-o', 'demuxer-lavf-o',
+  // External readers: sidecar files, extra files and yt-dlp.
+  'sub-auto', 'sub-file', 'sub', 'sub-file-paths', 'sub-paths', 'audio-file', 'audiofile', //
+  'audio-file-auto', 'audio-file-paths', 'external-file', 'ytdl', 'ytdl-format',
+  // Raw low-level values, files and filters.
+  'vf', 'af', 'lavfi-complex', 'vd-lavf-o', 'ad-lavf-o', 'glsl-shader', 'glsl-shaders', //
+  'icc-profile', 'icc-profile-auto',
+  // Tracks, transport and app settings.
+  'aid', 'sid', 'secondary-sid', 'volume', 'volume-max', 'mute', 'speed', 'audio-device', //
+  'audio-spdif', 'audio-exclusive', 'sub-fonts-dir', 'screenshot-high-bit-depth',
+};
+
+final _plainRe = RegExp(r'[$%{}~]');
+final _tokenRe = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
+final _scalerRe = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:=-]*$');
+final _fontNameRe = RegExp(r'^[^\\/:*?"<>|$%{}~@]+$');
+final _colorRe = RegExp(r'^#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$');
+final _channelsRe = RegExp(r'^[A-Za-z0-9.]+$');
+final _aspectRe = RegExp(r'^(?:\d+(?:\.\d+)?(?::\d+(?:\.\d+)?)?|-1)$');
+final _assStyleRe = RegExp(r'^[A-Za-z0-9 _.,+&#=:()\[\]-]+$');
+
+bool _flag(String v) => const {'yes', 'no', 'true', 'false', '1', '0'}.contains(v);
+bool _number(String v) => double.tryParse(v)?.isFinite ?? false;
+bool _count(String v) => int.tryParse(v) != null;
+bool _yesNoAuto(String v) => const {'yes', 'no', 'auto'}.contains(v);
+bool _token(String v) => _tokenRe.hasMatch(v);
+bool _scaler(String v) => _scalerRe.hasMatch(v);
+bool _fontName(String v) => _fontNameRe.hasMatch(v);
+bool _color(String v) => _colorRe.hasMatch(v);
+bool _channels(String v) => _channelsRe.hasMatch(v);
+bool _aspect(String v) => _aspectRe.hasMatch(v);
+bool _assStyle(String v) => _assStyleRe.hasMatch(v);
+bool _rotate(String v) {
+  if (v == 'no') return true;
+  final n = int.tryParse(v);
+  return n != null && n >= 0 && n < 360;
+}
+bool _autoNumber(String v) => v == 'auto' || _number(v);
+
+/// The options a user may tune. Only values that cannot smuggle in a file, filter or external
+/// loader: flags, numbers, enums, colours and plain font names. The app's own settings still apply
+/// as defaults; a whitelisted name merely lets the user override one.
+final _safeMpvValues = <String, bool Function(String)>{
+  // Picture: debanding, scaling, interpolation, colour and HDR.
+  'deband': _flag, 'deband-iterations': _count, 'deband-range': _count, 'deband-grain': _number, //
+  'deband-threshold': _number, 'scale': _scaler, 'cscale': _scaler, 'dscale': _scaler,
+  'tscale': _scaler, 'interpolation': _flag, 'video-sync': _token,
+  'video-sync-max-video-change': _number, 'video-sync-max-audio-change': _number,
+  'video-sync-max-factor': _number, 'brightness': _number, 'contrast': _number,
+  'saturation': _number, 'gamma': _number, 'hue': _number, 'deinterlace': _yesNoAuto,
+  'deinterlace-mode': _token, 'deinterlace-field-parity': _token, 'panscan': _number,
+  'window-scale': _number, 'border': _flag, 'fullscreen': _flag, 'fs': _flag, 'ontop': _flag,
+  'keepaspect': _flag, 'keepaspect-window': _flag, 'maximize': _flag, 'video-unscaled': _flag,
+  'video-rotate': _rotate, 'video-aspect-override': _aspect, 'hwdec': _token,
+  'target-colorspace-hint': _flag, 'target-peak': _autoNumber, 'hdr-compute-peak': _flag,
+  'tone-mapping': _token, 'gamut-mapping-mode': _token, 'dither-depth': _autoNumber,
+  'dither': _token,
+  // Audio shaping.
+  'audio-pitch-correction': _flag, 'audio-channels': _channels, 'audio-normalize-downmix': _flag, //
+  'audio-samplerate': _count, 'audio-buffer': _number, 'audio-wait-open': _number,
+  'audio-delay': _number,
+  // Subtitles: font, layout, colours and ASS overrides.
+  'sub-font': _fontName, 'sub-font-size': _number, 'sub-font-provider': _token, 'sub-bold': _flag, //
+  'sub-italic': _flag, 'sub-color': _color, 'sub-back-color': _color, 'sub-border-size': _number,
+  'sub-border-color': _color, 'sub-shadow-offset': _number, 'sub-shadow-color': _color,
+  'sub-blur': _number, 'sub-pos': _number, 'sub-scale': _number, 'sub-spacing': _number,
+  'sub-line-spacing': _number, 'secondary-sub-pos': _number, 'secondary-sub-scale': _number,
+  'sub-align-x': _token, 'sub-align-y': _token, 'sub-margin-x': _number, 'sub-margin-y': _number,
+  'sub-justify': _token, 'sub-ass-override': _token, 'sub-ass-style-overrides': _assStyle,
+  'sub-ass-vsfilter-aspect-compat': _flag, 'sub-ass-vsfilter-blur-compat': _flag,
+  'sub-ass-vsfilter-color-compat': _token, 'sub-fix-timing': _flag, 'sub-scale-by-window': _flag,
+  'sub-scale-with-window': _flag, 'sub-use-margins': _flag,
 };
 
 /// Reads mpv.conf syntax: one `name=value` per line, `#` comments, a bare name for `yes`,
-/// `no-name` for `no`. Profile sections are not supported and are reported in [ignored].
+/// `no-name` for `no`. Profile sections and `+=`/`-=` appends are not supported. Only options in
+/// the safe whitelist are returned; everything else is reported in [ignored].
 ({Map<String, String> options, List<String> ignored}) parseMpvConf(String text) {
   final options = <String, String>{};
   final ignored = <String>[];
@@ -229,7 +316,14 @@ const reservedMpvOptions = {
     if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
       value = value.substring(1, value.length - 1);
     }
-    reservedMpvOptions.contains(name) ? ignored.add(name) : options[name] = value;
+    final check = _safeMpvValues[name];
+    final plain = !value.startsWith('@') && !_plainRe.hasMatch(value);
+    if (name.endsWith('+') || name.endsWith('-') || reservedMpvOptions.contains(name) ||
+        check == null || !plain || !check(value)) {
+      ignored.add(name);
+    } else {
+      options[name] = value;
+    }
   }
   return (options: options, ignored: ignored);
 }

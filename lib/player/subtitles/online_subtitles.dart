@@ -6,6 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
 
 import '../../core/emby/models/base_item.dart';
+import '../../core/net/business_http.dart';
 import '../../core/servers/servers.dart' show appVersion;
 
 enum SubtitleProvider { openSubtitles, assrt }
@@ -79,9 +80,9 @@ List<({String name, Uint8List bytes})> subtitlesIn(String name, Uint8List bytes)
 }
 
 class OnlineSubtitles {
-  OnlineSubtitles({required this.openSubtitlesKey, required this.assrtToken, Dio? dio})
+  OnlineSubtitles({required this.openSubtitlesKey, required this.assrtToken, this.openSubtitlesApi = 'https://api.opensubtitles.com/api/v1', this.assrtApi = 'https://api.assrt.net/v1', Dio? dio})
       : _dio = dio ??
-            Dio(BaseOptions(
+            businessDio(BaseOptions(
               connectTimeout: const Duration(seconds: 15),
               receiveTimeout: const Duration(seconds: 30),
               headers: {'Accept': 'application/json', 'User-Agent': 'Seal Player v$appVersion'},
@@ -91,8 +92,7 @@ class OnlineSubtitles {
   final String assrtToken;
   final Dio _dio;
 
-  static const _openSubtitles = 'https://api.opensubtitles.com/api/v1';
-  static const _assrt = 'https://api.assrt.net/v1';
+  final String openSubtitlesApi, assrtApi;
 
   bool available(SubtitleProvider provider) =>
       (provider == SubtitleProvider.openSubtitles ? openSubtitlesKey : assrtToken).isNotEmpty;
@@ -113,7 +113,7 @@ class OnlineSubtitles {
       ];
     }
     final response = await _dio.get<Map<String, dynamic>>(
-      '$_openSubtitles/subtitles',
+      '$openSubtitlesApi/subtitles',
       queryParameters: {'query': keyword, if (language.isNotEmpty) 'languages': language.toLowerCase()},
       options: Options(headers: {'Api-Key': openSubtitlesKey}),
     );
@@ -158,7 +158,7 @@ class OnlineSubtitles {
     var url = file.reference;
     if (provider == SubtitleProvider.openSubtitles) {
       final response = await _dio.post<Map<String, dynamic>>(
-        '$_openSubtitles/download',
+        '$openSubtitlesApi/download',
         data: {'file_id': int.parse(file.reference)},
         options: Options(headers: {'Api-Key': openSubtitlesKey, 'Content-Type': 'application/json'}),
       );
@@ -172,7 +172,7 @@ class OnlineSubtitles {
 
   Future<Map<String, dynamic>> _assrtGet(String path, Map<String, Object> query) async {
     final response = await _dio.get<Map<String, dynamic>>(
-      '$_assrt$path',
+      '$assrtApi$path',
       queryParameters: query,
       options: Options(headers: {'Authorization': 'Bearer $assrtToken'}),
     );

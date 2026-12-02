@@ -74,10 +74,13 @@ void main() {
       }
     });
 
-    test('a host counts as Emby once a client for it exists', () {
-      stubClient(StubHttpAdapter((_) => emptyItems()), server: 'https://Emby.Home.example:8920/emby');
-      expect(isEmbyHost('emby.home.example'), isTrue);
-      expect(isEmbyHost('api.trakt.tv'), isFalse);
+    test('an Emby client owns its origin, not every service on the host', () {
+      final client = stubClient(StubHttpAdapter((_) => emptyItems()), server: 'https://Emby.Home.example:8920/emby');
+      addTearDown(client.close);
+      final origin = Uri.parse(client.serverUrl);
+      expect(sameHttpOrigin(origin, origin.resolve('/Items')), isTrue);
+      expect(sameHttpOrigin(origin, origin.replace(port: 443)), isFalse);
+      expect(sameHttpOrigin(origin, origin.replace(scheme: 'http')), isFalse);
     });
   });
 

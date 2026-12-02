@@ -36,9 +36,12 @@ class ServersPage extends ConsumerWidget {
       content: ListView.separated(
         padding: const EdgeInsets.fromLTRB(pageInset, 0, pageInset, pageInset),
         itemCount: servers.length,
-        separatorBuilder: (context, index) => const SizedBox(height: SealSpace.md),
-        itemBuilder: (context, index) =>
-            _ServerCard(server: servers[index], current: servers[index].id == current?.id),
+        separatorBuilder: (context, index) =>
+            const SizedBox(height: SealSpace.md),
+        itemBuilder: (context, index) => _ServerCard(
+          server: servers[index],
+          current: servers[index].id == current?.id,
+        ),
       ),
     );
   }
@@ -55,7 +58,9 @@ class _ServerCard extends ConsumerWidget {
       builder: (context) => _RouteDialog(server: server),
     );
     if (route == null) return;
-    ref.read(serversProvider.notifier).put(server.copyWith(routes: [...server.routes, route]));
+    ref
+        .read(serversProvider.notifier)
+        .put(server.copyWith(routes: [...server.routes, route]));
   }
 
   Future<void> _remove(BuildContext context, WidgetRef ref) async {
@@ -66,12 +71,20 @@ class _ServerCard extends ConsumerWidget {
         title: Text(l10n.serverRemoveTitle(server.name)),
         content: Text(l10n.serverRemoveBody),
         actions: [
-          Button(onPressed: () => Navigator.pop(context, false), child: Text(l10n.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(l10n.serverRemove)),
+          Button(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l10n.serverRemove),
+          ),
         ],
       ),
     );
-    if (confirmed ?? false) await ref.read(serversProvider.notifier).remove(server.id);
+    if (confirmed ?? false) {
+      await ref.read(serversProvider.notifier).remove(server.id);
+    }
   }
 
   @override
@@ -93,22 +106,36 @@ class _ServerCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(server.name, style: typography.bodyStrong),
-                    Text(server.username, style: const TextStyle(color: SealColors.textSecondary)),
+                    Text(
+                      server.username,
+                      style: const TextStyle(color: SealColors.textSecondary),
+                    ),
                   ],
                 ),
               ),
               if (current)
-                Text(l10n.serverCurrent, style: const TextStyle(color: SealColors.accent))
+                Text(
+                  l10n.serverCurrent,
+                  style: const TextStyle(color: SealColors.accent),
+                )
               else
                 Button(
-                  onPressed: () => ref.read(prefCurrentServer.provider.notifier).set(server.id),
+                  onPressed: () => ref
+                      .read(prefCurrentServer.provider.notifier)
+                      .set(server.id),
                   child: Text(l10n.serverUse),
                 ),
-              Button(onPressed: () => _remove(context, ref), child: Text(l10n.serverRemove)),
+              Button(
+                onPressed: () => _remove(context, ref),
+                child: Text(l10n.serverRemove),
+              ),
             ],
           ),
           const SizedBox(height: SealSpace.lg),
-          Text(l10n.serverRoutes, style: const TextStyle(color: SealColors.textSecondary)),
+          Text(
+            l10n.serverRoutes,
+            style: const TextStyle(color: SealColors.textSecondary),
+          ),
           const SizedBox(height: SealSpace.sm),
           RadioGroup<int>(
             groupValue: server.route,
@@ -124,7 +151,9 @@ class _ServerCard extends ConsumerWidget {
                           child: RadioButton<int>(
                             value: index,
                             content: Text(
-                              route.name.isEmpty ? route.url : '${route.name}  ·  ${route.url}',
+                              route.name.isEmpty
+                                  ? route.url
+                                  : '${route.name}  ·  ${route.url}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -139,7 +168,9 @@ class _ServerCard extends ConsumerWidget {
                               onPressed: () => notifier.put(
                                 server.copyWith(
                                   routes: [...server.routes]..removeAt(index),
-                                  route: server.route > index ? server.route - 1 : server.route,
+                                  route: server.route > index
+                                      ? server.route - 1
+                                      : server.route,
                                 ),
                               ),
                             ),
@@ -150,18 +181,52 @@ class _ServerCard extends ConsumerWidget {
               ],
             ),
           ),
-          HyperlinkButton(onPressed: () => _addRoute(context, ref), child: Text(l10n.routeAdd)),
+          HyperlinkButton(
+            onPressed: () => _addRoute(context, ref),
+            child: Text(l10n.routeAdd),
+          ),
           const SizedBox(height: SealSpace.md),
-          Checkbox(
-            checked: server.ignoreCertificateErrors,
-            content: Text(l10n.certificatesIgnore),
-            onChanged: (value) async {
-              final ignore = value == true;
-              if (ignore && !await confirmServerCertificate(context, server.name)) return;
-              if (!context.mounted) return;
-              final latest = ref.read(serversProvider).where((s) => s.id == server.id).firstOrNull;
-              if (latest != null) notifier.put(latest.copyWith(ignoreCertificateErrors: ignore));
-            },
+          Wrap(
+            spacing: SealSpace.lg,
+            runSpacing: SealSpace.sm,
+            children: [
+              Checkbox(
+                checked: server.ignoreCertificateErrors,
+                content: Text(l10n.certificatesIgnore),
+                onChanged: (value) async {
+                  final ignore = value == true;
+                  if (ignore &&
+                      !await confirmServerCertificate(context, server.name)) {
+                    return;
+                  }
+                  if (!context.mounted) {
+                    return;
+                  }
+                  final latest = ref
+                      .read(serversProvider)
+                      .where((s) => s.id == server.id)
+                      .firstOrNull;
+                  if (latest != null) {
+                    notifier.put(
+                      latest.copyWith(ignoreCertificateErrors: ignore),
+                    );
+                  }
+                },
+              ),
+              Checkbox(
+                checked: server.proxyPrivate,
+                content: Text(l10n.serverProxyPrivate),
+                onChanged: (value) {
+                  final latest = ref
+                      .read(serversProvider)
+                      .where((s) => s.id == server.id)
+                      .firstOrNull;
+                  if (latest != null) {
+                    notifier.put(latest.copyWith(proxyPrivate: value == true));
+                  }
+                },
+              ),
+            ],
           ),
         ],
       ),
@@ -203,6 +268,7 @@ class _RouteDialogState extends ConsumerState<_RouteDialog> {
       final client = EmbyClient(
         serverUrl: url,
         ignoreCertificateErrors: widget.server.ignoreCertificateErrors,
+        proxyPrivate: widget.server.proxyPrivate,
         credentials: current.copyWith(
           userId: widget.server.userId,
           token: ref.read(tokensProvider)[widget.server.id] ?? '',
@@ -213,7 +279,12 @@ class _RouteDialogState extends ConsumerState<_RouteDialog> {
       } finally {
         client.close();
       }
-      if (mounted) Navigator.pop(context, ServerRoute(name: _name.text.trim(), url: client.serverUrl));
+      if (mounted) {
+        Navigator.pop(
+          context,
+          ServerRoute(name: _name.text.trim(), url: client.serverUrl),
+        );
+      }
     } on Object catch (error) {
       if (mounted) setState(() => _error = error);
     } finally {
@@ -233,7 +304,11 @@ class _RouteDialogState extends ConsumerState<_RouteDialog> {
         children: [
           InfoLabel(
             label: l10n.routeName,
-            child: TextBox(controller: _name, placeholder: l10n.routeNameHint, autofocus: true),
+            child: TextBox(
+              controller: _name,
+              placeholder: l10n.routeNameHint,
+              autofocus: true,
+            ),
           ),
           InfoLabel(
             label: l10n.loginServerUrl,
@@ -252,11 +327,17 @@ class _RouteDialogState extends ConsumerState<_RouteDialog> {
         ],
       ),
       actions: [
-        Button(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+        Button(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancel),
+        ),
         FilledButton(
           onPressed: _busy ? null : _submit,
           child: _busy
-              ? const SizedBox.square(dimension: 16, child: ProgressRing(strokeWidth: 2))
+              ? const SizedBox.square(
+                  dimension: 16,
+                  child: ProgressRing(strokeWidth: 2),
+                )
               : Text(l10n.routeAdd),
         ),
       ],

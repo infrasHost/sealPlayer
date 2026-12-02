@@ -46,7 +46,9 @@ app.*.map.json
 
 # Fetched by tool/fetch_mpv.ps1
 /third_party/mpv/
+/third_party/mihomo/
 /third_party/vulkan/
+/third_party/metacubexd/
 /assets/fonts/*.ttf
 # Reference material, not part of the app
 /Emby.SDK/

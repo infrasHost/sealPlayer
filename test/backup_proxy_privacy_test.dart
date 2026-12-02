@@ -1,0 +1,114 @@
+import 'dart:typed_data';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:sealplayer2/features/backup/backup.dart';
+
+void main() {
+  late Box<Object?> state;
+  var boxNumber = 0;
+
+  setUp(() async => state = await Hive.openBox<Object?>('backup_proxy_${boxNumber++}', bytes: Uint8List(0)));
+  tearDown(() async => state.close());
+
+  const storage = FlutterSecureStorage();
+
+  test('a proxy address is a setting only without a sign-in', () {
+    expect(isSetting('proxy.address', 'proxy.example:8080'), isTrue);
+    expect(isSetting('proxy.address', 'user:pass@proxy.example:8080'), isFalse);
+    expect(isSetting('proxy.address'), isTrue);
+
+    for (final key in ['mihomo.wizardDone', 'mihomo.status', 'mihomo.anything']) {
+      expect(isSetting(key, true), isFalse, reason: key);
+    }
+    expect(isSetting('locale', 'en'), isTrue);
+    expect(isSetting('proxy.mode', 'manual'), isTrue);
+  });
+
+  test('collecting keeps a bare address and leaves the profile and network state out', () async {
+    await state.putAll({
+      'locale': 'en',
+      'proxy.address': 'proxy.example:8080',
+      'mihomo.wizardDone': true,
+      'mihomo.status': 'running',
+    });
+    FlutterSecureStorage.setMockInitialValues({
+      'token.s1': 'token',
+      'secret.trakt.clientId': 'client',
+      'mihomo.profile.v1': '{"proxies":["user:pass@proxy"]}',
+      'unrelated': 'kept',
+    });
+
+    final backup = collectBackup(state, await storage.readAll());
+
+    expect(backup['settings'], {'locale': 'en', 'proxy.address': 'proxy.example:8080'});
+    expect(backup['secrets'], {'trakt.clientId': 'client'});
+  });
+
+  test('a backup address with a sign-in is not collected', () async {
+    await state.put('proxy.address', 'user:pass@proxy.example:8080');
+    FlutterSecureStorage.setMockInitialValues({});
+
+    final backup = collectBackup(state, await storage.readAll());
+
+    expect(backup['settings'], isEmpty);
+  });
+
+  test('restoring takes a bare address and clears this machine\'s mihomo profile', () async {
+    await state.putAll({
+      'locale': 'zh',
+      'proxy.address': 'local.example:8080',
+      'mihomo.wizardDone': true,
+      'mihomo.status': 'running',
+    });
+    FlutterSecureStorage.setMockInitialValues({
+      'token.old': 'old-token',
+      'secret.old': 'old-secret',
+      'mihomo.profile.v1': 'local-profile',
+      'unrelated': 'kept',
+    });
+
+    await restoreBackup({
+      'format': 'sealplayer2-backup',
+      'settings': {'locale': 'en', 'proxy.address': 'remote.example:8080', 'mihomo.wizardDone': false},
+      'secrets': {'trakt.clientId': 'client'},
+    }, state, storage);
+
+    expect(state.get('locale'), 'en');
+    expect(state.get('proxy.address'), 'remote.example:8080');
+    expect(state.get('mihomo.wizardDone'), isNull);
+    expect(state.get('mihomo.status'), isNull);
+    expect(await storage.read(key: 'mihomo.profile.v1'), isNull);
+    expect(await storage.readAll(), {
+      'token.old': 'old-token',
+      'secret.trakt.clientId': 'client',
+      'unrelated': 'kept',
+    });
+  });
+
+  test('restoring a signed-in address leaves the setting to the local profile', () async {
+    await state.putAll({'proxy.address': 'local.example:8080', 'mihomo.wizardDone': true});
+    FlutterSecureStorage.setMockInitialValues({'mihomo.profile.v1': 'local-profile'});
+
+    await restoreBackup({
+      'format': 'sealplayer2-backup',
+      'settings': {'proxy.address': 'user:pass@proxy.example:8080', 'mihomo.wizardDone': true},
+      'secrets': <String, String>{},
+    }, state, storage);
+
+    expect(state.get('proxy.address'), isNull);
+    expect(state.get('mihomo.wizardDone'), isNull);
+    expect(await storage.read(key: 'mihomo.profile.v1'), isNull);
+  });
+
+  test('a backup without settings leaves the local profile alone', () async {
+    await state.put('mihomo.wizardDone', true);
+    FlutterSecureStorage.setMockInitialValues({'mihomo.profile.v1': 'local-profile'});
+
+    await restoreBackup({'format': 'sealplayer2-backup', 'secrets': <String, String>{}}, state, storage);
+
+    expect(state.get('mihomo.wizardDone'), isTrue);
+    expect(await storage.read(key: 'mihomo.profile.v1'), 'local-profile');
+  });
+}

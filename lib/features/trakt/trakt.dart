@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/emby/models/base_item.dart';
 import '../../core/log/app_log.dart';
+import '../../core/net/business_http.dart';
 import '../../core/servers/servers.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/storage/secret.dart';
@@ -157,7 +158,7 @@ final traktProvider = NotifierProvider<TraktNotifier, TraktState>(TraktNotifier.
 
 /// The HTTP client for Trakt. A provider so that tests can answer in Trakt's place.
 final traktDioProvider = Provider(
-  (ref) => Dio(BaseOptions(
+  (ref) => businessDio(BaseOptions(
     connectTimeout: const Duration(seconds: 15),
     receiveTimeout: const Duration(seconds: 30),
     contentType: 'application/json',
@@ -458,7 +459,12 @@ class TraktNotifier extends Notifier<TraktState> {
   }
 
   /// Sends everything in the queue in one request. What Trakt cannot reach stays queued.
-  Future<void> flush() => _flushing ??= _flush().whenComplete(() => _flushing = null);
+  Future<void> flush() {
+    // Sign-in flushes even an empty queue. Do not let that completed no-op
+    // absorb the first watched item added before its completion callback runs.
+    if (_queue().isEmpty) return Future<void>.value();
+    return _flushing ??= _flush().whenComplete(() => _flushing = null);
+  }
 
   Future<void> _flush() async {
     final queue = _queue();

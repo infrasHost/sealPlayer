@@ -132,6 +132,18 @@ class MpvPlayer {
   void commandAsync(List<String> args) =>
       _check('command ${args.first}', _withArgv(args, (a) => _commandAsync(_ctx, 0, a)));
 
+  int _nextReply = 0;
+  final _pending = <int, Completer<void>>{};
+
+  /// A subtitle load can read from the Dart relay. Never block its event loop
+  /// in a synchronous mpv_command while waiting for that same HTTP response.
+  Future<void> commandReply(List<String> args) {
+    if (_disposed) throw StateError('player closed');
+    final id = ++_nextReply;
+    _check('command ${args.first}', _withArgv(args, (a) => _commandAsync(_ctx, id, a)));
+    return (_pending[id] = Completer<void>()).future;
+  }
+
   void setProperty(String name, String value) =>
       _check('set $name', _withStrings([name, value], (p) => _setPropertyString(_ctx, p[0], p[1])));
 
@@ -149,6 +161,8 @@ class MpvPlayer {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    for (final reply in _pending.values) { reply.completeError(StateError('player closed')); }
+    _pending.clear();
     commandAsync(['stop']);
     commandAsync(['set', 'vo', 'null']);
     final deadline = DateTime.now().add(const Duration(seconds: 3));
@@ -172,6 +186,13 @@ class MpvPlayer {
               ? property.data.cast<Pointer<Utf8>>().value.toDartString()
               : null;
           _events.add(MpvPropertyChange(property.name.toDartString(), value));
+        case 5: // MPV_EVENT_COMMAND_REPLY
+          final pending = _pending.remove(event.replyUserdata);
+          if (event.error < 0) {
+            pending?.completeError(MpvException('async command', event.error));
+          } else {
+            pending?.complete();
+          }
         case _eventFileLoaded:
           _events.add(MpvFileLoaded());
         case _eventEndFile:

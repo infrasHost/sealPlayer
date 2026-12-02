@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:path/path.dart' as path;
 
 import '../core/emby/emby_client.dart';
 import '../core/emby/models/base_item.dart';
@@ -17,6 +18,7 @@ import '../core/emby/models/playback_info.dart';
 import '../core/emby/ticks.dart';
 import '../core/log/app_log.dart';
 import '../core/net/proxy.dart';
+import 'media_relay.dart';
 import 'mpv/mpv_player.dart';
 import 'playback_logic.dart';
 import 'playback_reporter.dart';
@@ -41,6 +43,7 @@ class PlaybackSession extends ChangeNotifier {
     this.onWatched,
   }) {
     active = this;
+    _network = coreChanges.listen((_) => _revoke());
   }
 
   /// The session on screen, so that quitting the app can stop it and save the position first.
@@ -69,6 +72,11 @@ class PlaybackSession extends ChangeNotifier {
   final Box<Object?> _state;
 
   MpvPlayer? _player;
+  @visibleForTesting
+  ({String? primary, String? secondary}) get selectedMpvSubtitles =>
+      (primary: _player?.getProperty('sid'), secondary: _player?.getProperty('secondary-sid'));
+  @visibleForTesting
+  String? get playbackHandle => _relay?.root;
   StreamSubscription<MpvEvent>? _events;
   PlaybackReporter? _reporter;
   Timer? _retryTimer;
@@ -85,7 +93,18 @@ class PlaybackSession extends ChangeNotifier {
   int _generation = 0;
 
   /// mpv track ids of subtitles added to the current file, by Emby stream index or file path.
-  final _addedSids = <Object, String>{};
+  final _addedSids = <Object, Future<String>>{};
+  int _trackChange = 0;
+  late final StreamSubscription<void> _network;
+  MediaRelay? _relay;
+  int _loadId = 0;
+  void _revoke() {
+    _loadId++;
+    final relay = _relay;
+    _relay = null;
+    _addedSids.clear();
+    unawaited(relay?.close());
+  }
 
   BaseItem? item;
   List<MediaSourceInfo> sources = const [];
@@ -157,6 +176,9 @@ class PlaybackSession extends ChangeNotifier {
   /// the detail page; without one the remembered version and the source's own defaults apply.
   Future<void> open(String itemId, {int startTicks = 0, PlaybackSelection? selection}) async {
     final generation = ++_generation;
+    _revoke();
+    _url = null;
+    _player?.commandAsync(['stop']);
     _cancelTimers();
     unawaited(_reporter?.stopped());
     _reporter = null;
@@ -175,6 +197,7 @@ class PlaybackSession extends ChangeNotifier {
     notifyListeners();
     try {
       final loaded = await _client.getItem(itemId);
+      if (_disposed || generation != _generation) return;
       final live = loaded.type == 'TvChannel';
       final info = await _client.getPlaybackInfo(
         itemId,
@@ -261,7 +284,10 @@ class PlaybackSession extends ChangeNotifier {
     }
   }
 
-  Future<void> _ensurePlayer() async {
+  Future<void>? _creating;
+  Future<void> _ensurePlayer() => _creating ??= _createPlayer().whenComplete(() => _creating = null);
+
+  Future<void> _createPlayer() async {
     if (_player != null) return;
     final hwnd = await _host.invokeMethod<int>('create');
     if (_disposed) {
@@ -286,19 +312,29 @@ class PlaybackSession extends ChangeNotifier {
     player.setProperty('volume', '$volume');
   }
 
-  /// (Re)loads the current URL at [position].
-  void _load() {
-    final player = _player;
-    if (player == null || _url == null) return;
+  /// (Re)loads the current item with new capabilities. No upstream URL reaches mpv.
+  Future<void> _load() async {
+    final player = _player, url = _url;
+    if (_disposed || player == null || url == null) return;
+    _revoke();
+    final load = _loadId;
     _fileLoaded = false;
-    _addedSids.clear();
-    player.setProperty('sub-delay', '$subDelay');
-    player.setProperty('http-proxy', mpvProxy(_url!));
-    player.setProperty('tls-verify', _client.allowsUntrustedCertificate(_url!) ? 'no' : 'yes');
-    player.setProperty('start', position > 0 && !live ? '+$position' : 'none');
-    player.setProperty('pause', 'no');
-    player.command(['loadfile', _url!]);
     _armSlowTimer();
+    try {
+      final relay = await MediaRelay.bind(currentCoreAuthority, Uri.parse(_client.serverUrl), _client.credentials,
+          allowBadCert: _client.ignoreCertificateErrors, proxyPrivate: _client.proxyPrivate);
+      if (load != _loadId) { await relay.close(); return; }
+      _relay = relay;
+      await relay.prepare(url);
+      if (load != _loadId) return;
+      player.setProperty('sub-delay', '$subDelay');
+      player.setProperty('start', position > 0 && !live ? '+$position' : 'none');
+      player.setProperty('pause', 'no');
+      player.setProperty('http-proxy', relay.address);
+      player.commandAsync(relay.loadCommand);
+    } on Object {
+      if (load == _loadId) _fail();
+    }
   }
 
   void _armSlowTimer() {
@@ -318,6 +354,10 @@ class PlaybackSession extends ChangeNotifier {
     if (_disposed) return;
     switch (event) {
       case MpvFileLoaded():
+        final relay = _relay;
+        if (relay == null || _player?.getProperty('path') != relay.root) return;
+        // The primary demuxer is open. Do not force its format on sub-add.
+        _player!.setProperty('demuxer-lavf-format', '');
         _fileLoaded = true;
         loading = false;
         retrying = 0;
@@ -370,7 +410,8 @@ class PlaybackSession extends ChangeNotifier {
 
   /// Reloads where playback stopped, up to [maxRetries] times in a row, then gives up.
   void _fail() {
-    if (_retryTimer?.isActive ?? false) return;
+    if (_disposed || finished || _url == null || (_retryTimer?.isActive ?? false)) return;
+    _revoke();
     _fileLoaded = false;
     _clearSlow();
     if (_retries >= maxRetries) {
@@ -393,6 +434,7 @@ class PlaybackSession extends ChangeNotifier {
   void _finish() {
     if (finished) return;
     finished = true;
+    _revoke();
     position = duration;
     unawaited(_reporter?.stopped());
     onWatched?.call(item!);
@@ -455,10 +497,13 @@ class PlaybackSession extends ChangeNotifier {
 
   Future<void> _close() async {
     _disposed = true;
+    _revoke();
+    await _network.cancel();
     _generation++;
     _cancelTimers();
     // Sent first and awaited last, so the report travels while the player is torn down.
     final reported = _reporter?.stopped().timeout(const Duration(seconds: 4), onTimeout: () {});
+    await _creating;
     await _events?.cancel();
     if (fullscreen) await _host.invokeMethod<void>('setFullscreen', false);
     await _player?.dispose();

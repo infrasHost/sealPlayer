@@ -5,28 +5,72 @@ import 'dart:io' as io;
 import 'package:file/file.dart' as fi;
 import 'package:file/local.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
-import 'package:http/io_client.dart';
+import 'package:dio/dio.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
-import '../net/proxy.dart';
+import '../net/business_http.dart';
+import '../net/tls_endpoint.dart';
 
-// Internal cache request metadata. Removed before any HTTP request is sent.
-const imageTlsOrigin = 'seal-image-tls-origin';
+// Local metadata passed through the cache API, never included on the wire.
+const imageServerOrigin = 'seal-image-origin';
+const imageAllowBadCert = 'seal-image-tls';
+const imageProxyPrivate = 'seal-image-private';
 
-class _ImageService extends HttpFileService {
+class EmbyImageService extends FileService {
   @override
-  Future<FileServiceResponse> get(String url, {Map<String, String>? headers}) async {
-    final requestHeaders = {...?headers};
-    final origin = Uri.tryParse(requestHeaders.remove(imageTlsOrigin) ?? '');
-    if (origin == null || !matchesTlsEndpoint(origin, Uri.parse(url))) {
-      return super.get(url, headers: requestHeaders);
+  Future<FileServiceResponse> get(
+    String url, {
+    Map<String, String>? headers,
+  }) async {
+    final uri = Uri.parse(url),
+        origin = Uri.tryParse(headers?[imageServerOrigin] ?? '');
+    final own = origin != null && sameHttpOrigin(origin, uri);
+    final dio = businessDio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 30),
+      ),
+      server: origin,
+      proxyPrivate: headers?[imageProxyPrivate] == '1',
+      allowBadCert: headers?[imageAllowBadCert] == '1',
+    );
+    final response = await dio.getUri<ResponseBody>(
+      uri,
+      options: Options(
+        responseType: ResponseType.stream,
+        validateStatus: (_) => true,
+        headers: {
+          for (final e in (headers ?? <String, String>{}).entries)
+            if (e.key.toLowerCase() == 'if-none-match' ||
+                own &&
+                    {
+                      'x-emby-token',
+                      'x-emby-authorization',
+                    }.contains(e.key.toLowerCase()))
+              e.key: e.value,
+        },
+      ),
+    );
+    final body = response.data!;
+    if (body.statusCode != 200 && body.statusCode != 202) {
+      // Cache manager does not consume 304/error bodies. Cancel immediately.
+      await body.stream.listen(null).cancel();
+      dio.close(force: true);
     }
-    final client = serverHttpClient(origin);
-    try {
-      return await HttpFileService(httpClient: IOClient(client)).get(url, headers: requestHeaders);
-    } finally {
-      client.close(force: false); // Let the cache finish consuming this response.
-    }
+    return HttpGetResponse(
+      http.StreamedResponse(
+        body.statusCode == 200 || body.statusCode == 202
+            ? body.stream
+            : const Stream.empty(),
+        body.statusCode,
+        contentLength: body.contentLength < 0 ? null : body.contentLength,
+        headers: {
+          for (final e in body.headers.entries) e.key: e.value.join(', '),
+        },
+      ),
+      uri,
+    );
   }
 }
 
@@ -36,9 +80,11 @@ final imageCacheDir = p.join(io.Directory.systemTemp.path, 'SealPlayerImages');
 final imageCacheManager = CacheManager(
   Config(
     'libCachedImageData',
-    fileService: _ImageService(),
+    fileService: EmbyImageService(),
     fileSystem: _OneDirFileSystem(),
-    repo: JsonCacheInfoRepository.withFile(_local.file(p.join(imageCacheDir, 'index.json'))),
+    repo: JsonCacheInfoRepository.withFile(
+      _local.file(p.join(imageCacheDir, 'index.json')),
+    ),
   ),
 );
 

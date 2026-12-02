@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/l10n/app_localizations.dart';
 import 'core/net/proxy.dart';
+import 'core/net/network_boot.dart';
 import 'core/router/router.dart';
 import 'core/storage/pref.dart';
 import 'core/theme/theme.dart';
+import 'features/settings/network_notice.dart';
 import 'features/trakt/trakt.dart';
 import 'features/tray/window_controller.dart';
 
@@ -29,7 +31,30 @@ class SealApp extends ConsumerWidget {
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: ref.watch(routerProvider),
-      builder: (context, child) => WindowController(child: child!),
+      builder: (context, child) {
+        final owner = ref.watch(networkBootProvider);
+        return WindowController(
+          child: owner == null
+              ? child!
+              : ListenableBuilder(
+                  listenable: owner,
+                  child: child,
+                  builder: (context, body) {
+                    final l = AppLocalizations.of(context);
+                    return Column(
+                      children: [
+                        if (owner.announcement.isNotEmpty)
+                          InfoBar(
+                            title: Text(networkNotice(l, owner.announcement)),
+                            onClose: owner.dismissAnnouncement,
+                          ),
+                        Expanded(child: body!),
+                      ],
+                    );
+                  },
+                ),
+        );
+      },
     );
   }
 }

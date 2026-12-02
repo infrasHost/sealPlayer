@@ -140,39 +140,49 @@ extension PlaybackControls on PlaybackSession {
     _player?.setProperty('aid', id == null ? 'auto' : '$id');
   }
 
-  void _applySubtitles() {
-    final player = _player;
-    if (player == null || !_fileLoaded) return;
-    try {
-      final local = localSubtitle;
-      player.setProperty(
-        'sid',
-        local != null
-            ? _added(local, local, local.split(Platform.pathSeparator).last)
-            : _subtitleId(_stream(subtitleIndex)) ?? 'no',
-      );
-      player.setProperty('secondary-sid', _subtitleId(_stream(secondaryIndex)) ?? 'no');
-    } on MpvException catch (e) {
-      // A subtitle the server could not deliver must not stop the film.
-      AppLog.error('could not select subtitle', e);
+  Future<void> _applySubtitles() async {
+    final player = _player, relay = _relay;
+    if (player == null || relay == null || !_fileLoaded) return;
+    final change = ++_trackChange;
+    bool current() => !_disposed && _fileLoaded && identical(relay, _relay) && change == _trackChange;
+    Future<String> id(MediaStream? stream, String? local) async {
+      if (local == null && stream == null) return 'no';
+      final embedded = stream == null ? null : embeddedTrackId(source!, stream);
+      if (embedded != null) return '$embedded';
+      final key = local ?? stream!.index;
+      final previous = _addedSids[key];
+      if (previous != null) return previous;
+      final location = local ?? relay.subtitle(_client.buildSubtitleUrl(item!.id, source!.id, stream!));
+      final result = _addedSids[key] = () async {
+        await player.commandReply(['sub-add', location, 'auto', stream?.label ?? File(location).uri.pathSegments.last]);
+        if (!identical(relay, _relay)) return 'no';
+        final count = int.parse(player.getProperty('track-list/count')!);
+        for (var i = 0; i < count; i++) {
+          final name = player.getProperty('track-list/$i/external-filename');
+          if (name == location || (local != null && name != null &&
+              path.windows.equals(name, local))) {
+            return player.getProperty('track-list/$i/id')!;
+          }
+        }
+        throw StateError('subtitle unavailable');
+      }();
+      try { return await result; } catch (_) {
+        if (identical(_addedSids[key], result)) _addedSids.remove(key);
+        rethrow;
+      }
+    }
+    for (final (property, stream, local) in [('sid', _stream(subtitleIndex), localSubtitle), ('secondary-sid', _stream(secondaryIndex), null)]) {
+      try {
+        final selected = await id(stream, local);
+        if (!current()) return;
+        player.setProperty(property, selected);
+      } on Object catch (e) {
+        if (!current()) return;
+        player.setProperty(property, 'no');
+        AppLog.info('could not select subtitle (${e is MpvException ? e.code : e.runtimeType})');
+      }
     }
   }
-
-  /// The mpv id of [stream], adding it to the player first when it is an external file.
-  String? _subtitleId(MediaStream? stream) {
-    if (stream == null) return null;
-    final embedded = embeddedTrackId(source!, stream);
-    if (embedded != null) return '$embedded';
-    return _added(stream.index, _client.buildSubtitleUrl(item!.id, source!.id, stream), stream.label);
-  }
-
-  /// Adds a subtitle file or URL to the player once per load and returns its mpv id.
-  String _added(Object key, String location, String title) => _addedSids.putIfAbsent(key, () {
-        final player = _player!;
-        player.command(['sub-add', location, 'auto', title]);
-        final count = int.parse(player.getProperty('track-list/count')!);
-        return player.getProperty('track-list/${count - 1}/id')!;
-      });
 
   /// Jumps over the intro, or past the credits: to the next episode when there is one.
   void skip() {

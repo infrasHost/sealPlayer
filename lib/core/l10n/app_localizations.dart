@@ -98,6 +98,432 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @panelEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用本机面板'**
+  String get panelEnable;
+
+  /// No description provided for @panelHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在默认浏览器中打开，授权 30 分钟。停止面板不会停止播放。'**
+  String get panelHint;
+
+  /// No description provided for @panelOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开面板'**
+  String get panelOpen;
+
+  /// No description provided for @panelStop.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止面板'**
+  String get panelStop;
+
+  /// No description provided for @panelCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'浏览器一次性配对码'**
+  String get panelCode;
+
+  /// No description provided for @panelPaired.
+  ///
+  /// In zh, this message translates to:
+  /// **'浏览器已配对。重新打开可为新标签页配对。'**
+  String get panelPaired;
+
+  /// No description provided for @panelError.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能打开经验证的面板，请检查本地安装后重试。'**
+  String get panelError;
+
+  /// No description provided for @netSources.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅管理'**
+  String get netSources;
+
+  /// No description provided for @netSourceLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅名称'**
+  String get netSourceLabel;
+
+  /// No description provided for @netAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加订阅'**
+  String get netAdd;
+
+  /// No description provided for @netEditSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑订阅'**
+  String get netEditSource;
+
+  /// No description provided for @netDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除订阅'**
+  String get netDelete;
+
+  /// No description provided for @netDeleteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除当前订阅前，请先切换连接。'**
+  String get netDeleteHint;
+
+  /// No description provided for @netSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get netSave;
+
+  /// No description provided for @netRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即更新'**
+  String get netRefresh;
+
+  /// No description provided for @netVia.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新线路'**
+  String get netVia;
+
+  /// No description provided for @netCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前连接'**
+  String get netCurrent;
+
+  /// No description provided for @netInterval.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动更新间隔'**
+  String get netInterval;
+
+  /// No description provided for @netEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'参与自动更新'**
+  String get netEnabled;
+
+  /// No description provided for @netNever.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get netNever;
+
+  /// No description provided for @netHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'{hours} 小时'**
+  String netHours(int hours);
+
+  /// No description provided for @netGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'节点分组'**
+  String get netGroup;
+
+  /// No description provided for @netAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'所有节点'**
+  String get netAll;
+
+  /// No description provided for @netFilter.
+  ///
+  /// In zh, this message translates to:
+  /// **'按节点名称筛选'**
+  String get netFilter;
+
+  /// No description provided for @netLatency.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试延迟'**
+  String get netLatency;
+
+  /// No description provided for @netUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用所选节点'**
+  String get netUse;
+
+  /// No description provided for @netProbeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'测速通过候选节点访问固定的 HTTPS 地址。'**
+  String get netProbeHint;
+
+  /// No description provided for @netEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未添加订阅。'**
+  String get netEmpty;
+
+  /// No description provided for @netNoMatches.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有匹配的节点。'**
+  String get netNoMatches;
+
+  /// No description provided for @netSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'可用节点 {count} 个，格式不支持或超出数量限制 {skipped} 个'**
+  String netSummary(int count, int skipped);
+
+  /// No description provided for @netSubHttp.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅下载失败（HTTP {status}）。请向订阅服务商核对链接是否有效。'**
+  String netSubHttp(int status);
+
+  /// No description provided for @netSubTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅下载超时。请重试或切换下载线路。'**
+  String get netSubTimeout;
+
+  /// No description provided for @netSubTls.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅服务器的 TLS 握手失败。请核对系统时间和服务商证书。'**
+  String get netSubTls;
+
+  /// No description provided for @netSubDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载线路无法完成订阅请求。请检查网络或切换线路。'**
+  String get netSubDownload;
+
+  /// No description provided for @netSubRoute.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能启动或验证本地网络内核。请检查安装后重试。'**
+  String get netSubRoute;
+
+  /// No description provided for @netSubRedirect.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅重定向无效、不安全或次数过多。请使用服务商提供的最终 HTTPS 链接。'**
+  String get netSubRedirect;
+
+  /// No description provided for @netSubSize.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅超过 2 MiB 上限。请使用较小的订阅。'**
+  String get netSubSize;
+
+  /// No description provided for @netSubEncoding.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅压缩格式不支持或数据已损坏。请使用未压缩或 gzip 格式。'**
+  String get netSubEncoding;
+
+  /// No description provided for @netSubDocument.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅内容无法解析。请使用含节点列表的 Clash 订阅或节点链接列表。'**
+  String get netSubDocument;
+
+  /// No description provided for @netSubNodes.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅已下载，但没有可导入的节点。请检查订阅格式、节点协议和传输选项。'**
+  String get netSubNodes;
+
+  /// No description provided for @netSubDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个订阅地址已存在。要重新下载，请选择已有订阅并更新。'**
+  String get netSubDuplicate;
+
+  /// No description provided for @netSubFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多可保存 32 个订阅。请先移除不再使用的订阅。'**
+  String get netSubFull;
+
+  /// No description provided for @netSubProbe.
+  ///
+  /// In zh, this message translates to:
+  /// **'候选节点未通过 HTTPS 连通性验证。请重试或选择其他节点。'**
+  String get netSubProbe;
+
+  /// No description provided for @netSubSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法在本机保存网络配置。请检查磁盘空间和当前用户的写入权限。'**
+  String get netSubSave;
+
+  /// No description provided for @netSubAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅地址无效。请使用完整的 HTTPS 订阅链接。'**
+  String get netSubAddress;
+
+  /// No description provided for @netFailedKeep.
+  ///
+  /// In zh, this message translates to:
+  /// **'更改未生效，已保留原连接和订阅列表。'**
+  String get netFailedKeep;
+
+  /// No description provided for @netDeferred.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前节点有变动，将在播放结束后重新验证并更新。'**
+  String get netDeferred;
+
+  /// No description provided for @netReplaced.
+  ///
+  /// In zh, this message translates to:
+  /// **'原节点已移除，已改用原分组内验证可用的节点。'**
+  String get netReplaced;
+
+  /// No description provided for @netMissingGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'原节点已移除，原分组没有可用替代。仍在使用原列表。'**
+  String get netMissingGroup;
+
+  /// No description provided for @netAutoHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动更新经当前节点依次刷新启用的订阅，不会自行改走救援线路。'**
+  String get netAutoHint;
+
+  /// No description provided for @netRoute.
+  ///
+  /// In zh, this message translates to:
+  /// **'出口模式'**
+  String get netRoute;
+
+  /// No description provided for @netSetupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置网络连接'**
+  String get netSetupTitle;
+
+  /// No description provided for @netSetupIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择 Seal Player 的联网方式。确认之前不会登录或加载媒体库。'**
+  String get netSetupIntro;
+
+  /// No description provided for @netMigrate.
+  ///
+  /// In zh, this message translates to:
+  /// **'请确认旧版代理设置。保存的服务器与登录状态不会改变。'**
+  String get netMigrate;
+
+  /// No description provided for @netDirect.
+  ///
+  /// In zh, this message translates to:
+  /// **'通过 mihomo 直连'**
+  String get netDirect;
+
+  /// No description provided for @netSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随 Windows 代理'**
+  String get netSystem;
+
+  /// No description provided for @netSubscription.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用订阅并选择节点'**
+  String get netSubscription;
+
+  /// No description provided for @netManual.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用手动上游代理'**
+  String get netManual;
+
+  /// No description provided for @netUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'HTTPS 订阅地址'**
+  String get netUrl;
+
+  /// No description provided for @netBootstrap.
+  ///
+  /// In zh, this message translates to:
+  /// **'首次下载订阅使用'**
+  String get netBootstrap;
+
+  /// No description provided for @netFetch.
+  ///
+  /// In zh, this message translates to:
+  /// **'获取节点'**
+  String get netFetch;
+
+  /// No description provided for @netChoose.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择节点'**
+  String get netChoose;
+
+  /// No description provided for @netConnect.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认并连接'**
+  String get netConnect;
+
+  /// No description provided for @netStarting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在启动并验证本机网络内核…'**
+  String get netStarting;
+
+  /// No description provided for @netError.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机网络内核启动或端口验证失败，未连接媒体库。'**
+  String get netError;
+
+  /// No description provided for @netSystemError.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前上游不可用或其规则无法准确映射，请选择其他连接方式。'**
+  String get netSystemError;
+
+  /// No description provided for @netFetchError.
+  ///
+  /// In zh, this message translates to:
+  /// **'未加载到支持的节点。请核对 HTTPS 地址、订阅格式和下载线路。'**
+  String get netFetchError;
+
+  /// No description provided for @netEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'更改连接方式'**
+  String get netEdit;
+
+  /// No description provided for @netActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机 mihomo 内核已就绪'**
+  String get netActive;
+
+  /// No description provided for @netInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到可用的网络配置，请重新选择连接方式。'**
+  String get netInvalid;
+
+  /// No description provided for @netScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅读取 Windows 代理设置，不改变其他应用的联网方式。'**
+  String get netScope;
+
   /// No description provided for @appTitle.
   ///
   /// In zh, this message translates to:
@@ -1429,6 +1855,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'忽略此服务器的证书错误'**
   String get certificatesIgnore;
+
+  /// No description provided for @serverProxyPrivate.
+  ///
+  /// In zh, this message translates to:
+  /// **'此服务器使用当前上游（不含回环地址）'**
+  String get serverProxyPrivate;
 
   /// No description provided for @certificatesHint.
   ///

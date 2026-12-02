@@ -33,6 +33,8 @@ void main() {
     expect(find.text('SealPlayer.txt'), findsOneWidget);
     expect(find.textContaining('GPL-3.0-only'), findsWidgets);
     expect(find.textContaining('https://github.com/infrasHost/sealPlayer'), findsOneWidget);
+    // The attribution is in the first entry, which ListView can dispose after scrolling.
+    expect(find.textContaining('Seal Player uses MiSans fonts'), findsWidgets);
     await _scrollTo(tester, find.textContaining('GNU GENERAL PUBLIC LICENSE'));
     expect(find.textContaining('GNU GENERAL PUBLIC LICENSE'), findsWidgets);
 
@@ -43,7 +45,6 @@ void main() {
     }
     await _scrollTo(tester, find.textContaining('You shall specifically indicate'));
     expect(find.textContaining('You shall specifically indicate'), findsWidgets);
-    expect(find.textContaining('Seal Player uses MiSans fonts'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

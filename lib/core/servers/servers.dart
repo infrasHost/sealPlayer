@@ -9,7 +9,7 @@ import '../emby/emby_client.dart';
 import '../storage/app_storage.dart';
 import '../storage/pref.dart';
 
-const appVersion = '2.1.1';
+const appVersion = '2.2.0';
 
 /// One base URL of a server (LAN address, reverse proxy, relay...).
 class ServerRoute {
@@ -18,8 +18,10 @@ class ServerRoute {
   final String url;
 
   Map<String, Object?> toJson() => {'name': name, 'url': url};
-  factory ServerRoute.fromJson(Map<String, dynamic> json) =>
-      ServerRoute(name: json['name'] as String? ?? '', url: json['url'] as String? ?? '');
+  factory ServerRoute.fromJson(Map<String, dynamic> json) => ServerRoute(
+    name: json['name'] as String? ?? '',
+    url: json['url'] as String? ?? '',
+  );
 }
 
 /// A signed-in account on one Emby server. The access token lives in secure storage.
@@ -32,6 +34,7 @@ class Server {
     required this.routes,
     this.route = 0,
     this.ignoreCertificateErrors = false,
+    this.proxyPrivate = false,
   });
 
   final String id;
@@ -44,16 +47,27 @@ class Server {
   final int route;
   final bool ignoreCertificateErrors;
 
+  /// Send this server through the current upstream. Loopback stays direct.
+  final bool proxyPrivate;
+
   String get url => routes[route.clamp(0, routes.length - 1)].url;
 
-  Server copyWith({String? name, List<ServerRoute>? routes, int? route, bool? ignoreCertificateErrors}) => Server(
+  Server copyWith({
+    String? name,
+    List<ServerRoute>? routes,
+    int? route,
+    bool? ignoreCertificateErrors,
+    bool? proxyPrivate,
+  }) => Server(
     id: id,
     name: name ?? this.name,
     username: username,
     userId: userId,
     routes: routes ?? this.routes,
     route: route ?? this.route,
-    ignoreCertificateErrors: ignoreCertificateErrors ?? this.ignoreCertificateErrors,
+    ignoreCertificateErrors:
+        ignoreCertificateErrors ?? this.ignoreCertificateErrors,
+    proxyPrivate: proxyPrivate ?? this.proxyPrivate,
   );
 
   Map<String, Object?> toJson() => {
@@ -64,6 +78,7 @@ class Server {
     'routes': [for (final r in routes) r.toJson()],
     'route': route,
     'ignoreCertificateErrors': ignoreCertificateErrors,
+    'proxyPrivate': proxyPrivate,
   };
 
   factory Server.fromJson(Map<String, dynamic> json) => Server(
@@ -71,10 +86,28 @@ class Server {
     name: json['name'] as String? ?? '',
     username: json['username'] as String? ?? '',
     userId: json['userId'] as String? ?? '',
-    routes: [for (final r in json['routes'] as List<dynamic>) ServerRoute.fromJson(r as Map<String, dynamic>)],
+    routes: [
+      for (final r in json['routes'] as List<dynamic>)
+        ServerRoute.fromJson(r as Map<String, dynamic>),
+    ],
     route: json['route'] as int? ?? 0,
     ignoreCertificateErrors: json['ignoreCertificateErrors'] == true,
+    proxyPrivate: json['proxyPrivate'] == true,
   );
+}
+
+/// [url] with a trailing slash dropped and a lower-case scheme and host, so a
+/// typed address matches a saved route.
+String _routeKey(String url) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null) return url.trim();
+  return uri
+      .replace(
+        scheme: uri.scheme.toLowerCase(),
+        host: uri.host.toLowerCase(),
+        path: uri.path.replaceFirst(RegExp(r'/+$'), ''),
+      )
+      .toString();
 }
 
 /// Stable id of this machine, sent to Emby as DeviceId. Overridden in `main`.
@@ -91,7 +124,9 @@ Map<String, String> tokensFrom(Map<String, String> secureEntries) => {
     if (entry.key.startsWith('token.')) entry.key.substring(6): entry.value,
 };
 
-final tokensProvider = NotifierProvider<TokensNotifier, Map<String, String>>(TokensNotifier.new);
+final tokensProvider = NotifierProvider<TokensNotifier, Map<String, String>>(
+  TokensNotifier.new,
+);
 
 class TokensNotifier extends Notifier<Map<String, String>> {
   @override
@@ -99,7 +134,9 @@ class TokensNotifier extends Notifier<Map<String, String>> {
 
   Future<void> put(String serverId, String token) async {
     state = {...state, serverId: token};
-    await ref.read(secureStorageProvider).write(key: _tokenKey(serverId), value: token);
+    await ref
+        .read(secureStorageProvider)
+        .write(key: _tokenKey(serverId), value: token);
   }
 
   Future<void> remove(String serverId) async {
@@ -108,19 +145,26 @@ class TokensNotifier extends Notifier<Map<String, String>> {
   }
 }
 
-final serversProvider = NotifierProvider<ServersNotifier, List<Server>>(ServersNotifier.new);
+final serversProvider = NotifierProvider<ServersNotifier, List<Server>>(
+  ServersNotifier.new,
+);
 
 class ServersNotifier extends Notifier<List<Server>> {
   @override
   List<Server> build() {
     final raw = ref.watch(stateBoxProvider).get('servers');
     if (raw is! String) return const [];
-    return [for (final s in jsonDecode(raw) as List<dynamic>) Server.fromJson(s as Map<String, dynamic>)];
+    return [
+      for (final s in jsonDecode(raw) as List<dynamic>)
+        Server.fromJson(s as Map<String, dynamic>),
+    ];
   }
 
   void _save(List<Server> servers) {
     state = servers;
-    ref.read(stateBoxProvider).put('servers', jsonEncode([for (final s in servers) s.toJson()]));
+    ref
+        .read(stateBoxProvider)
+        .put('servers', jsonEncode([for (final s in servers) s.toJson()]));
   }
 
   /// Adds [server], or replaces the one with the same id.
@@ -149,15 +193,28 @@ class ServersNotifier extends Notifier<List<Server>> {
     bool ignoreCertificateErrors = false,
     bool makeCurrent = true,
   }) async {
+    // A known route and account already decided how this server goes out, so
+    // use that before there is an entry to look at. Only the hint is used; the
+    // saved token is not sent.
+    final key = _routeKey(url);
+    final known = state
+        .where(
+          (s) =>
+              s.username.toLowerCase() == username.toLowerCase() &&
+              s.routes.any((r) => _routeKey(r.url) == key),
+        )
+        .firstOrNull;
     final client = EmbyClient(
       serverUrl: url,
       credentials: ref.read(_blankCredentialsProvider),
       ignoreCertificateErrors: ignoreCertificateErrors,
+      proxyPrivate: known?.proxyPrivate ?? false,
     );
     try {
       final auth = await client.authenticateByName(username, password);
       final info = await client.getPublicSystemInfo();
-      final serverId = auth.serverId ?? info['Id'] as String? ?? client.serverUrl;
+      final serverId =
+          auth.serverId ?? info['Id'] as String? ?? client.serverUrl;
       final id = '$serverId:${auth.user.id}';
       final existing = state.where((s) => s.id == id).firstOrNull;
       final routes = [
@@ -171,7 +228,10 @@ class ServersNotifier extends Notifier<List<Server>> {
         userId: auth.user.id,
         routes: routes,
         route: routes.length - 1,
-        ignoreCertificateErrors: ignoreCertificateErrors || (existing?.ignoreCertificateErrors ?? false),
+        ignoreCertificateErrors:
+            ignoreCertificateErrors ||
+            (existing?.ignoreCertificateErrors ?? false),
+        proxyPrivate: existing?.proxyPrivate ?? known?.proxyPrivate ?? false,
       );
       await ref.read(tokensProvider.notifier).put(id, auth.accessToken);
       if (!makeCurrent && state.isNotEmpty) {
@@ -190,7 +250,10 @@ class ServersNotifier extends Notifier<List<Server>> {
 }
 
 final _blankCredentialsProvider = Provider(
-  (ref) => EmbyCredentials(deviceId: ref.watch(deviceIdProvider), version: appVersion),
+  (ref) => EmbyCredentials(
+    deviceId: ref.watch(deviceIdProvider),
+    version: appVersion,
+  ),
 );
 
 final prefCurrentServer = Pref<String>('currentServer', '');
@@ -206,11 +269,15 @@ final currentServerProvider = Provider<Server?>((ref) {
 final embyProvider = Provider<EmbyClient?>((ref) {
   final server = ref.watch(currentServerProvider);
   if (server == null) return null;
-  final token = ref.watch(tokensProvider.select((tokens) => tokens[server.id])) ?? '';
+  final token =
+      ref.watch(tokensProvider.select((tokens) => tokens[server.id])) ?? '';
   final client = EmbyClient(
     serverUrl: server.url,
     ignoreCertificateErrors: server.ignoreCertificateErrors,
-    credentials: ref.watch(_blankCredentialsProvider).copyWith(userId: server.userId, token: token),
+    proxyPrivate: server.proxyPrivate,
+    credentials: ref
+        .watch(_blankCredentialsProvider)
+        .copyWith(userId: server.userId, token: token),
   );
   ref.onDispose(client.close);
   return client;
@@ -219,5 +286,8 @@ final embyProvider = Provider<EmbyClient?>((ref) {
 /// Fallback device id for platforms where the hardware id cannot be read.
 String randomDeviceId() {
   final random = Random.secure();
-  return [for (var i = 0; i < 16; i++) random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+  return [
+    for (var i = 0; i < 16; i++)
+      random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ].join();
 }

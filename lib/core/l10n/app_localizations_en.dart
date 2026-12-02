@@ -9,6 +9,255 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get panelEnable => 'Enable the local dashboard';
+
+  @override
+  String get panelHint =>
+      'Opens in your browser for 30 minutes. Stopping the panel does not stop playback.';
+
+  @override
+  String get panelOpen => 'Open dashboard';
+
+  @override
+  String get panelStop => 'Stop dashboard';
+
+  @override
+  String get panelCode => 'One-time browser pairing code';
+
+  @override
+  String get panelPaired => 'Browser paired. Reopen to pair a new tab.';
+
+  @override
+  String get panelError =>
+      'Could not open the verified dashboard. Check the local installation and try again.';
+
+  @override
+  String get netSources => 'Subscriptions';
+
+  @override
+  String get netSourceLabel => 'Subscription name';
+
+  @override
+  String get netAdd => 'Add subscription';
+
+  @override
+  String get netEditSource => 'Edit subscription';
+
+  @override
+  String get netDelete => 'Delete subscription';
+
+  @override
+  String get netDeleteHint =>
+      'Switch to another connection before deleting the active subscription.';
+
+  @override
+  String get netSave => 'Save';
+
+  @override
+  String get netRefresh => 'Refresh now';
+
+  @override
+  String get netVia => 'Refresh route';
+
+  @override
+  String get netCurrent => 'Current connection';
+
+  @override
+  String get netInterval => 'Refresh interval';
+
+  @override
+  String get netEnabled => 'Include in automatic refresh';
+
+  @override
+  String get netNever => 'Off';
+
+  @override
+  String netHours(int hours) {
+    return '$hours hours';
+  }
+
+  @override
+  String get netGroup => 'Node group';
+
+  @override
+  String get netAll => 'All nodes';
+
+  @override
+  String get netFilter => 'Filter by node name';
+
+  @override
+  String get netLatency => 'Test latency';
+
+  @override
+  String get netUse => 'Use selected node';
+
+  @override
+  String get netProbeHint =>
+      'Latency checks use a fixed HTTPS endpoint through the candidate node.';
+
+  @override
+  String get netEmpty => 'No subscriptions yet.';
+
+  @override
+  String get netNoMatches => 'No matching nodes.';
+
+  @override
+  String netSummary(int count, int skipped) {
+    return '$count nodes available · $skipped unsupported or over the limit';
+  }
+
+  @override
+  String netSubHttp(int status) {
+    return 'Subscription download failed (HTTP $status). Check that the link is valid with your provider.';
+  }
+
+  @override
+  String get netSubTimeout =>
+      'Subscription download timed out. Retry or change the download route.';
+
+  @override
+  String get netSubTls =>
+      'The TLS handshake failed. Check the system clock and the subscription server’s certificate.';
+
+  @override
+  String get netSubDownload =>
+      'The download route could not complete the request. Check your connection or try another route.';
+
+  @override
+  String get netSubRoute =>
+      'The local network core could not start or verify its connection. Check the installation and retry.';
+
+  @override
+  String get netSubRedirect =>
+      'Invalid, unsafe or excessive redirects. Use the provider’s final HTTPS subscription link.';
+
+  @override
+  String get netSubSize =>
+      'The subscription exceeds the 2 MiB limit. Use a smaller subscription.';
+
+  @override
+  String get netSubEncoding =>
+      'Unsupported or corrupt subscription compression. Use uncompressed or gzip data.';
+
+  @override
+  String get netSubDocument =>
+      'Could not parse the subscription. Use a Clash subscription with a node list, or a list of node links.';
+
+  @override
+  String get netSubNodes =>
+      'The subscription downloaded but contains no importable nodes. Check the format, protocols and transport options.';
+
+  @override
+  String get netSubDuplicate =>
+      'This subscription already exists. Select it and refresh instead.';
+
+  @override
+  String get netSubFull =>
+      'You can save up to 32 subscriptions. Remove an unused subscription first.';
+
+  @override
+  String get netSubProbe =>
+      'The candidate node failed the HTTPS connectivity check. Retry or choose another node.';
+
+  @override
+  String get netSubSave =>
+      'Could not save the network settings locally. Check disk space and write permissions.';
+
+  @override
+  String get netSubAddress =>
+      'Invalid subscription address. Use the full HTTPS subscription URL.';
+
+  @override
+  String get netFailedKeep =>
+      'Could not apply the change. Your previous connection and saved list are unchanged.';
+
+  @override
+  String get netDeferred =>
+      'The current node changed. The update will be checked again after playback.';
+
+  @override
+  String get netReplaced =>
+      'The selected node was removed. A reachable node in the same group is now active.';
+
+  @override
+  String get netMissingGroup =>
+      'The selected node is gone and no replacement is available in its group. The previous list is still in use.';
+
+  @override
+  String get netAutoHint =>
+      'Enabled subscriptions refresh in turn through the active node. Updates never switch to a rescue route on their own.';
+
+  @override
+  String get netRoute => 'Connection';
+
+  @override
+  String get netSetupTitle => 'Set up your network';
+
+  @override
+  String get netSetupIntro =>
+      'Choose how Seal Player connects. Sign-in and library requests wait until you confirm.';
+
+  @override
+  String get netMigrate =>
+      'Review your previous proxy settings before continuing. Your servers and sign-ins stay unchanged.';
+
+  @override
+  String get netDirect => 'Connect directly through mihomo';
+
+  @override
+  String get netSystem => 'Follow the Windows proxy';
+
+  @override
+  String get netSubscription => 'Use a subscription and select a node';
+
+  @override
+  String get netManual => 'Use the saved manual upstream';
+
+  @override
+  String get netUrl => 'HTTPS subscription URL';
+
+  @override
+  String get netBootstrap => 'Download subscription using';
+
+  @override
+  String get netFetch => 'Fetch nodes';
+
+  @override
+  String get netChoose => 'Select a node';
+
+  @override
+  String get netConnect => 'Confirm and connect';
+
+  @override
+  String get netStarting => 'Starting and checking the local network core…';
+
+  @override
+  String get netError =>
+      'The local network core could not start or verify its listeners. No connection was opened to your library.';
+
+  @override
+  String get netSystemError =>
+      'This upstream configuration is unavailable or cannot be represented safely. Choose another connection.';
+
+  @override
+  String get netFetchError =>
+      'No supported nodes were loaded. Check the HTTPS URL, format and download route.';
+
+  @override
+  String get netEdit => 'Change connection';
+
+  @override
+  String get netActive => 'Local mihomo core is ready';
+
+  @override
+  String get netInvalid =>
+      'Saved network configuration is missing or unreadable. Choose a connection again.';
+
+  @override
+  String get netScope =>
+      'Windows proxy settings are read only. This does not change how other apps connect.';
+
+  @override
   String get appTitle => 'Seal Player';
 
   @override
@@ -731,6 +980,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get certificatesIgnore => 'Ignore certificate errors for this server';
+
+  @override
+  String get serverProxyPrivate =>
+      'Use the current upstream for this server (loopback excluded)';
 
   @override
   String get certificatesHint =>

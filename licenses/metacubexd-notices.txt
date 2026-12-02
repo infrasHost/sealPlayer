@@ -1,0 +1,54 @@
+metacubexd - bundled third-party notices
+========================================
+The dashboard panel (third_party/metacubexd/ui.tgz, extracted and served
+inside this package) is metacubexd, MIT (see metacubexd-MIT.txt), from
+https://github.com/MetaCubeX/metacubexd at tag v1.278.1, commit
+06ed83e2259eea25a2f6d5aa7a92bf2c8689c23c.
+
+The panel bundle embeds fonts and other third-party assets. Each keeps its
+own license:
+
+Ubuntu font
+  The Latin and Cyrillic web fonts are Ubuntu, (C) Canonical Ltd., under the
+  Ubuntu Font Licence 1.0 (see Ubuntu-UFL.txt). The build's @nuxt/fonts step
+  downloads the Ubuntu family from Google Fonts.
+  https://fonts.google.com/specimen/Ubuntu
+
+Twemoji Mozilla (flag emoji font)
+  assets/fonts/TwemojiMozilla-flags.woff2, from mozilla/twemoji-colr.
+  Font build code: Apache License 2.0 (see Apache-2.0.txt).
+  Emoji artwork: Twemoji, (C) Twitter, Inc. and contributors, CC-BY-4.0.
+  https://github.com/mozilla/twemoji-colr
+  https://creativecommons.org/licenses/by/4.0/
+
+Codicon icon font
+  _nuxt/codicon.ttf, the icon font shipped inside monaco-editor. The icon
+  artwork and documentation are (C) Microsoft Corporation under CC-BY-4.0;
+  the project code is MIT.
+  https://github.com/microsoft/vscode-codicons
+
+Runtime dependencies
+--------------------
+The locked package versions declare these licenses (read from the npm
+registry for the exact locked version):
+
+MIT: @floating-ui/vue, @nuxt/fonts, @nuxtjs/i18n, @nuxtjs/tailwindcss,
+@pinia/nuxt, @tabler/icons-vue, @tailwindcss/typography, @tailwindcss/vite,
+@tanstack/vue-query, @tanstack/vue-virtual, @vueuse/core,
+@vueuse/integrations, @vueuse/nuxt, byte-size, daisyui, dayjs, ky,
+markdown-it, match-sorter, meta-json-schema, monaco-editor, monaco-yaml,
+nuxt, pinia, sortablejs, tailwindcss, uqr, vite, vue, vue-router,
+vue-sonner
+ISC: d3
+Apache-2.0: typescript (build-time)
+Highcharts: proprietary license, free for personal and non-commercial use,
+a commercial license is required for commercial use.
+https://www.highcharts.com/license
+
+Limits of this notice
+---------------------
+The shipped bundle is minified and drops per-package license headers, so
+this file lists direct runtime dependencies only. Transitive dependencies
+are not enumerated here and their full license texts are not reproduced.
+The upstream pnpm-lock.yaml at the commit above is the record of the exact
+dependency graph; a complete notice set would have to be generated from it.

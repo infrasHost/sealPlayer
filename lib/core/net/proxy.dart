@@ -1,5 +1,6 @@
 // Which proxy a request goes through. One rule serves every Dart HTTP client (through
 // [SealHttpOverrides]) and mpv (through [mpvProxy]), so the two cannot disagree.
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 
@@ -7,6 +8,9 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../storage/pref.dart';
+import 'core_http.dart';
+
+export 'tls_endpoint.dart' show matchesTlsEndpoint, sameHttpOrigin, serverHttpClient;
 
 /// 'direct', 'system' (the proxy set in Windows) or 'manual' ([prefProxyAddress]).
 final prefProxyMode = Pref<String>('proxy.mode', 'system');
@@ -104,31 +108,40 @@ String? proxyFor(
 // so "direct" is not direct for video on a machine that sets one. Clear the variable for the
 // process at startup if that turns out to matter.
 String mpvProxy(String url) {
+  if (managedNetwork) {
+    final endpoint = _coreEndpoint;
+    if (endpoint == null) throw StateError('Network is not ready');
+    return 'http://$endpoint';
+  }
   final uri = Uri.tryParse(url);
   final proxy = uri == null ? null : proxyFor(uri, activeProxy);
   return proxy == null ? '' : 'http://$proxy';
 }
 
-/// The value of mpv's `tls-verify` for [url]: the player follows the certificate setting, as
-/// the app's own requests do. Without this a server with a self-signed certificate could be
-/// browsed but not played.
-bool matchesTlsEndpoint(Uri server, Uri target) =>
-    server.scheme == 'https' && target.scheme == 'https' && server.host.isNotEmpty &&
-    server.host == target.host && server.port == target.port;
-
-HttpClient serverHttpClient(Uri endpoint) => HttpClient()
-  ..badCertificateCallback = (_, host, port) => endpoint.scheme == 'https' &&
-      host.toLowerCase() == endpoint.host && port == endpoint.port;
-
 /// Routes every `HttpClient` of the app (dio, the image cache) through [proxyFor], and applies
 /// the certificate setting. Installed once in `main`.
+bool managedNetwork = false;
+String? _coreEndpoint;
+String get currentCoreAuthority => _coreEndpoint ?? (throw StateError('Network is not ready'));
+final _coreChanges = StreamController<void>.broadcast(sync: true);
+Stream<void> get coreChanges => _coreChanges.stream;
+void publishCore(String? authority) {
+  managedNetwork = true;
+  if (_coreEndpoint == authority) return;
+  _coreEndpoint = authority;
+  _coreChanges.add(null);
+}
+
 class SealHttpOverrides extends HttpOverrides {
   @override
-  HttpClient createHttpClient(SecurityContext? context) => super.createHttpClient(context)
-    ..findProxy = (url) {
-      final proxy = proxyFor(url, activeProxy);
-      return proxy == null ? 'DIRECT' : 'PROXY $proxy';
-    };
+  HttpClient createHttpClient(SecurityContext? context) {
+    final client = super.createHttpClient(context);
+    final authority = currentCoreAuthority;
+    return routeCoreHttp(client, () {
+      if (currentCoreAuthority != authority) throw StateError('Network changed');
+      return authority;
+    }, context);
+  }
 }
 
 // --- The proxy set in Windows ---------------------------------------------------------
@@ -161,7 +174,10 @@ DateTime _cachedAt = DateTime(0);
   try {
     if (read(config) == 0) return _cached = null;
     final found = config.ref;
-    _cached = found.proxy == nullptr
+    // A PAC or WPAD lookup can override the static fallback per destination.
+    // Do not present that fallback to the core as the effective Windows policy.
+    _cached = found.proxy == nullptr || found.autoDetect != 0 ||
+            (found.autoConfigUrl != nullptr && found.autoConfigUrl.toDartString().isNotEmpty)
         ? null
         : (
             server: found.proxy.toDartString(),

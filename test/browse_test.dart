@@ -13,6 +13,7 @@ import 'package:sealplayer2/core/emby/cached.dart';
 import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
+import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/widgets/windows_ime.dart';
 import 'package:sealplayer2/features/servers/login_page.dart';
@@ -43,7 +44,6 @@ Object? _fakeServer(String path) {
   return _items([]);
 }
 
-class _LocalHttp extends HttpOverrides {}
 
 void main() {
   late Box<Object?> state;
@@ -110,8 +110,10 @@ void main() {
           : {'Id':'new', 'ServerName':'A first'}));
       await request.response.close();
     });
-    await HttpOverrides.runWithHttpOverrides(() => c.read(serversProvider.notifier).login(
-      'http://127.0.0.1:${http.port}', 'Local', '', makeCurrent: false), _LocalHttp());
+    // This unit fixture answers absolute HTTP requests as the published listener.
+    publishCore('seal:fixture@127.0.0.1:${http.port}');
+    addTearDown(() => publishCore(null));
+    await c.read(serversProvider.notifier).login('http://library.test', 'Local', '', makeCurrent: false);
     expect(c.read(serversProvider).first.name, 'A first');
     expect(container().read(currentServerProvider)?.id, _server.id);
   });

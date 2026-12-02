@@ -9,6 +9,225 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get panelEnable => '启用本机面板';
+
+  @override
+  String get panelHint => '在默认浏览器中打开，授权 30 分钟。停止面板不会停止播放。';
+
+  @override
+  String get panelOpen => '打开面板';
+
+  @override
+  String get panelStop => '停止面板';
+
+  @override
+  String get panelCode => '浏览器一次性配对码';
+
+  @override
+  String get panelPaired => '浏览器已配对。重新打开可为新标签页配对。';
+
+  @override
+  String get panelError => '未能打开经验证的面板，请检查本地安装后重试。';
+
+  @override
+  String get netSources => '订阅管理';
+
+  @override
+  String get netSourceLabel => '订阅名称';
+
+  @override
+  String get netAdd => '添加订阅';
+
+  @override
+  String get netEditSource => '编辑订阅';
+
+  @override
+  String get netDelete => '删除订阅';
+
+  @override
+  String get netDeleteHint => '删除当前订阅前，请先切换连接。';
+
+  @override
+  String get netSave => '保存';
+
+  @override
+  String get netRefresh => '立即更新';
+
+  @override
+  String get netVia => '更新线路';
+
+  @override
+  String get netCurrent => '当前连接';
+
+  @override
+  String get netInterval => '自动更新间隔';
+
+  @override
+  String get netEnabled => '参与自动更新';
+
+  @override
+  String get netNever => '关闭';
+
+  @override
+  String netHours(int hours) {
+    return '$hours 小时';
+  }
+
+  @override
+  String get netGroup => '节点分组';
+
+  @override
+  String get netAll => '所有节点';
+
+  @override
+  String get netFilter => '按节点名称筛选';
+
+  @override
+  String get netLatency => '测试延迟';
+
+  @override
+  String get netUse => '使用所选节点';
+
+  @override
+  String get netProbeHint => '测速通过候选节点访问固定的 HTTPS 地址。';
+
+  @override
+  String get netEmpty => '尚未添加订阅。';
+
+  @override
+  String get netNoMatches => '没有匹配的节点。';
+
+  @override
+  String netSummary(int count, int skipped) {
+    return '可用节点 $count 个，格式不支持或超出数量限制 $skipped 个';
+  }
+
+  @override
+  String netSubHttp(int status) {
+    return '订阅下载失败（HTTP $status）。请向订阅服务商核对链接是否有效。';
+  }
+
+  @override
+  String get netSubTimeout => '订阅下载超时。请重试或切换下载线路。';
+
+  @override
+  String get netSubTls => '订阅服务器的 TLS 握手失败。请核对系统时间和服务商证书。';
+
+  @override
+  String get netSubDownload => '下载线路无法完成订阅请求。请检查网络或切换线路。';
+
+  @override
+  String get netSubRoute => '未能启动或验证本地网络内核。请检查安装后重试。';
+
+  @override
+  String get netSubRedirect => '订阅重定向无效、不安全或次数过多。请使用服务商提供的最终 HTTPS 链接。';
+
+  @override
+  String get netSubSize => '订阅超过 2 MiB 上限。请使用较小的订阅。';
+
+  @override
+  String get netSubEncoding => '订阅压缩格式不支持或数据已损坏。请使用未压缩或 gzip 格式。';
+
+  @override
+  String get netSubDocument => '订阅内容无法解析。请使用含节点列表的 Clash 订阅或节点链接列表。';
+
+  @override
+  String get netSubNodes => '订阅已下载，但没有可导入的节点。请检查订阅格式、节点协议和传输选项。';
+
+  @override
+  String get netSubDuplicate => '这个订阅地址已存在。要重新下载，请选择已有订阅并更新。';
+
+  @override
+  String get netSubFull => '最多可保存 32 个订阅。请先移除不再使用的订阅。';
+
+  @override
+  String get netSubProbe => '候选节点未通过 HTTPS 连通性验证。请重试或选择其他节点。';
+
+  @override
+  String get netSubSave => '无法在本机保存网络配置。请检查磁盘空间和当前用户的写入权限。';
+
+  @override
+  String get netSubAddress => '订阅地址无效。请使用完整的 HTTPS 订阅链接。';
+
+  @override
+  String get netFailedKeep => '更改未生效，已保留原连接和订阅列表。';
+
+  @override
+  String get netDeferred => '当前节点有变动，将在播放结束后重新验证并更新。';
+
+  @override
+  String get netReplaced => '原节点已移除，已改用原分组内验证可用的节点。';
+
+  @override
+  String get netMissingGroup => '原节点已移除，原分组没有可用替代。仍在使用原列表。';
+
+  @override
+  String get netAutoHint => '自动更新经当前节点依次刷新启用的订阅，不会自行改走救援线路。';
+
+  @override
+  String get netRoute => '出口模式';
+
+  @override
+  String get netSetupTitle => '设置网络连接';
+
+  @override
+  String get netSetupIntro => '选择 Seal Player 的联网方式。确认之前不会登录或加载媒体库。';
+
+  @override
+  String get netMigrate => '请确认旧版代理设置。保存的服务器与登录状态不会改变。';
+
+  @override
+  String get netDirect => '通过 mihomo 直连';
+
+  @override
+  String get netSystem => '跟随 Windows 代理';
+
+  @override
+  String get netSubscription => '使用订阅并选择节点';
+
+  @override
+  String get netManual => '使用手动上游代理';
+
+  @override
+  String get netUrl => 'HTTPS 订阅地址';
+
+  @override
+  String get netBootstrap => '首次下载订阅使用';
+
+  @override
+  String get netFetch => '获取节点';
+
+  @override
+  String get netChoose => '选择节点';
+
+  @override
+  String get netConnect => '确认并连接';
+
+  @override
+  String get netStarting => '正在启动并验证本机网络内核…';
+
+  @override
+  String get netError => '本机网络内核启动或端口验证失败，未连接媒体库。';
+
+  @override
+  String get netSystemError => '当前上游不可用或其规则无法准确映射，请选择其他连接方式。';
+
+  @override
+  String get netFetchError => '未加载到支持的节点。请核对 HTTPS 地址、订阅格式和下载线路。';
+
+  @override
+  String get netEdit => '更改连接方式';
+
+  @override
+  String get netActive => '本机 mihomo 内核已就绪';
+
+  @override
+  String get netInvalid => '未找到可用的网络配置，请重新选择连接方式。';
+
+  @override
+  String get netScope => '仅读取 Windows 代理设置，不改变其他应用的联网方式。';
+
+  @override
   String get appTitle => 'Seal Player';
 
   @override
@@ -713,6 +932,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get certificatesIgnore => '忽略此服务器的证书错误';
+
+  @override
+  String get serverProxyPrivate => '此服务器使用当前上游（不含回环地址）';
 
   @override
   String get certificatesHint => '只在服务器使用自签名证书时开启。';

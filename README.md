@@ -4,16 +4,16 @@ Seal Player 是面向 Windows x64 的 Emby 客户端，使用 Flutter 和 libmpv
 
 ## 安装和使用
 
-- **安装版**：运行 `SealPlayer-2.1.1-windows-x64-setup.exe`，选择为当前用户或所有用户安装。桌面快捷方式可选，不会设置开机自启动。
-- **免安装版**：将 `SealPlayer-2.1.1-windows-x64.zip` 完整解压到新目录，再运行 `SealPlayer.exe`；不要只复制 exe。程序不需要单独安装 mpv。
+- **安装版**：运行 `SealPlayer-2.2.0-windows-x64-setup.exe`，选择为当前用户或所有用户安装。桌面快捷方式可选，不会设置开机自启动。
+- **免安装版**：将 `SealPlayer-2.2.0-windows-x64.zip` 完整解压到新目录，再运行 `SealPlayer.exe`；不要只复制 exe。程序不需要单独安装 mpv。
 - **校验下载**：在 PowerShell 中执行 `Get-FileHash -Algorithm SHA256 <文件路径>`，与同批次 `SHA256SUMS.txt` 比较。此版本未签名；哈希不能证明下载来源可信。
-- 首次启动后添加服务器并登录，从媒体库或搜索进入影片详情播放。硬件解码、音频输出和字幕受显卡驱动、外设及媒体格式影响。
+- 首次启动或从 2.1.1 升级时，先确认网络出口，再登录或打开媒体库。直连也经本实例 mihomo；不接管系统代理。订阅管理和可选的本地 MetaCubeXD 面板在「设置 → 网络」。硬件解码、音频输出和字幕受显卡驱动、外设及媒体格式影响。
 - 两种发行方式使用同一份 `%APPDATA%\infrasHost\Seal Player` 数据。免安装不代表凭据随 U 盘迁移。卸载默认保留数据；旧版无空格的 `SealPlayer` 目录不是本版数据目录。
 - 海报缓存位于 `%TEMP%\SealPlayerImages`，日志位于应用数据的 `logs` 子目录。提交问题前检查并遮盖服务器地址、令牌和个人信息；不要上传备份或凭据文件。
 
 ## 从源码构建
 
-使用 Windows x64、Flutter 3.44.4、Visual Studio 2022（桌面 C++ 工作负载、Windows SDK 及 x64 VC++ Redist）、Inno Setup 6.7.3。首次运行需联网下载固定版本的 libmpv、MiSans 和 Vulkan Loader；每次使用前都校验归档 SHA-256。不要用来源不明的系统 DLL 替换随包依赖。
+使用 Windows x64、Flutter 3.44.4、Visual Studio 2022（桌面 C++ 工作负载、Windows SDK 及 x64 VC++ Redist）、Inno Setup 6.7.3 和 Python 3.11 及以上版本。首次构建需准备固定版本的 mihomo、MetaCubeXD、libmpv、MiSans 和 Vulkan Loader；脚本按 SHA-256 校验依赖。网络组件的版本及源码输入见 `tool/mihomo-phase1.lock.json`。不要用来源不明的系统 DLL 替换随包依赖。
 
 Trakt 登录需要为 Seal Player 注册一个 Trakt 应用，回调地址填 `http://127.0.0.1:45873/callback`，并把公开的 Client ID 通过环境变量 `TRAKT_CLIENT_ID` 交给构建脚本；`flutter run` 时改用 `--dart-define=TRAKT_CLIENT_ID=...`。没有 Client ID 时应用照常构建，只是 Trakt 登录不可用。
 
@@ -21,7 +21,7 @@ Trakt 登录需要为 Seal Player 注册一个 Trakt 应用，回调地址填 `h
 powershell -NoProfile -ExecutionPolicy Bypass -File tool/build.ps1
 ```
 
-脚本分析代码、运行测试，在临时目录重新构建 Windows Release，生成安装器、zip 和 `SHA256SUMS.txt`，输出到 `build/dist/`。加 `-SkipBuild` 可只准备依赖、分析和测试。只有面向 `main` 的 PR 会在 GitHub 的 Windows 环境运行这套检查；同一 PR 更新时取消旧任务。GitHub Release 的下载附件来自发布时上传的正式包，不由 PR 检查创建。
+脚本分析代码、运行测试，在临时目录重新构建 Windows Release，生成安装器、便携 ZIP、独立网络组件源码包和 `SHA256SUMS.txt`，输出到 `build/dist/2.2.0-candidate/`。加 `-SkipBuild` 可只准备依赖、分析和测试。只有面向 `main` 的 PR 会在 GitHub 的 Windows 环境运行这套检查；同一 PR 更新时取消旧任务。GitHub Release 的下载附件来自发布时上传的正式包，不由 PR 检查创建。
 
 ## 许可证与验收
 

@@ -8,6 +8,7 @@ import 'package:hive_ce/hive.dart';
 
 import '../../core/emby/models/base_item.dart';
 import '../../core/log/app_log.dart';
+import '../../core/net/business_http.dart';
 import '../../core/servers/servers.dart' show appVersion;
 import 'danmaku_stage.dart';
 
@@ -18,10 +19,10 @@ String dandanplaySignature(String appId, int timestamp, String path, String appS
     base64.encode(sha256.convert(utf8.encode('$appId$timestamp$path$appSecret')).bytes);
 
 class DandanplayClient {
-  DandanplayClient({required this.appId, required this.appSecret, Dio? dio})
+  DandanplayClient({required this.appId, required this.appSecret, String baseUrl = 'https://api.dandanplay.net', Dio? dio})
       : _dio = dio ??
-            Dio(BaseOptions(
-              baseUrl: 'https://api.dandanplay.net',
+            businessDio(BaseOptions(
+              baseUrl: baseUrl,
               connectTimeout: const Duration(seconds: 15),
               receiveTimeout: const Duration(seconds: 30),
             ));

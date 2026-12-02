@@ -12,7 +12,7 @@ library;
 import 'dart:io' show HandshakeException;
 
 import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
+import '../net/business_http.dart';
 
 import '../net/proxy.dart';
 import 'emby_auth.dart';
@@ -46,24 +46,22 @@ class EmbyClient {
     required String serverUrl,
     required this._credentials,
     this.ignoreCertificateErrors = false,
+    this.proxyPrivate = false,
     Dio? dio,
   })  : _serverUrl = _normalizeBase(serverUrl) {
-    // So the proxy and certificate settings for Emby servers apply to this one.
-    embyHosts.add(Uri.tryParse(_serverUrl)?.host.toLowerCase() ?? '');
     _dio = dio ??
-        Dio(BaseOptions(
+        businessDio(BaseOptions(
           baseUrl: _serverUrl,
           connectTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 30),
           contentType: 'application/json',
           responseType: ResponseType.json,
-        ));
-    if (dio == null && ignoreCertificateErrors) {
-      _dio.httpClientAdapter = IOHttpClientAdapter(createHttpClient: () => serverHttpClient(Uri.parse(_serverUrl)));
-    }
+        ), server: Uri.parse(_serverUrl), proxyPrivate: proxyPrivate, allowBadCert: ignoreCertificateErrors);
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) {
-        // Structured auth header on every request; token empty pre-auth.
+        if (dio == null && !sameHttpOrigin(Uri.parse(_serverUrl), options.uri)) {
+          return handler.reject(DioException(requestOptions: options, message: 'invalid server origin'));
+        }
         options.headers['X-Emby-Authorization'] =
             _credentials.authorizationHeader;
         if (_credentials.isAuthenticated) {
@@ -77,6 +75,7 @@ class EmbyClient {
   late final Dio _dio;
   final String _serverUrl;
   final bool ignoreCertificateErrors;
+  final bool proxyPrivate;
   bool allowsUntrustedCertificate(String url) => ignoreCertificateErrors &&
       matchesTlsEndpoint(Uri.parse(serverUrl), Uri.parse(url));
   void close() => _dio.close();
@@ -837,7 +836,7 @@ class EmbyClient {
     } on DioException catch (e) {
       final cause = e.error;
       throw EmbyApiException(
-        e.message ?? 'request failed',
+        'request failed (${e.type.name})',
         statusCode: e.response?.statusCode,
         badCertificate: cause is HandshakeException && '$cause'.contains('CERTIFICATE_VERIFY_FAILED'),
       );
@@ -850,24 +849,21 @@ class EmbyClient {
     throw EmbyApiException('unexpected response shape: ${data.runtimeType}');
   }
 
-  /// Whether [url] points at this client's Emby server: host plus normalized
-  /// port (http=80, https=443 when omitted) must match.
   bool _isSameServerHost(String url) {
     final target = Uri.tryParse(url);
-    final server = Uri.tryParse(_serverUrl);
-    if (target == null || server == null || target.host.isEmpty) return false;
-    return target.host.toLowerCase() == server.host.toLowerCase() &&
-        _effectivePort(target) == _effectivePort(server);
+    return target != null && sameHttpOrigin(Uri.parse(_serverUrl), target);
   }
-
-  static int _effectivePort(Uri uri) => uri.hasPort
-      ? uri.port
-      : (uri.scheme.toLowerCase() == 'https' ? 443 : 80);
 
   /// Make a possibly-relative server path absolute against the base URL.
   String _absolute(String urlOrPath) {
-    if (urlOrPath.startsWith('http://') || urlOrPath.startsWith('https://')) {
-      return urlOrPath;
+    final ref = Uri.tryParse(urlOrPath);
+    if (ref == null) throw EmbyApiException('invalid media address');
+    if (ref.hasScheme || ref.hasAuthority) {
+      final url = Uri.parse(_serverUrl).resolveUri(ref);
+      if (!{'http', 'https'}.contains(url.scheme) || url.host.isEmpty || url.userInfo.isNotEmpty || url.hasFragment) {
+        throw EmbyApiException('unsupported media address');
+      }
+      return url.toString();
     }
     final path = urlOrPath.startsWith('/') ? urlOrPath : '/$urlOrPath';
     return '$_serverUrl$path';

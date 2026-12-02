@@ -1,0 +1,39 @@
+{
+  "mihomo": {
+    "repo": "MetaCubeX/mihomo",
+    "branch": "Alpha",
+    "commit": "faf5a5e0a2d72a31bac4de4f50e4f2250312fd23",
+    "buildRun": "46402466362",
+    "sourceArchiveSha256": "c864de0e56e1bd7cd71e14528873f39b15877bd361c5798071599d65c00b62dd",
+    "buildCA": {"size":180744,"sha256":"185d96cba669be5e215d2b73c15e289930779717163f9d5c6ea3c0a55f2183cc"},
+    "toolchain": "go1.26.11 windows/amd64 GOAMD64=v1 (upstream patched Go)",
+    "assetId": 812344976,
+    "url": "https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/mihomo-windows-amd64-v1-alpha-faf5a5e.zip",
+    "archiveSha256": "83c1d2d80644d2a21ce180891c602b7a2eb95a007a0a5967d693d60766ddf5dd",
+    "member": "mihomo-windows-amd64-v1.exe",
+    "binarySha256": "5494cbf262129911f44f66ce43aea144036a4076fd2eb15d4f7eec5afe673ef8",
+    "buildInputsFromReleaseMetadata": {
+      "toolchain": {"assetId": 812344970, "sha256": "f9a5a67abd2588ec62e79ecc7538f1e316910b2ef351af60eacb0f1b87674644"},
+      "vendor": {"assetId": 812344988, "sha256": "43d8af7e3923bf148dddbe091ba91a12ed84451b2e8791b1320be2745c36d762"}
+    },
+    "license": "GPL-3.0"
+  },
+  "metacubexd": {
+    "repo": "MetaCubeX/metacubexd",
+    "tag": "v1.278.1",
+    "commit": "06ed83e2259eea25a2f6d5aa7a92bf2c8689c23c",
+    "staticCommit": "6bdc7e7ea193bdea0c20fcb93855076b7c40377a",
+    "sourceArchiveSha256": "620251c3cd23931abb2c07a283d3e109bb2981e57ee2bf962b6fc92a7ebfcade",
+    "buildJob": "142123302914",
+    "toolchain": "node v27.0.0-alpha.0.2.0; pnpm@10.34.1",
+    "assetId": 814135752,
+    "url": "https://github.com/MetaCubeX/metacubexd/releases/download/v1.278.1/compressed-dist.tgz",
+    "archiveSha256": "c99b71a5bf48898d14ed7fdb71866938abe66cb4b7950e18e3162557a1b40c53",
+    "license": "MIT"
+  },
+  "libmpv": {
+    "ref": "tool/fetch_deps.ps1",
+    "member": "libmpv-2.dll",
+    "binarySha256": "cd99c0f06abd0090a4d216f24755aefa2d7cc594b623959dce961dc52333cd46"
+  }
+}

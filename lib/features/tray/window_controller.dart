@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_localizations.dart';
 import '../../core/log/app_log.dart';
+import '../../core/net/network_boot.dart';
 import '../../core/router/router.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/storage/pref.dart';
@@ -96,6 +97,7 @@ class _WindowControllerState extends ConsumerState<WindowController> {
     await PlaybackSession.active?.close();
     // Settings are written in the background; make sure the last ones reach the disk.
     await ref.read(stateBoxProvider).flush();
+    await ref.read(networkBootProvider)?.shutdown();
     await _native('quit');
   }
 

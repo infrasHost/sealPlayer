@@ -25,8 +25,10 @@ abstract final class AppLog {
 
   static void info(String message) => _write('I', message);
 
+  // Network exceptions may contain whole URLs and secret path segments. Log
+  // the caller's operation and the exception class, not arbitrary exception text.
   static void error(String message, [Object? error, StackTrace? stack]) =>
-      _write('E', [message, ?error, ?stack].join('\n'));
+      _write('E', error == null ? message : '$message (${error.runtimeType})');
 
   static void _write(String level, String message) {
     final line = '${DateTime.now().toIso8601String()} $level ${redactSecrets(message)}';

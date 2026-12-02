@@ -9,6 +9,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive_ce/hive.dart';
 
+import '../../core/net/network_profile.dart' show profileStorageKey;
+import '../../core/net/business_http.dart';
 import '../../core/servers/servers.dart';
 import '../../core/storage/pref.dart';
 import '../../core/storage/secret.dart';
@@ -19,17 +21,26 @@ const _entry = 'backup.json';
 const _tokenPrefix = 'token.';
 const _secretPrefix = 'secret.';
 
+/// The mihomo profile lives in secure storage outside [secretPrefix], and its state-box keys
+/// describe this machine's network: another machine's copy would not apply here.
+const _mihomoPrefix = 'mihomo.';
+
 /// The WebDAV folder the backup file is kept in.
 final prefWebdavUrl = Pref<String>('webdav.url', '');
 final prefWebdavUser = Pref<String>('webdav.user', '');
 final secretWebdavPassword = Secret('webdav.password');
 
 /// Whether a state-box key is a setting. The rest is this install's identity, the servers
-/// (backed up as their own part) and local records.
-bool isSetting(String key) =>
+/// (backed up as their own part), local records, and this machine's network state.
+///
+/// A manual proxy address is a setting only while it carries no sign-in: a password in it
+/// belongs to the machine that typed it.
+bool isSetting(String key, [Object? value]) =>
     !const {'servers', 'currentServer', 'deviceId', 'trakt.queue', 'net.ignoreCertificates'}.contains(key) &&
     !key.startsWith('danmaku.match.') &&
-    !key.startsWith('version.');
+    !key.startsWith('version.') &&
+    !key.startsWith(_mihomoPrefix) &&
+    (key != 'proxy.address' || value == null || value is String && !value.contains('@'));
 
 enum BackupError { passwordNeeded, wrongPassword, invalid, newer }
 
@@ -46,7 +57,8 @@ Map<String, Object?> collectBackup(Box<Object?> state, Map<String, String> secur
   final servers = state.get('servers');
   Map<String, String> under(String prefix) => {
         for (final entry in secure.entries)
-          if (entry.key.startsWith(prefix)) entry.key.substring(prefix.length): entry.value,
+          if (entry.key.startsWith(prefix))
+            entry.key.substring(prefix.length): entry.value,
       };
   return {
     'format': _format,
@@ -58,7 +70,7 @@ Map<String, Object?> collectBackup(Box<Object?> state, Map<String, String> secur
     'tokens': under(_tokenPrefix),
     'settings': {
       for (final key in state.keys)
-        if (key is String && isSetting(key)) key: state.get(key),
+        if (key is String && isSetting(key, state.get(key))) key: state.get(key),
     },
     'secrets': under(_secretPrefix),
   };
@@ -124,13 +136,16 @@ Future<void> restoreBackup(Map<String, Object?> data, Box<Object?> state, Flutte
   if (settings is Map) {
     await state.deleteAll([
       for (final key in state.keys)
-        if (key is String && isSetting(key)) key,
+        if (key is String && (isSetting(key) || key.startsWith(_mihomoPrefix))) key,
     ]);
     for (final entry in settings.entries) {
       final key = entry.key;
       // A backup cannot touch anything but settings, whatever it claims to hold.
-      if (key is String && isSetting(key)) await state.put(key, entry.value);
+      if (key is String && isSetting(key, entry.value)) await state.put(key, entry.value);
     }
+    // A restore usually comes from another machine. Its network profile and the answer that
+    // finished the wizard are not this machine's, so the next start asks again.
+    await storage.delete(key: profileStorageKey);
   }
   await replaceSecure(_secretPrefix, data['secrets']);
   await state.flush();
@@ -153,11 +168,11 @@ class WebdavException implements Exception {
 /// https address.
 Uri? webdavFile(String folderUrl) {
   final uri = Uri.tryParse(folderUrl.trim());
-  if (uri == null || uri.host.isEmpty || (uri.scheme != 'http' && uri.scheme != 'https')) return null;
+  if (uri == null || uri.host.isEmpty || uri.authority.contains('@') || uri.hasFragment || (uri.scheme != 'http' && uri.scheme != 'https')) return null;
   return uri.replace(pathSegments: [...uri.pathSegments.where((segment) => segment.isNotEmpty), backupFileName]);
 }
 
-Dio _webdav(String user, String password) => Dio(BaseOptions(
+Dio _webdav(String user, String password) => businessDio(BaseOptions(
       connectTimeout: const Duration(seconds: 15),
       sendTimeout: const Duration(seconds: 60),
       receiveTimeout: const Duration(seconds: 60),
