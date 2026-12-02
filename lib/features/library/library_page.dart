@@ -2,20 +2,34 @@
 // person or collection.
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/legacy.dart';
 
 import '../../core/emby/cached.dart';
 import '../../core/emby/models/base_item.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
+import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/item_grid.dart';
 import '../../core/widgets/media.dart';
+import '../../core/widgets/section_rail.dart';
+
+/// Bumped to reload every library row. A row's provider lives in its account
+/// scope and cannot be invalidated from the root, so the rows watch this instead.
+final _librariesRefresh = StateProvider<int>((ref) => 0);
 
 final viewsProvider = StreamProvider<List<BaseItem>>(
-  (ref) => cachedItems(ref, 'views', (client) => client.getUserViews()),
+  (ref) {
+    ref.watch(_librariesRefresh);
+    return cachedItems(ref, 'views', (client) => client.getUserViews());
+  },
+  dependencies: [currentServerProvider, embyProvider, _librariesRefresh],
 );
+
+/// Reloads every account row on the library page.
+void refreshLibraries(WidgetRef ref) =>
+    ref.read(_librariesRefresh.notifier).state++;
 
 class LibraryPage extends ConsumerWidget {
   const LibraryPage({super.key});
@@ -23,26 +37,73 @@ class LibraryPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final servers = ref.watch(serversProvider);
     return ScaffoldPage(
       padding: EdgeInsets.zero,
       header: SealHeader(title: l10n.navLibrary),
-      content: AsyncItems(
-        value: ref.watch(viewsProvider),
-        onRetry: () => ref.invalidate(viewsProvider),
-        builder: (views) => views.isEmpty
-            ? EmptyView(message: l10n.emptyList, icon: FluentIcons.library)
-            : GridView.builder(
-                padding: const EdgeInsets.fromLTRB(pageInset, 0, pageInset, pageInset),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 320,
-                  crossAxisSpacing: SealSpace.lg,
-                  mainAxisSpacing: SealSpace.lg,
-                  childAspectRatio: 16 / 9,
-                ),
-                itemCount: views.length,
-                itemBuilder: (context, index) => _LibraryTile(view: views[index]),
-              ),
-      ),
+      content: servers.isEmpty
+          ? EmptyView(message: l10n.emptyList, icon: FluentIcons.server)
+          : ListView(
+              key: const PageStorageKey('libraryAccounts'),
+              padding: const EdgeInsets.only(bottom: SealSpace.xxl),
+              children: [
+                for (final server in servers)
+                  AccountScope(
+                    key: ValueKey(server.id),
+                    accountId: server.id,
+                    child: _ServerLibraries(server: server),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+/// One account's libraries, with its own load, cache, error and retry state.
+class _ServerLibraries extends ConsumerWidget {
+  const _ServerLibraries({required this.server});
+  final Server server;
+
+  static const _cardWidth = 320.0;
+
+  /// The 16:9 card, plus room below so the rail arrows never crowd the next row.
+  static const _railHeight = _cardWidth * 9 / 16 + SealSpace.lg;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final rows = ref.watch(viewsProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionTitle('${server.displayName} · ${server.username}'),
+        if (rows.hasError && rows.hasValue) Padding(padding: const EdgeInsets.symmetric(horizontal: pageInset), child: InfoBar(
+          title: Text(l10n.cachedLibraries), content: Text(describeError(l10n, rows.error!)), severity: InfoBarSeverity.warning,
+          action: Button(onPressed: () => ref.invalidate(viewsProvider), child: Text(l10n.retry)),
+        )),
+        SizedBox(
+          height: _railHeight,
+          child: AsyncItems(
+            value: rows,
+            onRetry: () => ref.invalidate(viewsProvider),
+            builder: (views) => views.isEmpty
+                ? Center(
+                    child: Text(
+                      l10n.emptyList,
+                      style: const TextStyle(color: SealColors.textSecondary),
+                    ),
+                  )
+                : SectionRail(
+                    height: _railHeight,
+                    itemCount: views.length,
+                    itemBuilder: (context, index) => SizedBox(
+                      width: _cardWidth,
+                      child: _LibraryTile(view: views[index]),
+                    ),
+                  ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -53,7 +114,7 @@ class _LibraryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => HoverButton(
-        onPressed: () => context.push(
+        onPressed: () => context.pushMedia(
           view.collectionType == 'livetv'
               ? livePath(view.name)
               : listPath(title: view.name, parentId: view.id, collectionType: view.collectionType, library: true),
@@ -104,6 +165,35 @@ class _LibraryTile extends StatelessWidget {
       );
 }
 
+/// Home rail of the current server's libraries, using the same cards and
+/// routes as the library grid. Renders nothing when [views] is empty.
+class HomeLibraryRail extends StatelessWidget {
+  const HomeLibraryRail({super.key, required this.views});
+
+  final List<BaseItem> views;
+
+  @override
+  Widget build(BuildContext context) {
+    if (views.isEmpty) return const SizedBox.shrink();
+    // 16:9 cards, plus room below so the arrows never crowd the next row.
+    const cardWidth = 320.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionTitle(AppLocalizations.of(context).navLibrary),
+        SectionRail(
+          height: cardWidth * 9 / 16 + SealSpace.lg,
+          itemCount: views.length,
+          itemBuilder: (context, index) => SizedBox(
+            width: cardWidth,
+            child: _LibraryTile(view: views[index]),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 const _sorts = ['SortName', 'DateCreated', 'PremiereDate', 'CommunityRating'];
 
 /// Item types a library of [collectionType] holds.
@@ -130,6 +220,7 @@ final _filterValuesProvider = FutureProvider.autoDispose
       years: [for (final year in results[1]) ?int.tryParse(year.name)]..sort((a, b) => b.compareTo(a)),
     );
   },
+  dependencies: [embyProvider],
 );
 
 /// Poster wall of a library ([library] true), of a person's work, of a genre on

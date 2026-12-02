@@ -9,6 +9,78 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get serverListPrefs => 'List preferences';
+
+  @override
+  String get serverMore => 'More actions';
+
+  @override
+  String get serverEdit => 'Edit server';
+
+  @override
+  String get serverRemoveLocal => 'Remove from this PC';
+
+  @override
+  String get listNameAsc => 'Name: A to Z';
+
+  @override
+  String get listNameDesc => 'Name: Z to A';
+
+  @override
+  String get listCompact => 'Compact';
+
+  @override
+  String get listStandard => 'Standard';
+
+  @override
+  String get serverAlias => 'Display name on this PC';
+
+  @override
+  String get serverPort => 'Port';
+
+  @override
+  String get serverPath => 'Base path';
+
+  @override
+  String get serverLoginHint =>
+      'Changing the address or account requires sign-in. Your saved password is never filled in.';
+
+  @override
+  String get serverUrlInvalid =>
+      'Enter a valid HTTP or HTTPS server address, port and path.';
+
+  @override
+  String get serverEditConflict =>
+      'Account changed or already exists. Reopen the entry or use Add server.';
+
+  @override
+  String get maximizeWindow => 'Maximize';
+
+  @override
+  String get refreshPage => 'Refresh this page';
+
+  @override
+  String get searchAllServers => 'Search all servers';
+
+  @override
+  String get cachedLibraries => 'Showing saved libraries';
+
+  @override
+  String get accountUnavailable =>
+      'This server account is no longer available.';
+
+  @override
+  String get switchSearchToAll =>
+      'Searching this server. Click to search all servers.';
+
+  @override
+  String get switchSearchToCurrent =>
+      'Searching all servers. Click to search this server.';
+
+  @override
+  String get searchCurrent => 'Search this server';
+
+  @override
   String get panelEnable => 'Enable the local dashboard';
 
   @override
@@ -388,6 +460,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get details => 'Details';
 
   @override
+  String get viewDetails => 'View details';
+
+  @override
   String get kindMovies => 'Movies';
 
   @override
@@ -534,6 +609,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playerPause => 'Pause';
 
   @override
+  String get playerPinWindow => 'Keep player on top';
+
+  @override
+  String get playerUnpinWindow => 'Stop keeping player on top';
+
+  @override
   String get playerPreviousEpisode => 'Previous episode';
 
   @override
@@ -549,6 +630,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String playerVolume(int value) {
     return 'Volume $value';
   }
+
+  @override
+  String get playerMore => 'More controls';
+
+  @override
+  String get playerPrimarySubtitle => 'Primary subtitle';
 
   @override
   String get playerSubtitleOff => 'Off';

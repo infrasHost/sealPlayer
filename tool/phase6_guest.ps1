@@ -60,7 +60,7 @@ try {
     }
     $before=@(Baseline);foreach($line in $before){Record "BASE $line"}
     if($RunInstallTest){
-        $stage='current-user install/uninstall'; & "$dist\test_install.ps1" -Dist $dist | Out-Null
+        $stage='current-user install/uninstall'; & "$dist\test_install.ps1" -Dist $dist -Version '2.2.0' | Out-Null
         Record 'PASS silent current-user install, file hashes match ZIP, uninstall'
         $after=@(Baseline);if(Compare-Object $before $after){throw 'baseline'};Record 'PASS baseline fingerprints unchanged after install/uninstall'
     }else{Record 'UNTESTED installation/uninstallation (preflight only)'}

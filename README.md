@@ -4,12 +4,18 @@ Seal Player 是面向 Windows x64 的 Emby 客户端，使用 Flutter 和 libmpv
 
 ## 安装和使用
 
-- **安装版**：运行 `SealPlayer-2.2.0-windows-x64-setup.exe`，选择为当前用户或所有用户安装。桌面快捷方式可选，不会设置开机自启动。
-- **免安装版**：将 `SealPlayer-2.2.0-windows-x64.zip` 完整解压到新目录，再运行 `SealPlayer.exe`；不要只复制 exe。程序不需要单独安装 mpv。
+- **安装版**：运行 `SealPlayer-2.3.0-windows-x64-setup.exe`，选择为当前用户或所有用户安装。桌面快捷方式可选，不会设置开机自启动。
+- **免安装版**：将 `SealPlayer-2.3.0-windows-x64.zip` 完整解压到新目录，再运行 `SealPlayer.exe`；不要只复制 exe。程序不需要单独安装 mpv。
 - **校验下载**：在 PowerShell 中执行 `Get-FileHash -Algorithm SHA256 <文件路径>`，与同批次 `SHA256SUMS.txt` 比较。此版本未签名；哈希不能证明下载来源可信。
 - 首次启动或从 2.1.1 升级时，先确认网络出口，再登录或打开媒体库。直连也经本实例 mihomo；不接管系统代理。订阅管理和可选的本地 MetaCubeXD 面板在「设置 → 网络」。硬件解码、音频输出和字幕受显卡驱动、外设及媒体格式影响。
 - 两种发行方式使用同一份 `%APPDATA%\infrasHost\Seal Player` 数据。免安装不代表凭据随 U 盘迁移。卸载默认保留数据；旧版无空格的 `SealPlayer` 目录不是本版数据目录。
 - 海报缓存位于 `%TEMP%\SealPlayerImages`，日志位于应用数据的 `logs` 子目录。提交问题前检查并遮盖服务器地址、令牌和个人信息；不要上传备份或凭据文件。
+
+## 2.3.0 更新
+
+- 首页、媒体库、设置和播放器采用统一的深色界面。搜索默认只查当前服务器，可切换为搜索全部服务器。
+- 左上角选服器可添加账号；各行的「…」分别提供账号编辑、线路和本机移除。跨服浏览和播放不改变默认账号。
+- 窗口播放器支持独立置顶；最大化保留 Windows 任务栏，全屏播放铺满显示器。离开播放器后自动解除置顶。
 
 ## 从源码构建
 
@@ -21,7 +27,7 @@ Trakt 登录需要为 Seal Player 注册一个 Trakt 应用，回调地址填 `h
 powershell -NoProfile -ExecutionPolicy Bypass -File tool/build.ps1
 ```
 
-脚本分析代码、运行测试，在临时目录重新构建 Windows Release，生成安装器、便携 ZIP、独立网络组件源码包和 `SHA256SUMS.txt`，输出到 `build/dist/2.2.0-candidate/`。加 `-SkipBuild` 可只准备依赖、分析和测试。只有面向 `main` 的 PR 会在 GitHub 的 Windows 环境运行这套检查；同一 PR 更新时取消旧任务。GitHub Release 的下载附件来自发布时上传的正式包，不由 PR 检查创建。
+脚本分析代码、运行测试，在临时目录重新构建 Windows Release，生成安装器、便携 ZIP、独立网络组件源码包和 `SHA256SUMS.txt`，输出到 `build/dist/2.3.0-candidate/`。加 `-SkipBuild` 可只准备依赖、分析和测试。只有面向 `main` 的 PR 会在 GitHub 的 Windows 环境运行这套检查；同一 PR 更新时取消旧任务。GitHub Release 的下载附件来自发布时上传的正式包，不由 PR 检查创建。
 
 ## 许可证与验收
 

@@ -1,0 +1,615 @@
+// Native window frame for the browse shell and windowed playback.
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+
+import '../l10n/app_localizations.dart';
+import '../theme/tokens.dart';
+
+const _commands = MethodChannel('sealplayer/window');
+const _events = MethodChannel('sealplayer/window_chrome');
+
+/// Height of the native caption strip, in logical pixels.
+const browseChromeHeight = 40.0;
+
+/// Width of one native caption button at 100% DPI.
+const browseChromeButtonWidth = 46.0;
+
+/// Width the buttons occupy at the window's top-right.
+const browseChromeButtonsWidth = browseChromeButtonWidth * 3;
+
+const _closeHover = Color(0xFF832F36);
+
+int _nextToken = 0;
+_WindowChromeHostState? _eventOwner;
+
+Future<void> _invoke(String method, [Object? arguments]) async {
+  try {
+    await _commands.invokeMethod<void>(method, arguments);
+  } on MissingPluginException {
+    // Widget tests, other platforms.
+  } on PlatformException {
+    // The runner is busy; the next layout reports again.
+  }
+}
+
+/// Each surface owns its hit rectangles only while its route is on top.
+/// Login, the debug player and the network gate retain their system frame.
+class WindowChromeHost extends StatefulWidget {
+  const WindowChromeHost({
+    super.key,
+    this.playback = false,
+    this.fullscreen = false,
+    this.onButtonHover,
+    required this.child,
+  });
+  final bool playback;
+  final bool fullscreen;
+  final ValueChanged<bool>? onButtonHover;
+  final Widget child;
+
+  @override
+  State<WindowChromeHost> createState() => _WindowChromeHostState();
+}
+
+class _WindowChromeHostState extends State<WindowChromeHost> {
+  var _active = false;
+  var _scheduled = false;
+  String? _pendingRoute;
+  String? _ownedRoute;
+  var _token = 0;
+  var _hover = -1;
+  var _pressed = false;
+  var _maximized = false;
+  var _pinned = false;
+  var _layout = 0;
+
+  @override
+  void dispose() {
+    if (identical(_eventOwner, this)) {
+      _events.setMethodCallHandler(null);
+      _eventOwner = null;
+    }
+    if (_active) unawaited(_invoke('chromeDisable', _token));
+    super.dispose();
+  }
+
+  void _schedule(String? route) {
+    _pendingRoute = route;
+    if (_scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (mounted) _sync(_pendingRoute);
+    });
+  }
+
+  void _sync(String? route) {
+    if (route == _ownedRoute) return;
+    _ownedRoute = route;
+    _active = route != null;
+    _hover = -1;
+    _pressed = false;
+    if (_active) {
+      _eventOwner = this;
+      _events.setMethodCallHandler(_event);
+      _token = ++_nextToken;
+      unawaited(_invoke('chromeEnable', _token));
+    } else {
+      unawaited(_invoke('chromeDisable', _token));
+    }
+    setState(() {});
+  }
+
+  Future<void> _event(MethodCall call) async {
+    if (!mounted || !_active) return;
+    switch (call.method) {
+      case 'chromeHover':
+        final value = call.arguments;
+        final next = value is num ? value.toInt() : -1;
+        if ((_hover >= 0) != (next >= 0)) widget.onButtonHover?.call(next >= 0);
+        setState(() => _hover = next);
+      case 'chromePressed':
+        final value = call.arguments;
+        setState(() => _pressed = value == true);
+      case 'chromePinned':
+        setState(() => _pinned = call.arguments == true);
+      case 'chromeMaximized':
+        final value = call.arguments;
+        setState(() => _maximized = value == true);
+      case 'chromeLayout':
+        // Resized or DPI changed: dependencies rebuild the drag area, which
+        // reports its rect again.
+        setState(() => _layout++);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    Widget shell(String? location) {
+      final owns =
+          location != null &&
+          location != '/login' &&
+          location != '/debug/player' &&
+          location.startsWith('/play/') == widget.playback;
+      _schedule(owns ? location : null);
+      // Snapshot the state: the inherited widget compares its own final fields,
+      // so mutating this state does not make every notification look equal.
+      return WindowChromeScope(
+        overVideo: widget.playback,
+        active: owns && _active && _ownedRoute == location,
+        token: _token,
+        hover: _hover,
+        pressed: _pressed,
+        maximized: _maximized,
+        pinned: _pinned,
+        layout: _layout,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: owns && !_maximized && !widget.fullscreen
+                ? Border.all(color: const Color(0x56B4BEC8))
+                : null,
+            borderRadius: _maximized ? null : BorderRadius.circular(8),
+          ),
+          child: widget.child,
+        ),
+      );
+    }
+
+    if (router == null) return shell(null);
+    return ListenableBuilder(
+      listenable: router.routerDelegate,
+      builder: (context, _) => shell(
+        router.routerDelegate.currentConfiguration.lastOrNull?.matchedLocation,
+      ),
+    );
+  }
+}
+
+/// Shared state for the drag area and the buttons. Values are snapshots, not
+/// the mutable state, so [updateShouldNotify] can see changes. A custom bar can
+/// read it for hover/pressed/maximized by calling [maybeOf].
+class WindowChromeScope extends InheritedWidget {
+  const WindowChromeScope({
+    super.key,
+    this.overVideo = false,
+    required this.active,
+    required this.token,
+    required this.hover,
+    required this.pressed,
+    required this.maximized,
+    this.pinned = false,
+    required this.layout,
+    required super.child,
+  });
+
+  final bool overVideo;
+  final bool active;
+  final int token;
+  final int hover;
+  final bool pressed;
+  final bool maximized;
+  final bool pinned;
+  final int layout;
+
+  static WindowChromeScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<WindowChromeScope>();
+
+  @override
+  bool updateShouldNotify(WindowChromeScope old) =>
+      overVideo != old.overVideo ||
+      active != old.active ||
+      token != old.token ||
+      hover != old.hover ||
+      pressed != old.pressed ||
+      maximized != old.maximized ||
+      pinned != old.pinned ||
+      layout != old.layout;
+}
+
+/// A circular toolbar action. A fixed square also keeps rotating icons centered.
+class WindowRoundButton extends StatelessWidget {
+  const WindowRoundButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.toggled,
+    required this.child,
+  });
+  final String label;
+  final VoidCallback onPressed;
+  final bool? toggled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: label,
+    excludeFromSemantics: true,
+    child: HoverButton(
+      onPressed: onPressed,
+      builder: (context, states) => Semantics(
+        button: true,
+        label: label,
+        toggled: toggled,
+        excludeSemantics: true,
+        child: WindowGlass(
+          blur: WindowChromeScope.maybeOf(context)?.overVideo != true,
+          borderColor: states.isFocused
+              ? SealColors.accent
+              : const Color(0x40FFFFFF),
+          child: SizedBox.square(
+            dimension: browseChromeHeight,
+            child: ColoredBox(
+              color: states.isHovered || states.isPressed
+                  ? const Color(0x22FFFFFF)
+                  : Colors.transparent,
+              child: Center(child: child),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Only the visible windowed player owns this action. Windows reports the
+/// actual topmost style; the icon never changes optimistically.
+class PlayerPinButton extends StatelessWidget {
+  const PlayerPinButton({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final chrome = WindowChromeScope.maybeOf(context);
+    if (chrome == null || !chrome.active || !chrome.overVideo) {
+      return const SizedBox.shrink();
+    }
+    final l = AppLocalizations.of(context);
+    return WindowRoundButton(
+      label: chrome.pinned ? l.playerUnpinWindow : l.playerPinWindow,
+      toggled: chrome.pinned,
+      onPressed: () => _invoke('chromeTogglePin', chrome.token),
+      child: Icon(
+        chrome.pinned ? FluentIcons.pinned : FluentIcons.pin,
+        size: 16,
+        color: chrome.pinned ? SealColors.accentBright : SealColors.textPrimary,
+      ),
+    );
+  }
+}
+
+/// Common header row. Only the non-interactive title/empty space is draggable.
+class WindowChromeBar extends StatelessWidget {
+  const WindowChromeBar({
+    super.key,
+    this.leading,
+    this.title,
+    this.trailing,
+    this.overVideo = false,
+  });
+  final Widget? leading, title, trailing;
+  final bool overVideo;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
+    child: SizedBox(
+      height: browseChromeHeight,
+      child: Row(
+        spacing: SealSpace.sm,
+        children: [
+          ?leading,
+          Expanded(
+            child: WindowChromeDragArea(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: title,
+              ),
+            ),
+          ),
+          ?trailing,
+          WindowChromeCapsule(overVideo: overVideo),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Same capsule in all window modes. Never blur the separate native video surface.
+class WindowChromeCapsule extends StatelessWidget {
+  const WindowChromeCapsule({super.key, this.overVideo = false});
+  final bool overVideo;
+  @override
+  Widget build(BuildContext context) =>
+      WindowGlass(blur: !overVideo, child: const WindowChromeButtons());
+}
+
+/// One material for the bar, its text field, window actions and dock. Native
+/// video lives in another HWND; there only the tint can be composited.
+class WindowGlass extends StatelessWidget {
+  const WindowGlass({
+    super.key,
+    required this.child,
+    this.blur = true,
+    this.radius = 28,
+    this.borderColor = const Color(0x40FFFFFF),
+  });
+  final Widget child;
+  final bool blur;
+  final double radius;
+  final Color borderColor;
+  @override
+  Widget build(BuildContext context) {
+    final curve = BorderRadius.circular(radius);
+    final surface = DecoratedBox(
+      decoration: BoxDecoration(
+        color: SealColors.glassTint,
+        borderRadius: curve,
+        border: Border.all(color: borderColor),
+      ),
+      child: child,
+    );
+    return ClipRRect(
+      borderRadius: curve,
+      child: blur
+          ? BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: surface,
+            )
+          : surface,
+    );
+  }
+}
+
+/// The only native drag region of the bar.
+///
+/// Place it in the first [browseChromeHeight] pixels of the window, outside any
+/// interactive Flutter control: everything inside this widget is
+/// `HTCAPTION` (drag, double-click maximize, right-click system menu), so a
+/// button placed inside it would not receive pointer events. A thin strip at
+/// the very top (a few pixels) keeps Flutter flyouts that open downward
+/// clickable, since they render inside the same view. Report the rect to the
+/// OS. It collapses while chrome is inactive.
+class WindowChromeDragArea extends StatefulWidget {
+  const WindowChromeDragArea({super.key, this.child}) : _buttons = false;
+  const WindowChromeDragArea._buttons({required this.child}) : _buttons = true;
+  final bool _buttons;
+
+  final Widget? child;
+
+  @override
+  State<WindowChromeDragArea> createState() => _WindowChromeDragAreaState();
+}
+
+class _WindowChromeDragAreaState extends State<WindowChromeDragArea> {
+  final _key = GlobalKey();
+  WindowChromeScope? _scope;
+  Rect? _last;
+  var _scheduled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = WindowChromeScope.maybeOf(context);
+    // The runner clears its hit rectangle on resize, even when its logical
+    // coordinates have not changed (height-only resize or a DPI transition).
+    if (next?.layout != _scope?.layout || next?.token != _scope?.token) {
+      _last = null;
+    }
+    final visible =
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    if (!visible && _last != null && _scope != null) {
+      unawaited(_clear(_scope!.token));
+      _last = null;
+    }
+    _scope = visible ? next : null;
+    _schedule();
+  }
+
+  @override
+  void dispose() {
+    // Do not leave a rect behind that swallows clicks after this area is gone.
+    final scope = _scope;
+    if (scope != null && scope.active && _last != null) {
+      unawaited(_clear(scope.token));
+    }
+    super.dispose();
+  }
+
+  Future<void> _clear(int token) =>
+      _invoke(widget._buttons ? 'chromeBounds' : 'chromeDrag', [token]);
+
+  void _schedule() {
+    if (_scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (mounted) _report();
+    });
+  }
+
+  Future<void> _report() async {
+    final scope = _scope;
+    if (!mounted || scope == null || !scope.active) return;
+    final box = _key.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final rect = box.localToGlobal(Offset.zero) & box.size;
+    if (rect == _last) return;
+    _last = rect;
+    await _invoke(widget._buttons ? 'chromeBounds' : 'chromeDrag', [
+      scope.token,
+      rect.left,
+      rect.top,
+      rect.right,
+      rect.bottom,
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _schedule();
+    return SizedBox.expand(
+      child: KeyedSubtree(
+        key: _key,
+        child: widget.child ?? const SizedBox.shrink(),
+      ),
+    );
+  }
+}
+
+/// Native-looking glyphs drawn as geometry, so they do not depend on the
+/// Segoe icon font being present (widget tests, fallback platforms).
+enum _Glyph { minimize, maximize, restore, close }
+
+class _CaptionGlyph extends StatelessWidget {
+  const _CaptionGlyph(this.glyph, {required this.color});
+
+  final _Glyph glyph;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size(10, 10),
+    painter: _GlyphPainter(glyph, color),
+  );
+}
+
+class _GlyphPainter extends CustomPainter {
+  _GlyphPainter(this.glyph, this.color);
+
+  final _Glyph glyph;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1
+      ..strokeCap = StrokeCap.square
+      ..style = PaintingStyle.stroke;
+    const a = 0.5;
+    final b = size.width - a;
+    switch (glyph) {
+      case _Glyph.minimize:
+        final y = size.height / 2;
+        canvas.drawLine(Offset(a, y), Offset(b, y), paint);
+      case _Glyph.maximize:
+        canvas.drawRect(Rect.fromLTRB(a, a, b, b), paint);
+      case _Glyph.restore:
+        canvas.drawPath(
+          Path()
+            ..moveTo(a + 3, a)
+            ..lineTo(b, a)
+            ..lineTo(b, b - 3),
+          paint,
+        );
+        canvas.drawRect(Rect.fromLTRB(a, a + 3, b - 3, b), paint);
+      case _Glyph.close:
+        canvas.drawLine(Offset(a, a), Offset(b, b), paint);
+        canvas.drawLine(Offset(b, a), Offset(a, b), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GlyphPainter old) =>
+      old.glyph != glyph || old.color != color;
+}
+
+/// The native minimize, maximize/restore and close buttons.
+///
+/// Reports its painted position to the runner. [browseChromeButtonsWidth] wide
+/// and [browseChromeHeight] high. Clicks are handled by the OS, so do not wrap
+/// it in buttons or a GestureDetector. Hover and maximized state come from the
+/// runner.
+class WindowChromeButtons extends StatelessWidget {
+  const WindowChromeButtons({super.key});
+
+  Widget _button(
+    BuildContext context, {
+    required int index,
+    required _Glyph glyph,
+    required String label,
+    bool close = false,
+  }) {
+    final scope = WindowChromeScope.maybeOf(context)!;
+    final hovered = scope.hover == index;
+    final pressed = hovered && scope.pressed;
+    final background = !hovered
+        ? Colors.transparent
+        : close
+        ? (pressed ? const Color(0xFF582125) : _closeHover)
+        : pressed
+        ? const Color(0x46FFFFFF)
+        : const Color(0x24FFFFFF);
+    return Semantics(
+      button: true,
+      label: label,
+      onTap: () => _invoke('chromeButton', index),
+      child: Container(
+        width: browseChromeButtonWidth,
+        height: browseChromeHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: hovered ? const Color(0x45FFFFFF) : Colors.transparent,
+            ),
+          ),
+          child: Center(
+            child: _CaptionGlyph(
+              glyph,
+              color: hovered
+                  ? SealColors.textPrimary
+                  : SealColors.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = WindowChromeScope.maybeOf(context);
+    if (scope?.active != true) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context);
+    return SizedBox(
+      width: browseChromeButtonsWidth,
+      height: browseChromeHeight,
+      child: WindowChromeDragArea._buttons(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _button(
+              context,
+              index: 0,
+              glyph: _Glyph.minimize,
+              label: FluentLocalizations.of(context).minimizeWindowTooltip,
+            ),
+            _button(
+              context,
+              index: 1,
+              glyph: scope!.maximized ? _Glyph.restore : _Glyph.maximize,
+              label: scope.maximized
+                  ? FluentLocalizations.of(context).restoreWindowTooltip
+                  : l10n.maximizeWindow,
+            ),
+            _button(
+              context,
+              index: 2,
+              glyph: _Glyph.close,
+              label: l10n.close,
+              close: true,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

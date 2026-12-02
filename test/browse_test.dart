@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -14,6 +14,7 @@ import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
+import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/widgets/windows_ime.dart';
 import 'package:sealplayer2/features/servers/login_page.dart';
@@ -125,7 +126,7 @@ void main() {
       (ref) => cachedItems(ref, 'k', (client) async {
         if (fail) throw EmbyApiException('down');
         return [BaseItem(id: '1', name: 'fresh')];
-      }),
+      }), dependencies: [currentServerProvider, embyProvider],
     );
     final client = stubClient(StubHttpAdapter((_) => emptyItems()));
 
@@ -160,7 +161,7 @@ void main() {
           stateBoxProvider.overrideWithValue(state),
           cacheBoxProvider.overrideWithValue(cache),
           deviceIdProvider.overrideWithValue('test-device'),
-          embyProvider.overrideWithValue(stubClient(StubHttpAdapter(respond ?? (r) => _fakeServer(r.path)))),
+          accountClientProvider.overrideWith((ref, id) => stubClient(StubHttpAdapter(respond ?? (r) => _fakeServer(r.path)))),
         ],
         child: const SealApp(),
       ));
@@ -177,10 +178,41 @@ void main() {
       expect(find.byType(PasswordBox), findsOneWidget);
     });
 
-    testWidgets('server list opens a compact dialog with IME protection and returns to the list', (tester) async {
+    testWidgets('native maximize removes the frame and restore brings it back', (t) async {
+      await pumpApp(t);
+      const events = MethodChannel('sealplayer/window_chrome');
+      BoxBorder? frame() {
+        final scope = t.widget<WindowChromeScope>(find.byType(WindowChromeScope));
+        return ((scope.child as DecoratedBox).decoration as BoxDecoration).border;
+      }
+      expect(frame(), isNotNull);
+      for (final maximized in [true, false]) {
+        await t.binding.defaultBinaryMessenger.handlePlatformMessage(events.name,
+          events.codec.encodeMethodCall(MethodCall('chromeMaximized', maximized)), null);
+        await t.pump();
+        expect(frame(), maximized ? isNull : isNotNull);
+      }
+    });
+
+    testWidgets('settings shares the browse caption and returns to the same home', (tester) async {
       await pumpApp(tester);
-      await tester.tap(find.text('服务器').first);
+      expect(find.byType(WindowChromeButtons), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('设置').first);
       await tester.pumpAndSettle();
+      expect(find.byType(WindowChromeBar), findsOneWidget);
+      expect(find.byType(WindowChromeButtons), findsOneWidget);
+      expect(find.byKey(const Key('browseSearch')), findsNothing);
+      await tester.tap(find.bySemanticsLabel('返回').first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('browseSearch')), findsOneWidget);
+      expect(find.byType(WindowChromeButtons), findsOneWidget);
+    });
+
+    testWidgets('picker opens the add dialog directly with IME protection and returns home', (tester) async {
+      await pumpApp(tester);
+      await tester.tap(find.byKey(const Key('serverPicker')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('serverManage')), findsNothing);
       await tester.tap(find.text('添加服务器'));
       await tester.pumpAndSettle();
       expect(find.byType(ContentDialog), findsOneWidget);
@@ -189,7 +221,7 @@ void main() {
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(find.byType(ContentDialog), findsNothing);
-      expect(find.text('添加服务器'), findsOneWidget);
+      expect(find.byKey(const Key('serverPicker')), findsOneWidget);
     });
 
     testWidgets('home, library wall and detail show the server content', (tester) async {
@@ -197,7 +229,7 @@ void main() {
       expect(find.text('最新 · Films'), findsOneWidget);
       expect(find.text('Big Buck Bunny'), findsOneWidget);
 
-      await tester.tap(find.byIcon(FluentIcons.library));
+      await tester.tap(find.text('媒体库').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Films'));
       await tester.pumpAndSettle();
@@ -271,54 +303,82 @@ void main() {
       expect(find.byType(InfoBar), findsOneWidget);
     });
 
-    testWidgets('the pane toggle collapses the pane and expanding restores it', (tester) async {
+    testWidgets('search shrinks then folds to a focused one-click input; dock stays fixed', (tester) async {
       await pumpApp(tester);
-      final toggle = find.byIcon(WindowsIcons.global_nav_button);
-      void expectAligned() => expect(tester.getCenter(toggle).dx,
-          closeTo(tester.getCenter(find.byIcon(FluentIcons.home)).dx, 0.5));
-      expectAligned();
-      expect(find.byTooltip('收起导航'), findsOneWidget);
-
-      await tester.tap(toggle);
+      final search = find.byKey(const Key('browseSearch'));
+      final wide = tester.getSize(search).width;
+      tester.view.physicalSize = const Size(800, 800);
       await tester.pumpAndSettle();
-      expect(state.get('nav.collapsed'), isTrue);
-      expectAligned();
-      expect(find.byTooltip('展开导航'), findsOneWidget);
-      expect(find.text('首页'), findsNothing, reason: 'collapsed pane shows icons only');
-
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-      expect(state.get('nav.collapsed'), isFalse);
-      expect(find.text('首页'), findsOneWidget);
-    });
-
-    testWidgets('dragging the pane edge resizes it and the width is remembered', (tester) async {
-      await pumpApp(tester);
-      final handle = find.byKey(const Key('paneResize'));
-      expect(handle, findsOneWidget);
-
-      await tester.drag(handle, const Offset(60, 0));
-      await tester.pumpAndSettle();
-      expect((state.get('nav.width') as double), closeTo(380, 1));
-    });
-
-    testWidgets('a narrow window opens and closes the pane with the same toggle', (tester) async {
-      await pumpApp(tester);
+      expect(tester.getSize(search).width, lessThan(wide));
+      for (final states in [<WidgetState>{}, {WidgetState.hovered}, {WidgetState.focused}]) {
+        expect(tester.widget<TextBox>(search).decoration!.resolve(states).color, Colors.transparent);
+      }
+      expect(tester.widget<TextBox>(search).highlightColor, Colors.transparent);
+      expect(tester.widget<TextBox>(search).unfocusedColor, Colors.transparent);
       tester.view.physicalSize = const Size(520, 800);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('paneResize')), findsNothing);
-
-      // The closed pane still builds its items off-canvas, so ask the pane itself.
-      bool isOpen() => tester.state<NavigationViewState>(find.byType(NavigationView)).isMinimalPaneOpen;
-
-      final toggle = find.byIcon(WindowsIcons.global_nav_button);
-      await tester.tap(toggle);
+      expect(search, findsNothing);
+      await tester.tap(find.byIcon(FluentIcons.search).first);
       await tester.pumpAndSettle();
-      expect(isOpen(), isTrue);
-
-      await tester.tap(toggle);
+      expect(tester.widget<TextBox>(search).focusNode!.hasFocus, isTrue);
+      await tester.tap(find.byKey(const Key('searchScope')));
       await tester.pumpAndSettle();
-      expect(isOpen(), isFalse);
+      expect(find.text('最新 · Films'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('返回').first);
+      await tester.pumpAndSettle();
+      expect(search, findsNothing);
+      final home = find.text('首页');
+      final dockY = tester.getCenter(home).dy;
+      await tester.drag(find.byType(ListView).first, const Offset(0, -330));
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(home).dy, dockY);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('search scope and row menus are separate accessible actions', (tester) async {
+      await pumpApp(tester);
+      final field = tester.getSemantics(find.byType(EditableText));
+      final scope = tester.getSemantics(find.byKey(const Key('searchScope')));
+      expect(scope.id, isNot(field.id));
+      tester.semantics.tap(find.semantics.byLabel('当前仅搜索此服务器。点击搜索全部服务器。'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextBox>(find.byKey(const Key('browseSearch'))).placeholder, '搜索全部服务器');
+      tester.semantics.tap(find.semantics.byLabel('服务器: Home'));
+      await tester.pumpAndSettle();
+      final more = tester.getSemantics(find.byKey(const Key('serverMore.s1:user-1')));
+      final name = tester.getSemantics(find.descendant(
+        of: find.byKey(const Key('serverRow.s1:user-1')), matching: find.text('Home'),
+      ));
+      expect(more.id, isNot(name.id));
+      expect(more.getSemanticsData().label, contains('Home'));
+    });
+
+    testWidgets('search sends committed text only and keeps a single input', (tester) async {
+      final terms = <String>[];
+      await pumpApp(tester, respond: (r) {
+        final term = r.queryParameters['SearchTerm'];
+        if (term != null) terms.add(term.toString());
+        return _fakeServer(r.path);
+      });
+      final field = find.byKey(const Key('browseSearch'));
+      await tester.tap(find.byKey(const Key('searchScope')));
+      await tester.pumpAndSettle();
+      expect(find.text('最新 · Films'), findsOneWidget);
+      expect(find.byKey(const Key('serverPicker')), findsOneWidget);
+      expect(terms, isEmpty);
+      await tester.tap(field);
+      tester.testTextInput.updateEditingValue(const TextEditingValue(text: 'hai', composing: TextRange(start: 0, end: 3)));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(terms, isEmpty);
+      await tester.enterText(field, '海');
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      expect(terms, isNotEmpty);
+      expect(terms.every((t) => t == '海'), isTrue);
+      expect(find.byType(TextBox), findsOneWidget);
+      await tester.tap(find.text('收藏').last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextBox>(field).controller!.text, isEmpty);
     });
   });
 }

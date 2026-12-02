@@ -87,6 +87,11 @@ void VideoHost::SetFullscreen(bool on) {
     return;
   }
   fullscreen_ = on;
+  // Match the compositor clip on both top-level surfaces. Fullscreen is square.
+  const DWORD corners = on ? 1 : 2;  // DWMWCP_DONOTROUND / DWMWCP_ROUND
+  for (HWND hwnd : {parent_, window_}) {
+    if (hwnd) ::DwmSetWindowAttribute(hwnd, 33, &corners, sizeof(corners));
+  }
   if (on) {
     saved_style_ = ::GetWindowLongPtr(parent_, GWL_STYLE);
     saved_placement_.length = sizeof(saved_placement_);
@@ -127,6 +132,12 @@ HWND VideoHost::Create() {
   if (!window_) {
     return nullptr;
   }
+  // The video HWND is only a rendering surface. Its DWM stroke otherwise
+  // shows through the transparent Flutter window even when maximized.
+  const COLORREF no_border = 0xFFFFFFFE;  // DWMWA_COLOR_NONE (Windows 11)
+  ::DwmSetWindowAttribute(window_, 34 /* DWMWA_BORDER_COLOR */, &no_border, sizeof(no_border));
+  const DWORD corners = fullscreen_ || ::IsZoomed(parent_) ? 1 : 2;
+  ::DwmSetWindowAttribute(window_, 33, &corners, sizeof(corners));
   SetSeeThrough(parent_, true);
   SetInputMethodEnabled(parent_, false);
   Sync();
@@ -155,6 +166,13 @@ void VideoHost::Sync() {
   ::GetClientRect(parent_, &area);
   POINT origin{0, 0};
   ::ClientToScreen(parent_, &origin);
+  // A transparent topmost player needs its video in the same z-order band.
+  // In particular, inserting after the last topmost HWND alone is ambiguous.
+  const LONG_PTR main_band = ::GetWindowLongPtrW(parent_, GWL_EXSTYLE) & WS_EX_TOPMOST;
+  if ((::GetWindowLongPtrW(window_, GWL_EXSTYLE) & WS_EX_TOPMOST) != main_band) {
+    ::SetWindowPos(window_, main_band ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  }
   // Inserting after the parent keeps the video directly below it in z-order.
   ::SetWindowPos(window_, parent_, origin.x, origin.y, area.right, area.bottom,
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);

@@ -84,7 +84,8 @@ enum DanmakuStatus { off, needsCredentials, loading, loaded, notFound, failed }
 
 /// Finds and holds the comments for the item being played.
 class DanmakuLoader extends ChangeNotifier {
-  DanmakuLoader(this._state);
+  DanmakuLoader(this._state, [this.account]);
+  final String? account;
 
   /// Remembers which anime the user matched to a series.
   final Box<Object?> _state;
@@ -99,7 +100,7 @@ class DanmakuLoader extends ChangeNotifier {
   int _generation = 0;
 
   // One anime on dandanplay is one season of a series on Emby.
-  String _key(BaseItem item) => 'danmaku.match.${item.seriesId ?? item.id}.${item.seasonId ?? ''}';
+  String _key(BaseItem item) => 'danmaku.match.${account == null ? '' : '${Uri.encodeComponent(account!)}|'}${item.seriesId ?? item.id}.${item.seasonId ?? ''}';
 
   void clear() {
     _generation++;

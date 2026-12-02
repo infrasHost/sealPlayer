@@ -10,6 +10,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/emby/models/base_item.dart';
+import '../../core/emby/emby_client.dart';
 import '../../core/log/app_log.dart';
 import '../../core/net/business_http.dart';
 import '../../core/servers/servers.dart';
@@ -438,13 +439,13 @@ class TraktNotifier extends Notifier<TraktState> {
 
   /// Adds [item] to the Trakt history as watched now. Does nothing when signed out, and logs
   /// when Emby has no id for the item that Trakt knows.
-  Future<void> watched(BaseItem item) async {
+  Future<void> watched(BaseItem item, {EmbyClient? source}) async {
     if (!state.signedIn) return;
     try {
       final now = DateTime.now();
       var entry = traktEntry(item, now);
       if (entry == null && item.type == 'Episode' && item.seriesId != null) {
-        final series = await ref.read(embyProvider)?.getItem(item.seriesId!);
+        final series = await (source ?? ref.read(embyProvider))?.getItem(item.seriesId!);
         entry = traktEntry(item, now, series: series);
       }
       if (entry == null) {

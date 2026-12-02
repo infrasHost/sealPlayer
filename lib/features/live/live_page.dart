@@ -1,11 +1,11 @@
 // Live TV: the channels of the current server, each with the programme on air now.
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/emby/models/base_item.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
+import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
@@ -13,6 +13,7 @@ import '../../core/widgets/media.dart';
 /// Not cached: the programme on air changes all the time.
 final liveChannelsProvider = FutureProvider.autoDispose<List<BaseItem>>(
   (ref) async => await ref.watch(embyProvider)?.getLiveChannels() ?? const [],
+  dependencies: [embyProvider],
 );
 
 class LivePage extends ConsumerWidget {
@@ -33,10 +34,19 @@ class LivePage extends ConsumerWidget {
             : LayoutBuilder(
                 builder: (context, constraints) {
                   final inner = constraints.maxWidth - pageInset * 2;
-                  final columns = ((inner + SealSpace.lg) / (208 + SealSpace.lg)).floor().clamp(2, 10);
-                  final width = (inner - SealSpace.lg * (columns - 1)) / columns;
+                  final columns =
+                      ((inner + SealSpace.lg) / (208 + SealSpace.lg))
+                          .floor()
+                          .clamp(2, 10);
+                  final width =
+                      (inner - SealSpace.lg * (columns - 1)) / columns;
                   return GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(pageInset, 0, pageInset, pageInset),
+                    padding: const EdgeInsets.fromLTRB(
+                      pageInset,
+                      0,
+                      pageInset,
+                      pageInset,
+                    ),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: columns,
                       crossAxisSpacing: SealSpace.lg,
@@ -44,7 +54,8 @@ class LivePage extends ConsumerWidget {
                       mainAxisExtent: MediaCard.heightFor(width, wide: true),
                     ),
                     itemCount: channels.length,
-                    itemBuilder: (context, index) => _ChannelTile(channel: channels[index]),
+                    itemBuilder: (context, index) =>
+                        _ChannelTile(channel: channels[index]),
                   );
                 },
               ),
@@ -56,7 +67,9 @@ class LivePage extends ConsumerWidget {
 /// How far the programme that runs from [start] to [end] has got, from 0 to 1.
 double programmeProgress(DateTime? start, DateTime? end, DateTime now) {
   if (start == null || end == null || !end.isAfter(start)) return 0;
-  return (now.difference(start).inSeconds / end.difference(start).inSeconds).clamp(0, 1).toDouble();
+  return (now.difference(start).inSeconds / end.difference(start).inSeconds)
+      .clamp(0, 1)
+      .toDouble();
 }
 
 class _ChannelTile extends ConsumerWidget {
@@ -66,10 +79,14 @@ class _ChannelTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final programme = channel.currentProgram;
-    final progress = programmeProgress(programme?.startDate, programme?.endDate, DateTime.now());
+    final progress = programmeProgress(
+      programme?.startDate,
+      programme?.endDate,
+      DateTime.now(),
+    );
     return HoverButton(
       onPressed: () async {
-        await context.push(playPath(channel.id));
+        await context.pushMedia(playPath(channel.id));
         // What is on air has moved on while the user watched.
         ref.invalidate(liveChannelsProvider);
       },
@@ -79,23 +96,27 @@ class _ChannelTile extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(SealRadius.md),
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: states.isHovered
+                      ? SealColors.surfaceHover
+                      : SealColors.surfaceHigh,
+                  borderRadius: BorderRadius.circular(SealRadius.md),
+                  border: Border.all(color: SealColors.divider),
+                ),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    ColoredBox(
-                      color: states.isHovered ? SealColors.surfaceHover : SealColors.surfaceHigh,
-                      child: Padding(
-                        // Channel logos are drawn to their edges; give them air.
-                        padding: const EdgeInsets.all(SealSpace.xl),
-                        child: EmbyImage(
-                          itemId: channel.id,
-                          tag: channel.primaryImageTag,
-                          width: 320,
-                          icon: FluentIcons.t_v_monitor,
-                          fit: BoxFit.contain,
-                        ),
+                    Padding(
+                      // Channel logos are drawn to their edges; give them air.
+                      padding: const EdgeInsets.all(SealSpace.xl),
+                      child: EmbyImage(
+                        itemId: channel.id,
+                        tag: channel.primaryImageTag,
+                        width: 320,
+                        icon: FluentIcons.t_v_monitor,
+                        fit: BoxFit.contain,
                       ),
                     ),
                     if (progress > 0)
@@ -115,8 +136,19 @@ class _ChannelTile extends ConsumerWidget {
             ),
             SizedBox(
               height: MediaCard.textHeight,
-              child: Padding(
-                padding: const EdgeInsets.only(top: SealSpace.sm, left: 2, right: 2),
+              child: Container(
+                margin: const EdgeInsets.only(top: SealSpace.sm),
+                padding: const EdgeInsets.fromLTRB(
+                  SealSpace.sm,
+                  SealSpace.xs,
+                  SealSpace.sm,
+                  SealSpace.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: SealColors.backgroundDeep,
+                  borderRadius: BorderRadius.circular(SealRadius.sm),
+                  border: Border.all(color: SealColors.divider),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -124,14 +156,46 @@ class _ChannelTile extends ConsumerWidget {
                       [?channel.channelNumber, channel.name].join('  '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: SealColors.textPrimary,
+                      ),
                     ),
                     if (programme != null)
-                      Text(
-                        programme.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, color: SealColors.textSecondary),
+                      Row(
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(
+                              top: 3,
+                              right: SealSpace.xs,
+                            ),
+                            child: SizedBox(
+                              width: 5,
+                              height: 5,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: SealColors.accent,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Tooltip(
+                              message: programme.name,
+                              child: Text(
+                                programme.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: SealColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                   ],
                 ),

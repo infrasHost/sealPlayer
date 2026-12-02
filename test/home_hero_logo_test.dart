@@ -34,7 +34,7 @@ Map<String, Object?> _movieN(int n) => {
 };
 
 String _backdropId(WidgetTester tester) => tester
-    .widget<EmbyImage>(find.byWidgetPredicate((widget) => widget is EmbyImage && widget.type == 'Backdrop'))
+    .widget<EmbyImage>(find.descendant(of: find.byKey(const Key('homeHero')), matching: find.byWidgetPredicate((widget) => widget is EmbyImage && widget.type == 'Backdrop')))
     .itemId!;
 
 double _arrowOpacity(WidgetTester tester, String key) => tester
@@ -173,11 +173,12 @@ void main() {
       const Size.square(24),
     );
 
-    await mouse.moveTo(const Offset(4, 4));
+    await mouse.moveTo(tester.getBottomLeft(find.byKey(const Key('homeHero'))) + const Offset(4, 6));
     await tester.pump();
     expect(_arrowOpacity(tester, 'heroPrev'), 0);
 
-    _focusNode(tester, const Key('heroPlay')).requestFocus();
+    expect(find.byKey(const Key('heroPlay')), findsNothing);
+    _focusNode(tester, const Key('heroDetails')).requestFocus();
     await tester.pump();
     expect(_arrowOpacity(tester, 'heroPrev'), 1);
 
@@ -199,6 +200,18 @@ void main() {
     await _hoverHero(tester);
     expect(find.byKey(const Key('heroPrev')), findsNothing);
     expect(find.byKey(const Key('heroNext')), findsNothing);
+  });
+
+  testWidgets('reduced motion stops rotation but leaves manual paging', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pumpHome(tester, [_movieN(1), _movieN(2)]);
+    await tester.pump(const Duration(seconds: 9));
+    expect(_backdropId(tester), 'm1');
+    await _hoverHero(tester);
+    await tester.tap(find.byKey(const Key('heroNext')));
+    await tester.pumpAndSettle();
+    expect(_backdropId(tester), 'm2');
   });
 
   testWidgets('the hero still advances on its own', (tester) async {

@@ -11,11 +11,13 @@ import '../../core/emby/models/playback_info.dart';
 import '../../core/emby/ticks.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
+import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/media_title.dart';
 import '../trakt/trakt.dart';
+import '../search/search_page.dart' show notifyFavoriteChanged;
 import '../../player/playback_logic.dart'
     show PlaybackSelection, chooseSource, formatPosition;
 import '../home/home_page.dart' show resumeProvider;
@@ -26,7 +28,7 @@ import 'detail_playback.dart';
 import 'detail_series.dart';
 
 final itemProvider = FutureProvider.autoDispose.family<BaseItem, String>(
-  (ref, id) => ref.watch(embyProvider)!.getItem(id),
+  (ref, id) => ref.watch(embyProvider)!.getItem(id), dependencies: [embyProvider],
 );
 
 final _previewSources = FutureProvider.autoDispose
@@ -42,7 +44,7 @@ final _previewSources = FutureProvider.autoDispose
         ),
       );
       return response.mediaSources;
-    });
+    }, dependencies: [embyProvider]);
 
 final episodesProvider = FutureProvider.autoDispose
     .family<List<BaseItem>, ({String seriesId, String seasonId})>(
@@ -50,13 +52,13 @@ final episodesProvider = FutureProvider.autoDispose
           (await ref
                   .watch(embyProvider)!
                   .getEpisodes(season.seriesId, seasonId: season.seasonId))
-              .items,
+              .items, dependencies: [embyProvider],
     );
 
 final _similarProvider = FutureProvider.autoDispose
     .family<List<BaseItem>, String>(
       (ref, id) async =>
-          (await ref.watch(embyProvider)!.getSimilar(id, limit: 16)).items,
+          (await ref.watch(embyProvider)!.getSimilar(id, limit: 16)).items, dependencies: [embyProvider],
     );
 
 /// Banner artwork with a fade into the page background, plus what sits on top of it.
@@ -119,7 +121,7 @@ final nextUpProvider = FutureProvider.autoDispose.family<BaseItem?, String>((
     seriesId: seriesId,
     limit: 1,
   )).items.firstOrNull;
-});
+}, dependencies: [embyProvider]);
 
 String formatRuntime(AppLocalizations l10n, int ticks) {
   final minutes = ticksToDuration(ticks).inMinutes;
@@ -221,7 +223,7 @@ class _DetailState extends ConsumerState<_Detail> {
   }
 
   void _playSeries(BaseItem episode) {
-    context.push(
+    context.pushMedia(
       playPath(
         episode.id,
         startTicks: episode.userData?.playbackPositionTicks ?? 0,
@@ -255,11 +257,17 @@ class _DetailState extends ConsumerState<_Detail> {
       } else {
         await client.setPlayed(item.id, value);
         if (mounted && value) {
-          unawaited(ref.read(traktProvider.notifier).watched(item));
+          unawaited(ref.read(traktProvider.notifier).watched(item, source: client));
         }
       }
       if (!mounted) return;
-      if (!favorite) ref.invalidate(resumeProvider);
+      if (favorite) {
+        notifyFavoriteChanged(ref);
+      } else {
+        ref.invalidate(resumeProvider);
+        final root = ref.read(appContainerProvider);
+        if (root.read(currentServerProvider)?.id == ref.read(currentServerProvider)?.id) root.invalidate(resumeProvider);
+      }
       ref.invalidate(itemProvider(item.id));
       await ref.read(itemProvider(item.id).future);
     } catch (error) {
@@ -345,7 +353,7 @@ class _DetailState extends ConsumerState<_Detail> {
       children: [
         if (episode && item.seriesId != null && item.seriesName != null)
           HyperlinkButton(
-            onPressed: () => context.push(itemPath(item.seriesId!)),
+            onPressed: () => context.pushMedia(itemPath(item.seriesId!)),
             child: Text(item.seriesName!),
           ),
         MediaTitle(
@@ -362,7 +370,7 @@ class _DetailState extends ConsumerState<_Detail> {
               for (final genre in item.genres)
                 Button(
                   onPressed: () =>
-                      context.push(listPath(title: genre, genre: genre)),
+                      context.pushMedia(listPath(title: genre, genre: genre)),
                   child: Text(genre),
                 ),
             ],
@@ -419,7 +427,7 @@ class _DetailState extends ConsumerState<_Detail> {
           key: const ValueKey('series-details'),
           onPressed: selectedEpisode == null
               ? null
-              : () => context.push(itemPath(selectedEpisode.id), extra: selectedEpisode),
+              : () => context.pushMedia(itemPath(selectedEpisode.id), extra: selectedEpisode),
           child: Text(l10n.details),
         ),
       if (!series)
@@ -569,7 +577,7 @@ class _DetailState extends ConsumerState<_Detail> {
           });
     return _body(
       source: source,
-      play: (ticks) => context.push(
+      play: (ticks) => context.pushMedia(
         playPath(
           item.id,
           startTicks: ticks,

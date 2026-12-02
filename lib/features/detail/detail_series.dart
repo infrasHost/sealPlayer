@@ -2,11 +2,11 @@
 // season poster cards, and the episode list of one season with jump-to-episode.
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/emby/models/base_item.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
+import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
@@ -16,7 +16,7 @@ import 'detail_text.dart';
 
 /// Seasons of one series, shared by the overview cards.
 final seriesSeasonsProvider = FutureProvider.autoDispose.family<List<BaseItem>, String>(
-  (ref, seriesId) async => (await ref.watch(embyProvider)!.getSeasons(seriesId)).items,
+  (ref, seriesId) async => (await ref.watch(embyProvider)!.getSeasons(seriesId)).items, dependencies: [embyProvider],
 );
 
 /// The most recently unfinished episode of [seriesId], from the server's
@@ -32,7 +32,7 @@ final seriesResumeProvider = FutureProvider.autoDispose.family<BaseItem?, String
         .where((episode) => episode.seriesId == null || episode.seriesId == seriesId)
         .where((episode) => (episode.userData?.playbackPositionTicks ?? 0) > 0)
         .firstOrNull;
-  },
+  }, dependencies: [embyProvider],
 );
 
 typedef _StartTarget = ({BaseItem season, BaseItem? episode});
@@ -73,7 +73,7 @@ final initialTargetProvider = FutureProvider.autoDispose.family<_StartTarget?, S
       episode: episodes.where((episode) => episode.indexNumber != 0).firstOrNull ??
           episodes.firstOrNull,
     );
-  },
+  }, dependencies: [embyProvider, seriesSeasonsProvider, seriesResumeProvider, nextUpProvider],
 );
 
 /// Lets the page's own back button return to the overview before leaving the
@@ -444,7 +444,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
             episode: episode,
             selected: episode.id == selectedId,
             onSelected: () => _select(episode),
-            onDetails: () => context.push(itemPath(episode.id), extra: episode),
+            onDetails: () => context.pushMedia(itemPath(episode.id), extra: episode),
           ),
         );
       },
@@ -516,7 +516,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
                     episode: episode,
                     series: series,
                     highlighted: episode.id == _highlightedId,
-                    onPressed: () => context.push(itemPath(episode.id), extra: episode),
+                    onPressed: () => context.pushMedia(itemPath(episode.id), extra: episode),
                   ),
               ],
             AsyncValue(hasError: true) => [

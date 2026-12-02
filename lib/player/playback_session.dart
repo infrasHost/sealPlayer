@@ -22,6 +22,7 @@ import 'media_relay.dart';
 import 'mpv/mpv_player.dart';
 import 'playback_logic.dart';
 import 'playback_reporter.dart';
+import 'player_prefs.dart' show versionKey;
 
 part 'session_controls.dart';
 
@@ -36,6 +37,7 @@ class PlaybackSession extends ChangeNotifier {
   PlaybackSession(
     this._client,
     this._state, {
+    this.accountId,
     this.options = const {},
     this.userOptions = const {},
     this.subtitleDir = '',
@@ -52,6 +54,7 @@ class PlaybackSession extends ChangeNotifier {
 
   /// Replaced when the user switches routes during playback.
   EmbyClient _client;
+  final String? accountId;
 
   /// mpv options from the app's settings, on top of [mpvOptions].
   final Map<String, String> options;
@@ -212,7 +215,7 @@ class PlaybackSession extends ChangeNotifier {
       if (info.mediaSources.isEmpty) throw EmbyApiException('no playable version');
       item = loaded;
       sources = info.mediaSources;
-      final requested = selection ?? PlaybackSelection(sourceId: _state.get('version.$itemId') as String?);
+      final requested = selection ?? PlaybackSelection(sourceId: _state.get(versionKey(accountId, itemId)) as String?);
       final sameSource = requested.sourceId == null || sources.any((s) => s.id == requested.sourceId);
       final chosen = chooseSource(sources, requested.sourceId);
       source = chosen;
@@ -223,7 +226,7 @@ class PlaybackSession extends ChangeNotifier {
       audioIndex = tracks.audio;
       subtitleIndex = tracks.subtitle;
       secondaryIndex = tracks.secondary;
-      if (requested.sourceId != null) _state.put('version.$itemId', requested.sourceId!);
+      if (requested.sourceId != null) _state.put(versionKey(accountId, itemId), requested.sourceId!);
       localSubtitle = null;
       subDelay = 0;
       duration = ticksToSeconds(chosen.runTimeTicks ?? loaded.runTimeTicks ?? 0);

@@ -12,6 +12,7 @@ import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/windows_ime.dart';
+import 'server_dialog.dart';
 
 Future<bool> confirmServerCertificate(BuildContext context, String server) async {
   final l = AppLocalizations.of(context);
@@ -135,6 +136,8 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
         InfoLabel(
           label: l10n.loginServerUrl,
           child: TextBox(
+            decoration: widget.dialog ? serverFieldDecoration : null,
+            foregroundDecoration: widget.dialog ? serverFieldForegroundDecoration : null,
             controller: _url,
             enabled: !_busy,
             onChanged: (_) {
@@ -148,13 +151,13 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
         const SizedBox(height: SealSpace.md),
         InfoLabel(
           label: l10n.loginUsername,
-          child: TextBox(controller: _username, onSubmitted: (_) => _submit()),
+          child: TextBox(decoration: widget.dialog ? serverFieldDecoration : null, foregroundDecoration: widget.dialog ? serverFieldForegroundDecoration : null, controller: _username, onSubmitted: (_) => _submit()),
         ),
         const SizedBox(height: SealSpace.md),
         InfoLabel(
           label: l10n.loginPassword,
           child: PasswordImeScope(
-            child: PasswordBox(controller: _password, onSubmitted: (_) => _submit()),
+            child: PasswordBox(decoration: widget.dialog ? serverFieldDecoration : null, foregroundDecoration: widget.dialog ? serverFieldForegroundDecoration : null, controller: _password, onSubmitted: (_) => _submit()),
           ),
         ),
         if (error != null) ...[
@@ -183,9 +186,10 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
     if (widget.dialog) {
       return PopScope(
         canPop: !_busy,
-        child: ContentDialog(
-          title: Text(l10n.serverAdd),
-          content: SingleChildScrollView(child: fields),
+        child: ServerDialog(
+          title: l10n.serverAdd,
+          onClose: _busy ? null : () => Navigator.pop(context),
+          content: fields,
           actions: [
             Button(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(l10n.cancel)),
             submit,
@@ -201,15 +205,15 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(SealSpace.xxl),
               child: SizedBox(
-                width: 340,
-                child: Column(
+                width: 420,
+                child: Card(padding: const EdgeInsets.all(SealSpace.xl), child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     fields,
                     const SizedBox(height: SealSpace.xl),
                     submit,
                   ],
-                ),
+                )),
               ),
             ),
           ),
@@ -218,7 +222,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
               top: SealSpace.lg,
               left: SealSpace.lg,
               child: BackButton(
-                onPressed: () => context.canPop() ? context.pop() : context.go(AppDestination.servers.path),
+                onPressed: () => context.canPop() ? context.pop() : context.go(AppDestination.home.path),
               ),
             ),
         ],

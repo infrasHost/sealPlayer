@@ -4,12 +4,15 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/servers/server_actions.dart';
 import '../emby/emby_client.dart';
 import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
 import '../log/app_log.dart';
 import '../router/router.dart';
+import '../router/window_chrome.dart';
 import '../servers/servers.dart';
+import '../servers/account_scope.dart';
 import '../theme/tokens.dart';
 import 'image_cache.dart';
 import 'section_rail.dart';
@@ -90,12 +93,12 @@ class EmbyImage extends ConsumerWidget {
 void openItem(BuildContext context, BaseItem item) {
   switch (item.type) {
     case 'Person':
-      context.push(listPath(title: item.name, personId: item.id));
+      context.pushMedia(listPath(title: item.name, personId: item.id));
     case 'BoxSet' || 'Folder' || 'CollectionFolder' || 'UserView':
-      context.push(listPath(title: item.name, parentId: item.id, collectionType: item.collectionType));
+      context.pushMedia(listPath(title: item.name, parentId: item.id, collectionType: item.collectionType));
     default:
       // The card is the detail page's fallback while it loads, or if it cannot.
-      context.push(itemPath(item.id), extra: item);
+      context.pushMedia(itemPath(item.id), extra: item);
   }
 }
 
@@ -323,22 +326,26 @@ SliverGridDelegate posterGridDelegate(double width) {
 
 /// Page title with a back button when there is somewhere to go back to.
 class SealHeader extends StatelessWidget {
-  const SealHeader({super.key, required this.title, this.trailing});
+  const SealHeader({super.key, required this.title, this.trailing, this.windowBar = false});
   final String title;
   final Widget? trailing;
+  final bool windowBar;
 
   @override
-  Widget build(BuildContext context) => PageHeader(
-        padding: pageInset,
-        leading: context.canPop()
-            ? Padding(
-                padding: const EdgeInsets.only(right: SealSpace.sm),
-                child: BackButton(onPressed: context.pop),
-              )
-            : null,
-        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        commandBar: trailing,
-      );
+  Widget build(BuildContext context) {
+    final back = context.canPop() ? BackButton(onPressed: context.pop) : null;
+    final text = Text(title, maxLines: 1, overflow: TextOverflow.ellipsis);
+    if (windowBar && WindowChromeScope.maybeOf(context) != null) {
+      final wrap = trailing != null && MediaQuery.sizeOf(context).width < 500;
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        WindowChromeBar(leading: back, title: DefaultTextStyle.merge(style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600), child: text), trailing: wrap ? null : trailing),
+        if (wrap) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: trailing),
+      ]);
+    }
+    return PageHeader(padding: pageInset,
+      leading: back == null ? null : Padding(padding: const EdgeInsets.only(right: SealSpace.sm), child: back),
+      title: text, commandBar: trailing);
+  }
 }
 
 /// Back arrow with a tooltip; also used on top of artwork.
@@ -347,9 +354,10 @@ class BackButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: AppLocalizations.of(context).back,
-        child: IconButton(icon: const Icon(FluentIcons.back, size: 16), onPressed: onPressed),
+  Widget build(BuildContext context) => WindowRoundButton(
+        label: AppLocalizations.of(context).back,
+        onPressed: onPressed,
+        child: const Icon(FluentIcons.back, size: 16),
       );
 }
 
@@ -414,7 +422,10 @@ class ErrorView extends StatelessWidget {
               children: [
                 if (onRetry != null) FilledButton(onPressed: onRetry, child: Text(l10n.retry)),
                 Button(
-                  onPressed: () => context.go(AppDestination.servers.path),
+                  onPressed: () {
+                    final server = ProviderScope.containerOf(context, listen: false).read(currentServerProvider);
+                    if (server != null) manageServerRoutes(context, server);
+                  },
                   child: Text(l10n.switchRoute),
                 ),
               ],

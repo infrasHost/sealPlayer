@@ -98,6 +98,138 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @serverListPrefs.
+  ///
+  /// In zh, this message translates to:
+  /// **'列表显示偏好'**
+  String get serverListPrefs;
+
+  /// No description provided for @serverMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多操作'**
+  String get serverMore;
+
+  /// No description provided for @serverEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑服务器'**
+  String get serverEdit;
+
+  /// No description provided for @serverRemoveLocal.
+  ///
+  /// In zh, this message translates to:
+  /// **'从本机移除'**
+  String get serverRemoveLocal;
+
+  /// No description provided for @listNameAsc.
+  ///
+  /// In zh, this message translates to:
+  /// **'名称升序'**
+  String get listNameAsc;
+
+  /// No description provided for @listNameDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'名称降序'**
+  String get listNameDesc;
+
+  /// No description provided for @listCompact.
+  ///
+  /// In zh, this message translates to:
+  /// **'紧凑列表'**
+  String get listCompact;
+
+  /// No description provided for @listStandard.
+  ///
+  /// In zh, this message translates to:
+  /// **'标准列表'**
+  String get listStandard;
+
+  /// No description provided for @serverAlias.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机显示名称'**
+  String get serverAlias;
+
+  /// No description provided for @serverPort.
+  ///
+  /// In zh, this message translates to:
+  /// **'端口'**
+  String get serverPort;
+
+  /// No description provided for @serverPath.
+  ///
+  /// In zh, this message translates to:
+  /// **'路径'**
+  String get serverPath;
+
+  /// No description provided for @serverLoginHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改地址或账号需要重新登录，不回填原密码。'**
+  String get serverLoginHint;
+
+  /// No description provided for @serverUrlInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入有效的 HTTP 或 HTTPS 地址、端口和路径。'**
+  String get serverUrlInvalid;
+
+  /// No description provided for @serverEditConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'账号已变更或已存在。请重新打开该记录，或使用“添加服务器”。'**
+  String get serverEditConflict;
+
+  /// No description provided for @maximizeWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'最大化'**
+  String get maximizeWindow;
+
+  /// No description provided for @refreshPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新当前页'**
+  String get refreshPage;
+
+  /// No description provided for @searchAllServers.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索全部服务器'**
+  String get searchAllServers;
+
+  /// No description provided for @cachedLibraries.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在显示已缓存的媒体库'**
+  String get cachedLibraries;
+
+  /// No description provided for @accountUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'此服务器账号已移除。'**
+  String get accountUnavailable;
+
+  /// No description provided for @switchSearchToAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前仅搜索此服务器。点击搜索全部服务器。'**
+  String get switchSearchToAll;
+
+  /// No description provided for @switchSearchToCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前搜索全部服务器。点击仅搜索此服务器。'**
+  String get switchSearchToCurrent;
+
+  /// No description provided for @searchCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索当前服务器'**
+  String get searchCurrent;
+
   /// No description provided for @panelEnable.
   ///
   /// In zh, this message translates to:
@@ -770,6 +902,12 @@ abstract class AppLocalizations {
   /// **'详情'**
   String get details;
 
+  /// No description provided for @viewDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看详情'**
+  String get viewDetails;
+
   /// No description provided for @kindMovies.
   ///
   /// In zh, this message translates to:
@@ -1040,6 +1178,18 @@ abstract class AppLocalizations {
   /// **'暂停'**
   String get playerPause;
 
+  /// No description provided for @playerPinWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'置顶播放窗口'**
+  String get playerPinWindow;
+
+  /// No description provided for @playerUnpinWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消窗口置顶'**
+  String get playerUnpinWindow;
+
   /// No description provided for @playerPreviousEpisode.
   ///
   /// In zh, this message translates to:
@@ -1069,6 +1219,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'音量 {value}'**
   String playerVolume(int value);
+
+  /// No description provided for @playerMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多播放工具'**
+  String get playerMore;
+
+  /// No description provided for @playerPrimarySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'主字幕'**
+  String get playerPrimarySubtitle;
 
   /// No description provided for @playerSubtitleOff.
   ///

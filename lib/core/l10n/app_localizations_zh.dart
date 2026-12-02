@@ -9,6 +9,72 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get serverListPrefs => '列表显示偏好';
+
+  @override
+  String get serverMore => '更多操作';
+
+  @override
+  String get serverEdit => '编辑服务器';
+
+  @override
+  String get serverRemoveLocal => '从本机移除';
+
+  @override
+  String get listNameAsc => '名称升序';
+
+  @override
+  String get listNameDesc => '名称降序';
+
+  @override
+  String get listCompact => '紧凑列表';
+
+  @override
+  String get listStandard => '标准列表';
+
+  @override
+  String get serverAlias => '本机显示名称';
+
+  @override
+  String get serverPort => '端口';
+
+  @override
+  String get serverPath => '路径';
+
+  @override
+  String get serverLoginHint => '修改地址或账号需要重新登录，不回填原密码。';
+
+  @override
+  String get serverUrlInvalid => '请输入有效的 HTTP 或 HTTPS 地址、端口和路径。';
+
+  @override
+  String get serverEditConflict => '账号已变更或已存在。请重新打开该记录，或使用“添加服务器”。';
+
+  @override
+  String get maximizeWindow => '最大化';
+
+  @override
+  String get refreshPage => '刷新当前页';
+
+  @override
+  String get searchAllServers => '搜索全部服务器';
+
+  @override
+  String get cachedLibraries => '正在显示已缓存的媒体库';
+
+  @override
+  String get accountUnavailable => '此服务器账号已移除。';
+
+  @override
+  String get switchSearchToAll => '当前仅搜索此服务器。点击搜索全部服务器。';
+
+  @override
+  String get switchSearchToCurrent => '当前搜索全部服务器。点击仅搜索此服务器。';
+
+  @override
+  String get searchCurrent => '搜索当前服务器';
+
+  @override
   String get panelEnable => '启用本机面板';
 
   @override
@@ -355,6 +421,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get details => '详情';
 
   @override
+  String get viewDetails => '查看详情';
+
+  @override
   String get kindMovies => '电影';
 
   @override
@@ -499,6 +568,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playerPause => '暂停';
 
   @override
+  String get playerPinWindow => '置顶播放窗口';
+
+  @override
+  String get playerUnpinWindow => '取消窗口置顶';
+
+  @override
   String get playerPreviousEpisode => '上一集';
 
   @override
@@ -514,6 +589,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String playerVolume(int value) {
     return '音量 $value';
   }
+
+  @override
+  String get playerMore => '更多播放工具';
+
+  @override
+  String get playerPrimarySubtitle => '主字幕';
 
   @override
   String get playerSubtitleOff => '关闭';

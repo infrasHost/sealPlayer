@@ -26,6 +26,9 @@ abstract final class SealColors {
 
   /// Semi-transparent bar behind player controls drawn over video.
   static const scrim = Color(0x99000000);
+
+  /// Dark tint on frosted controls; text and outlines keep full contrast.
+  static const glassTint = Color(0xB4191D23);
 }
 
 abstract final class SealSpace {
