@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:go_router/go_router.dart';
 
 import '../l10n/app_localizations.dart';
@@ -241,12 +243,12 @@ class WindowRoundButton extends StatelessWidget {
           blur: WindowChromeScope.maybeOf(context)?.overVideo != true,
           borderColor: states.isFocused
               ? SealColors.accent
-              : const Color(0x40FFFFFF),
+              : SealColors.glassBorder,
           child: SizedBox.square(
             dimension: browseChromeHeight,
             child: ColoredBox(
               color: states.isHovered || states.isPressed
-                  ? const Color(0x22FFFFFF)
+                  ? SealColors.glassHover
                   : Colors.transparent,
               child: Center(child: child),
             ),
@@ -287,34 +289,36 @@ class WindowChromeBar extends StatelessWidget {
     super.key,
     this.leading,
     this.title,
+    this.center,
     this.trailing,
     this.overVideo = false,
   });
-  final Widget? leading, title, trailing;
+  final Widget? leading, title, center, trailing;
   final bool overVideo;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
-    child: SizedBox(
-      height: browseChromeHeight,
-      child: Row(
+    padding: const EdgeInsets.only(top: 12, bottom: 8),
+    child: SizedBox(height: browseChromeHeight, child: WindowChromeDragArea(
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Row(
         spacing: SealSpace.sm,
-        children: [
-          ?leading,
-          Expanded(
-            child: WindowChromeDragArea(
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: title,
-              ),
-            ),
-          ),
-          ?trailing,
-          WindowChromeCapsule(overVideo: overVideo),
+        children: center == null ? [
+          if (leading != null) ChromeControl(child: leading!),
+          Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: title)),
+          if (trailing != null) ChromeControl(child: trailing!),
+          ChromeControl(child: WindowChromeCapsule(overVideo: overVideo)),
+        ] : [
+          Expanded(child: Row(spacing: SealSpace.sm, children: [
+            if (leading != null) ChromeControl(child: leading!), if (title != null) Flexible(child: title!),
+          ])),
+          ConstrainedBox(constraints: BoxConstraints(maxWidth: (MediaQuery.sizeOf(context).width - 450).clamp(0.0, double.infinity)),
+            child: ChromeControl(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: center!))),
+          Expanded(child: Row(mainAxisAlignment: MainAxisAlignment.end, spacing: SealSpace.sm, children: [
+            if (trailing != null) ChromeControl(child: trailing!), ChromeControl(child: WindowChromeCapsule(overVideo: overVideo)),
+          ])),
         ],
-      ),
-    ),
+      )),
+    )),
   );
 }
 
@@ -335,7 +339,7 @@ class WindowGlass extends StatelessWidget {
     required this.child,
     this.blur = true,
     this.radius = 28,
-    this.borderColor = const Color(0x40FFFFFF),
+    this.borderColor = SealColors.glassBorder,
   });
   final Widget child;
   final bool blur;
@@ -364,15 +368,15 @@ class WindowGlass extends StatelessWidget {
   }
 }
 
-/// The only native drag region of the bar.
-///
-/// Place it in the first [browseChromeHeight] pixels of the window, outside any
-/// interactive Flutter control: everything inside this widget is
-/// `HTCAPTION` (drag, double-click maximize, right-click system menu), so a
-/// button placed inside it would not receive pointer events. A thin strip at
-/// the very top (a few pixels) keeps Flutter flyouts that open downward
-/// clickable, since they render inside the same view. Report the rect to the
-/// OS. It collapses while chrome is inactive.
+/// Marks the actual laid-out bounds of an interactive control inside a caption row.
+class ChromeControl extends SingleChildRenderObjectWidget {
+  const ChromeControl({super.key, required super.child});
+  @override
+  RenderProxyBox createRenderObject(BuildContext context) => _ControlBounds();
+}
+class _ControlBounds extends RenderProxyBox {}
+
+/// Reports the full caption row minus each control, in window coordinates.
 class WindowChromeDragArea extends StatefulWidget {
   const WindowChromeDragArea({super.key, this.child}) : _buttons = false;
   const WindowChromeDragArea._buttons({required this.child}) : _buttons = true;
@@ -387,7 +391,7 @@ class WindowChromeDragArea extends StatefulWidget {
 class _WindowChromeDragAreaState extends State<WindowChromeDragArea> {
   final _key = GlobalKey();
   WindowChromeScope? _scope;
-  Rect? _last;
+  List<Rect>? _last;
   var _scheduled = false;
 
   @override
@@ -438,14 +442,20 @@ class _WindowChromeDragAreaState extends State<WindowChromeDragArea> {
     final box = _key.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
-    if (rect == _last) return;
-    _last = rect;
+    final rects = [rect];
+    void visit(RenderObject node) {
+      if (node is _ControlBounds) {
+        rects.add(node.localToGlobal(Offset.zero) & node.size);
+      } else {
+        node.visitChildren(visit);
+      }
+    }
+    if (!widget._buttons) box.visitChildren(visit);
+    if (listEquals(_last, rects)) return;
+    _last = rects;
     await _invoke(widget._buttons ? 'chromeBounds' : 'chromeDrag', [
       scope.token,
-      rect.left,
-      rect.top,
-      rect.right,
-      rect.bottom,
+      for (final r in rects) ...[r.left, r.top, r.right, r.bottom],
     ]);
   }
 

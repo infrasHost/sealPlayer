@@ -21,36 +21,57 @@ class PlaybackSettings extends ConsumerWidget {
     final devices = ref.watch(audioDevicesProvider).value ?? const [];
     final device = ref.watch(prefAudioDevice.provider);
     final fontsDir = Directory(subtitleFontsDir(ref.watch(supportDirProvider)));
-    final fontCount = fontsDir.existsSync() ? fontsDir.listSync().whereType<File>().length : 0;
+    final fontCount = fontsDir.existsSync()
+        ? fontsDir.listSync().whereType<File>().length
+        : 0;
     final ignored = ref.watch(userMpvConfProvider).ignored;
     return SettingsColumn(
       children: [
         SettingsSection(
           title: l10n.settingsAudio,
           children: [
-            InfoLabel(
+            SettingsRow(
               label: l10n.settingsAudioDevice,
-              child: ComboBox<String>(
+              controlWidth: settingsComboWidth,
+              child: SettingsCombo<String>(
                 value: device,
                 items: [
-                  ComboBoxItem(value: 'auto', child: Text(l10n.settingsAudioDeviceAuto)),
+                  ComboBoxItem(
+                    value: 'auto',
+                    child: Text(l10n.settingsAudioDeviceAuto),
+                  ),
                   for (final d in devices)
-                    if (d.name != 'auto') ComboBoxItem(value: d.name, child: Text(d.description)),
+                    if (d.name != 'auto')
+                      ComboBoxItem(value: d.name, child: Text(d.description)),
                   // A saved device that is unplugged now stays selectable, so it is not lost.
                   if (device != 'auto' && !devices.any((d) => d.name == device))
                     ComboBoxItem(value: device, child: Text(device)),
                 ],
-                onChanged: (value) => ref.read(prefAudioDevice.provider.notifier).set(value ?? 'auto'),
+                onChanged: (value) => ref
+                    .read(prefAudioDevice.provider.notifier)
+                    .set(value ?? 'auto'),
               ),
             ),
-            Check(label: l10n.settingsPassthrough, hint: l10n.settingsPassthroughHint, pref: prefAudioPassthrough),
-            Check(label: l10n.settingsExclusive, hint: l10n.settingsExclusiveHint, pref: prefAudioExclusive),
+            Check(
+              label: l10n.settingsPassthrough,
+              hint: l10n.settingsPassthroughHint,
+              pref: prefAudioPassthrough,
+            ),
+            Check(
+              label: l10n.settingsExclusive,
+              hint: l10n.settingsExclusiveHint,
+              pref: prefAudioExclusive,
+            ),
           ],
         ),
         SettingsSection(
           title: l10n.settingsLive,
           children: [
-            Check(label: l10n.settingsLiveDirect, hint: l10n.settingsLiveDirectHint, pref: prefLiveDirect),
+            Check(
+              label: l10n.settingsLiveDirect,
+              hint: l10n.settingsLiveDirectHint,
+              pref: prefLiveDirect,
+            ),
           ],
         ),
         SettingsSection(
@@ -78,15 +99,20 @@ class PlaybackSettings extends ConsumerWidget {
                 minLines: 5,
                 maxLines: 12,
                 style: const TextStyle(fontFamily: 'Consolas', fontSize: 13),
-                onChanged: (value) => ref.read(prefMpvConf.provider.notifier).set(value),
+                onChanged: (value) =>
+                    ref.read(prefMpvConf.provider.notifier).set(value),
               ),
             ),
             if (ignored.isNotEmpty)
-              SizedBox(
-                width: settingsTextWidth,
-                child: InfoBar(
-                  title: Text(l10n.settingsMpvConfIgnored(ignored.join(', '))),
-                  severity: InfoBarSeverity.warning,
+              SettingsSub(
+                SizedBox(
+                  width: settingsTextWidth,
+                  child: InfoBar(
+                    title: Text(
+                      l10n.settingsMpvConfIgnored(ignored.join(', ')),
+                    ),
+                    severity: InfoBarSeverity.warning,
+                  ),
                 ),
               ),
           ],
@@ -107,15 +133,25 @@ class SubtitleSettings extends StatelessWidget {
         SettingsSection(
           title: l10n.settingsOnlineSub,
           children: [
-            SecretBox(label: l10n.settingsOpenSubtitlesKey, secret: secretOpenSubtitlesKey),
+            SecretBox(
+              label: l10n.settingsOpenSubtitlesKey,
+              secret: secretOpenSubtitlesKey,
+            ),
             SecretBox(label: l10n.settingsAssrtToken, secret: secretAssrtToken),
           ],
         ),
         SettingsSection(
           title: l10n.settingsDanmaku,
           children: [
-            SecretBox(label: l10n.settingsDandanAppId, secret: secretDandanplayAppId, hidden: false),
-            SecretBox(label: l10n.settingsDandanAppSecret, secret: secretDandanplayAppSecret),
+            SecretBox(
+              label: l10n.settingsDandanAppId,
+              secret: secretDandanplayAppId,
+              hidden: false,
+            ),
+            SecretBox(
+              label: l10n.settingsDandanAppSecret,
+              secret: secretDandanplayAppSecret,
+            ),
             Hint(l10n.settingsSecretsHint),
           ],
         ),

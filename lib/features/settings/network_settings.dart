@@ -50,8 +50,10 @@ class _ControlsState extends State<_Controls> {
   };
   Widget buttons(List<Widget> children) =>
       Wrap(spacing: SealSpace.sm, runSpacing: SealSpace.sm, children: children);
-  Widget field(String label, Widget child) => InfoLabel(
+  Widget field(String label, Widget child, {String? hint}) => SettingsRow(
     label: label,
+    hint: hint,
+    controlWidth: settingsFieldWidth,
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: settingsFieldWidth),
       child: child,
@@ -61,12 +63,14 @@ class _ControlsState extends State<_Controls> {
     String label,
     T? value,
     Map<T, String> values,
-    void Function(T) change,
-  ) => field(
-    label,
-    ComboBox<T>(
+    void Function(T) change, {
+    String? hint,
+  }) => SettingsRow(
+    label: label,
+    hint: hint,
+    controlWidth: settingsComboWidth,
+    child: SettingsCombo<T>(
       value: value,
-      isExpanded: true,
       onChanged: b.busy
           ? null
           : (v) {
@@ -152,16 +156,28 @@ class _ControlsState extends State<_Controls> {
     final wanted = selected ?? (active ? p.selected : null),
         node = names.contains(wanted) ? wanted : names.firstOrNull;
     final idle = !b.busy;
+    void setFeedEnabled(NetworkFeed feed, bool? enabled) => run(
+      () => b.configure(
+        p.withSettings(
+          feeds: [
+            for (final e in all)
+              if (e.url == feed.url) e.edit(enabled: enabled) else e,
+          ],
+        ),
+      ),
+    );
     return SettingsColumn(
       children: [
         SettingsSection(
           title: l.netRoute,
           children: [
-            Text(l.netActive),
-            Hint(
-              p.mode == NetworkMode.subscription
+            SettingsRow(
+              label: l.netActive,
+              hint: p.mode == NetworkMode.subscription
                   ? '${modeName(p.mode)} · ${p.selected}'
                   : modeName(p.mode),
+              controlWidth: 0,
+              child: const SizedBox.shrink(),
             ),
             buttons([
               if (p.mode == NetworkMode.manual)
@@ -178,28 +194,58 @@ class _ControlsState extends State<_Controls> {
                 ),
             ]),
             if (p.mode != NetworkMode.direct) ...[
-              Checkbox(
-                content: Text(l.proxyEmby),
-                checked: p.emby,
-                onChanged: !idle
-                    ? null
-                    : (v) => run(() => b.configure(p.withSettings(emby: v))),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: idle
+                    ? () =>
+                          run(() => b.configure(p.withSettings(emby: !p.emby)))
+                    : null,
+                child: SettingsRow(
+                  label: l.proxyEmby,
+                  hint: l.proxyEmbyHint,
+                  controlWidth: 56,
+                  keepInline: true,
+                  child: SettingsSwitch(
+                    checked: p.emby,
+                    semanticLabel: l.proxyEmby,
+                    onChanged: idle
+                        ? (v) => run(() => b.configure(p.withSettings(emby: v)))
+                        : null,
+                  ),
+                ),
               ),
-              Checkbox(
-                content: Text(l.proxyOthers),
-                checked: p.others,
-                onChanged: !idle
-                    ? null
-                    : (v) => run(() => b.configure(p.withSettings(others: v))),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: idle
+                    ? () => run(
+                        () => b.configure(p.withSettings(others: !p.others)),
+                      )
+                    : null,
+                child: SettingsRow(
+                  label: l.proxyOthers,
+                  hint: l.proxyOthersHint,
+                  controlWidth: 56,
+                  keepInline: true,
+                  child: SettingsSwitch(
+                    checked: p.others,
+                    semanticLabel: l.proxyOthers,
+                    onChanged: idle
+                        ? (v) =>
+                              run(() => b.configure(p.withSettings(others: v)))
+                        : null,
+                  ),
+                ),
               ),
             ],
-            if (b.busy) const ProgressBar(),
+            if (b.busy) const SettingsSub(ProgressBar()),
             if (b.notice.isNotEmpty)
-              InfoBar(
-                title: Text(networkNotice(l, b.notice)),
-                severity: b.notice == 'replaced' || b.notice == 'deferred'
-                    ? InfoBarSeverity.info
-                    : InfoBarSeverity.warning,
+              SettingsSub(
+                InfoBar(
+                  title: Text(networkNotice(l, b.notice)),
+                  severity: b.notice == 'replaced' || b.notice == 'deferred'
+                      ? InfoBarSeverity.info
+                      : InfoBarSeverity.warning,
+                ),
               ),
           ],
         ),
@@ -245,41 +291,45 @@ class _ControlsState extends State<_Controls> {
             if (active) Hint(l.netDeleteHint),
             if (f != null) ...[
               Hint(l.netSummary(f.nodes.length, f.skipped)),
-              pick(
-                l.netVia,
-                rescue?.name ?? 'current',
-                {
-                  'current': l.netCurrent,
-                  'direct': l.netDirect,
-                  'system': l.netSystem,
-                },
-                (v) => setState(
-                  () => rescue = v == 'current'
-                      ? null
-                      : NetworkMode.values.byName(v),
+              SettingsSub(
+                pick(
+                  l.netVia,
+                  rescue?.name ?? 'current',
+                  {
+                    'current': l.netCurrent,
+                    'direct': l.netDirect,
+                    'system': l.netSystem,
+                  },
+                  (v) => setState(
+                    () => rescue = v == 'current'
+                        ? null
+                        : NetworkMode.values.byName(v),
+                  ),
                 ),
               ),
-              Button(
-                onPressed: idle
-                    ? () => run(() => b.refreshFeed(f, rescue: rescue))
-                    : null,
-                child: Text(l.netRefresh),
+              SettingsSub(
+                Button(
+                  onPressed: idle
+                      ? () => run(() => b.refreshFeed(f, rescue: rescue))
+                      : null,
+                  child: Text(l.netRefresh),
+                ),
               ),
-              Checkbox(
-                content: Text(l.netEnabled),
-                checked: f.enabled,
-                onChanged: idle
-                    ? (v) => run(
-                        () => b.configure(
-                          p.withSettings(
-                            feeds: [
-                              for (final e in all)
-                                if (e.url == f.url) e.edit(enabled: v) else e,
-                            ],
-                          ),
-                        ),
-                      )
-                    : null,
+              SettingsSub(
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: idle ? () => setFeedEnabled(f, !f.enabled) : null,
+                  child: SettingsRow(
+                    label: l.netEnabled,
+                    controlWidth: 56,
+                    keepInline: true,
+                    child: SettingsSwitch(
+                      checked: f.enabled,
+                      semanticLabel: l.netEnabled,
+                      onChanged: idle ? (v) => setFeedEnabled(f, v) : null,
+                    ),
+                  ),
+                ),
               ),
             ],
             pick(
@@ -290,8 +340,8 @@ class _ControlsState extends State<_Controls> {
                   h: h == 0 ? l.netNever : l.netHours(h),
               },
               (v) => run(() => b.configure(p.withSettings(hours: v))),
+              hint: l.netAutoHint,
             ),
-            Hint(l.netAutoHint),
           ],
         ),
         if (f != null)
@@ -320,68 +370,94 @@ class _ControlsState extends State<_Controls> {
               if (node == null)
                 Hint(l.netNoMatches)
               else ...[
-                pick(
-                  l.netChoose,
-                  node,
-                  {for (final n in names) n: n},
-                  (n) => setState(() {
-                    selected = n;
-                    latency = null;
-                  }),
+                SettingsSub(
+                  pick(
+                    l.netChoose,
+                    node,
+                    {for (final n in names) n: n},
+                    (n) => setState(() {
+                      selected = n;
+                      latency = null;
+                    }),
+                    hint: l.netProbeHint,
+                  ),
                 ),
-                buttons([
-                  FilledButton(
-                    onPressed:
-                        idle && !(active && p.selected == node && p.group == g)
-                        ? () => run(() => b.choose(f, node, g))
-                        : null,
-                    child: Text(l.netUse),
-                  ),
-                  Button(
-                    onPressed: idle
-                        ? () => run(() async {
-                            final ms = await b.latency(f, node);
-                            if (mounted) setState(() => latency = '$ms ms');
-                          })
-                        : null,
-                    child: Text(l.netLatency),
-                  ),
-                ]),
-                if (latency != null) Text(latency!),
-                Hint(l.netProbeHint),
+                SettingsSub(
+                  buttons([
+                    FilledButton(
+                      onPressed:
+                          idle &&
+                              !(active && p.selected == node && p.group == g)
+                          ? () => run(() => b.choose(f, node, g))
+                          : null,
+                      child: Text(l.netUse),
+                    ),
+                    Button(
+                      onPressed: idle
+                          ? () => run(() async {
+                              final ms = await b.latency(f, node);
+                              if (mounted) setState(() => latency = '$ms ms');
+                            })
+                          : null,
+                      child: Text(l.netLatency),
+                    ),
+                  ]),
+                ),
+                if (latency != null) SettingsSub(Text(latency!)),
               ],
             ],
           ),
         SettingsSection(
           title: 'MetaCubeXD',
           children: [
-            Checkbox(
-              checked: b.panelEnabled,
-              content: Text(l.panelEnable),
-              onChanged: b.panelOpening
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: b.panelOpening
                   ? null
-                  : (v) => run(() => b.enablePanel(v == true)),
-            ),
-            Hint(l.panelHint),
-            if (b.panelEnabled)
-              buttons([
-                Button(
-                  onPressed: b.panelOpening
+                  : () => run(() => b.enablePanel(!b.panelEnabled)),
+              child: SettingsRow(
+                label: l.panelEnable,
+                hint: l.panelHint,
+                controlWidth: 56,
+                keepInline: true,
+                child: SettingsSwitch(
+                  checked: b.panelEnabled,
+                  semanticLabel: l.panelEnable,
+                  onChanged: b.panelOpening
                       ? null
-                      : () => run(() => b.openPanel()),
-                  child: Text(l.panelOpen),
+                      : (v) => run(() => b.enablePanel(v == true)),
                 ),
-                if (b.panel != null)
-                  Button(onPressed: b.stopPanel, child: Text(l.panelStop)),
-              ]),
+              ),
+            ),
+            if (b.panelEnabled)
+              SettingsSub(
+                buttons([
+                  Button(
+                    onPressed: b.panelOpening
+                        ? null
+                        : () => run(() => b.openPanel()),
+                    child: Text(l.panelOpen),
+                  ),
+                  if (b.panel != null)
+                    Button(onPressed: b.stopPanel, child: Text(l.panelStop)),
+                ]),
+              ),
             if (b.panel?.pairingCode case final String code)
-              InfoLabel(label: l.panelCode, child: Text(code)),
+              SettingsSub(
+                SettingsRow(
+                  label: l.panelCode,
+                  controlWidth: 160,
+                  child: Text(code),
+                ),
+              ),
             if (b.panel?.active == true && b.panel?.pairingCode == null)
               Hint(l.panelPaired),
             if (b.panelFailed)
-              InfoBar(
-                title: Text(l.panelError),
-                severity: InfoBarSeverity.error,
+              SettingsSub(
+                InfoBar(
+                  title: Text(l.panelError),
+                  severity: InfoBarSeverity.error,
+                ),
               ),
           ],
         ),
@@ -438,9 +514,8 @@ class _FeedDialogState extends State<_FeedDialog> {
             ),
             InfoLabel(
               label: l.netVia,
-              child: ComboBox<String>(
+              child: SettingsCombo<String>(
                 value: via,
-                isExpanded: true,
                 items: [
                   if (widget.feed != null)
                     ComboBoxItem(value: 'current', child: Text(l.netCurrent)),

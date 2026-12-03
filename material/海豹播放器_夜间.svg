@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="海豹播放器夜间图标">
+ <defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#17234f"/><stop offset="1" stop-color="#283b7e"/></linearGradient>
+ <linearGradient id="seal" x1="0" y1="0" x2="0.9" y2="1"><stop stop-color="#f9faff"/><stop offset="1" stop-color="#e3eaff"/></linearGradient>
+ <linearGradient id="folder" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7798ff"/><stop offset="1" stop-color="#6555d8"/></linearGradient>
+ </defs>
+ <rect x="44" y="44" width="936" height="936" rx="208" fill="url(#bg)"/>
+ <path d="M288 193 A80 80 0 1 0 368 311 A72 72 0 0 1 288 193Z" fill="#dfe6ff"/>
+ <path d="M437 227 l9 22 22 9 -22 9 -9 22 -9 -22 -22 -9 22 -9Z" fill="#fff2bb"/>
+ <path d="M216 352 l7 17 17 7 -17 7 -7 17 -7 -17 -17 -7 17 -7Z" fill="#fff2bb"/>
+ <g fill="#e7ecff" font-family="sans-serif" font-weight="700"><text x="757" y="335" font-size="42" transform="rotate(-20 757 335)">z</text><text x="803" y="291" font-size="61" transform="rotate(-17 803 291)">z</text><text x="846" y="244" font-size="82" transform="rotate(-13 846 244)">z</text></g>
+ <!-- The seal's tail, body and head are independently editable vector paths. -->
+ <path d="M330 575 C275 514 219 525 199 559 C176 598 208 641 245 654 C208 706 227 759 269 781 C307 802 343 773 370 731 L440 621Z" fill="url(#seal)" stroke="#7187f3" stroke-width="18" stroke-linejoin="round"/>
+ <path d="M326 595 C359 441 452 350 567 340 C705 326 808 429 818 560 C825 664 767 757 651 790 C520 830 373 770 326 670 C311 646 315 621 326 595Z" fill="url(#seal)" stroke="#7187f3" stroke-width="17"/>
+ <g fill="#b9c9fa" opacity=".76"><ellipse cx="431" cy="448" rx="16" ry="10" transform="rotate(-35 431 448)"/><ellipse cx="480" cy="416" rx="23" ry="12" transform="rotate(-27 480 416)"/><ellipse cx="541" cy="390" rx="17" ry="10" transform="rotate(-18 541 390)"/></g>
+ <!-- sleeping eyes in dark mode, cheerful eyes in light mode -->
+ <g fill="none" stroke="#304b9d" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M531 535 Q562 575 598 528"/>
+ <path d="M676 513 Q705 548 735 505"/>
+ <path d="M638 552 Q655 562 672 546"/>
+ <path d="M656 547 Q654 586 630 590 Q612 590 607 576"/>
+ <path d="M656 547 Q676 580 697 565 Q706 558 705 545"/>
+ </g>
+ <path d="M639 530 Q653 517 669 528 Q669 541 655 546 Q642 542 639 530Z" fill="#304b9d"/>
+ <g fill="none" stroke="#4564bb" stroke-width="8" stroke-linecap="round"><path d="M511 580l-68 22"/><path d="M515 606l-59 35"/><path d="M748 554l63 -12"/><path d="M750 582l65 6"/><path d="M746 610l61 32"/></g>
+ <!-- A single media-library tile with play cutout; no raster assets. -->
+ <path d="M373 616 Q387 594 417 594 H493 Q515 594 531 613 L552 636 Q568 652 596 652 H729 Q762 652 777 680 Q787 698 777 728 L710 856 Q696 881 662 881 H330 Q293 881 279 849 Q271 833 281 806Z" fill="url(#folder)"/>
+ <path d="M486 706 Q486 688 503 697 L604 756 Q621 766 604 778 L504 841 Q486 851 486 829Z" fill="#fff"/>
+ <path d="M536 648 Q556 668 580 664" fill="none" stroke="#f8faff" stroke-width="3" opacity=".45"/>
+ <!-- small flippers over the library tile -->
+ <path d="M518 617 Q550 593 577 616 Q605 643 584 666 Q564 685 532 658Z" fill="url(#seal)"/>
+ <path d="M716 621 Q747 597 773 621 Q798 650 777 671 Q758 688 722 659Z" fill="url(#seal)"/>
+ </svg>

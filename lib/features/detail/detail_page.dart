@@ -15,6 +15,10 @@ import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
+import '../../core/widgets/content_placeholder.dart';
+import '../../core/widgets/skeleton.dart';
+import '../../core/widgets/film_backdrop.dart';
+import '../../core/router/window_chrome.dart';
 import '../../core/widgets/media_title.dart';
 import '../trakt/trakt.dart';
 import '../search/search_page.dart' show notifyFavoriteChanged;
@@ -79,31 +83,20 @@ class HeroHeader extends StatelessWidget {
     height: height,
     child: Stack(
       fit: StackFit.expand,
-      // The fade runs past the bottom edge; a fractional row at odd DPIs would otherwise
-      // leave a hairline of artwork between it and the page background.
-      clipBehavior: Clip.none,
       children: [
-        backdrop,
-        const Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: -SealSpace.xs,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0x59202020),
-                  Color(0xB3202020),
-                  SealColors.background,
-                ],
-                stops: [0, .55, 1],
-              ),
-            ),
-          ),
-        ),
+        Positioned.fill(bottom: -2, child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (rect) => const LinearGradient(
+            begin: Alignment.topCenter, end: Alignment.bottomCenter,
+            colors: [Color(0xFFFFFFFF), Color(0xDDFFFFFF), Color(0x00FFFFFF)],
+            stops: [0, .48, .97],
+          ).createShader(rect),
+          child: Stack(fit: StackFit.expand, children: [backdrop,
+            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+              colors: [Color(0xC00A0D12), Color(0x220A0D12)],
+            ))),
+          ]),
+        )),
         child,
       ],
     ),
@@ -148,21 +141,17 @@ class DetailPage extends ConsumerWidget {
               onRetry: () => ref.invalidate(itemProvider(itemId)),
             )
           else
-            const LoadingView(),
-          Positioned(
-            top: SealSpace.lg,
-            left: SealSpace.lg,
-            child: BackButton(onPressed: context.pop),
-          ),
+            const Padding(padding: EdgeInsets.only(top: 96), child: SkeletonLines()),
+          Align(alignment: Alignment.topCenter, child: MediaDetailBar(onBack: context.pop)),
         ],
       );
     }
-    return _Detail(
+    return ContentReveal(child: _Detail(
       key: ValueKey(itemId),
       item: item,
       loading: detail.isLoading,
       error: detail.error,
-    );
+    ));
   }
 }
 
@@ -290,17 +279,16 @@ class _DetailState extends ConsumerState<_Detail> {
     }
   }
 
-  Widget _statusButtons(BuildContext context) {
+  List<Widget> _statusButtons(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final data = widget.item.userData;
     final favorite = _favorite ?? data?.isFavorite ?? false;
     final played = _played ?? data?.played ?? false;
-    return Wrap(
-      spacing: SealSpace.sm,
-      children: [
+    return [
         Tooltip(
           message: favorite ? l10n.favoriteRemove : l10n.favoriteAdd,
-          child: IconButton(
+          child: WindowGlass(child: IconButton(
+            style: const ButtonStyle(backgroundColor: WidgetStatePropertyAll(Colors.transparent)),
             icon: Icon(
               favorite ? FluentIcons.heart_fill : FluentIcons.heart,
               size: 16,
@@ -309,11 +297,12 @@ class _DetailState extends ConsumerState<_Detail> {
             onPressed: _favorite == null && widget.error == null
                 ? () => _toggle(favorite: true)
                 : null,
-          ),
+          )),
         ),
         Tooltip(
           message: played ? l10n.markUnplayed : l10n.markPlayed,
-          child: IconButton(
+          child: WindowGlass(child: IconButton(
+            style: const ButtonStyle(backgroundColor: WidgetStatePropertyAll(Colors.transparent)),
             icon: Icon(
               FluentIcons.check_mark,
               size: 16,
@@ -322,15 +311,15 @@ class _DetailState extends ConsumerState<_Detail> {
             onPressed: _played == null && widget.error == null
                 ? () => _toggle(favorite: false)
                 : null,
-          ),
+          )),
         ),
-      ],
-    );
+    ];
   }
 
-  Widget _heading(
+  Widget _summary(
     BaseItem item, {
     required List<Widget> actions,
+    required MediaSourceInfo? source,
     required Widget selectors,
   }) {
     final l10n = AppLocalizations.of(context);
@@ -347,7 +336,7 @@ class _DetailState extends ConsumerState<_Detail> {
         item.taglines.isNotEmpty && item.taglines.first.trim().isNotEmpty
         ? item.taglines.first
         : null;
-    return Column(
+    final identity = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: SealSpace.sm,
       children: [
@@ -358,32 +347,30 @@ class _DetailState extends ConsumerState<_Detail> {
           ),
         MediaTitle(
           item: item,
-          meta: meta,
-          style: FluentTheme.of(context).typography.title,
+          meta: const [],
+          style: FluentTheme.of(context).typography.titleLarge,
           tagline: tagline,
         ),
-        if (item.genres.isNotEmpty)
-          Wrap(
-            spacing: SealSpace.xs,
-            runSpacing: SealSpace.xs,
-            children: [
-              for (final genre in item.genres)
-                Button(
-                  onPressed: () =>
-                      context.pushMedia(listPath(title: genre, genre: genre)),
-                  child: Text(genre),
-                ),
-            ],
-          ),
-        Wrap(
-          spacing: SealSpace.sm,
-          runSpacing: SealSpace.sm,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [...actions, _statusButtons(context)],
-        ),
-        selectors,
+        Row(spacing: SealSpace.sm, children: [
+          for (final button in _statusButtons(context)) Expanded(child: SizedBox(height: 38, child: button)),
+          if (actions.lastOrNull is DirectLinkButton) Expanded(child: SizedBox(height: 38, child: WindowGlass(child: actions.last))),
+        ]),
+        if (actions.skip(1).any((a) => a is! DirectLinkButton)) Wrap(spacing: SealSpace.sm, runSpacing: SealSpace.sm, children: actions.skip(1).where((a) => a is! DirectLinkButton).toList()),
+        if (actions.isNotEmpty)
+          SizedBox(width: double.infinity, height: 44, child: actions.first),
       ],
     );
+    final facts = source == null ? '' : sourceSummary(source);
+    final info = Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: SealSpace.sm, children: [
+      if (meta.isNotEmpty || item.genres.isNotEmpty) Wrap(spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        if (meta.isNotEmpty) Text(meta.join('  ·  '), style: const TextStyle(fontWeight: FontWeight.w600)),
+        for (final genre in item.genres) HyperlinkButton(onPressed: () => context.pushMedia(listPath(title: genre, genre: genre)), child: Text(genre)),
+      ]),
+      if (facts.isNotEmpty) Text(facts, style: const TextStyle(color: SealColors.textPrimary)),
+      if (item.type != 'Series') selectors,
+      if (item.overview?.trim().isNotEmpty ?? false) Padding(padding: const EdgeInsets.only(top: SealSpace.sm), child: SelectableText(item.overview!, style: const TextStyle(fontSize: 15, height: 1.55))),
+    ]);
+    return DetailSummary(item: item, identity: identity, information: info);
   }
 
   Widget _body({
@@ -460,20 +447,17 @@ class _DetailState extends ConsumerState<_Detail> {
               : directLinkFor(client, item.id, source),
         ),
     ];
-    return SingleChildScrollView(
+    final content = SingleChildScrollView(
       controller: _scroll,
       key: PageStorageKey('detail-${item.id}'),
       padding: const EdgeInsets.only(bottom: SealSpace.xxl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (seasonOpen) const SizedBox(height: 66),
           if (!seasonOpen)
-            DetailSummary(
-              item: item,
-              onBack: _back,
-              summary: _heading(item, actions: actions, selectors: selectors),
-            ),
-          if (widget.loading) const ProgressBar(),
+            _summary(item, actions: actions, selectors: selectors, source: source),
+          if (widget.loading && item.overview == null) const SkeletonLines(),
           if (widget.error != null)
             Padding(
               padding: const EdgeInsets.all(pageInset),
@@ -502,25 +486,6 @@ class _DetailState extends ConsumerState<_Detail> {
                 isLong: true,
               ),
             ),
-          if (!seasonOpen && (item.overview?.isNotEmpty ?? false))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                pageInset,
-                SealSpace.lg,
-                pageInset,
-                0,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: SelectableText(
-                    item.overview!,
-                    style: const TextStyle(height: 1.65),
-                  ),
-                ),
-              ),
-            ),
           if (series)
             SeriesDetail(
               key: ValueKey('seasons-${item.id}'),
@@ -547,6 +512,11 @@ class _DetailState extends ConsumerState<_Detail> {
         ],
       ),
     );
+    return Stack(children: [
+      Positioned.fill(child: FilmBackdrop(artwork: detailArtwork(item))),
+      SizedBox(width: double.infinity, child: content),
+      Positioned(top: 0, left: 0, right: 0, child: MediaDetailBar(onBack: _back)),
+    ]);
   }
 
   @override
@@ -588,8 +558,9 @@ class _DetailState extends ConsumerState<_Detail> {
           ),
         ),
       ),
-      selectors: preview?.hasError == true
-          ? InfoBar(
+      selectors: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: SealSpace.sm, children: [
+        PlaybackSelectors(item: hydrated),
+        if (preview?.hasError == true) InfoBar(
               severity: InfoBarSeverity.warning,
               title: Text(
                 detailText(
@@ -602,8 +573,8 @@ class _DetailState extends ConsumerState<_Detail> {
                 onPressed: () => ref.invalidate(_previewSources(item.id)),
                 child: Text(AppLocalizations.of(context).retry),
               ),
-            )
-          : PlaybackSelectors(item: hydrated),
+            ),
+      ]),
       technicalInfo: PlaybackTechCards(item: hydrated),
     );
   }

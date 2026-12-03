@@ -8,6 +8,7 @@ import 'package:sealplayer2/app.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/widgets/media.dart';
+import 'package:sealplayer2/features/home/home_page.dart';
 
 import 'support/fake_emby.dart';
 
@@ -55,6 +56,12 @@ Future<TestGesture> _hoverHero(WidgetTester tester) async {
   await gesture.moveTo(tester.getCenter(find.byKey(const Key('homeHero'))));
   await tester.pump();
   return gesture;
+}
+
+// Image requests are intentionally pending. Advance finite navigation and hover
+// transitions without waiting for the repeating image placeholder to settle.
+Future<void> _advance(WidgetTester t) async {
+  for (var i = 0; i < 6; i++) { await t.pump(const Duration(milliseconds: 100)); }
 }
 
 void main() {
@@ -122,7 +129,7 @@ void main() {
 
     Future<void> tap(String key) async {
       await tester.tap(find.byKey(Key(key)));
-      await tester.pumpAndSettle();
+      await _advance(tester);
     }
 
     expect(_backdropId(tester), 'm1');
@@ -136,18 +143,33 @@ void main() {
     expect(_backdropId(tester), 'm3');
   });
 
+  testWidgets('library and favorites use the last visible hero behind both toolbars', (t) async {
+    await pumpHome(t, [_movieN(1), _movieN(2)]);
+    await _hoverHero(t);
+    await t.tap(find.byKey(const Key('heroNext')));
+    await _advance(t);
+    for (final tab in ['Library', 'Favorites']) {
+      await t.tap(find.text(tab).last);
+      await _advance(t);
+      final back = find.byType(HomeBackdrop);
+      expect(t.getRect(back), const Rect.fromLTWH(0, 0, 1400, 900));
+      expect(t.widget<EmbyImage>(find.descendant(of: back, matching: find.byType(EmbyImage))).itemId, 'm2');
+      expect(find.text(tab), findsOneWidget, reason: 'only the dock has the tab name');
+    }
+  });
+
   testWidgets('floating arrows reserve no space in the hero content', (tester) async {
     final movie = {..._movieN(1), 'Overview': 'Overview text ' * 40};
     await pumpHome(tester, [movie]);
     tester.view.physicalSize = const Size(720, 900);
-    await tester.pumpAndSettle();
+    await _advance(tester);
     final overview = find.text(movie['Overview']! as String);
     final bounds = tester.getRect(overview);
     await tester.pumpWidget(const SizedBox());
     await cache.clear();
     await pumpHome(tester, [movie, _movieN(2)]);
     tester.view.physicalSize = const Size(720, 900);
-    await tester.pumpAndSettle();
+    await _advance(tester);
     expect(tester.getRect(overview), bounds);
     await _hoverHero(tester);
     expect(_arrowOpacity(tester, 'heroNext'), 1);
@@ -210,7 +232,7 @@ void main() {
     expect(_backdropId(tester), 'm1');
     await _hoverHero(tester);
     await tester.tap(find.byKey(const Key('heroNext')));
-    await tester.pumpAndSettle();
+    await _advance(tester);
     expect(_backdropId(tester), 'm2');
   });
 
@@ -218,7 +240,7 @@ void main() {
     await pumpHome(tester, [_movieN(1), _movieN(2)]);
     expect(_backdropId(tester), 'm1');
     await tester.pump(const Duration(seconds: 8));
-    await tester.pumpAndSettle();
+    await _advance(tester);
     expect(_backdropId(tester), 'm2');
   });
 }

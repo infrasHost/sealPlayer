@@ -117,6 +117,12 @@ Widget _app(Widget child, {EmbyClient? client, Locale locale = const Locale('zh'
       ),
     );
 
+// Cover requests in this fixture never resolve. Let provider updates, scrolling
+// and the season transition complete without waiting for the looping shimmer.
+Future<void> _advance(WidgetTester t) async {
+  for (var i = 0; i < 8; i++) { await t.pump(const Duration(milliseconds: 100)); }
+}
+
 Future<void> _pump(
   WidgetTester tester,
   Widget child, {
@@ -129,7 +135,7 @@ Future<void> _pump(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(_app(child, client: client, locale: locale));
   if (settle) {
-    await tester.pumpAndSettle();
+    await _advance(tester);
   } else {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
@@ -138,7 +144,7 @@ Future<void> _pump(
 
 Future<void> _openSeason(WidgetTester tester, String id) async {
   await tester.tap(find.byKey(ValueKey('season-$id')));
-  await tester.pumpAndSettle();
+  await _advance(tester);
 }
 
 BoxDecoration _cardDecoration(WidgetTester tester, String id) {
@@ -222,13 +228,13 @@ void main() {
     addTearDown(controller.dispose);
 
     await tester.tap(find.byKey(const ValueKey('rail-episode-e1')));
-    await tester.pumpAndSettle();
+    await _advance(tester);
     expect(controller.selection?.id, 'e1');
     expect(_isSelected(tester, 'e1'), isTrue);
     expect(find.text('item e1'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('episode-details-e1')));
-    await tester.pumpAndSettle();
+    await _advance(tester);
     expect(find.text('item e1'), findsOneWidget);
   });
 
@@ -273,7 +279,7 @@ void main() {
     expect(controller.selection?.id, 'e5');
     gate.complete();
     await tester.pump();
-    await tester.pumpAndSettle();
+    await _advance(tester);
 
     // Episode 5 vanished from the refresh, so both the header selection and the
     // highlighted card move to the first episode together.
@@ -294,7 +300,7 @@ void main() {
     expect(tester.widget<PopScope>(find.byWidgetPredicate((widget) => widget is PopScope)).canPop, isFalse);
 
     await tester.tap(find.text('返回季列表'));
-    await tester.pumpAndSettle();
+    await _advance(tester);
     expect(find.byKey(const ValueKey('season-sea1')), findsOneWidget);
     expect(find.text('季 (2)'), findsOneWidget);
     expect(tester.widget<PopScope>(find.byWidgetPredicate((widget) => widget is PopScope)).canPop, isTrue);
@@ -311,14 +317,14 @@ void main() {
 
     // System/route back closes the season first, not the page.
     await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await _advance(tester);
     expect(find.text('季 (2)'), findsOneWidget);
     expect(find.byKey(const ValueKey('series-overview')), findsOneWidget);
     expect(controller.back(), isFalse);
 
     await _openSeason(tester, 'sea1');
     expect(controller.back(), isTrue);
-    await tester.pumpAndSettle();
+    await _advance(tester);
     expect(find.text('季 (2)'), findsOneWidget);
   });
 
@@ -346,10 +352,10 @@ void main() {
     expect(scrollable.position.pixels, 0);
 
     await tester.tap(find.byKey(const ValueKey('jump-episode')));
-    await tester.pumpAndSettle();
+    await _advance(tester);
     await tester.enterText(find.byKey(const ValueKey('jump-episode-input')), '9');
     await tester.tap(find.byKey(const ValueKey('jump-episode-go')));
-    await tester.pumpAndSettle();
+    await _advance(tester);
 
     expect(scrollable.position.pixels, greaterThan(0));
     final highlighted = tester
@@ -372,10 +378,10 @@ void main() {
 
     await _openSeason(tester, 'sea1');
     await tester.tap(find.byKey(const ValueKey('jump-episode')));
-    await tester.pumpAndSettle();
+    await _advance(tester);
     await tester.enterText(find.byKey(const ValueKey('jump-episode-input')), '99');
     await tester.tap(find.byKey(const ValueKey('jump-episode-go')));
-    await tester.pumpAndSettle();
+    await _advance(tester);
     expect(find.text('找不到第 99 集。'), findsOneWidget);
   });
 

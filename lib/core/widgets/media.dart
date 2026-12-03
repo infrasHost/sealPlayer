@@ -16,6 +16,8 @@ import '../servers/account_scope.dart';
 import '../theme/tokens.dart';
 import 'image_cache.dart';
 import 'section_rail.dart';
+import 'skeleton.dart';
+import 'content_placeholder.dart';
 
 /// An image of an Emby item, cached on disk. Shows [icon] when the item has no such image.
 class EmbyImage extends ConsumerWidget {
@@ -77,10 +79,10 @@ class EmbyImage extends ConsumerWidget {
       fit: fit,
       alignment: alignment,
       memCacheWidth: width,
-      fadeInDuration: const Duration(milliseconds: 150),
+      fadeInDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
       fadeOutDuration: Duration.zero,
       placeholder: (context, url) =>
-          placeholder ?? const ColoredBox(color: SealColors.surfaceHigh),
+          placeholder ?? const SkeletonBox(width: double.infinity, height: double.infinity, borderRadius: 0),
       errorWidget: (context, url, error) {
         onError?.call();
         return fallbackWidget;
@@ -110,13 +112,15 @@ String episodeCode(BaseItem item) {
 
 /// A poster with its title. [wide] uses a 16:9 still, for rows of things to resume.
 class MediaCard extends StatelessWidget {
-  const MediaCard({super.key, required this.item, this.wide = false, this.onPressed});
+  const MediaCard({super.key, required this.item, this.wide = false, this.wall = false, this.onPressed});
 
   final BaseItem item;
   final bool wide;
+  final bool wall;
   final VoidCallback? onPressed;
 
   static const double textHeight = 46;
+  static const double wallTextHeight = 68;
 
   /// Height of a card that is [width] wide.
   static double heightFor(double width, {bool wide = false}) =>
@@ -180,7 +184,7 @@ class MediaCard extends StatelessWidget {
                       Positioned(
                         top: SealSpace.sm,
                         right: SealSpace.sm,
-                        child: _Badge(child: Text('${data!.unplayedItemCount}')),
+                        child: _Badge(child: Text('${data!.unplayedItemCount!.clamp(0, 999)}', maxLines: 1)),
                       ),
                     if (progress > 0 && progress < 1)
                       Align(
@@ -198,7 +202,7 @@ class MediaCard extends StatelessWidget {
               ),
             ),
             SizedBox(
-              height: textHeight,
+              height: wall ? wallTextHeight : textHeight,
               child: Padding(
                 padding: const EdgeInsets.only(top: SealSpace.sm, left: 2, right: 2),
                 child: Column(
@@ -206,9 +210,9 @@ class MediaCard extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      maxLines: 1,
+                      maxLines: wall ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                      style: TextStyle(fontSize: wall ? 15 : 13, fontWeight: FontWeight.w500),
                     ),
                     if (subtitle.isNotEmpty)
                       Text(
@@ -228,19 +232,24 @@ class MediaCard extends StatelessWidget {
   }
 }
 
+/// Circle marker for the played tick and unplayed count, on the shared glass.
 class _Badge extends StatelessWidget {
   const _Badge({required this.child});
   final Widget child;
 
+  static const double size = SealSpace.xl;
+
   @override
-  Widget build(BuildContext context) => Container(
-        constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
-        padding: const EdgeInsets.symmetric(horizontal: 5),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: SealColors.accent, borderRadius: BorderRadius.circular(10)),
-        child: DefaultTextStyle.merge(
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF0B1230)),
-          child: IconTheme.merge(data: const IconThemeData(color: Color(0xFF0B1230)), child: child),
+  Widget build(BuildContext context) => SizedBox.square(
+        dimension: size,
+        child: WindowGlass(
+          radius: size / 2,
+          child: Center(
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: SealColors.textPrimary),
+              child: IconTheme.merge(data: const IconThemeData(color: SealColors.textPrimary), child: child),
+            ),
+          ),
         ),
       );
 }
@@ -249,16 +258,23 @@ class _Badge extends StatelessWidget {
 const pageInset = SealSpace.xl;
 
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.text, {super.key, this.onSeeAll});
+  const SectionTitle(this.text, {super.key, this.onSeeAll, this.onOpen});
   final String text;
-  final VoidCallback? onSeeAll;
+  final VoidCallback? onSeeAll, onOpen;
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(pageInset, SealSpace.xxl, pageInset, SealSpace.md),
         child: Row(
           children: [
-            Expanded(child: Text(text, style: FluentTheme.of(context).typography.subtitle)),
+            Expanded(child: onOpen == null ? Text(text, style: FluentTheme.of(context).typography.subtitle) : Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: HoverButton(onPressed: onOpen, builder: (context, states) => FocusBorder(focused: states.isFocused, child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3), child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                  Flexible(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: FluentTheme.of(context).typography.subtitle)),
+                  Icon(FluentIcons.chevron_right, size: 14, color: states.isHovered ? SealColors.accent : SealColors.textSecondary),
+                ])))),
+            )),
             if (onSeeAll != null)
               HyperlinkButton(onPressed: onSeeAll, child: Text(AppLocalizations.of(context).seeAll)),
           ],
@@ -273,7 +289,7 @@ class MediaRow extends StatelessWidget {
     required this.title,
     required this.items,
     this.wide = false,
-    this.onSeeAll,
+    this.onOpen,
     this.pager = false,
     this.pagerAlways = false,
   });
@@ -281,7 +297,7 @@ class MediaRow extends StatelessWidget {
   final String title;
   final List<BaseItem> items;
   final bool wide;
-  final VoidCallback? onSeeAll;
+  final VoidCallback? onOpen;
 
   /// Overlay left/right page buttons instead of the bar underneath (the home page).
   final bool pager;
@@ -296,7 +312,7 @@ class MediaRow extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionTitle(title, onSeeAll: onSeeAll),
+        SectionTitle(title, onOpen: onOpen),
         SectionRail(
           // Room below the cards, so the arrows and card text never crowd the next row.
           height: MediaCard.heightFor(width, wide: wide) + SealSpace.lg,
@@ -313,14 +329,47 @@ class MediaRow extends StatelessWidget {
 }
 
 /// Columns and card height for a poster grid that is [width] wide.
-SliverGridDelegate posterGridDelegate(double width) {
-  final columns = ((width - pageInset * 2 + SealSpace.lg) / (148 + SealSpace.lg)).floor().clamp(2, 12);
+SliverGridDelegateWithFixedCrossAxisCount posterGridDelegate(double width, {bool wall = false}) {
+  final columns = ((width - pageInset * 2 + SealSpace.lg) / ((wall ? 184 : 148) + SealSpace.lg)).floor().clamp(2, 12);
   final cardWidth = (width - pageInset * 2 - SealSpace.lg * (columns - 1)) / columns;
   return SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: columns,
     crossAxisSpacing: SealSpace.lg,
     mainAxisSpacing: SealSpace.lg,
-    mainAxisExtent: MediaCard.heightFor(cardWidth),
+    mainAxisExtent: MediaCard.heightFor(cardWidth) + (wall ? MediaCard.wallTextHeight - MediaCard.textHeight : 0),
+  );
+}
+
+/// Library walls and live channels sit on the shell's full-window artwork.
+class BrowseDrilldown extends StatelessWidget {
+  const BrowseDrilldown({super.key, required this.title, required this.child});
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      MediaDetailBar(title: title, onBack: () => context.pop()),
+      Expanded(child: child),
+    ],
+  );
+}
+
+class MediaDetailBar extends StatelessWidget {
+  const MediaDetailBar({super.key, this.title, this.center, required this.onBack});
+  final Widget? center;
+  final String? title;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) => WindowChromeBar(
+    leading: BackButton(onPressed: onBack),
+    center: center,
+    title: title == null ? null : Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: FluentTheme.of(context).typography.subtitle),
+    trailing: WindowRoundButton(label: AppLocalizations.of(context).navSearch,
+        onPressed: () => context.push('/search'), child: const Icon(FluentIcons.search, size: 16)),
   );
 }
 
@@ -362,10 +411,11 @@ class BackButton extends StatelessWidget {
 }
 
 class LoadingView extends StatelessWidget {
-  const LoadingView({super.key});
+  const LoadingView({super.key, this.wide = false});
+  final bool wide;
 
   @override
-  Widget build(BuildContext context) => const Center(child: ProgressRing());
+  Widget build(BuildContext context) => SingleChildScrollView(physics: const NeverScrollableScrollPhysics(), child: SkeletonRail(width: wide ? 264 : 148, aspectRatio: wide ? 16/9 : 2/3));
 }
 
 class EmptyView extends StatelessWidget {
@@ -439,7 +489,8 @@ class ErrorView extends StatelessWidget {
 
 /// Renders an item list that may be showing cached data while it refreshes.
 class AsyncItems extends StatelessWidget {
-  const AsyncItems({super.key, required this.value, required this.onRetry, required this.builder});
+  const AsyncItems({super.key, required this.value, required this.onRetry, required this.builder, this.placeholder = const LoadingView()});
+  final Widget placeholder;
   final AsyncValue<List<BaseItem>> value;
   final VoidCallback onRetry;
   final Widget Function(List<BaseItem> items) builder;
@@ -447,8 +498,8 @@ class AsyncItems extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Cached data stays up when the refresh fails.
-    if (value.hasValue) return builder(value.requireValue);
+    if (value.hasValue) return ContentReveal(child: builder(value.requireValue));
     if (value.hasError) return ErrorView(error: value.error!, onRetry: onRetry);
-    return const LoadingView();
+    return placeholder;
   }
 }

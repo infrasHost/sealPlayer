@@ -9,6 +9,26 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get libraryAll => '全部';
+
+  @override
+  String get libraryGenres => '类型';
+
+  @override
+  String get libraryTags => '标签';
+
+  @override
+  String get libraryFolders => '文件夹';
+
+  @override
+  String get libraryFilters => '筛选';
+
+  @override
+  String libraryItemCount(int count) {
+    return '$count 项目';
+  }
+
+  @override
   String get serverListPrefs => '列表显示偏好';
 
   @override
@@ -365,16 +385,43 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emptyList => '这里还没有内容';
 
   @override
-  String get sortName => '按名称';
+  String get sortName => '标题';
 
   @override
-  String get sortDateAdded => '按加入时间';
+  String get sortDateAdded => '加入日期';
 
   @override
-  String get sortReleaseDate => '按上映时间';
+  String get sortReleaseDate => '首映日期';
 
   @override
-  String get sortRating => '按评分';
+  String get sortRating => '社区评分';
+
+  @override
+  String get sortUpdated => '更新日期';
+
+  @override
+  String get sortCritics => '影评人评分';
+
+  @override
+  String get sortYear => '出品年份';
+
+  @override
+  String get sortOfficial => '官方评级';
+
+  @override
+  String get sortPlayed => '播放日期';
+
+  @override
+  String get sortRuntime => '播放时长';
+
+  @override
+  String get sortRandom => '随机';
+
+  @override
+  String get sortMenu => '排序';
+
+  @override
+  String get sortReverseHint => '再次选择当前排序项可反转顺序。';
 
   @override
   String get sortAscending => '升序，点击改为降序';

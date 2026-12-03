@@ -1,6 +1,7 @@
 // The controls paint only their own surfaces; libmpv owns the video window.
 import 'dart:io';
 
+import '../../core/widgets/glass_menu.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 
 import '../../core/emby/models/base_item.dart';
@@ -102,7 +103,7 @@ class PlayerBottomBar extends StatelessWidget {
                 icon: icon,
                 caption: caption,
                 onMenu: onMenu,
-                menu: (_) => MenuFlyout(items: items()),
+                menu: (_) => GlassMenu(overVideo: true, items: items()),
               ),
             );
           }
@@ -328,7 +329,7 @@ class PlayerBottomBar extends StatelessWidget {
                         tooltip: l.playerMore,
                         icon: FluentIcons.more,
                         onMenu: onMenu,
-                        menu: (_) => MenuFlyout(items: more),
+                        menu: (_) => GlassMenu(overVideo: true, items: more),
                       ),
                     _MenuButton(
                       key: const ValueKey('playerSubtitles'),
@@ -384,7 +385,7 @@ class _SubtitleMenuState extends State<_SubtitleMenu> {
         ? const <MediaStream>[]
         : subtitleStreams(source);
     final selected = secondary ? session.secondaryIndex : session.subtitleIndex;
-    return MenuFlyout(
+    return GlassMenu(overVideo: true,
       constraints: const BoxConstraints(minWidth: 220, maxWidth: 340),
       items: [
         MenuFlyoutItemBuilder(

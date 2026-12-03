@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../core/widgets/glass_menu.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -269,7 +270,7 @@ class _SetupFormState extends State<_SetupForm> {
             ),
             InfoLabel(
               label: l.netBootstrap,
-              child: ComboBox<NetworkMode>(
+              child: GlassCombo<NetworkMode>(
                 value: via,
                 onChanged: fetching ? null : (v) => setState(() => via = v!),
                 items: [
@@ -303,7 +304,7 @@ class _SetupFormState extends State<_SetupForm> {
             if (groups.isNotEmpty)
               InfoLabel(
                 label: l.netGroup,
-                child: ComboBox<String>(
+                child: GlassCombo<String>(
                   value: group,
                   isExpanded: true,
                   items: [
@@ -329,7 +330,7 @@ class _SetupFormState extends State<_SetupForm> {
             if (nodes.isNotEmpty)
               InfoLabel(
                 label: l.netChoose,
-                child: ComboBox<String>(
+                child: GlassCombo<String>(
                   isExpanded: true,
                   value: selected,
                   onChanged: fetching

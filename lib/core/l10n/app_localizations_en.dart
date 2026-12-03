@@ -9,6 +9,26 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get libraryAll => 'All';
+
+  @override
+  String get libraryGenres => 'Genres';
+
+  @override
+  String get libraryTags => 'Tags';
+
+  @override
+  String get libraryFolders => 'Folders';
+
+  @override
+  String get libraryFilters => 'Filters';
+
+  @override
+  String libraryItemCount(int count) {
+    return '$count items';
+  }
+
+  @override
   String get serverListPrefs => 'List preferences';
 
   @override
@@ -404,16 +424,44 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emptyList => 'Nothing here yet';
 
   @override
-  String get sortName => 'By name';
+  String get sortName => 'Title';
 
   @override
-  String get sortDateAdded => 'By date added';
+  String get sortDateAdded => 'Date added';
 
   @override
-  String get sortReleaseDate => 'By release date';
+  String get sortReleaseDate => 'Premiere date';
 
   @override
-  String get sortRating => 'By rating';
+  String get sortRating => 'Community rating';
+
+  @override
+  String get sortUpdated => 'Date updated';
+
+  @override
+  String get sortCritics => 'Critic rating';
+
+  @override
+  String get sortYear => 'Production year';
+
+  @override
+  String get sortOfficial => 'Official rating';
+
+  @override
+  String get sortPlayed => 'Date played';
+
+  @override
+  String get sortRuntime => 'Runtime';
+
+  @override
+  String get sortRandom => 'Random';
+
+  @override
+  String get sortMenu => 'Sort';
+
+  @override
+  String get sortReverseHint =>
+      'Select the current sort again to reverse the order.';
 
   @override
   String get sortAscending => 'Ascending. Click for descending.';

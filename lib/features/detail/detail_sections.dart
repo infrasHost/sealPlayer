@@ -14,6 +14,7 @@ import '../../core/emby/models/media_source_info.dart';
 import '../../core/emby/ticks.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
+import '../../core/router/window_chrome.dart';
 import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/storage/app_storage.dart';
@@ -476,9 +477,9 @@ class PeopleSection extends StatelessWidget {
       children: [
         SectionTitle(detailText(context, '演职员', 'Cast & crew')),
         SizedBox(
-          height: 250,
+          height: 166,
           child: SectionRail(
-            height: 250,
+            height: 166,
             itemCount: people.length,
             itemBuilder: (context, index) {
               final person = people[index];
@@ -497,15 +498,12 @@ class PeopleSection extends StatelessWidget {
                     child: SizedBox(
                       width: 120,
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         spacing: SealSpace.xs,
                         children: [
-                          SizedBox(
-                            height: 180,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(
-                                SealRadius.md,
-                              ),
+                          SizedBox.square(
+                            dimension: 90,
+                            child: ClipOval(
                               child: EmbyImage(
                                 itemId: person.id,
                                 tag: person.primaryImageTag,
@@ -525,7 +523,7 @@ class PeopleSection extends StatelessWidget {
                           ),
                           if (role != null)
                             Text(
-                              role,
+                              role, textAlign: TextAlign.center,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -577,21 +575,10 @@ class StudiosSection extends StatelessWidget {
             runSpacing: SealSpace.sm,
             children: [
               for (final name in names)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: SealSpace.md,
-                    vertical: SealSpace.xs,
-                  ),
-                  decoration: BoxDecoration(
-                    color: SealColors.surfaceHigh,
-                    border: Border.all(color: SealColors.divider),
-                    borderRadius: BorderRadius.circular(SealRadius.sm),
-                  ),
-                  child: Text(
-                    name,
-                    style: const TextStyle(color: SealColors.textSecondary),
-                  ),
-                ),
+                WindowGlass(child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: SealSpace.lg, vertical: SealSpace.sm),
+                  child: Text(name),
+                )),
             ],
           ),
         ),
@@ -681,7 +668,7 @@ class ExternalLinksSection extends StatelessWidget {
             runSpacing: SealSpace.sm,
             children: [
               for (final link in safe)
-                HyperlinkButton(
+                Button(
                   onPressed: () => _open(context, link.url.trim()),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,

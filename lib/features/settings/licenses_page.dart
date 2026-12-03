@@ -1,5 +1,6 @@
 // The license list: Seal Player's own terms, the bundled third-party texts, and the licenses
 // Flutter registers for itself and the packages.
+import '../../core/widgets/content_placeholder.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -53,7 +54,7 @@ class _LicensesPageState extends State<LicensesPage> {
               future: _registry,
               builder: (context, snapshot) {
                 final entries = snapshot.data;
-                if (entries == null) return const ProgressRing();
+                if (entries == null) return const SkeletonLines();
                 return Expander(
                   header: Text(l10n.settingsLicensesFlutter(entries.length)),
                   content: Column(

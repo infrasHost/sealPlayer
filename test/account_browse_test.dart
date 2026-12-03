@@ -153,7 +153,7 @@ void main() {
       await t.tap(find.text('b result'));
       await t.pumpAndSettle();
       expect(find.text('source b'), findsOneWidget);
-      expect(find.text('Shared · b'), findsOneWidget);
+      expect(find.text('Shared · b'), findsNothing);
       await t.tap(find.byIcon(FluentIcons.heart).last);
       await t.pumpAndSettle();
       expect(
@@ -210,7 +210,7 @@ void main() {
       expect(adapters['a']!.requests.length, previous);
       await t.tap(find.text('Movies').last);
       await t.pumpAndSettle();
-      expect(find.text('Shared · b'), findsOneWidget);
+      expect(find.text('Shared · b'), findsNothing);
       expect(
         adapters['b']!.requests.any(
           (r) => r.queryParameters['ParentId'] == 'lib',

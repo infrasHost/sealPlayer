@@ -75,7 +75,7 @@ AppWindow::AppWindow(HWND window, flutter::BinaryMessenger* messenger)
       if (chrome_token_ != *token) ClearPlayerPin();
       chrome_token_ = *token;
       caption_right_ = caption_left_;
-      has_chrome_drag_ = false;
+      chrome_drag_.clear();
       SetHover(-1);
       if (!chrome_enabled_) {
         chrome_enabled_ = true;
@@ -105,7 +105,7 @@ AppWindow::AppWindow(HWND window, flutter::BinaryMessenger* messenger)
       if (token && *token == chrome_token_ && chrome_enabled_) {
         ClearPlayerPin();
         chrome_enabled_ = false;
-        has_chrome_drag_ = false;
+        chrome_drag_.clear();
         SetHover(-1);
         SetPressed(false);
         ApplyChrome();
@@ -127,14 +127,14 @@ AppWindow::AppWindow(HWND window, flutter::BinaryMessenger* messenger)
           } else {
             caption_right_ = caption_left_;
           }
-        } else if (arguments->size() == 1) {
-          has_chrome_drag_ = false;
-        } else if (arguments->size() == 5) {
-          chrome_drag_left_ = NumberAt(*arguments, 1);
-          chrome_drag_top_ = NumberAt(*arguments, 2);
-          chrome_drag_right_ = NumberAt(*arguments, 3);
-          chrome_drag_bottom_ = NumberAt(*arguments, 4);
-          has_chrome_drag_ = true;
+        } else {
+          chrome_drag_.clear();
+          if ((arguments->size() - 1) % 4 == 0) {
+            for (size_t i = 1; i < arguments->size(); i += 4) {
+              chrome_drag_.push_back({NumberAt(*arguments, i), NumberAt(*arguments, i+1),
+                                      NumberAt(*arguments, i+2), NumberAt(*arguments, i+3)});
+            }
+          }
         }
       }
     } else if (method == "hide") {
@@ -258,7 +258,7 @@ std::optional<LRESULT> AppWindow::HandleMessage(UINT message, WPARAM wparam,
     if (message == WM_SIZE || message == WM_DPICHANGED) {
       // The rect is stale; no drag until Flutter reports the new layout, so a
       // stale rect cannot swallow a click on a control that moved.
-      has_chrome_drag_ = false;
+      chrome_drag_.clear();
       caption_right_ = caption_left_;
       events_->InvokeMethod("chromeLayout", nullptr);
       if (message == WM_SIZE) SendMaximized();
@@ -344,10 +344,17 @@ LRESULT AppWindow::HitTest(POINT screen) const {
     case 1: return HTMAXBUTTON;
     case 0: return HTMINBUTTON;
   }
-  if (has_chrome_drag_) {
-    RECT drag{Dips(chrome_drag_left_), Dips(chrome_drag_top_),
-              Dips(chrome_drag_right_), Dips(chrome_drag_bottom_)};
-    if (::PtInRect(&drag, point)) return HTCAPTION;
+  if (!chrome_drag_.empty()) {
+    const auto contains = [&](const std::array<double, 4>& r) {
+      RECT rect{Dips(r[0]), Dips(r[1]), Dips(r[2]), Dips(r[3])};
+      return ::PtInRect(&rect, point) != FALSE;
+    };
+    if (contains(chrome_drag_.front())) {
+      for (size_t i = 1; i < chrome_drag_.size(); ++i) {
+        if (contains(chrome_drag_[i])) return HTCLIENT;
+      }
+      return HTCAPTION;
+    }
   }
   return HTCLIENT;
 }

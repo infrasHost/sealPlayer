@@ -34,6 +34,13 @@ BaseItem _item() => BaseItem(id: 'i', name: 'Movie', type: 'Movie', mediaSources
 
 void main() {
   group('PlaybackSelection', () {
+    test('technical track fields survive an item round trip, including fractional frame rates', () {
+      final stream = MediaStream.fromJson({'Type':'Video', 'Index':0, 'DisplayLanguage':'French', 'BitRate':'12900000', 'AspectRatio':'224:135', 'RealFrameRate':'23.976025', 'AverageFrameRate':0});
+      final restored = MediaStream.fromJson(stream.toJson());
+      expect(restored.displayLanguage, 'French'); expect(restored.bitRate, 12900000);
+      expect(restored.aspectRatio, '224:135'); expect(restored.averageFrameRate, isNull);
+      expect(restored.realFrameRate, 23.976025);
+    });
     test('travels through the play route without a URL or token', () {
       const selection = PlaybackSelection(sourceId: 'v2', audioIndex: 4, subtitleIndex: -1, secondaryIndex: 7);
       final query = Uri.parse(Uri(path: '/play/x', queryParameters: selection.toQuery()).toString()).queryParameters;
@@ -113,12 +120,20 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(find.text('Current selection'), findsNWidgets(3), reason: 'the version, its default audio and default subtitle');
-      expect(find.text('Second subtitle'), findsNWidgets(2), reason: 'both versions still list their second lines');
+      expect(find.text('Current selection'), findsNWidgets(4), reason: 'only the active version and its video, audio and subtitle');
+      Rect rect(String id) => tester.getRect(find.byKey(ValueKey(id)));
+      final video = rect('track-B-Video-0'), audio = rect('track-B-Audio-1');
+      final sub = rect('track-B-Subtitle-2'), other = rect('track-B-Subtitle-3');
+      expect([audio.size, sub.size, other.size], everyElement(video.size));
+      expect(audio.top, greaterThan(video.bottom)); expect(sub.top, greaterThan(audio.bottom));
+      expect(other.top, sub.top); expect(other.left, greaterThan(sub.right));
+      expect(find.textContaining('Codec: hevc'), findsNWidgets(2));
+      expect(find.descendant(of:find.byKey(const ValueKey('track-A-Video-0')), matching:find.text('Current selection')), findsNothing);
+      expect(find.textContaining('Second subtitle:'), findsOneWidget, reason: 'secondary selection is shown once, without duplicating tracks');
 
       notifier.chooseSubtitle(-1);
       await tester.pumpAndSettle();
-      expect(find.text('Current selection'), findsNWidgets(2), reason: 'the off card is selected but never marked');
+      expect(find.text('Current selection'), findsNWidgets(3), reason: 'no subtitle card stays marked when switched off');
     });
 
     testWidgets('selectors offer the primary subtitle line but no second line', (tester) async {
@@ -134,6 +149,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byIcon(FluentIcons.closed_caption), findsOneWidget);
       expect(find.byIcon(FluentIcons.subscript), findsNothing);
+      final version = find.byIcon(FluentIcons.switch_widget), audio = find.byIcon(FluentIcons.music_note);
+      for (final width in [1200.0, 550.0]) {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 700); await tester.pumpAndSettle();
+        final v = tester.getCenter(version), a = tester.getCenter(audio);
+        if(width > 1000) {expect(a.dy, closeTo(v.dy, 1)); expect(a.dx, greaterThan(v.dx));}
+        else {expect(a.dx, closeTo(v.dx, 1)); expect(a.dy, greaterThan(v.dy));}
+      }
+      addTearDown(tester.view.reset);
+    });
+
+    testWidgets('version and audio remain visible but disabled without alternatives', (tester) async {
+      Future<void> show(List<MediaSourceInfo> sources) async {
+        await tester.pumpWidget(ProviderScope(overrides: [stateBoxProvider.overrideWithValue(box)],
+          child: FluentApp(locale: const Locale('en'), localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales, home: ScaffoldPage(content: PlaybackSelectors(
+              item: BaseItem(id: 'i', name: 'Movie', type: 'Movie', mediaSources: sources))))));
+        await tester.pumpAndSettle();
+      }
+      Button button(IconData icon) => tester.widget<Button>(find.ancestor(of: find.byIcon(icon), matching: find.byType(Button)));
+      await show([]);
+      expect(find.text('—'), findsNWidgets(2));
+      await show([_source('A')]);
+      expect(find.text('A'), findsOneWidget);
+      expect(button(FluentIcons.switch_widget).onPressed, isNull);
+      expect(button(FluentIcons.music_note).onPressed, isNull);
+      expect(button(FluentIcons.closed_caption).onPressed, isNotNull);
+      await show(_item().mediaSources);
+      expect(button(FluentIcons.switch_widget).onPressed, isNotNull);
     });
 
     testWidgets('a series shows no selectors', (tester) async {

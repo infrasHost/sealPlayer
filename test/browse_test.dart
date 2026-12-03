@@ -178,6 +178,39 @@ void main() {
       expect(find.byType(PasswordBox), findsOneWidget);
     });
 
+    testWidgets('native drag band follows the toolbar and excludes each actual control', (t) async {
+      const channel = MethodChannel('sealplayer/window');
+      final messenger = t.binding.defaultBinaryMessenger;
+      var rects = <Rect>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'chromeDrag') {
+          final args = call.arguments as List;
+          rects = [for (var i = 1; i < args.length; i += 4)
+            Rect.fromLTRB(args[i], args[i+1], args[i+2], args[i+3])];
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await pumpApp(t);
+      for (final width in [1400.0, 900.0, 600.0, 380.0]) {
+        t.view.physicalSize = Size(width, 800);
+        await t.pumpAndSettle();
+        final band = rects.first;
+        final controls = rects.skip(1);
+        final buttonRow = t.getRect(find.byKey(const Key('serverPicker')));
+        expect(band.bottom, buttonRow.bottom);
+        expect(band.left, 0); expect(band.right, width);
+        for (final widget in [find.byKey(const Key('serverPicker')), find.byKey(const Key('browseSearch')),
+          find.byKey(const Key('refreshRotation')), find.byIcon(FluentIcons.settings), find.byType(WindowChromeButtons)]) {
+          if (widget.evaluate().isEmpty) continue;
+          expect(controls.any((rect) => rect.contains(t.getCenter(widget.first))), isTrue);
+        }
+        final gap = Offset(buttonRow.right+2, buttonRow.center.dy);
+        expect(band.contains(gap), isTrue);
+        expect(controls.any((rect) => rect.contains(gap)), isFalse);
+      }
+    });
+
     testWidgets('native maximize removes the frame and restore brings it back', (t) async {
       await pumpApp(t);
       const events = MethodChannel('sealplayer/window_chrome');
@@ -224,6 +257,17 @@ void main() {
       expect(find.byKey(const Key('serverPicker')), findsOneWidget);
     });
 
+    testWidgets('latest shelf heading and chevron open that library', (t) async {
+      await pumpApp(t);
+      final title = find.text('最新 · Films');
+      await t.ensureVisible(title);
+      final link = find.ancestor(of: title, matching: find.byType(HoverButton)).first;
+      expect(find.descendant(of: link, matching: find.byIcon(FluentIcons.chevron_right)), findsOneWidget);
+      await t.tap(title); await t.pumpAndSettle();
+      expect(find.byKey(const Key('librarySort')), findsOneWidget);
+      expect(find.text('Films'), findsOneWidget);
+    });
+
     testWidgets('home, library wall and detail show the server content', (tester) async {
       await pumpApp(tester);
       expect(find.text('最新 · Films'), findsOneWidget);
@@ -233,7 +277,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Films'));
       await tester.pumpAndSettle();
-      expect(find.text('按名称'), findsOneWidget);
+      expect(find.text('加入日期'), findsOneWidget);
 
       await tester.tap(find.text('Big Buck Bunny'));
       await tester.pumpAndSettle();
@@ -253,7 +297,7 @@ void main() {
       tester.view.physicalSize = const Size(540, 800);
       await tester.pumpAndSettle();
       expect(find.text('Five tags'), findsOneWidget);
-      expect(find.widgetWithText(Button, 'Genre 5'), findsOneWidget);
+      expect(find.widgetWithText(HyperlinkButton, 'Genre 5'), findsOneWidget);
       expect(find.textContaining('1:12:15'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

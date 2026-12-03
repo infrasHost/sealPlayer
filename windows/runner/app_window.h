@@ -15,6 +15,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <array>
+#include <vector>
 
 // The close button, the tray icon, bringing the window back, and the browse
 // page title bar.
@@ -30,7 +32,7 @@
 //       top strip as non-client. Newest token owns the chrome.
 //   chromeDisable(token) -> null. Restores the system caption unless a newer
 //       token has taken over.
-//   chromeDrag([token, left, top, right, bottom]) -> null. Drag region in
+//   chromeDrag([token, band LTRB, ...control LTRBs]) -> null. Drag region in
 //       logical pixels; [token] alone clears it. The rest stays client area.
 // Calls to Dart: "close" (close button), "quit" (tray menu), and on the event
 // channel "sealplayer/window_chrome": "chromeHover" (0 minimize, 1 maximize,
@@ -84,11 +86,8 @@ class AppWindow {
 
   bool chrome_enabled_ = false;
   int chrome_token_ = 0;
-  bool has_chrome_drag_ = false;
-  double chrome_drag_left_ = 0;
-  double chrome_drag_top_ = 0;
-  double chrome_drag_right_ = 0;
-  double chrome_drag_bottom_ = 0;
+  // First rectangle is the caption band; the rest are its interactive controls.
+  std::vector<std::array<double, 4>> chrome_drag_;
   double caption_left_ = 0, caption_top_ = 0, caption_right_ = 0, caption_bottom_ = 0;
   int chrome_down_ = -1;
   int chrome_hover_ = -1;

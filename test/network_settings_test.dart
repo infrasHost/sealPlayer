@@ -11,11 +11,12 @@ import 'package:sealplayer2/core/net/network_boot.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/theme/theme.dart';
 import 'package:sealplayer2/features/settings/network_settings.dart';
+import 'package:sealplayer2/features/settings/settings_widgets.dart';
 
 void main() {
   for (final lang in ['zh', 'en']) {
     testWidgets(
-      'network settings: $lang filter, masked edit and narrow layout',
+      'network settings: $lang filter, masked edit, attached hint, right switch and narrow layout',
       (t) async {
         t.view.devicePixelRatio = 1;
         t.view.physicalSize = Size(lang == 'zh' ? 760 : 420, 700);
@@ -89,6 +90,65 @@ void main() {
         );
         expect(find.text(url), findsNothing);
         expect(t.takeException(), isNull);
+
+        // The group title owns a line, and the refresh hint stays on its field's line.
+        final interval = find.text(
+          lang == 'zh' ? '自动更新间隔' : 'Refresh interval',
+        );
+        final autoHint = find.text(
+          lang == 'zh'
+              ? '自动更新经当前节点依次刷新启用的订阅，不会自行改走救援线路。'
+              : 'Enabled subscriptions refresh in turn through the active node. '
+                    'Updates never switch to a rescue route on their own.',
+        );
+        expect(interval, findsOneWidget);
+        expect(autoHint, findsOneWidget);
+        final labelRect = t.getRect(interval);
+        final hintRect = t.getRect(autoHint);
+        expect(
+          hintRect.left,
+          closeTo(labelRect.left, 0.5),
+          reason: 'the hint aligns with its setting label',
+        );
+        expect(
+          hintRect.top - labelRect.bottom,
+          lessThanOrEqualTo(24),
+          reason: 'the hint follows its setting line',
+        );
+        final sourceTitle = find
+            .text(lang == 'zh' ? '订阅管理' : 'Subscriptions')
+            .first;
+        final titleRect = t.getRect(sourceTitle);
+        expect(
+          titleRect.left,
+          closeTo(labelRect.left, 0.5),
+          reason: 'the group title shares the rows indent',
+        );
+        expect(
+          titleRect.bottom,
+          lessThan(labelRect.top),
+          reason: 'the group title keeps its own line',
+        );
+        expect(t.widget<Text>(autoHint).style?.fontSize, 14);
+        expect(t.widget<Text>(sourceTitle).style?.fontSize, 16);
+        expect(
+          t
+              .getRect(
+                find.ancestor(of: interval, matching: find.byType(SettingsRow)),
+              )
+              .height,
+          greaterThanOrEqualTo(60),
+          reason: 'a setting row keeps a roomy hit target',
+        );
+        expect(find.byType(SettingsSwitch), findsNWidgets(4));
+        final width = t.view.physicalSize.width / t.view.devicePixelRatio;
+        for (var i = 0; i < 4; i++) {
+          expect(
+            t.getRect(find.byType(SettingsSwitch).at(i)).right,
+            closeTo(width - 44, 2),
+            reason: 'switches stay in the right column at every width',
+          );
+        }
         if (Platform.environment['SEAL_RENDER_NETWORK'] == '1') {
           final boundary =
               key.currentContext!.findRenderObject() as RenderRepaintBoundary;

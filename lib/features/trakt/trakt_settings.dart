@@ -18,7 +18,9 @@ class TraktSettings extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final trakt = ref.watch(traktProvider);
-    final canSignIn = ref.watch(secretTraktClientId.provider).isNotEmpty || traktClientId.isNotEmpty;
+    final canSignIn =
+        ref.watch(secretTraktClientId.provider).isNotEmpty ||
+        traktClientId.isNotEmpty;
     return SettingsColumn(
       children: [
         SettingsSection(
@@ -30,8 +32,16 @@ class TraktSettings extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 spacing: SealSpace.md,
                 children: [
-                  const Icon(FluentIcons.completed, size: 16, color: SealColors.success),
-                  Text(trakt.username.isEmpty ? l10n.traktSignedIn : l10n.traktSignedInAs(trakt.username)),
+                  const Icon(
+                    FluentIcons.completed,
+                    size: 16,
+                    color: SealColors.success,
+                  ),
+                  Text(
+                    trakt.username.isEmpty
+                        ? l10n.traktSignedIn
+                        : l10n.traktSignedInAs(trakt.username),
+                  ),
                   Button(
                     onPressed: () => ref.read(traktProvider.notifier).signOut(),
                     child: Text(l10n.traktSignOut),
@@ -44,13 +54,19 @@ class TraktSettings extends ConsumerWidget {
                 children: [
                   FilledButton(
                     onPressed: canSignIn
-                        ? () => showDialog<void>(context: context, builder: (context) => const _BrowserSignInDialog())
+                        ? () => showDialog<void>(
+                            context: context,
+                            builder: (context) => const _BrowserSignInDialog(),
+                          )
                         : null,
                     child: Text(l10n.traktBrowserSignIn),
                   ),
                   Button(
                     onPressed: canSignIn
-                        ? () => showDialog<void>(context: context, builder: (context) => const _SignInDialog())
+                        ? () => showDialog<void>(
+                            context: context,
+                            builder: (context) => const _SignInDialog(),
+                          )
                         : null,
                     child: Text(l10n.traktDeviceSignIn),
                   ),
@@ -59,17 +75,20 @@ class TraktSettings extends ConsumerWidget {
               if (!canSignIn) Hint(l10n.traktNeedsClientId),
             ],
             if (trakt.pending > 0)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: SealSpace.md,
-                children: [
-                  Text(l10n.traktPending(trakt.pending)),
-                  if (trakt.signedIn)
-                    Button(
-                      onPressed: () => ref.read(traktProvider.notifier).flush(),
-                      child: Text(l10n.traktSyncNow),
-                    ),
-                ],
+              SettingsSub(
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: SealSpace.md,
+                  children: [
+                    Text(l10n.traktPending(trakt.pending)),
+                    if (trakt.signedIn)
+                      Button(
+                        onPressed: () =>
+                            ref.read(traktProvider.notifier).flush(),
+                        child: Text(l10n.traktSyncNow),
+                      ),
+                  ],
+                ),
               ),
           ],
         ),
@@ -83,7 +102,8 @@ class _BrowserSignInDialog extends ConsumerStatefulWidget {
   const _BrowserSignInDialog();
 
   @override
-  ConsumerState<_BrowserSignInDialog> createState() => _BrowserSignInDialogState();
+  ConsumerState<_BrowserSignInDialog> createState() =>
+      _BrowserSignInDialogState();
 }
 
 class _BrowserSignInDialogState extends ConsumerState<_BrowserSignInDialog> {
@@ -115,14 +135,18 @@ class _BrowserSignInDialogState extends ConsumerState<_BrowserSignInDialog> {
       if (!mounted || result == TraktSignIn.cancelled) return;
       if (result == TraktSignIn.done) return Navigator.pop(context);
       final l10n = AppLocalizations.of(context);
-      setState(() => _problem = switch (result) {
-            TraktSignIn.denied => l10n.traktDenied,
-            TraktSignIn.expired => l10n.traktBrowserTimeout,
-            _ => l10n.traktSignInUnavailable,
-          });
+      setState(
+        () => _problem = switch (result) {
+          TraktSignIn.denied => l10n.traktDenied,
+          TraktSignIn.expired => l10n.traktBrowserTimeout,
+          _ => l10n.traktSignInUnavailable,
+        },
+      );
     } on Object catch (error, stack) {
       AppLog.error('trakt: browser sign-in failed', error, stack);
-      if (mounted) setState(() => _problem = AppLocalizations.of(context).traktFailed);
+      if (mounted) {
+        setState(() => _problem = AppLocalizations.of(context).traktFailed);
+      }
     }
   }
 
@@ -136,8 +160,12 @@ class _BrowserSignInDialogState extends ConsumerState<_BrowserSignInDialog> {
           ? InfoBar(title: Text(problem), severity: InfoBarSeverity.error)
           : _Waiting(l10n.traktBrowserSteps),
       actions: [
-        if (problem != null) FilledButton(onPressed: _retry, child: Text(l10n.retry)),
-        Button(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+        if (problem != null)
+          FilledButton(onPressed: _retry, child: Text(l10n.retry)),
+        Button(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancel),
+        ),
       ],
     );
   }
@@ -177,14 +205,23 @@ class _SignInDialogState extends ConsumerState<_SignInDialog> {
       final code = await notifier.requestCode();
       if (!mounted) return;
       setState(() => _code = code);
-      final result = await notifier.waitForApproval(code, cancelled: () => !mounted);
+      final result = await notifier.waitForApproval(
+        code,
+        cancelled: () => !mounted,
+      );
       if (!mounted) return;
       if (result == TraktSignIn.done) return Navigator.pop(context);
       final l10n = AppLocalizations.of(context);
-      setState(() => _problem = result == TraktSignIn.denied ? l10n.traktDenied : l10n.traktExpired);
+      setState(
+        () => _problem = result == TraktSignIn.denied
+            ? l10n.traktDenied
+            : l10n.traktExpired,
+      );
     } on Object catch (error, stack) {
       AppLog.error('trakt: sign-in failed', error, stack);
-      if (mounted) setState(() => _problem = AppLocalizations.of(context).traktFailed);
+      if (mounted) {
+        setState(() => _problem = AppLocalizations.of(context).traktFailed);
+      }
     }
   }
 
@@ -205,10 +242,18 @@ class _SignInDialogState extends ConsumerState<_SignInDialog> {
             _Waiting(l10n.traktRequesting)
           else ...[
             Text(l10n.traktSteps),
-            SelectableText(code.url, style: const TextStyle(color: SealColors.accentBright)),
+            SelectableText(
+              code.url,
+              style: const TextStyle(color: SealColors.accentBright),
+            ),
             SelectableText(
               code.userCode,
-              style: const TextStyle(fontFamily: 'Consolas', fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: 3),
+              style: const TextStyle(
+                fontFamily: 'Consolas',
+                fontSize: 28,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 3,
+              ),
             ),
             Row(
               spacing: SealSpace.sm,
@@ -216,12 +261,16 @@ class _SignInDialogState extends ConsumerState<_SignInDialog> {
                 FilledButton(
                   // The address comes from the network: only a web page may be opened.
                   onPressed: Uri.tryParse(code.url)?.scheme == 'https'
-                      ? () => Process.run('rundll32', ['url.dll,FileProtocolHandler', code.url])
+                      ? () => Process.run('rundll32', [
+                          'url.dll,FileProtocolHandler',
+                          code.url,
+                        ])
                       : null,
                   child: Text(l10n.traktOpenPage),
                 ),
                 Button(
-                  onPressed: () => Clipboard.setData(ClipboardData(text: code.userCode)),
+                  onPressed: () =>
+                      Clipboard.setData(ClipboardData(text: code.userCode)),
                   child: Text(l10n.traktCopyCode),
                 ),
               ],
@@ -231,8 +280,12 @@ class _SignInDialogState extends ConsumerState<_SignInDialog> {
         ],
       ),
       actions: [
-        if (problem != null) FilledButton(onPressed: _retry, child: Text(l10n.retry)),
-        Button(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+        if (problem != null)
+          FilledButton(onPressed: _retry, child: Text(l10n.retry)),
+        Button(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancel),
+        ),
       ],
     );
   }
@@ -244,10 +297,19 @@ class _Waiting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-        spacing: SealSpace.md,
-        children: [
-          const SizedBox(width: 16, height: 16, child: ProgressRing(strokeWidth: 2)),
-          Expanded(child: Text(text, style: const TextStyle(color: SealColors.textSecondary))),
-        ],
-      );
+    spacing: SealSpace.md,
+    children: [
+      const SizedBox(
+        width: 16,
+        height: 16,
+        child: ProgressRing(strokeWidth: 2),
+      ),
+      Expanded(
+        child: Text(
+          text,
+          style: const TextStyle(color: SealColors.textSecondary),
+        ),
+      ),
+    ],
+  );
 }

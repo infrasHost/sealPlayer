@@ -1,5 +1,18 @@
 {
   "@@locale": "zh",
+  "libraryAll": "全部",
+  "libraryGenres": "类型",
+  "libraryTags": "标签",
+  "libraryFolders": "文件夹",
+  "libraryFilters": "筛选",
+  "libraryItemCount": "{count} 项目",
+  "@libraryItemCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "serverListPrefs": "列表显示偏好",
   "serverMore": "更多操作",
   "serverEdit": "编辑服务器",
@@ -126,10 +139,19 @@
     }
   },
   "emptyList": "这里还没有内容",
-  "sortName": "按名称",
-  "sortDateAdded": "按加入时间",
-  "sortReleaseDate": "按上映时间",
-  "sortRating": "按评分",
+  "sortName": "标题",
+  "sortDateAdded": "加入日期",
+  "sortReleaseDate": "首映日期",
+  "sortRating": "社区评分",
+  "sortUpdated": "更新日期",
+  "sortCritics": "影评人评分",
+  "sortYear": "出品年份",
+  "sortOfficial": "官方评级",
+  "sortPlayed": "播放日期",
+  "sortRuntime": "播放时长",
+  "sortRandom": "随机",
+  "sortMenu": "排序",
+  "sortReverseHint": "再次选择当前排序项可反转顺序。",
   "sortAscending": "升序，点击改为降序",
   "sortDescending": "降序，点击改为升序",
   "filterAllPlayStates": "全部",

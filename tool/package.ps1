@@ -48,15 +48,15 @@ try {
     if (!$iscc) { throw 'Install Inno Setup 6 before packaging' }
     & $iscc /Qp "/DSourceDir=$payload" "/DOutputDir=$out" "$root\installer\installer.iss"
     if ($LASTEXITCODE) { throw 'Installer compile failed' }
-    $name = 'SealPlayer-2.3.0-windows-x64'
+    $name = 'SealPlayer-2.3.1-windows-x64'
     if (!(Test-Path "$out\$name-setup.exe")) { throw 'Installer output name mismatch' }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, "$out\$name.zip")
-    & python -I -X utf8 "$PSScriptRoot\network_source.py" "$out\SealPlayer-2.3.0-network-source.zip"
+    & python -I -X utf8 "$PSScriptRoot\network_source.py" "$out\SealPlayer-2.3.1-network-source.zip"
     if ($LASTEXITCODE) { throw 'Verified network source companion required' }
     $sums = Get-ChildItem $out -File | Sort-Object Name | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName).Hash.ToLowerInvariant(),$_.Name }
     $sums | Set-Content -Encoding ascii "$out\SHA256SUMS.txt"
-    $dist = [IO.Directory]::CreateDirectory("$root\build\dist\2.3.0-candidate").FullName
+    $dist = [IO.Directory]::CreateDirectory("$root\build\dist\2.3.1-candidate").FullName
     Copy-Item "$out\*" $dist -Force
     Write-Host "Packages: $dist"
 } finally {

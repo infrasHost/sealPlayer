@@ -71,6 +71,7 @@ String listPath({
   String? personId,
   String? collectionType,
   String? genre,
+  String? tag,
   bool library = false,
 }) =>
     Uri(path: '/list', queryParameters: {
@@ -79,12 +80,13 @@ String listPath({
       'personId': ?personId,
       'collectionType': ?collectionType,
       'genre': ?genre,
+      'tag': ?tag,
       if (library) 'library': '1',
     }).toString();
 
-Widget _sourcePage(GoRouterState state, Widget page, {bool showSource = true}) {
+Widget _sourcePage(GoRouterState state, Widget page) {
   final id = state.uri.queryParameters['account'];
-  return id == null ? page : AccountScope(accountId: id, showSource: showSource, child: page);
+  return id == null ? page : AccountScope(accountId: id, child: page);
 }
 
 /// Debug builds only: `SEAL_DEBUG_ROUTE=/play/123` opens that page at launch, for manual checks.
@@ -141,6 +143,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                   personId: query['personId'],
                   collectionType: query['collectionType'],
                   genre: query['genre'],
+                  tag: query['tag'],
                   library: query['library'] == '1',
                 )),
               );
@@ -162,7 +165,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             itemId: state.pathParameters['id']!,
             startTicks: int.tryParse(state.uri.queryParameters['start'] ?? '') ?? 0,
             selection: PlaybackSelection.fromQuery(state.uri.queryParameters),
-          ), showSource: false),
+          )),
         ),
       ),
       if (kDebugMode)

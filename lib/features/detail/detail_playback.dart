@@ -1,5 +1,6 @@
 // Choosing version, audio and subtitles before playback, plus the technical cards for every
 // version and track. The choice travels with the play action; only the version is remembered.
+import '../../core/widgets/glass_menu.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,8 +8,10 @@ import '../../core/emby/models/base_item.dart';
 import '../../core/emby/models/media_source_info.dart';
 import '../../core/emby/models/media_stream.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../core/router/window_chrome.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/section_rail.dart';
 import '../../core/widgets/media.dart' show SectionTitle, pageInset;
 import '../../player/playback_logic.dart';
 import '../../player/player_prefs.dart' show versionKey;
@@ -17,35 +20,50 @@ import 'detail_text.dart';
 
 /// The selection for one item, read by the play buttons. Persists only the version;
 /// audio and subtitles start from the source's defaults on every visit.
-final detailSelectionProvider =
-    NotifierProvider.autoDispose.family<DetailSelection, PlaybackSelection, String>(DetailSelection.new, dependencies: [currentServerProvider]);
+final detailSelectionProvider = NotifierProvider.autoDispose
+    .family<DetailSelection, PlaybackSelection, String>(
+      DetailSelection.new,
+      dependencies: [currentServerProvider],
+    );
 
 class DetailSelection extends Notifier<PlaybackSelection> {
   DetailSelection(this.itemId);
   final String itemId;
 
   @override
-  PlaybackSelection build() => PlaybackSelection(sourceId: ref.read(stateBoxProvider).get(versionKey(ref.watch(currentServerProvider)?.id, itemId)) as String?);
+  PlaybackSelection build() => PlaybackSelection(
+    sourceId:
+        ref
+                .read(stateBoxProvider)
+                .get(versionKey(ref.watch(currentServerProvider)?.id, itemId))
+            as String?,
+  );
 
   void _set(PlaybackSelection value) => state = value;
 
   void chooseSource(String sourceId) {
-    ref.read(stateBoxProvider).put(versionKey(ref.read(currentServerProvider)?.id, itemId), sourceId);
+    ref
+        .read(stateBoxProvider)
+        .put(versionKey(ref.read(currentServerProvider)?.id, itemId), sourceId);
     // Stream indexes only make sense inside one version, so the tracks go back to defaults.
     _set(PlaybackSelection(sourceId: sourceId));
   }
 
-  void chooseAudio(int index) => _set(PlaybackSelection(
-        sourceId: state.sourceId,
-        audioIndex: index,
-        subtitleIndex: state.subtitleIndex,
-      ));
+  void chooseAudio(int index) => _set(
+    PlaybackSelection(
+      sourceId: state.sourceId,
+      audioIndex: index,
+      subtitleIndex: state.subtitleIndex,
+    ),
+  );
 
-  void chooseSubtitle(int index) => _set(PlaybackSelection(
-        sourceId: state.sourceId,
-        audioIndex: state.audioIndex,
-        subtitleIndex: index,
-      ));
+  void chooseSubtitle(int index) => _set(
+    PlaybackSelection(
+      sourceId: state.sourceId,
+      audioIndex: state.audioIndex,
+      subtitleIndex: index,
+    ),
+  );
 }
 
 /// A compact row of version, audio and subtitle menus shown beside the play button.
@@ -56,8 +74,22 @@ class PlaybackSelectors extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (item.mediaSources.isEmpty || item.type == 'Series') return const SizedBox.shrink();
+    if (item.type == 'Series') return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
+    if (item.mediaSources.isEmpty) {
+      return _selectorLayout([
+        _SelectMenu(
+          icon: FluentIcons.switch_widget,
+          tooltip: l10n.playerVersion,
+          label: '—',
+        ),
+        _SelectMenu(
+          icon: FluentIcons.music_note,
+          tooltip: l10n.mediaAudio,
+          label: '—',
+        ),
+      ]);
+    }
     final selection = ref.watch(detailSelectionProvider(item.id));
     final source = chooseSource(item.mediaSources, selection.sourceId);
     final audio = audioStreams(source);
@@ -65,8 +97,14 @@ class PlaybackSelectors extends ConsumerWidget {
     final tracks = resolveSelection(source, selection);
     final controller = ref.read(detailSelectionProvider(item.id).notifier);
 
-    MenuFlyoutItem choice(String text, bool selected, VoidCallback onPressed) => MenuFlyoutItem(
-          leading: Icon(FluentIcons.check_mark, size: 12, color: selected ? null : const Color(0x00000000)),
+    MenuFlyoutItem choice(String text, bool selected, VoidCallback onPressed) =>
+        MenuFlyoutItem(
+          selected: selected,
+          leading: Icon(
+            FluentIcons.check_mark,
+            size: 12,
+            color: selected ? null : const Color(0x00000000),
+          ),
           text: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
           onPressed: onPressed,
         );
@@ -74,57 +112,115 @@ class PlaybackSelectors extends ConsumerWidget {
     String labelOf(List<MediaStream> streams, int? index, String fallback) =>
         streams.where((s) => s.index == index).firstOrNull?.label ?? fallback;
 
-    return Wrap(
-      spacing: SealSpace.sm,
-      runSpacing: SealSpace.sm,
-      children: [
-        if (item.mediaSources.length > 1)
-          _SelectMenu(
-            icon: FluentIcons.switch_widget,
-            tooltip: l10n.playerVersion,
-            label: _sourceTitle(context, source, item.mediaSources.indexOf(source)),
-            items: () => [
-              for (final (index, option) in item.mediaSources.indexed)
-                choice(
-                  _sourceTitle(context, option, index),
-                  option.id == source.id,
-                  () => controller.chooseSource(option.id),
-                ),
-            ],
-          ),
-        if (audio.length > 1)
-          _SelectMenu(
-            icon: FluentIcons.music_note,
-            tooltip: l10n.mediaAudio,
-            label: labelOf(audio, tracks.audio, l10n.mediaAudio),
-            items: () => [
-              for (final stream in audio) choice(stream.label, stream.index == tracks.audio, () => controller.chooseAudio(stream.index)),
-            ],
-          ),
-        if (subtitles.isNotEmpty)
-          _SelectMenu(
-            icon: FluentIcons.closed_caption,
-            tooltip: l10n.mediaSubtitles,
-            label: tracks.subtitle == null
-                ? l10n.playerSubtitleOff
-                : labelOf(subtitles, tracks.subtitle, l10n.mediaSubtitles),
-            items: () => [
-              choice(l10n.playerSubtitleOff, tracks.subtitle == null, () => controller.chooseSubtitle(-1)),
-              for (final stream in subtitles)
-                choice(stream.label, stream.index == tracks.subtitle, () => controller.chooseSubtitle(stream.index)),
-            ],
-          ),
-      ],
-    );
+    return _selectorLayout([
+      _SelectMenu(
+        icon: FluentIcons.switch_widget,
+        tooltip: l10n.playerVersion,
+        label: _sourceTitle(context, source, item.mediaSources.indexOf(source)),
+        items: item.mediaSources.length < 2
+            ? null
+            : () => [
+                for (final (index, option) in item.mediaSources.indexed)
+                  choice(
+                    _sourceTitle(context, option, index),
+                    option.id == source.id,
+                    () => controller.chooseSource(option.id),
+                  ),
+              ],
+      ),
+      _SelectMenu(
+        icon: FluentIcons.music_note,
+        tooltip: l10n.mediaAudio,
+        label: labelOf(audio, tracks.audio, audio.firstOrNull?.label ?? '—'),
+        items: audio.length < 2
+            ? null
+            : () => [
+                for (final stream in audio)
+                  choice(
+                    stream.label,
+                    stream.index == tracks.audio,
+                    () => controller.chooseAudio(stream.index),
+                  ),
+              ],
+      ),
+      if (subtitles.isNotEmpty)
+        _SelectMenu(
+          icon: FluentIcons.closed_caption,
+          tooltip: l10n.mediaSubtitles,
+          label: tracks.subtitle == null
+              ? l10n.playerSubtitleOff
+              : labelOf(subtitles, tracks.subtitle, l10n.mediaSubtitles),
+          items: () => [
+            choice(
+              l10n.playerSubtitleOff,
+              tracks.subtitle == null,
+              () => controller.chooseSubtitle(-1),
+            ),
+            for (final stream in subtitles)
+              choice(
+                stream.label,
+                stream.index == tracks.subtitle,
+                () => controller.chooseSubtitle(stream.index),
+              ),
+          ],
+        ),
+    ]);
   }
 }
 
+Widget _selectorLayout(List<Widget> menus) => LayoutBuilder(
+  builder: (context, box) {
+    if (box.maxWidth <
+        730 * (MediaQuery.textScalerOf(context).scale(14) / 14)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 9,
+        children: [
+          for (final menu in menus)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: menu,
+              ),
+            ),
+        ],
+      );
+    }
+    return Row(
+      spacing: 12,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, menu) in menus.indexed)
+          Expanded(flex: i == 0 ? 3 : 2, child: menu),
+      ],
+    );
+  },
+);
+
+String sourceSummary(MediaSourceInfo source) {
+  final video = source.mediaStreams.where((s) => s.isVideo).firstOrNull;
+  return [
+    if (video?.height != null) '${video!.height}p',
+    if (video?.codec != null) video!.codec!.toUpperCase(),
+    if (source.size != null) _size(source.size!),
+    if (source.bitrate != null)
+      '${(source.bitrate! / 1e6).toStringAsFixed(1)} Mbps',
+    if (source.container != null) source.container!.toUpperCase(),
+  ].join('  ·  ');
+}
+
 class _SelectMenu extends StatefulWidget {
-  const _SelectMenu({required this.icon, required this.tooltip, required this.label, required this.items});
+  const _SelectMenu({
+    required this.icon,
+    required this.tooltip,
+    required this.label,
+    this.items,
+  });
   final IconData icon;
   final String tooltip;
   final String label;
-  final List<MenuFlyoutItemBase> Function() items;
+  final List<MenuFlyoutItemBase> Function()? items;
 
   @override
   State<_SelectMenu> createState() => _SelectMenuState();
@@ -140,33 +236,52 @@ class _SelectMenuState extends State<_SelectMenu> {
   }
 
   @override
-  Widget build(BuildContext context) => FlyoutTarget(
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: SealSpace.xs,
+    children: [
+      Text(
+        widget.tooltip,
+        style: const TextStyle(color: SealColors.textSecondary, fontSize: 13),
+      ),
+      FlyoutTarget(
         controller: _controller,
-        child: Tooltip(
-          message: widget.tooltip,
-          child: Button(
-            onPressed: () => _controller.showFlyout<void>(
-              placementMode: FlyoutPlacementMode.topLeft,
-              builder: (context) => MenuFlyout(items: widget.items()),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: SealSpace.sm,
-              children: [
-                Icon(widget.icon, size: 12),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 180),
-                  child: Text(widget.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        child: Button(
+          onPressed: widget.items == null
+              ? null
+              : () => _controller.showFlyout<void>(
+                  placementMode: FlyoutPlacementMode.bottomLeft,
+                  builder: (context) => GlassMenu(items: widget.items!()),
                 ),
+          child: Row(
+            spacing: SealSpace.sm,
+            children: [
+              Icon(widget.icon, size: 13),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  textAlign: TextAlign.start,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: widget.items == null
+                        ? SealColors.textSecondary
+                        : null,
+                  ),
+                ),
+              ),
+              if (widget.items != null)
                 const Icon(FluentIcons.chevron_down, size: 10),
-              ],
-            ),
+            ],
           ),
         ),
-      );
+      ),
+    ],
+  );
 }
 
-/// Every version and every track of the item as cards; clicking one selects it.
+/// Read-only technical details. The selectors above change the active tracks.
 /// The selected version, audio and subtitle lines carry the same badge.
 class PlaybackTechCards extends ConsumerWidget {
   const PlaybackTechCards({super.key, required this.item});
@@ -174,79 +289,135 @@ class PlaybackTechCards extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (item.mediaSources.isEmpty || item.type == 'Series') return const SizedBox.shrink();
+    if (item.mediaSources.isEmpty || item.type == 'Series') {
+      return const SizedBox.shrink();
+    }
     final l10n = AppLocalizations.of(context);
     final selection = ref.watch(detailSelectionProvider(item.id));
     final source = chooseSource(item.mediaSources, selection.sourceId);
     final tracks = resolveSelection(source, selection);
-    final videos = source.mediaStreams.where((s) => s.isVideo).toList();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionTitle(l10n.sectionMediaInfo),
-        for (final (index, option) in item.mediaSources.indexed) ...[
-          if (index > 0) const Padding(
-            padding: EdgeInsets.fromLTRB(pageInset, SealSpace.sm, pageInset, 0),
-            child: Divider(),
-          ),
-          _SubTitle(_sourceTitle(context, option, index)),
-          _TrackCard(
-            selected: option.id == source.id,
-            badge: option.id == source.id,
-            title: _sourceTitle(context, option, index),
-            facts: _sourceFacts(l10n, option),
-          ),
-          if (videos.isNotEmpty) ...[
-            _SubTitle(l10n.mediaVideo),
-            for (final stream in videos)
-              _TrackCard(title: stream.label, facts: _videoFacts(stream)),
-          ],
-          if (option.audioStreams.isNotEmpty) ...[
-            _SubTitle(l10n.mediaAudio),
-            for (final stream in option.audioStreams)
-              _TrackCard(
-                selected: option.id == source.id && stream.index == tracks.audio,
-                badge: option.id == source.id && stream.index == tracks.audio,
-                title: stream.label,
-                facts: _audioFacts(stream),
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final width = (bounds.maxWidth - 2 * pageInset).clamp(1.0, 288.0);
+        final height =
+            68 + 19 * MediaQuery.textScalerOf(context).scale(14) * 1.43;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SectionTitle(l10n.sectionMediaInfo),
+            for (final (index, option) in item.mediaSources.indexed)
+              Builder(
+                builder: (context) {
+                  final current = option.id == source.id;
+                  final videos = option.mediaStreams
+                      .where((s) => s.isVideo)
+                      .toList();
+                  final video = videos.length == 1
+                      ? videos.single
+                      : videos.where((s) => s.isDefault).singleOrNull;
+                  final facts = _sourceFacts(l10n, option);
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      pageInset,
+                      0,
+                      pageInset,
+                      SealSpace.xl,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: SealSpace.md,
+                      children: [
+                        Wrap(
+                          spacing: SealSpace.md,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              _sourceTitle(context, option, index),
+                              style: FluentTheme.of(
+                                context,
+                              ).typography.bodyStrong,
+                            ),
+                            if (current) _selectionBadge(context),
+                          ],
+                        ),
+                        if (facts.isNotEmpty)
+                          Text(
+                            facts.join('  ·  '),
+                            style: const TextStyle(
+                              color: SealColors.textSecondary,
+                            ),
+                          ),
+                        for (final (name, icon, streams) in [
+                          (l10n.mediaVideo, FluentIcons.video, videos),
+                          (
+                            l10n.mediaAudio,
+                            FluentIcons.music_note,
+                            option.audioStreams,
+                          ),
+                          (
+                            l10n.mediaSubtitles,
+                            FluentIcons.closed_caption,
+                            option.subtitleStreams,
+                          ),
+                        ])
+                          if (streams.isNotEmpty) ...[
+                            Text(
+                              name,
+                              style: FluentTheme.of(
+                                context,
+                              ).typography.bodyStrong,
+                            ),
+                            SectionRail(
+                              key: ValueKey(
+                                'tracks-${option.id}-${streams.first.type.wire}',
+                              ),
+                              height: height,
+                              padding: EdgeInsets.zero,
+                              itemCount: streams.length,
+                              itemBuilder: (_, i) {
+                                final stream = streams[i];
+                                final selected =
+                                    current &&
+                                    (stream.isVideo
+                                        ? identical(stream, video)
+                                        : stream.isAudio
+                                        ? stream.index == tracks.audio
+                                        : stream.index == tracks.subtitle ||
+                                              stream.index == tracks.secondary);
+                                return SizedBox(
+                                  key: ValueKey(
+                                    'track-${option.id}-${stream.type.wire}-${stream.index}',
+                                  ),
+                                  width: width,
+                                  child: _TrackCard(
+                                    title: name,
+                                    icon: icon,
+                                    stream: stream,
+                                    selected: selected,
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        if (current &&
+                            option.subtitleStreams.isNotEmpty &&
+                            tracks.subtitle == null)
+                          Text(
+                            '${l10n.mediaSubtitles}: ${l10n.playerSubtitleOff}',
+                          ),
+                        if (current && option.subtitleStreams.length > 1)
+                          Text(
+                            '${l10n.playerSecondSubtitle}: ${option.subtitleStreams.where((s) => s.index == tracks.secondary).firstOrNull?.label ?? l10n.playerSubtitleOff}',
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
           ],
-          if (option.subtitleStreams.isNotEmpty) ...[
-            _SubTitle(l10n.mediaSubtitles),
-            if (option.id == source.id)
-              _TrackCard(
-                selected: tracks.subtitle == null,
-                title: l10n.playerSubtitleOff,
-                facts: const [],
-              ),
-            for (final stream in option.subtitleStreams)
-              _TrackCard(
-                selected: option.id == source.id && stream.index == tracks.subtitle,
-                badge: option.id == source.id && stream.index == tracks.subtitle,
-                title: stream.label,
-                facts: _subtitleFacts(context, stream),
-              ),
-            if (option.subtitleStreams.length > 1) ...[
-              _SubTitle(l10n.playerSecondSubtitle),
-              if (option.id == source.id)
-                _TrackCard(
-                  selected: tracks.secondary == null,
-                  title: l10n.playerSubtitleOff,
-                  facts: const [],
-                ),
-              for (final stream in option.subtitleStreams)
-                if (stream.index != tracks.subtitle)
-                  _TrackCard(
-                    selected: option.id == source.id && stream.index == tracks.secondary,
-                    badge: option.id == source.id && stream.index == tracks.secondary,
-                    title: stream.label,
-                    facts: _subtitleFacts(context, stream),
-                  ),
-            ],
-          ],
-        ],
-      ],
+        );
+      },
     );
   }
 }
@@ -257,72 +428,90 @@ String _sourceTitle(BuildContext context, MediaSourceInfo source, int index) {
   if (name != null && name.isNotEmpty) return name;
   final video = source.mediaStreams.where((s) => s.isVideo).firstOrNull;
   final facts = [
-    if (video?.width != null && video?.height != null) '${video!.width}×${video.height}',
+    if (video?.width != null && video?.height != null)
+      '${video!.width}×${video.height}',
     if (video?.codec != null) video!.codec!.toUpperCase(),
   ];
-  return facts.isEmpty ? detailText(context, '版本 ${index + 1}', 'Version ${index + 1}') : facts.join(' ');
+  return facts.isEmpty
+      ? detailText(context, '版本 ${index + 1}', 'Version ${index + 1}')
+      : facts.join(' ');
 }
 
-class _SubTitle extends StatelessWidget {
-  const _SubTitle(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(pageInset, SealSpace.md, pageInset, SealSpace.sm),
-        child: Text(text, style: const TextStyle(color: SealColors.textSecondary, fontWeight: FontWeight.w600)),
-      );
-}
-
-/// One line of technical facts. Cards never select; the menus above do. [badge] marks the
-/// choice in use, [selected] only tints the line.
-class _TrackCard extends StatelessWidget {
-  const _TrackCard({required this.title, required this.facts, this.selected = false, this.badge = false});
-  final bool selected;
-  final bool badge;
-  final String title;
-  final List<String> facts;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.fromLTRB(pageInset, 0, pageInset, SealSpace.sm),
-        padding: const EdgeInsets.all(SealSpace.md),
-        decoration: BoxDecoration(
-          color: selected ? SealColors.accentMuted.withValues(alpha: .18) : SealColors.card,
-          border: Border.all(color: selected ? SealColors.accent : SealColors.divider),
-          borderRadius: BorderRadius.circular(SealRadius.md),
+Widget _selectionBadge(BuildContext context) => DecoratedBox(
+  decoration: const ShapeDecoration(
+    color: SealColors.glassHover,
+    shape: StadiumBorder(),
+  ),
+  child: Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        const Icon(FluentIcons.check_mark, size: 10),
+        Text(
+          detailText(context, '当前选择', 'Current selection'),
+          style: const TextStyle(fontSize: 12),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
+      ],
+    ),
+  ),
+);
+
+class _TrackCard extends StatelessWidget {
+  const _TrackCard({
+    required this.title,
+    required this.icon,
+    required this.stream,
+    required this.selected,
+  });
+  final String title;
+  final IconData icon;
+  final MediaStream stream;
+  final bool selected;
+  @override
+  Widget build(BuildContext context) => WindowGlass(
+    radius: 16,
+    blur: false,
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
                 children: [
-                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  if (facts.isNotEmpty)
-                    Text(
-                      facts.join('  ·  '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, color: SealColors.textSecondary),
-                    ),
+                  Icon(icon, size: 16),
+                  Text(
+                    title,
+                    style: FluentTheme.of(context).typography.bodyStrong,
+                  ),
                 ],
               ),
-            ),
-            if (badge)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: SealSpace.sm, vertical: 2),
-                decoration: BoxDecoration(color: SealColors.accent, borderRadius: BorderRadius.circular(10)),
-                child: Text(
-                  detailText(context, '当前选择版本', 'Current selection'),
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF0B1230)),
-                ),
+              if (selected) _selectionBadge(context),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: SingleChildScrollView(
+              primary: false,
+              child: SelectableText(
+                _trackDetails(context, stream),
+                style: const TextStyle(fontSize: 14, height: 1.43),
               ),
-          ],
-        ),
-      );
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 String _size(int bytes) {
@@ -332,36 +521,54 @@ String _size(int bytes) {
 }
 
 List<String> _sourceFacts(AppLocalizations l10n, MediaSourceInfo source) => [
-      if (source.container != null) source.container!.toUpperCase(),
-      if (source.size != null) _size(source.size!),
-      if (source.bitrate != null) '${(source.bitrate! / 1e6).toStringAsFixed(1)} Mbps',
-      if (source.audioStreams.isNotEmpty) '${source.audioStreams.length} ${l10n.mediaAudio}',
-      if (source.subtitleStreams.isNotEmpty) '${source.subtitleStreams.length} ${l10n.mediaSubtitles}',
-    ];
+  if (source.container != null) source.container!.toUpperCase(),
+  if (source.size != null) _size(source.size!),
+  if (source.bitrate != null)
+    '${(source.bitrate! / 1e6).toStringAsFixed(1)} Mbps',
+  if (source.audioStreams.isNotEmpty)
+    '${source.audioStreams.length} ${l10n.mediaAudio}',
+  if (source.subtitleStreams.isNotEmpty)
+    '${source.subtitleStreams.length} ${l10n.mediaSubtitles}',
+];
 
-List<String> _videoFacts(MediaStream stream) => [
-      if (stream.width != null && stream.height != null) '${stream.width}×${stream.height}',
-      if (stream.codec != null) stream.codec!.toUpperCase(),
-      if (stream.profile != null) stream.profile!,
-      if (stream.bitDepth != null) '${stream.bitDepth}-bit',
-      if (stream.videoRange != null && stream.videoRange != 'SDR') stream.videoRange!,
-      if (stream.videoType != null && stream.videoType != stream.videoRange) stream.videoType!,
-      if (stream.pixelFormat != null) stream.pixelFormat!,
-      if (stream.colorSpace != null) stream.colorSpace!,
-      if (stream.colorTransfer != null) stream.colorTransfer!,
-      if (stream.colorPrimaries != null) stream.colorPrimaries!,
-    ];
-
-List<String> _audioFacts(MediaStream stream) => [
-      if (stream.codec != null) stream.codec!.toUpperCase(),
-      if (stream.channels != null) '${stream.channels} ch',
-      if (stream.language != null && stream.language!.isNotEmpty) stream.language!,
-    ];
-
-List<String> _subtitleFacts(BuildContext context, MediaStream stream) => [
-      if (stream.codec != null) stream.codec!.toUpperCase(),
-      if (stream.language != null && stream.language!.isNotEmpty) stream.language!,
-      if (stream.isDefault) detailText(context, '默认', 'Default'),
-      if (stream.isForced) detailText(context, '强制', 'Forced'),
-      if (stream.isExternal) detailText(context, '外挂', 'External'),
-    ];
+/// Only presentation fields belong here, never raw JSON, paths or URLs.
+String _trackDetails(BuildContext context, MediaStream s) {
+  final fps = s.averageFrameRate ?? s.realFrameRate;
+  final rows = [
+    ('类型', 'Type', s.type.wire),
+    ('索引', 'Index', s.index >= 0 ? s.index : null),
+    ('显示标题', 'Display title', s.displayTitle),
+    ('标题', 'Title', s.title),
+    ('显示语言', 'Display language', s.displayLanguage),
+    ('语言', 'Language', s.language),
+    ('编码器', 'Codec', s.codec),
+    (
+      '码率',
+      'Bitrate',
+      s.bitRate == null
+          ? null
+          : '${(s.bitRate! / 1e6).toStringAsFixed(1)} Mbps',
+    ),
+    ('动态范围', 'Dynamic range', s.videoRange),
+    ('位深度', 'Bit depth', s.bitDepth),
+    ('像素格式', 'Pixel format', s.pixelFormat),
+    ('宽度', 'Width', s.width),
+    ('高度', 'Height', s.height),
+    ('长宽比', 'Aspect ratio', s.aspectRatio),
+    ('帧率', 'Frame rate', fps),
+    ('配置', 'Profile', s.profile),
+    ('视频类型', 'Video type', s.videoType != s.videoRange ? s.videoType : null),
+    ('色彩空间', 'Color space', s.colorSpace),
+    ('传递特性', 'Transfer', s.colorTransfer),
+    ('原色', 'Primaries', s.colorPrimaries),
+    ('声道数', 'Channels', s.channels),
+    ('默认', 'Default', s.isDefault),
+    ('外部', 'External', s.isExternal),
+    if (s.isSubtitle && s.isForced) ('强制', 'Forced', true),
+  ];
+  return [
+    for (final (zh, en, value) in rows)
+      if (value != null && '$value'.trim().isNotEmpty)
+        '${detailText(context, zh, en)}: $value',
+  ].join('\n');
+}

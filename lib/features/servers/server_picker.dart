@@ -2,6 +2,7 @@
 // and per-account actions. Actions leave the flyout and are handed to the host.
 import 'dart:math' as math;
 
+import '../../core/widgets/glass_menu.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -23,11 +24,6 @@ const _footerStyle = ButtonStyle(
   padding: WidgetStatePropertyAll(
     EdgeInsets.symmetric(horizontal: 10, vertical: 8),
   ),
-);
-
-RoundedRectangleBorder _roundShape(double radius) => RoundedRectangleBorder(
-  borderRadius: BorderRadius.circular(radius),
-  side: const BorderSide(color: SealColors.divider),
 );
 
 /// A server button that opens a picker flyout. Every action closes the flyout
@@ -305,6 +301,7 @@ class _ListPrefsButtonState extends ConsumerState<_ListPrefsButton> {
   }) => MenuFlyoutItem(
     key: key,
     closeAfterClick: false,
+    selected: selected,
     leading: Icon(
       FluentIcons.check_mark,
       size: 12,
@@ -347,9 +344,7 @@ class _ListPrefsButtonState extends ConsumerState<_ListPrefsButton> {
             icon: const Icon(FluentIcons.settings, size: 13),
             onPressed: () => _flyout.showFlyout<void>(
               placementMode: FlyoutPlacementMode.bottomRight,
-              builder: (context) => MenuFlyout(
-                color: SealColors.glassTint,
-                shape: _roundShape(SealRadius.md),
+              builder: (context) => GlassMenu(
                 items: [
                   choice(
                     key: const Key('listNameAsc'),
@@ -425,9 +420,7 @@ class _ServerRowState extends State<_ServerRow> {
       placementMode: MediaQuery.sizeOf(context).width >= 680
           ? FlyoutPlacementMode.rightTop
           : FlyoutPlacementMode.bottomRight,
-      builder: (context) => MenuFlyout(
-        color: SealColors.glassTint,
-        shape: _roundShape(SealRadius.md),
+      builder: (context) => GlassMenu(
         items: widget.menuBuilder(context),
       ),
     );

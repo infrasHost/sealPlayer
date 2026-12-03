@@ -171,6 +171,7 @@ class EmbyClient {
     int? startIndex,
     int? limit,
     String sortBy = 'SortName',
+    int? randomSeed,
     String sortOrder = 'Ascending',
     String? searchTerm,
     List<String>? fields,
@@ -182,10 +183,12 @@ class EmbyClient {
     List<String>? studioIds,
     String? personIds,
     bool? isFavorite,
+    bool resume = false,
     bool? isPlayed,
   }) async {
     final query = <String, dynamic>{
       'SortBy': sortBy,
+      if (randomSeed != null && sortBy == 'Random') 'RandomSeed': randomSeed,
       'SortOrder': sortOrder,
       'Fields': (fields ??
               const [
@@ -236,7 +239,7 @@ class EmbyClient {
     if (isFavorite != null) query['IsFavorite'] = isFavorite.toString();
     if (isPlayed != null) query['IsPlayed'] = isPlayed.toString();
     final resp = await _get(
-      '/Users/${_credentials.userId}/Items',
+      '/Users/${_credentials.userId}/Items${resume ? '/Resume' : ''}',
       queryParameters: query,
     );
     return ItemsResult.fromJson(_asMap(resp.data));
@@ -544,6 +547,9 @@ class EmbyClient {
       'Recursive': 'true',
       'StartIndex': 0,
       'Limit': 500,
+      'EnableImages': 'true',
+      'EnableImageTypes': 'Primary',
+      'ImageTypeLimit': 1,
       'SortBy': 'SortName',
       'SortOrder': descending ? 'Descending' : 'Ascending',
     });

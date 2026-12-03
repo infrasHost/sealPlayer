@@ -1,4 +1,6 @@
 // Two search dialogs opened from the player: online subtitles, and the anime to take danmaku from.
+import '../../core/widgets/glass_menu.dart';
+import '../../core/widgets/content_placeholder.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -140,7 +142,7 @@ class _OnlineSubtitleDialogState extends ConsumerState<OnlineSubtitleDialog> {
           Row(
             spacing: SealSpace.sm,
             children: [
-              ComboBox<SubtitleProvider>(
+              GlassCombo<SubtitleProvider>(
                 value: provider,
                 items: const [
                   ComboBoxItem(value: SubtitleProvider.assrt, child: Text('ASSRT')),
@@ -152,7 +154,7 @@ class _OnlineSubtitleDialogState extends ConsumerState<OnlineSubtitleDialog> {
                 },
               ),
               if (provider == SubtitleProvider.openSubtitles)
-                ComboBox<String>(
+                GlassCombo<String>(
                   value: ref.watch(prefSubtitleLanguage.provider),
                   items: [for (final e in _languages.entries) ComboBoxItem(value: e.key, child: Text(e.value))],
                   onChanged: (value) => ref.read(prefSubtitleLanguage.provider.notifier).set(value!),
@@ -170,7 +172,7 @@ class _OnlineSubtitleDialogState extends ConsumerState<OnlineSubtitleDialog> {
             InfoBar(title: Text(_message(l10n, _error!)), severity: InfoBarSeverity.error),
           Expanded(
             child: _busy
-                ? const Center(child: ProgressRing())
+                ? const SkeletonLines()
                 : choices != null
                     ? ListView(
                         children: [
@@ -281,7 +283,7 @@ class _DanmakuMatchDialogState extends State<DanmakuMatchDialog> {
           if (_failed) InfoBar(title: Text(l10n.danmakuFailed), severity: InfoBarSeverity.error),
           Expanded(
             child: _busy
-                ? const Center(child: ProgressRing())
+                ? const SkeletonLines()
                 : results == null
                     ? const SizedBox.shrink()
                     : results.isEmpty

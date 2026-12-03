@@ -2,10 +2,13 @@ import 'dart:ui';
 
 /// Design tokens. Widgets use these instead of literal colors and sizes.
 abstract final class SealColors {
-  // Accent comes from the logo gradient (#7798FF to #6555D8).
-  static const accent = Color(0xFF7798FF);
-  static const accentBright = Color(0xFF9DB4FF);
-  static const accentMuted = Color(0xFF5570C8);
+  // Interactive emphasis is neutral. Brand colors belong to the logo only.
+  static const accent = Color(0xFFFFFFFF);
+  static const accentBright = accent;
+  static const accentMuted = Color(0xFFC9C9C9);
+  static const glassBorder = Color(0x40FFFFFF);
+  static const glassHover = Color(0x20FFFFFF);
+  static const glassSelected = Color(0x30FFFFFF);
 
   static const background = Color(0xFF202020);
   static const backgroundDeep = Color(0xFF171717);
@@ -28,7 +31,7 @@ abstract final class SealColors {
   static const scrim = Color(0x99000000);
 
   /// Dark tint on frosted controls; text and outlines keep full contrast.
-  static const glassTint = Color(0xB4191D23);
+  static const glassTint = Color(0xA6191D23);
 }
 
 abstract final class SealSpace {

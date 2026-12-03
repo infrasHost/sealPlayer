@@ -1,5 +1,6 @@
 // Series overview and season drill-in: the selected episode's season rail,
 // season poster cards, and the episode list of one season with jump-to-episode.
+import '../../core/widgets/content_placeholder.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -342,7 +343,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
             _ => [
                 const SizedBox(
                   height: 220,
-                  child: Center(child: ProgressRing()),
+                  child: SingleChildScrollView(physics: NeverScrollableScrollPhysics(), child: SkeletonRail()),
                 ),
               ],
           },
@@ -420,7 +421,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
           _ => [
               SizedBox(
                 height: height,
-                child: const Center(child: ProgressRing()),
+                child: const SkeletonLines(),
               ),
             ],
         },
@@ -528,7 +529,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
             _ => [
                 const SizedBox(
                   height: 220,
-                  child: Center(child: ProgressRing()),
+                  child: SkeletonLines(),
                 ),
               ],
           },

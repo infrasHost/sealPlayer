@@ -110,9 +110,11 @@ void main() {
       ),
     );
     expect(logo.itemId, 'show-1');
+    expect(find.text('The Episode'), findsOneWidget);
+    expect(tester.getTopLeft(find.textContaining('S1:E2  ·  2020')).dx, greaterThan(tester.getTopLeft(find.text('The Episode')).dx));
     expect(logo.tag, 'parent-logo-tag');
     expect(
-      find.textContaining('The Episode  ·  S1:E2  ·  2020'),
+      find.textContaining('S1:E2  ·  2020'),
       findsOneWidget,
     );
   });
