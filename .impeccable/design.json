@@ -1,0 +1,388 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T03:41:44Z",
+  "title": "Design System: Seal Player",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "displayName": "操作白",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0)",
+          "oklch(26% 0.0000 0.0)",
+          "oklch(38% 0.0000 0.0)",
+          "oklch(49% 0.0000 0.0)",
+          "oklch(61% 0.0000 0.0)",
+          "oklch(72% 0.0000 0.0)",
+          "oklch(84% 0.0000 0.0)",
+          "oklch(95% 0.0000 0.0)"
+        ]
+      },
+      "accent-muted": {
+        "displayName": "按下灰",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0)",
+          "oklch(26% 0.0000 0.0)",
+          "oklch(38% 0.0000 0.0)",
+          "oklch(49% 0.0000 0.0)",
+          "oklch(61% 0.0000 0.0)",
+          "oklch(72% 0.0000 0.0)",
+          "oklch(84% 0.0000 0.0)",
+          "oklch(95% 0.0000 0.0)"
+        ]
+      },
+      "background": {
+        "displayName": "窗口底",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0)",
+          "oklch(26% 0.0000 0.0)",
+          "oklch(38% 0.0000 0.0)",
+          "oklch(49% 0.0000 0.0)",
+          "oklch(61% 0.0000 0.0)",
+          "oklch(72% 0.0000 0.0)",
+          "oklch(84% 0.0000 0.0)",
+          "oklch(95% 0.0000 0.0)"
+        ]
+      },
+      "background-deep": {
+        "displayName": "深背景",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0)",
+          "oklch(26% 0.0000 0.0)",
+          "oklch(38% 0.0000 0.0)",
+          "oklch(49% 0.0000 0.0)",
+          "oklch(61% 0.0000 0.0)",
+          "oklch(72% 0.0000 0.0)",
+          "oklch(84% 0.0000 0.0)",
+          "oklch(95% 0.0000 0.0)"
+        ]
+      },
+      "card": {
+        "displayName": "卡片底",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0)",
+          "oklch(26% 0.0000 0.0)",
+          "oklch(38% 0.0000 0.0)",
+          "oklch(49% 0.0000 0.0)",
+          "oklch(61% 0.0000 0.0)",
+          "oklch(72% 0.0000 0.0)",
+          "oklch(84% 0.0000 0.0)",
+          "oklch(95% 0.0000 0.0)"
+        ]
+      },
+      "text-primary": {
+        "displayName": "正文",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0023 264.5)",
+          "oklch(26% 0.0039 264.5)",
+          "oklch(38% 0.0058 264.5)",
+          "oklch(49% 0.0058 264.5)",
+          "oklch(61% 0.0058 264.5)",
+          "oklch(72% 0.0042 264.5)",
+          "oklch(84% 0.0024 264.5)",
+          "oklch(95% 0.0008 264.5)"
+        ]
+      },
+      "text-secondary": {
+        "displayName": "说明文字",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0059 268.5)",
+          "oklch(26% 0.0101 268.5)",
+          "oklch(38% 0.0148 268.5)",
+          "oklch(49% 0.0148 268.5)",
+          "oklch(61% 0.0148 268.5)",
+          "oklch(72% 0.0109 268.5)",
+          "oklch(84% 0.0062 268.5)",
+          "oklch(95% 0.0020 268.5)"
+        ]
+      },
+      "text-faint": {
+        "displayName": "弱提示",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0074 264.4)",
+          "oklch(26% 0.0129 264.4)",
+          "oklch(38% 0.0188 264.4)",
+          "oklch(49% 0.0188 264.4)",
+          "oklch(61% 0.0188 264.4)",
+          "oklch(72% 0.0139 264.4)",
+          "oklch(84% 0.0079 264.4)",
+          "oklch(95% 0.0025 264.4)"
+        ]
+      },
+      "glass-tint": {
+        "displayName": "磨砂底",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0052 258.4 / 0.6510)",
+          "oklch(26% 0.0090 258.4 / 0.6510)",
+          "oklch(38% 0.0131 258.4 / 0.6510)",
+          "oklch(49% 0.0131 258.4 / 0.6510)",
+          "oklch(61% 0.0131 258.4 / 0.6510)",
+          "oklch(72% 0.0097 258.4 / 0.6510)",
+          "oklch(84% 0.0055 258.4 / 0.6510)",
+          "oklch(95% 0.0017 258.4 / 0.6510)"
+        ]
+      },
+      "glass-border": {
+        "displayName": "磨砂描边",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0 / 0.2510)",
+          "oklch(26% 0.0000 0.0 / 0.2510)",
+          "oklch(38% 0.0000 0.0 / 0.2510)",
+          "oklch(49% 0.0000 0.0 / 0.2510)",
+          "oklch(61% 0.0000 0.0 / 0.2510)",
+          "oklch(72% 0.0000 0.0 / 0.2510)",
+          "oklch(84% 0.0000 0.0 / 0.2510)",
+          "oklch(95% 0.0000 0.0 / 0.2510)"
+        ]
+      },
+      "glass-hover": {
+        "displayName": "悬停面",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0 / 0.1255)",
+          "oklch(26% 0.0000 0.0 / 0.1255)",
+          "oklch(38% 0.0000 0.0 / 0.1255)",
+          "oklch(49% 0.0000 0.0 / 0.1255)",
+          "oklch(61% 0.0000 0.0 / 0.1255)",
+          "oklch(72% 0.0000 0.0 / 0.1255)",
+          "oklch(84% 0.0000 0.0 / 0.1255)",
+          "oklch(95% 0.0000 0.0 / 0.1255)"
+        ]
+      },
+      "glass-selected": {
+        "displayName": "选中面",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0000 0.0 / 0.1882)",
+          "oklch(26% 0.0000 0.0 / 0.1882)",
+          "oklch(38% 0.0000 0.0 / 0.1882)",
+          "oklch(49% 0.0000 0.0 / 0.1882)",
+          "oklch(61% 0.0000 0.0 / 0.1882)",
+          "oklch(72% 0.0000 0.0 / 0.1882)",
+          "oklch(84% 0.0000 0.0 / 0.1882)",
+          "oklch(95% 0.0000 0.0 / 0.1882)"
+        ]
+      },
+      "settings-card": {
+        "displayName": "设置组底",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0062 256.8)",
+          "oklch(26% 0.0108 256.8)",
+          "oklch(38% 0.0158 256.8)",
+          "oklch(49% 0.0158 256.8)",
+          "oklch(61% 0.0158 256.8)",
+          "oklch(72% 0.0116 256.8)",
+          "oklch(84% 0.0066 256.8)",
+          "oklch(95% 0.0021 256.8)"
+        ]
+      },
+      "settings-hairline": {
+        "displayName": "设置分隔线",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0062 259.8)",
+          "oklch(26% 0.0108 259.8)",
+          "oklch(38% 0.0158 259.8)",
+          "oklch(49% 0.0158 259.8)",
+          "oklch(61% 0.0158 259.8)",
+          "oklch(72% 0.0116 259.8)",
+          "oklch(84% 0.0066 259.8)",
+          "oklch(95% 0.0021 259.8)"
+        ]
+      },
+      "success": {
+        "displayName": "成功",
+        "role": "semantic",
+        "tonalRamp": [
+          "oklch(15% 0.0492 154.5)",
+          "oklch(26% 0.0852 154.5)",
+          "oklch(38% 0.1246 154.5)",
+          "oklch(49% 0.1246 154.5)",
+          "oklch(61% 0.1246 154.5)",
+          "oklch(72% 0.0918 154.5)",
+          "oklch(84% 0.0525 154.5)",
+          "oklch(95% 0.0164 154.5)"
+        ]
+      },
+      "warning": {
+        "displayName": "警告",
+        "role": "semantic",
+        "tonalRamp": [
+          "oklch(15% 0.0489 74.8)",
+          "oklch(26% 0.0847 74.8)",
+          "oklch(38% 0.1238 74.8)",
+          "oklch(49% 0.1238 74.8)",
+          "oklch(61% 0.1238 74.8)",
+          "oklch(72% 0.0912 74.8)",
+          "oklch(84% 0.0521 74.8)",
+          "oklch(95% 0.0163 74.8)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "影片标题",
+        "purpose": "详情缺少标题图时显示真实片名。"
+      },
+      "section-title": {
+        "displayName": "内容区标题",
+        "purpose": "区分首页各媒体横栏。"
+      },
+      "settings-title": {
+        "displayName": "设置组标题",
+        "purpose": "界定同一组参数。"
+      },
+      "body": {
+        "displayName": "正文",
+        "purpose": "普通表单与菜单。"
+      },
+      "poster-title": {
+        "displayName": "海报墙片名",
+        "purpose": "在固定行数内区分条目。"
+      },
+      "badge-label": {
+        "displayName": "角标数字",
+        "purpose": "一至三位数保持同一字号。"
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "skeleton-wave",
+        "value": "1500ms ease-in-out",
+        "purpose": "同一组从左向右扫光并呼吸；减少动态效果时静止。"
+      },
+      {
+        "name": "content-reveal",
+        "value": "200ms ease-out",
+        "purpose": "新内容淡入；减少动态效果时直接显示。"
+      },
+      {
+        "name": "poster-hover",
+        "value": "220ms cubic-bezier(0.215, 0.61, 0.355, 1)",
+        "purpose": "封面在自己的裁切框内放大到 1.04 倍。"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "settings-row-stack",
+        "value": "520px"
+      },
+      {
+        "name": "detail-summary-split",
+        "value": "720px"
+      },
+      {
+        "name": "detail-selector-row-at-default-text-scale",
+        "value": "730px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "主按钮",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "白底深字，按下比悬停更暗。",
+      "html": "<button class=\"ds-primary\">播放</button>",
+      "css": ".ds-primary{font-family:MiSans,\"Segoe UI\",sans-serif;font-size:14px;border-radius:999px;font-weight:600;border:none;background:#f2f4f8;color:#171717;padding:10px 18px}.ds-primary:hover{background:#fff}.ds-primary:active{background:#c9c9c9}.ds-primary:focus-visible{outline:1px solid white;outline-offset:2px;}.ds-primary:disabled{background:#191d23a6;color:#b4b8c2}"
+    },
+    {
+      "name": "次按钮",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "浅描边勾出边界，悬停和按下覆盖整个命中面。",
+      "html": "<button class=\"ds-secondary\">取消</button>",
+      "css": ".ds-secondary{font-family:MiSans,\"Segoe UI\",sans-serif;font-size:14px;border-radius:999px;color:#f2f4f8;background:#191d23a6;border:1px solid #ffffff40;padding:8px 16px}.ds-secondary:hover{background:linear-gradient(#ffffff20,#ffffff20),#191d23a6}.ds-secondary:active{background:linear-gradient(#ffffff30,#ffffff30),#191d23a6}.ds-secondary:focus-visible{outline:1px solid white;outline-offset:2px;}"
+    },
+    {
+      "name": "搜索框",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "一个外壳，输入和搜索范围各有焦点。",
+      "html": "<div class=\"ds-search\"><svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><path d=\"M10.5 10.5l4 4M11.5 7a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0\"/></svg><input aria-label=\"搜索当前服务器\" placeholder=\"搜索当前服务器\"><button aria-label=\"切换搜索范围\"><svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><path d=\"M2 8h12M8 1a7 7 0 1 0 .1 0zM8 1c-4 4-4 10 0 14 4-4 4-10 0-14z\"/></svg></button></div>",
+      "css": ".ds-search{font-family:MiSans,\"Segoe UI\",sans-serif;font-size:14px;background:#191d23a6;border:1px solid #ffffff40;backdrop-filter:blur(12px);border-radius:999px;color:#f2f4f8;display:inline-flex;align-items:center;gap:8px;height:40px;box-sizing:border-box;padding:0 10px 0 15px}.ds-search input,.ds-search button{font:inherit;background:transparent;color:inherit;border:0}.ds-search input{width:10em;min-width:0}.ds-search input::placeholder{color:#b4b8c2}.ds-search:has(input:focus-visible){border-color:white}.ds-search input:focus-visible{outline:none}.ds-search button{border-radius:50%;padding:5px;display:grid}.ds-search button:hover{background:#ffffff20}.ds-search button:focus-visible{outline:1px solid white;outline-offset:2px;}"
+    },
+    {
+      "name": "媒体库导航",
+      "kind": "nav",
+      "refersTo": "library-tab",
+      "description": "独立命中；选中底色与键盘焦点分开。",
+      "html": "<nav class=\"ds-tabs\" aria-label=\"媒体库\"><button aria-current=\"page\">全部</button><button>收藏</button><button>类型</button></nav>",
+      "css": ".ds-tabs{background:#191d23a6;border:1px solid #ffffff40;backdrop-filter:blur(12px);border-radius:999px;display:inline-flex;padding:3px}.ds-tabs button{font-family:MiSans,\"Segoe UI\",sans-serif;font-size:14px;border-radius:999px;color:#f2f4f8;border:0;background:transparent;min-width:66px;padding:5px 12px}.ds-tabs button:hover{background:#ffffff20}.ds-tabs button[aria-current],.ds-tabs button:active{background:#ffffff30}.ds-tabs button:focus-visible{outline:1px solid white;outline-offset:2px;}"
+    },
+    {
+      "name": "筛选条件",
+      "kind": "chip",
+      "refersTo": "filter-chip",
+      "description": "当前值和箭头处于同一个命中目标。",
+      "html": "<button class=\"ds-filter\" aria-haspopup=\"menu\">全部年份 <svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><path d=\"m4 6 4 4 4-4\"/></svg></button>",
+      "css": ".ds-filter{font-family:MiSans,\"Segoe UI\",sans-serif;font-size:14px;background:#191d23a6;border:1px solid #ffffff40;backdrop-filter:blur(12px);border-radius:999px;color:#f2f4f8;height:38px;padding:0 14px;display:inline-flex;align-items:center;gap:8px}.ds-filter:hover,.ds-filter:active{background:linear-gradient(#ffffff20,#ffffff20),#191d23a6}.ds-filter:focus-visible{border-color:#fff;outline:1px solid white;outline-offset:2px;}"
+    },
+    {
+      "name": "菜单",
+      "kind": "custom",
+      "refersTo": "menu-row-selected",
+      "description": "已选行有底色和标记；焦点白边不取代选中状态。",
+      "html": "<div class=\"ds-menu\" role=\"group\" aria-label=\"排序\"><button aria-pressed=\"true\">加入日期 <svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><path d=\"m3 8 3 3 7-7\"/></svg></button><button>名称</button></div>",
+      "css": ".ds-menu{background:#191d23a6;border:1px solid #ffffff40;backdrop-filter:blur(12px);border-radius:14px;min-width:192px;padding:7px}.ds-menu button{font-family:MiSans,\"Segoe UI\",sans-serif;font-size:14px;color:#f2f4f8;width:100%;display:flex;align-items:center;justify-content:space-between;background:none;border:1px solid transparent;border-radius:9px;padding:7px 13px;min-height:40px;margin:1px 0}.ds-menu button:hover{background:#ffffff20}.ds-menu button[aria-pressed=true],.ds-menu button:active{background:#ffffff30}.ds-menu button:focus-visible{border-color:#fff;outline:none}"
+    },
+    {
+      "name": "海报卡",
+      "kind": "card",
+      "refersTo": "poster-card",
+      "description": "无图占位样例，封面和片名分开。",
+      "html": "<button class=\"ds-poster\"><span class=\"ds-cover\"><svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><path d=\"M2 3h12v10H2zM7 6l4 2-4 2z\"/></svg></span><span class=\"ds-caption\">影片名称</span><span class=\"ds-year\">2026</span></button>",
+      "css": ".ds-poster{font-family:MiSans,\"Segoe UI\",sans-serif;font-size:14px;color:#f2f4f8;padding:0;width:148px;text-align:start;background:none;border:0}.ds-cover{display:grid;place-items:center;aspect-ratio:2/3;border-radius:8px;background:#2d2d2d;color:#989eaa;overflow:hidden}.ds-cover svg{width:30px;height:30px;transition:transform 220ms ease-out}.ds-poster:hover svg{transform:scale(1.04)}.ds-poster:focus-visible{outline:1px solid white;outline-offset:2px;}.ds-caption,.ds-year{display:block;padding:0 2px}.ds-caption{margin-top:8px;font-size:15px;font-weight:500}.ds-year{font-size:12px;color:#b4b8c2}"
+    },
+    {
+      "name": "海报角标",
+      "kind": "custom",
+      "refersTo": "poster-badge",
+      "description": "未看数量与已看勾号使用同一尺寸；角标本身不是按钮。",
+      "html": "<div class=\"ds-badges\"><span aria-label=\"999 项未看\">999</span><span aria-label=\"已看\"><svg aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"><path d=\"m3 8 3 3 7-7\"/></svg></span></div>",
+      "css": ".ds-badges{display:flex;gap:8px}.ds-badges span{font-family:MiSans,\"Segoe UI\",sans-serif;font-size:14px;background:#191d23a6;border:1px solid #ffffff40;backdrop-filter:blur(12px);color:#f2f4f8;display:grid;place-items:center;box-sizing:border-box;width:24px;height:24px;border-radius:50%;font-weight:600;font-size:11px}.ds-badges svg{width:10px;height:10px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "画面与控件相辅相成",
+    "overview": "一张亮色海报上，观众应该先认出影片，也能一眼看出播放入口。打开菜单后，不必移动鼠标试探，就能读出当前选项；改用键盘，同样能看见焦点。精致感来自这些细节，而不是让控件更淡、更小或更难找。\n\n浏览时，封面和背景图提供色彩；操作使用白色与深色磨砂。设置页不必模仿海报墙：稳定的底色、对齐的名称和贴近选项的说明，更适合读参数。播放时只绘制需要的控件，不在影片上铺一层不透明页面。",
+    "keyCharacteristics": [
+      "用影片的图像建立氛围，用白色标明操作。",
+      "能区分可操作、悬停、聚焦、已选和只读。",
+      "先读得清，再看得透；磨砂只占需要的区域。"
+    ],
+    "rules": [
+      {
+        "name": "The Logo Rule",
+        "body": "正式 Logo 保留原有蓝紫渐变；链接、焦点、进度和选中态不用 Logo 配色。海报、字幕和弹幕本身的色彩不受此限。",
+        "section": "colors"
+      },
+      {
+        "name": "The Readable Glass Rule",
+        "body": "先读得清，再看得透。在明亮海报上检查文字、行选中面和键盘焦点，三者都清楚后再判断背景是否透出。",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "在明亮和深色海报上各检查一次菜单，再只用键盘检查焦点和当前选项。",
+      "在中窗和放大文字时检查详情：右栏可先改纵排，不必过早拆掉左右分区。",
+      "保留单版本、单音轨的真实值；无选项可换时，保留可读性并禁用操作。"
+    ],
+    "donts": [
+      "不把 Logo 蓝紫色带回链接、进度、焦点或普通按钮。",
+      "不把只读、已选和悬停做成同一种灰，也不用颜色代替全部状态提示。",
+      "不用全窗不透明层遮住视频，不用骨架替换已有的当前账号内容。"
+    ]
+  }
+}
