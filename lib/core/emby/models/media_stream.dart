@@ -14,6 +14,11 @@ class MediaStream {
     this.codec,
     this.language,
     this.displayTitle,
+    this.realFrameRate,
+    this.averageFrameRate,
+    this.aspectRatio,
+    this.bitRate,
+    this.displayLanguage,
     this.title,
     this.isDefault = false,
     this.isForced = false,
@@ -48,6 +53,11 @@ class MediaStream {
   final String? codec;
   final String? language;
   final String? displayTitle;
+  final double? realFrameRate;
+  final double? averageFrameRate;
+  final String? aspectRatio;
+  final int? bitRate;
+  final String? displayLanguage;
   final String? title;
   final bool isDefault;
   final bool isForced;
@@ -115,13 +125,19 @@ class MediaStream {
       type: MediaStreamType.fromWire(json['Type'] as String?),
       codec: json['Codec'] as String?,
       language: json['Language'] as String?,
+      displayLanguage: json['DisplayLanguage']?.toString(),
+      bitRate: _asInt(json['BitRate']),
+      aspectRatio: json['AspectRatio']?.toString(),
+      averageFrameRate: _asRate(json['AverageFrameRate']),
+      realFrameRate: _asRate(json['RealFrameRate']),
       displayTitle: json['DisplayTitle'] as String?,
       title: json['Title'] as String?,
       isDefault: json['IsDefault'] as bool? ?? false,
       isForced: json['IsForced'] as bool? ?? false,
       isExternal: json['IsExternal'] as bool? ?? false,
-      deliveryMethod:
-          SubtitleDeliveryMethod.fromWire(json['DeliveryMethod'] as String?),
+      deliveryMethod: SubtitleDeliveryMethod.fromWire(
+        json['DeliveryMethod'] as String?,
+      ),
       deliveryUrl: json['DeliveryUrl'] as String?,
       path: json['Path'] as String?,
       channels: (json['Channels'] as num?)?.toInt(),
@@ -147,41 +163,44 @@ class MediaStream {
   }
 
   Map<String, dynamic> toJson() => {
-        'Index': index,
-        'Type': type.wire,
-        if (codec != null) 'Codec': codec,
-        if (language != null) 'Language': language,
-        if (displayTitle != null) 'DisplayTitle': displayTitle,
-        if (title != null) 'Title': title,
-        'IsDefault': isDefault,
-        'IsForced': isForced,
-        'IsExternal': isExternal,
-        if (deliveryMethod != null) 'DeliveryMethod': deliveryMethod!.wire,
-        if (deliveryUrl != null) 'DeliveryUrl': deliveryUrl,
-        if (path != null) 'Path': path,
-        if (channels != null) 'Channels': channels,
-        if (height != null) 'Height': height,
-        if (width != null) 'Width': width,
-        if (bitDepth != null) 'BitDepth': bitDepth,
-        if (level != null) 'Level': level,
-        if (codecTag != null) 'CodecTag': codecTag,
-        if (pixelFormat != null) 'PixelFormat': pixelFormat,
-        if (colorPrimaries != null) 'ColorPrimaries': colorPrimaries,
-        if (colorSpace != null) 'ColorSpace': colorSpace,
-        if (colorTransfer != null) 'ColorTransfer': colorTransfer,
-        if (videoRange != null) 'VideoRange': videoRange,
-        if (videoType != null) 'VideoType': videoType,
-        if (profile != null) 'Profile': profile,
-        if (dvProfile != null) 'DvProfile': dvProfile,
-        if (dvVersion != null) 'DvVersion': dvVersion,
-        if (extendedVideoType != null)
-          'ExtendedVideoType': extendedVideoType,
-        if (extendedVideoSubType != null)
-          'ExtendedVideoSubType': extendedVideoSubType,
-        if (extendedVideoSubTypeDescription != null)
-          'ExtendedVideoSubTypeDescription':
-              extendedVideoSubTypeDescription,
-      };
+    'Index': index,
+    'Type': type.wire,
+    if (codec != null) 'Codec': codec,
+    if (language != null) 'Language': language,
+    if (displayLanguage != null) 'DisplayLanguage': displayLanguage,
+    if (bitRate != null) 'BitRate': bitRate,
+    if (aspectRatio != null) 'AspectRatio': aspectRatio,
+    if (averageFrameRate != null) 'AverageFrameRate': averageFrameRate,
+    if (realFrameRate != null) 'RealFrameRate': realFrameRate,
+    if (displayTitle != null) 'DisplayTitle': displayTitle,
+    if (title != null) 'Title': title,
+    'IsDefault': isDefault,
+    'IsForced': isForced,
+    'IsExternal': isExternal,
+    if (deliveryMethod != null) 'DeliveryMethod': deliveryMethod!.wire,
+    if (deliveryUrl != null) 'DeliveryUrl': deliveryUrl,
+    if (path != null) 'Path': path,
+    if (channels != null) 'Channels': channels,
+    if (height != null) 'Height': height,
+    if (width != null) 'Width': width,
+    if (bitDepth != null) 'BitDepth': bitDepth,
+    if (level != null) 'Level': level,
+    if (codecTag != null) 'CodecTag': codecTag,
+    if (pixelFormat != null) 'PixelFormat': pixelFormat,
+    if (colorPrimaries != null) 'ColorPrimaries': colorPrimaries,
+    if (colorSpace != null) 'ColorSpace': colorSpace,
+    if (colorTransfer != null) 'ColorTransfer': colorTransfer,
+    if (videoRange != null) 'VideoRange': videoRange,
+    if (videoType != null) 'VideoType': videoType,
+    if (profile != null) 'Profile': profile,
+    if (dvProfile != null) 'DvProfile': dvProfile,
+    if (dvVersion != null) 'DvVersion': dvVersion,
+    if (extendedVideoType != null) 'ExtendedVideoType': extendedVideoType,
+    if (extendedVideoSubType != null)
+      'ExtendedVideoSubType': extendedVideoSubType,
+    if (extendedVideoSubTypeDescription != null)
+      'ExtendedVideoSubTypeDescription': extendedVideoSubTypeDescription,
+  };
 }
 
 /// Emby sends `Level` / `BitDepth` as JSON numbers, but some servers serialise
@@ -190,4 +209,13 @@ int? _asInt(Object? value) {
   if (value is num) return value.toInt();
   if (value is String) return int.tryParse(value);
   return null;
+}
+
+double? _asRate(Object? value) {
+  final rate = value is num
+      ? value.toDouble()
+      : value is String
+      ? double.tryParse(value)
+      : null;
+  return rate != null && rate.isFinite && rate > 0 ? rate : null;
 }

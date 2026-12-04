@@ -4,14 +4,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/storage/pref.dart';
 import '../../core/storage/secret.dart';
+import '../../core/widgets/glass_menu.dart';
 import '../../core/theme/tokens.dart';
 
 const settingsFieldWidth = 480.0;
 const settingsTextWidth = 560.0;
 const settingsRowControlWidth = 300.0;
+const settingsComboWidth = 210.0;
+const settingsControlHeight = 40.0;
 
-/// Below this row width the control moves under the name.
+/// Below this row width non-switch controls move under the name.
 const _rowStackWidth = 520.0;
+
+/// The height a setting row keeps before its own content.
+const _rowMinHeight = 44.0;
+
+const _switchOff = Color(0xFF333A43);
+const _switchOffBorder = Color(0xFF59616C);
+const _switchKnobOff = Color(0xFFC9CED6);
+const _switchKnobOn = Color(0xFF1A1F26);
 
 /// The sections of one settings category.
 class SettingsColumn extends StatelessWidget {
@@ -21,62 +32,113 @@ class SettingsColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: SealSpace.md,
+    spacing: SealSpace.xxl,
     children: children,
   );
 }
 
-/// A titled group of settings on a stable surface.
+/// A titled group of settings on a stable surface. The title keeps its own line;
+/// rows share one indent and are split by hairlines. A [Hint] follows the row
+/// above it, and [SettingsSub] content is indented under it.
 class SettingsSection extends StatelessWidget {
   const SettingsSection({super.key, this.title, required this.children});
   final String? title;
   final List<Widget> children;
 
+  static const _subIndent = 28.0;
+
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: settingsCard,
-      borderRadius: BorderRadius.circular(SealRadius.lg),
-      border: Border.all(color: settingsHairline),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (title case final title?)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                0,
-                SealSpace.xs,
-                SealSpace.xs,
-                SealSpace.sm,
-              ),
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: SealColors.textSecondary,
-                ),
+  Widget build(BuildContext context) {
+    final body = <Widget>[];
+    var leadingHint = false;
+    for (var i = 0; i < children.length; i++) {
+      final child = children[i];
+      final attached = child is Hint || child is SettingsSub;
+      if (i > 0 && !attached && !leadingHint) {
+        body.add(
+          const Divider(
+            style: DividerThemeData(
+              thickness: 1,
+              horizontalMargin: EdgeInsets.zero,
+              decoration: BoxDecoration(color: settingsHairline),
+            ),
+          ),
+        );
+      }
+      body.add(_attached(child, first: i == 0));
+      leadingHint = child is Hint && (i == 0 || leadingHint);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title case final title?)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              20,
+              0,
+              20,
+              SealSpace.sm,
+            ),
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: SealColors.textPrimary,
               ),
             ),
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0)
-              const Divider(
-                style: DividerThemeData(
-                  thickness: 1,
-                  horizontalMargin: EdgeInsets.zero,
-                  verticalMargin: EdgeInsets.symmetric(vertical: SealSpace.sm),
-                  decoration: BoxDecoration(color: settingsHairline),
-                ),
-              ),
-            children[i],
-          ],
-        ],
+          ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: settingsCard,
+            borderRadius: BorderRadius.circular(SealRadius.lg),
+            border: Border.all(color: settingsHairline),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: body,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _attached(Widget child, {required bool first}) => switch (child) {
+    SettingsSub() => _inset(child, start: 20 + _subIndent),
+    Hint() => Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        20,
+        first ? SealSpace.sm : 0,
+        20,
+        SealSpace.sm,
       ),
+      child: child,
+    ),
+    _ => _inset(child, start: 20),
+  };
+
+  Widget _inset(Widget child, {required double start}) => Padding(
+    padding: EdgeInsetsDirectional.fromSTEB(
+      start,
+      SealSpace.sm,
+      20,
+      SealSpace.sm,
+    ),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: _rowMinHeight),
+      child: Align(alignment: AlignmentDirectional.centerStart, child: child),
     ),
   );
+}
+
+/// Content that belongs to the row above it; the section indents it and leaves
+/// the hairline to the next top-level row.
+class SettingsSub extends StatelessWidget {
+  const SettingsSub(this.child, {super.key});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 /// Card and hairline shades used by the settings surfaces.
@@ -84,7 +146,8 @@ const settingsCard = Color(0xFF151A21);
 const settingsHairline = Color(0xFF30353D);
 
 /// A setting row: name and optional explanation on the left, control on the right.
-/// Stacks when the row itself gets narrow.
+/// Stacks when the row itself gets narrow; [keepInline] keeps a switch in the
+/// right column at every width.
 class SettingsRow extends StatelessWidget {
   const SettingsRow({
     super.key,
@@ -93,6 +156,7 @@ class SettingsRow extends StatelessWidget {
     this.hint,
     this.icon,
     this.controlWidth = settingsRowControlWidth,
+    this.keepInline = false,
   });
 
   final String label;
@@ -100,53 +164,66 @@ class SettingsRow extends StatelessWidget {
   final IconData? icon;
   final Widget child;
   final double controlWidth;
+  final bool keepInline;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final caption = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: SealSpace.xs,
-        children: [
-          Text(label, style: FluentTheme.of(context).typography.body),
-          if (hint case final hint?) Hint(hint),
-        ],
-      );
-      final named = Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: SealSpace.md,
-        children: [
-          if (icon case final icon?)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Icon(icon, size: 18, color: SealColors.textSecondary),
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 60),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final caption = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: SealSpace.xs,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 16,
+                height: 1.35,
+                fontWeight: FontWeight.w500,
+              ),
             ),
-          Expanded(child: caption),
-        ],
-      );
-      final control = SizedBox(
-        width: box.maxWidth < _rowStackWidth ? double.infinity : controlWidth,
-        child: Align(alignment: AlignmentDirectional.centerEnd, child: child),
-      );
-      if (box.maxWidth < _rowStackWidth) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: SealSpace.md,
-          children: [named, control],
+            if (hint case final hint?) Hint(hint),
+          ],
         );
-      }
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: SealSpace.xs),
-        child: Row(
+        final named = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: SealSpace.md,
+          children: [
+            if (icon case final icon?)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(icon, size: 18, color: SealColors.textSecondary),
+              ),
+            Expanded(child: caption),
+          ],
+        );
+        if (controlWidth == 0) return named;
+        final stacked =
+            !keepInline &&
+            (box.maxWidth < _rowStackWidth ||
+                box.maxWidth < controlWidth + 200);
+        final control = SizedBox(
+          width: stacked ? double.infinity : controlWidth,
+          child: Align(alignment: AlignmentDirectional.centerEnd, child: child),
+        );
+        if (stacked) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: SealSpace.md,
+            children: [named, control],
+          );
+        }
+        return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
-          spacing: SealSpace.lg,
+          spacing: keepInline ? SealSpace.md : SealSpace.lg,
           children: [
             Expanded(child: named),
             control,
           ],
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
 }
 
@@ -160,8 +237,69 @@ class Hint extends StatelessWidget {
     constraints: const BoxConstraints(maxWidth: settingsTextWidth),
     child: Text(
       text,
-      style: const TextStyle(color: SealColors.textSecondary, fontSize: 12),
+      style: const TextStyle(color: SealColors.textSecondary, fontSize: 14),
     ),
+  );
+}
+
+/// An immediate on/off switch for the right column. An off switch is dark, an
+/// on switch is white.
+class SettingsSwitch extends StatelessWidget {
+  const SettingsSwitch({
+    super.key,
+    required this.checked,
+    required this.onChanged,
+    this.semanticLabel,
+  });
+
+  final bool checked;
+  final ValueChanged<bool>? onChanged;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) => ToggleSwitch(
+    checked: checked,
+    onChanged: onChanged,
+    semanticLabel: semanticLabel,
+    style: ToggleSwitchThemeData(
+      checkedDecoration: _decoration(Colors.white, Colors.white),
+      uncheckedDecoration: _decoration(_switchOff, _switchOffBorder),
+      checkedKnobDecoration: _decoration(_switchKnobOn, _switchKnobOn),
+      uncheckedKnobDecoration: _decoration(_switchKnobOff, _switchKnobOff),
+    ),
+  );
+
+  static WidgetStateProperty<Decoration?> _decoration(
+    Color fill,
+    Color border,
+  ) => WidgetStateProperty.resolveWith((states) {
+    final disabled = states.isDisabled;
+    return BoxDecoration(
+      color: fill.withValues(alpha: disabled ? 0.55 : 1),
+      borderRadius: BorderRadius.circular(100),
+      border: Border.all(color: border.withValues(alpha: disabled ? 0.55 : 1)),
+    );
+  });
+}
+
+/// A dropdown pill with a fixed width and a dark open list.
+class SettingsCombo<T> extends StatelessWidget {
+  const SettingsCombo({
+    super.key,
+    required this.value,
+    required this.items,
+    required this.onChanged,
+  });
+
+  final T? value;
+  final List<ComboBoxItem<T>> items;
+  final ValueChanged<T?>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: settingsComboWidth,
+    height: settingsControlHeight,
+    child: GlassCombo<T>(value: value, isExpanded: true, items: items, onChanged: onChanged),
   );
 }
 
@@ -190,14 +328,12 @@ class Check extends ConsumerWidget {
         label: label,
         hint: hint,
         icon: icon,
-        controlWidth: 48,
-        child: Semantics(
-          label: label,
-          child: Checkbox(
-            checked: value,
-            onChanged: (_) => toggle(),
-            content: const SizedBox.shrink(),
-          ),
+        controlWidth: 56,
+        keepInline: true,
+        child: SettingsSwitch(
+          checked: value,
+          semanticLabel: label,
+          onChanged: (_) => toggle(),
         ),
       ),
     );

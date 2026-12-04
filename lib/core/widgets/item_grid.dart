@@ -10,6 +10,7 @@ import '../l10n/app_localizations.dart';
 import '../servers/servers.dart';
 import '../storage/app_storage.dart';
 import 'media.dart';
+import 'skeleton.dart';
 
 const _pageSize = 100;
 
@@ -24,7 +25,11 @@ class ItemQuery {
     this.descending = false,
     this.played,
     this.genre,
+    this.tag,
+    this.favorite = false,
+    this.resume = false,
     this.year,
+    this.randomSeed,
   });
 
   final String? parentId;
@@ -36,19 +41,39 @@ class ItemQuery {
 
   /// Null shows both played and unplayed items.
   final bool? played;
-  final String? genre;
-  final int? year;
+  final String? genre, tag;
+  final bool resume, favorite;
+  final int? year, randomSeed;
 
-  String get key => [parentId, personId, types?.join(','), recursive, sortBy, descending, played, genre, year].join('|');
+  String get key => jsonEncode([
+    parentId,
+    personId,
+    types,
+    recursive,
+    sortBy,
+    descending,
+    played,
+    genre,
+    year,
+    tag,
+    favorite,
+    resume,
+    if (randomSeed != null) randomSeed,
+  ]);
 
-  Future<ItemsResult> fetch(EmbyClient client, int startIndex) => client.getItems(
+  Future<ItemsResult> fetch(EmbyClient client, int startIndex) =>
+      client.getItems(
         parentId: parentId,
         personIds: personId,
         includeItemTypes: types,
         recursive: recursive,
         sortBy: sortBy,
+        randomSeed: randomSeed,
         sortOrder: descending ? 'Descending' : 'Ascending',
         isPlayed: played,
+        resume: resume,
+        isFavorite: favorite ? true : null,
+        tags: tag == null ? null : [tag!],
         genres: genre == null ? null : [genre!],
         years: year == null ? null : [year!],
         startIndex: startIndex,
@@ -58,12 +83,18 @@ class ItemQuery {
 }
 
 class ItemGrid extends ConsumerStatefulWidget {
-  const ItemGrid({super.key, required this.query, this.header});
+  const ItemGrid({
+    super.key,
+    required this.query,
+    this.wall = false,
+    this.headerBuilder,
+  });
 
   final ItemQuery query;
+  final bool wall;
 
   /// Scrolls away with the grid (title, filters).
-  final Widget? header;
+  final Widget Function(int? total)? headerBuilder;
 
   @override
   ConsumerState<ItemGrid> createState() => _ItemGridState();
@@ -73,7 +104,9 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
   var _items = <BaseItem>[];
   var _hasMore = true;
   var _loading = false;
+  bool _firstPagePending = false;
   Object? _error;
+  int? _total;
 
   /// Bumped on every reset, so a slow response for an old query is dropped.
   var _generation = 0;
@@ -90,20 +123,25 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
     if (old.query.key != widget.query.key) _reset();
   }
 
-  String get _cacheKey => '${ref.read(currentServerProvider)?.id}|grid|${widget.query.key}';
+  String get _cacheKey =>
+      '${ref.read(currentServerProvider)?.id}|grid|${widget.query.key}';
 
   void _reset() {
     _generation++;
     _items = [];
+    _total = null;
     _hasMore = true;
     _loading = false;
     _error = null;
     // The first page comes from the cache at once and is replaced when the server answers.
-    final raw = ref.read(cacheBoxProvider).get(_cacheKey);
+    final raw = widget.query.randomSeed == null
+        ? ref.read(cacheBoxProvider).get(_cacheKey)
+        : null;
     if (raw is String) {
       try {
         _items = [
-          for (final item in jsonDecode(raw) as List<dynamic>) BaseItem.fromJson(item as Map<String, dynamic>),
+          for (final item in jsonDecode(raw) as List<dynamic>)
+            BaseItem.fromJson(item as Map<String, dynamic>),
         ];
       } on Object {
         _items = [];
@@ -116,16 +154,35 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
     final client = ref.read(embyProvider);
     if (client == null || _loading || !_hasMore) return;
     final generation = _generation;
-    _loading = true;
+    _firstPagePending = first;
+    _error = null;
+    if (first) {
+      _loading = true;
+    } else {
+      setState(() => _loading = true);
+    }
     try {
-      final result = await widget.query.fetch(client, first ? 0 : _items.length);
+      final result = await widget.query.fetch(
+        client,
+        first ? 0 : _items.length,
+      );
       if (!mounted || generation != _generation) return;
-      if (first) {
-        ref.read(cacheBoxProvider).put(_cacheKey, jsonEncode([for (final i in result.items) i.toJson()]));
+      if (first && widget.query.randomSeed == null) {
+        ref
+            .read(cacheBoxProvider)
+            .put(
+              _cacheKey,
+              jsonEncode([for (final i in result.items) i.toJson()]),
+            );
       }
       setState(() {
         _items = first ? result.items : [..._items, ...result.items];
-        _hasMore = result.items.length == _pageSize;
+        _total = result.totalRecordCount >= _items.length
+            ? result.totalRecordCount
+            : null;
+        _hasMore =
+            result.items.length == _pageSize &&
+            (_total == null || _items.length < _total!);
         _error = null;
         _loading = false;
       });
@@ -145,42 +202,105 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
     if (_items.isEmpty && _error != null) {
       body = SliverFillRemaining(
         hasScrollBody: false,
-        child: ErrorView(error: _error!, onRetry: () => setState(() => _load(first: true))),
+        child: ErrorView(
+          error: _error!,
+          onRetry: () => setState(() => _load(first: true)),
+        ),
       );
-    } else if (_items.isEmpty) {
+    } else if (_items.isEmpty && !_hasMore) {
       body = SliverFillRemaining(
         hasScrollBody: false,
-        child: _hasMore ? const LoadingView() : EmptyView(message: l10n.emptyList),
+        child: EmptyView(message: l10n.emptyList),
       );
     } else {
       body = SliverLayoutBuilder(
-        builder: (context, constraints) => SliverPadding(
-          padding: const EdgeInsets.fromLTRB(pageInset, 0, pageInset, pageInset),
-          sliver: SliverGrid.builder(
-            gridDelegate: posterGridDelegate(constraints.crossAxisExtent),
-            itemCount: _items.length,
-            itemBuilder: (context, index) => MediaCard(item: _items[index]),
-          ),
-        ),
+        builder: (context, constraints) {
+          final grid = posterGridDelegate(
+            constraints.crossAxisExtent,
+            wall: widget.wall,
+          );
+          final columns = grid.crossAxisCount;
+          final loadingCount = _loading
+              ? columns *
+                    (_items.isEmpty
+                        ? (constraints.viewportMainAxisExtent /
+                                  grid.mainAxisExtent!)
+                              .ceil()
+                              .clamp(1, 6)
+                        : _firstPagePending
+                        ? 0
+                        : 1)
+              : 0;
+          if (_items.isEmpty && loadingCount > 0) {
+            final width =
+                (constraints.crossAxisExtent -
+                    2 * pageInset -
+                    (columns - 1) * grid.crossAxisSpacing) /
+                columns;
+            return SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: pageInset),
+                child: SkeletonGroup(
+                  child: Column(
+                    spacing: grid.mainAxisSpacing,
+                    children: [
+                      for (var i = 0; i < loadingCount; i += columns)
+                        Row(
+                          spacing: grid.crossAxisSpacing,
+                          children: [
+                            for (var column = 0; column < columns; column++)
+                              SizedBox(
+                                width: width,
+                                height: grid.mainAxisExtent,
+                                child: SkeletonCard(width: width),
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+          return SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              pageInset,
+              0,
+              pageInset,
+              pageInset,
+            ),
+            sliver: SliverGrid.builder(
+              gridDelegate: grid,
+              itemCount: _items.length + loadingCount,
+              itemBuilder: (context, index) => index < _items.length
+                  ? ContentReveal(
+                      key: ValueKey(_items[index].id),
+                      child: MediaCard(item: _items[index], wall: widget.wall),
+                    )
+                  : LayoutBuilder(
+                      builder: (_, box) => SkeletonCard(width: box.maxWidth),
+                    ),
+            ),
+          );
+        },
       );
     }
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
-        if (notification.metrics.extentAfter < 900) _load();
+        if (_error == null && notification.metrics.extentAfter < 900) _load();
         return false;
       },
       child: CustomScrollView(
         slivers: [
-          if (widget.header != null) SliverToBoxAdapter(child: widget.header),
+          if (widget.headerBuilder != null)
+            SliverToBoxAdapter(child: widget.headerBuilder!(_total)),
           body,
-          if (_items.isNotEmpty && (_loading || _error != null))
+          if (_items.isNotEmpty && _error != null)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.only(bottom: pageInset),
                 child: Center(
-                  child: _error == null
-                      ? const ProgressRing()
-                      : Button(onPressed: _load, child: Text(l10n.retry)),
+                  child: Button(onPressed: _load, child: Text(l10n.retry)),
                 ),
               ),
             ),

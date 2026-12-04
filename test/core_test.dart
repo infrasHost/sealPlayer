@@ -1,3 +1,4 @@
+import 'package:sealplayer2/core/widgets/glass_menu.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -71,9 +72,9 @@ void main() {
 
     await tester.tap(find.byIcon(FluentIcons.settings));
     await tester.pumpAndSettle();
-    expect(find.byType(ComboBox<String>), findsWidgets);
+    expect(find.byType(GlassCombo<String>), findsWidgets);
 
-    await tester.tap(find.byType(ComboBox<String>).first);
+    await tester.tap(find.byType(GlassCombo<String>).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('English').last);
     await tester.pumpAndSettle();

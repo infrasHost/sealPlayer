@@ -108,7 +108,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   Widget _servers(AppLocalizations l, double width) {
     final current = ref.watch(currentServerProvider);
-    return WindowGlass(
+    return ChromeControl(child: WindowGlass(
       child: ServerPicker(
         key: const Key('serverPicker'),
         buttonBuilder: (context, open) => _Press(
@@ -152,7 +152,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         onRemove: (server) => removeServer(context, ref, server),
         onDebug: kDebugMode ? () => context.push(debugPlayerPath) : null,
       ),
-    );
+    ));
   }
 
   Widget _scopeToggle(AppLocalizations l, bool all) {
@@ -186,9 +186,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                       : Colors.transparent,
                 ),
                 color: states.isPressed
-                    ? const Color(0x506C83B6)
+                    ? SealColors.glassSelected
                     : all
-                    ? const Color(0x405C79C6)
+                    ? SealColors.glassHover
                     : states.isHovered
                     ? const Color(0x30FFFFFF)
                     : Colors.transparent,
@@ -205,7 +205,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
-  Widget _search(AppLocalizations l) => WindowGlass(
+  Widget _search(AppLocalizations l) => ChromeControl(child: WindowGlass(
     child: SizedBox(
       height: 40,
       // Two actions in one visual pill, not one merged accessibility node.
@@ -246,7 +246,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         ],
       ),
     ),
-  );
+  ));
 
   @override
   Widget build(BuildContext context) {
@@ -263,8 +263,16 @@ class _AppShellState extends ConsumerState<AppShell> {
     for (final tab in _tabs) {
       if (tab.path == widget.location) _selected = tab;
     }
+    final detail = widget.location.startsWith('/item/');
+    final drilldown = detail || widget.location == '/list' || widget.location == '/live';
     return WindowChromeHost(
-      child: managed
+      child: drilldown
+          ? Stack(fit: StackFit.expand, children: [
+              const ColoredBox(color: SealColors.backgroundDeep),
+              if (!detail) const HomeBackdrop(),
+              body,
+            ])
+          : managed
           ? ColoredBox(color: SealColors.background, child: widget.child)
           : LayoutBuilder(
               builder: (context, box) {
@@ -304,7 +312,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                         });
                       }),
                     if (_refresh != null)
-                      WindowRoundButton(
+                      ChromeControl(child: WindowRoundButton(
                         label: l.refreshPage,
                         onPressed: () {
                           if (!MediaQuery.disableAnimationsOf(context)) {
@@ -321,7 +329,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                           curve: Curves.easeOutCubic,
                           child: const Icon(FluentIcons.refresh, size: 17),
                         ),
-                      ),
+                      )),
                     _tool(
                       l.navSettings,
                       FluentIcons.settings,
@@ -407,6 +415,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
+                      if (!home) const HomeBackdrop(),
                       if (home)
                         MediaQuery(
                           data: MediaQuery.of(context).copyWith(
@@ -420,24 +429,14 @@ class _AppShellState extends ConsumerState<AppShell> {
                           child: body,
                         ),
                       Positioned(
-                        top: stacked ? 60 : 12,
-                        left: inset,
-                        right: inset,
-                        child: header,
-                      ),
-                      Positioned(
-                        top: 0,
-                        left: compact ? 0 : inset + 186,
-                        right: compact
-                            ? inset + browseChromeButtonsWidth + gap
-                            : (box.maxWidth + inputWidth) / 2 + gap,
-                        height: compact && !stacked ? 12 : 32,
-                        child: const WindowChromeDragArea(),
-                      ),
-                      const Positioned(
-                        top: 12,
-                        right: inset,
-                        child: WindowChromeCapsule(),
+                        top: 12, left: 0, right: 0,
+                        height: stacked ? 88 : browseChromeHeight,
+                        child: WindowChromeDragArea(child: Stack(children: [
+                          Positioned(top: stacked ? 48 : 0, left: inset, right: inset,
+                            height: browseChromeHeight, child: header),
+                          const Positioned(top: 0, right: inset,
+                              child: ChromeControl(child: WindowChromeCapsule())),
+                        ])),
                       ),
                       Positioned(
                         bottom: 14,
@@ -454,11 +453,11 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   Widget _tool(String label, IconData icon, VoidCallback activate) =>
-      WindowRoundButton(
+      ChromeControl(child: WindowRoundButton(
         label: label,
         onPressed: activate,
         child: Icon(icon, size: 17),
-      );
+      ));
 }
 
 Duration _feedbackDuration(BuildContext context) =>

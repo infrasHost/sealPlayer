@@ -32,11 +32,9 @@ class AccountScope extends ConsumerWidget {
     super.key,
     required this.accountId,
     required this.child,
-    this.showSource = false,
   });
   final String accountId;
   final Widget child;
-  final bool showSource;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -59,25 +57,7 @@ class AccountScope extends ConsumerWidget {
     return UncontrolledProviderScope(
       key: ValueKey(accountId),
       container: ref.watch(accountContainerProvider(accountId)),
-      child: MediaOrigin(
-        id: accountId,
-        child: showSource
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(24, 4, 24, 0),
-                    child: Text(
-                      '${server.displayName} · ${server.username}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Expanded(child: child),
-                ],
-              )
-            : child,
-      ),
+      child: MediaOrigin(id: accountId, child: child),
     );
   }
 }

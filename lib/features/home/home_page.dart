@@ -1,7 +1,6 @@
 // Home: a rotating hero of unwatched picks, things to resume, and the latest of each library.
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,8 +13,11 @@ import '../../core/router/router.dart';
 import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/film_backdrop.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/media_title.dart';
+import '../../core/widgets/skeleton.dart';
+import '../../core/widgets/content_placeholder.dart';
 import '../../core/widgets/section_rail.dart';
 import '../library/library_page.dart';
 
@@ -31,9 +33,15 @@ void refreshHome(WidgetRef ref) {
   ref.invalidate(_latestProvider);
 }
 
+/// The server travels with the picks, so a switch never leaves the old account's
+/// artwork on screen while the new list loads.
+typedef _HeroPicks = ({String serverId, List<BaseItem> items});
+
 /// Five random unwatched titles that have a backdrop. Fixed for the day, so the hero
 /// does not reshuffle every time the page is opened; a Home click refreshes it.
-final _heroProvider = StreamProvider.autoDispose<List<BaseItem>>((ref) {
+/// Kept alive while browsing other routes, so the shared backdrop never refetches.
+final _heroProvider = StreamProvider<_HeroPicks>((ref) {
+  final serverId = ref.watch(currentServerProvider)?.id ?? '';
   final now = DateTime.now();
   return cachedItems(
     ref,
@@ -57,8 +65,32 @@ final _heroProvider = StreamProvider.autoDispose<List<BaseItem>>((ref) {
       );
       return result.items.where((item) => item.hasBackdrop).take(5).toList();
     },
-  );
+  ).map((items) => (serverId: serverId, items: items));
 }, dependencies: [currentServerProvider, embyProvider]);
+
+/// Which hero pick is on screen; the home hero and the shared backdrop both read it.
+final _heroIndex = StateProvider<int>((ref) {
+  ref.watch(currentServerProvider.select((s) => s?.id));
+  return 0;
+}, dependencies: [currentServerProvider]);
+
+/// The picks belonging to the account that is active now; empty until its own
+/// list has arrived, so no old account's title shows through.
+final _currentHeroPicks = Provider<List<BaseItem>>((ref) {
+  final picks = ref.watch(_heroProvider).value;
+  if (picks == null ||
+      picks.serverId != (ref.watch(currentServerProvider)?.id ?? '')) {
+    return const [];
+  }
+  return picks.items;
+}, dependencies: [_heroProvider, currentServerProvider]);
+
+/// The pick every browsing surface paints, or null while none is available.
+final _currentHeroProvider = Provider<BaseItem?>((ref) {
+  final items = ref.watch(_currentHeroPicks);
+  if (items.isEmpty) return null;
+  return items[ref.watch(_heroIndex) % items.length];
+}, dependencies: [_currentHeroPicks, _heroIndex]);
 
 final resumeProvider = StreamProvider.autoDispose<List<BaseItem>>(
   (ref) => cachedItems(
@@ -99,30 +131,28 @@ class HomePage extends ConsumerWidget {
               error: views.error!,
               onRetry: () => ref.invalidate(viewsProvider),
             )
-          : const LoadingView();
+          : ListView(children: const [_HeroPlaceholder(), SkeletonRail(width: 264, aspectRatio: 16/9)]);
     }
     final libraries = [
       for (final view in views.requireValue)
         if (_videoLibraries.contains(view.collectionType)) view,
     ];
-    final hero = ref.watch(_heroProvider).value ?? const <BaseItem>[];
+    final hero = ref.watch(_currentHeroPicks);
+    Widget shelf(AsyncValue<List<BaseItem>> value, String title, {bool wide = false, VoidCallback? open}) {
+      if (!value.hasValue && !value.hasError) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SectionTitle(title, onOpen: open), SkeletonRail(width: wide ? 264 : 148, aspectRatio: wide ? 16/9 : 2/3)]);
+      return ContentReveal(child: MediaRow(title: title, items: value.value ?? const [], wide: wide, pager: true, onOpen: open));
+    }
     return _HomeSurface(
       key: ValueKey(ref.watch(currentServerProvider)?.id),
       hero: hero,
+      heroLoading: ref.watch(_heroProvider).isLoading && hero.isEmpty,
+      index: ref.watch(_heroIndex),
+      onShow: (value) => ref.read(_heroIndex.notifier).state = value,
       shelves: [
-        MediaRow(
-          title: l10n.continueWatching,
-          items: ref.watch(resumeProvider).value ?? const [],
-          wide: true,
-          pager: true,
-        ),
+        shelf(ref.watch(resumeProvider), l10n.continueWatching, wide: true),
         HomeLibraryRail(views: views.requireValue),
         for (final view in libraries)
-          MediaRow(
-            title: l10n.latestIn(view.name),
-            items: ref.watch(_latestProvider(view.id)).value ?? const [],
-            pager: true,
-            onSeeAll: () => context.pushMedia(
+          shelf(ref.watch(_latestProvider(view.id)), l10n.latestIn(view.name), open: () => context.pushMedia(
               listPath(
                 title: view.name,
                 parentId: view.id,
@@ -138,69 +168,57 @@ class HomePage extends ConsumerWidget {
 
 /// Both paintings share the same cache key, decoded size and authenticated request.
 /// Only the backdrop is blurred, never the shelves or their text.
-class _HomeSurface extends StatefulWidget {
-  const _HomeSurface({super.key, required this.hero, required this.shelves});
+class _HomeSurface extends StatelessWidget {
+  const _HomeSurface({
+    super.key,
+    required this.hero,
+    required this.heroLoading,
+    required this.index,
+    required this.onShow,
+    required this.shelves,
+  });
   final List<BaseItem> hero;
+  final bool heroLoading;
+  final int index;
+  final ValueChanged<int> onShow;
   final List<Widget> shelves;
-  @override
-  State<_HomeSurface> createState() => _HomeSurfaceState();
-}
-
-class _HomeSurfaceState extends State<_HomeSurface> {
-  int _index = 0;
 
   @override
   Widget build(BuildContext context) {
     final insets = MediaQuery.paddingOf(context);
-    final items = widget.hero;
-    final index = items.isEmpty ? 0 : _index % items.length;
-    final item = items.isEmpty ? null : items[index];
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 450);
+    final items = hero;
+    final current = items.isEmpty ? 0 : index % items.length;
+    final item = items.isEmpty ? null : items[current];
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (item != null)
-          ExcludeSemantics(
-            child: RepaintBoundary(
-              child: ClipRect(
-                child: ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(
-                    sigmaX: 34,
-                    sigmaY: 34,
-                    tileMode: ui.TileMode.clamp,
-                  ),
-                  child: AnimatedSwitcher(
-                    duration: duration,
-                    child: SizedBox.expand(
-                      key: ValueKey(item.id),
-                      child: _backdrop(item),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        const ColoredBox(color: Color(0xB4101318)),
+        const HomeBackdrop(),
         ListView(
           padding: EdgeInsets.only(
-            top: item == null ? insets.top : 0,
+            top: item == null && !heroLoading ? insets.top : 0,
             bottom: insets.bottom + 12,
           ),
           children: [
+            if (heroLoading) const _HeroPlaceholder(),
             if (item != null)
-              _Hero(
+              ContentReveal(child: _Hero(
                 items: items,
-                index: index,
-                onShow: (value) => setState(() => _index = value),
-              ),
-            ...widget.shelves,
+                index: current,
+                onShow: onShow,
+              )),
+            ...shelves,
           ],
         ),
       ],
     );
   }
+}
+
+class _HeroPlaceholder extends StatelessWidget {
+  const _HeroPlaceholder();
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.fromLTRB(pageInset, 70, pageInset, 16), child: SkeletonBox(width: double.infinity,
+    height: (MediaQuery.sizeOf(context).height * .54).clamp(320.0, 570.0) - 86, borderRadius: 14));
 }
 
 Widget _backdrop(BaseItem item) => EmbyImage(
@@ -211,6 +229,43 @@ Widget _backdrop(BaseItem item) => EmbyImage(
   alignment: Alignment.topCenter,
   fallback: const ColoredBox(color: SealColors.backgroundDeep),
 );
+
+/// The shared, full-window blurred painting of the hero pick Home is showing.
+///
+/// Home and every other browsing route can stack this under their page. It reads
+/// the same pick and index, so it follows the carousel without a second rotation,
+/// fetch or account-scoped image. Reduced motion and the cached layer live in
+/// [FilmBackdrop].
+class HomeBackdrop extends ConsumerWidget {
+  const HomeBackdrop({
+    super.key,
+    this.blur = 34,
+    this.scrim = const Color(0xB4101318),
+  });
+
+  final double blur;
+  final Color? scrim;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final item = ref.watch(_currentHeroProvider);
+    return FilmBackdrop(
+      // A new account starts fresh instead of fading out the old one's image.
+      key: ValueKey(ref.watch(currentServerProvider)?.id),
+      blur: blur,
+      scrim: scrim,
+      artworkKey: ValueKey(
+        item == null ? 'none' : '${item.id}/${item.backdropImageTag}',
+      ),
+      artwork: item == null
+          ? const SizedBox.expand(key: ValueKey('none'))
+          : SizedBox.expand(
+              key: ValueKey('${item.id}/${item.backdropImageTag}'),
+              child: _backdrop(item),
+            ),
+    );
+  }
+}
 
 class _Hero extends StatefulWidget {
   const _Hero({required this.items, required this.index, required this.onShow});

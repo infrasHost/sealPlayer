@@ -1,5 +1,18 @@
 {
   "@@locale": "en",
+  "libraryAll": "All",
+  "libraryGenres": "Genres",
+  "libraryTags": "Tags",
+  "libraryFolders": "Folders",
+  "libraryFilters": "Filters",
+  "libraryItemCount": "{count} items",
+  "@libraryItemCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "serverListPrefs": "List preferences",
   "serverMore": "More actions",
   "serverEdit": "Edit server",
@@ -134,10 +147,19 @@
   "errorCertificate": "The server's certificate isn't trusted. If you trust this server, you can change its certificate setting in the server list.",
   "errorServer": "The server returned an error ({code}). Try again later.",
   "emptyList": "Nothing here yet",
-  "sortName": "By name",
-  "sortDateAdded": "By date added",
-  "sortReleaseDate": "By release date",
-  "sortRating": "By rating",
+  "sortName": "Title",
+  "sortDateAdded": "Date added",
+  "sortReleaseDate": "Premiere date",
+  "sortRating": "Community rating",
+  "sortUpdated": "Date updated",
+  "sortCritics": "Critic rating",
+  "sortYear": "Production year",
+  "sortOfficial": "Official rating",
+  "sortPlayed": "Date played",
+  "sortRuntime": "Runtime",
+  "sortRandom": "Random",
+  "sortMenu": "Sort",
+  "sortReverseHint": "Select the current sort again to reverse the order.",
   "sortAscending": "Ascending. Click for descending.",
   "sortDescending": "Descending. Click for ascending.",
   "filterAllPlayStates": "All",

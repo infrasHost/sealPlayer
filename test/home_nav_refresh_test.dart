@@ -25,6 +25,12 @@ const _movie = {
 
 Map<String, Object?> _items(List<Object?> items) => {'Items': items, 'TotalRecordCount': items.length};
 
+// Image requests are intentionally pending. Advance finite navigation and hover
+// transitions without waiting for the repeating image placeholder to settle.
+Future<void> _advance(WidgetTester t) async {
+  for (var i = 0; i < 6; i++) { await t.pump(const Duration(milliseconds: 100)); }
+}
+
 void main() {
   late Box<Object?> state;
   late Box<Object?> cache;
@@ -83,17 +89,17 @@ void main() {
 
     final home = find.byIcon(FluentIcons.home).first;
     await tester.tap(home);
-    await tester.pumpAndSettle();
+    await _advance(tester);
     expect((views, hero, resume, latest), (2, 2, 2, 2), reason: 'one reload per click');
 
     // Re-clicking the already-selected page still reloads it.
     await tester.tap(home);
-    await tester.pumpAndSettle();
+    await _advance(tester);
     expect((views, hero, resume, latest), (3, 3, 3, 3));
 
     // A layout rebuild (window resize) is not a click: no reload.
     tester.view.physicalSize = const Size(1300, 900);
-    await tester.pumpAndSettle();
+    await _advance(tester);
     await tester.pump(const Duration(seconds: 1));
     expect((views, hero, resume, latest), (3, 3, 3, 3), reason: 'rebuilds do not reload');
 
@@ -105,7 +111,7 @@ void main() {
     final angle = tester.widget<RotationTransition>(rotation).turns.value;
     expect(angle, greaterThan(0));
     expect(angle, lessThan(1));
-    await tester.pumpAndSettle();
+    await _advance(tester);
     expect(tester.widget<RotationTransition>(rotation).turns.value, 1);
     expect((views, hero, resume, latest), (4, 4, 4, 4));
 
@@ -113,7 +119,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await tester.pump();
     await tester.tap(refresh);
-    await tester.pumpAndSettle();
+    await _advance(tester);
     expect(tester.widget<RotationTransition>(rotation).turns.value, 1);
     expect((views, hero, resume, latest), (5, 5, 5, 5));
   });

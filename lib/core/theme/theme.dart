@@ -12,10 +12,54 @@ final _accent = AccentColor.swatch(const {
   'lightest': SealColors.accentBright,
 });
 
+final sealButtons = ButtonThemeData(
+  defaultButtonStyle: ButtonStyle(
+    shape: const WidgetStatePropertyAll(
+      StadiumBorder(side: BorderSide(color: SealColors.glassBorder)),
+    ),
+    padding: const WidgetStatePropertyAll(
+      EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    ),
+    backgroundColor: WidgetStateProperty.resolveWith(
+      (s) => Color.alphaBlend(
+        s.isPressed
+            ? SealColors.glassSelected
+            : s.isHovered
+            ? SealColors.glassHover
+            : Colors.transparent,
+        SealColors.glassTint,
+      ),
+    ),
+  ),
+  filledButtonStyle: ButtonStyle(
+    shape: const WidgetStatePropertyAll(StadiumBorder()),
+    padding: const WidgetStatePropertyAll(
+      EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+    ),
+    foregroundColor: WidgetStateProperty.resolveWith(
+      (s) =>
+          s.isDisabled ? SealColors.textSecondary : SealColors.backgroundDeep,
+    ),
+    backgroundColor: WidgetStateProperty.resolveWith(
+      (s) => s.isDisabled
+          ? SealColors.glassTint
+          : s.isPressed
+          ? SealColors.accentMuted
+          : s.isHovered
+          ? SealColors.accent
+          : SealColors.textPrimary,
+    ),
+    textStyle: const WidgetStatePropertyAll(
+      TextStyle(fontWeight: FontWeight.w600),
+    ),
+  ),
+);
+
 /// The app is dark only.
 final sealTheme = FluentThemeData(
   brightness: Brightness.dark,
   fontFamily: 'MiSans',
+  buttonTheme: sealButtons,
   accentColor: _accent,
   scaffoldBackgroundColor: SealColors.background,
   micaBackgroundColor: SealColors.backgroundDeep,

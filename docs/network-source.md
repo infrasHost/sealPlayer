@@ -1,6 +1,6 @@
-# Seal Player 2.3.0 — network component source companion
+# Seal Player 2.3.1 — network component source companion
 
-Keep `SealPlayer-2.3.0-network-source.zip` beside the Windows setup and portable ZIP, with the same release checksums. Third-party components remain subject to their respective licenses.
+Keep `SealPlayer-2.3.1-network-source.zip` beside the Windows setup and portable ZIP, with the same release checksums. Third-party components remain subject to their respective licenses.
 
 - `mihomo.tar.gz`: source tree of `MetaCubeX/mihomo` at `faf5a5e0a2d72a31bac4de4f50e4f2250312fd23`. Includes its license, Makefile and `.github/workflows/build.yml`. The tree reconstructed from the archive matches Git tree `f58d843c0a84ced0a91be6287a7c235be7fe93b3`.
 - `mihomo-build.commit`: exact signed commit object (without Git's storage header) for offline VCS stamping. It is not a private key. The original build used a modified checkout.

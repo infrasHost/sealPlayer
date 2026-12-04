@@ -98,6 +98,42 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @libraryAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get libraryAll;
+
+  /// No description provided for @libraryGenres.
+  ///
+  /// In zh, this message translates to:
+  /// **'类型'**
+  String get libraryGenres;
+
+  /// No description provided for @libraryTags.
+  ///
+  /// In zh, this message translates to:
+  /// **'标签'**
+  String get libraryTags;
+
+  /// No description provided for @libraryFolders.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件夹'**
+  String get libraryFolders;
+
+  /// No description provided for @libraryFilters.
+  ///
+  /// In zh, this message translates to:
+  /// **'筛选'**
+  String get libraryFilters;
+
+  /// No description provided for @libraryItemCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 项目'**
+  String libraryItemCount(int count);
+
   /// No description provided for @serverListPrefs.
   ///
   /// In zh, this message translates to:
@@ -797,26 +833,80 @@ abstract class AppLocalizations {
   /// No description provided for @sortName.
   ///
   /// In zh, this message translates to:
-  /// **'按名称'**
+  /// **'标题'**
   String get sortName;
 
   /// No description provided for @sortDateAdded.
   ///
   /// In zh, this message translates to:
-  /// **'按加入时间'**
+  /// **'加入日期'**
   String get sortDateAdded;
 
   /// No description provided for @sortReleaseDate.
   ///
   /// In zh, this message translates to:
-  /// **'按上映时间'**
+  /// **'首映日期'**
   String get sortReleaseDate;
 
   /// No description provided for @sortRating.
   ///
   /// In zh, this message translates to:
-  /// **'按评分'**
+  /// **'社区评分'**
   String get sortRating;
+
+  /// No description provided for @sortUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新日期'**
+  String get sortUpdated;
+
+  /// No description provided for @sortCritics.
+  ///
+  /// In zh, this message translates to:
+  /// **'影评人评分'**
+  String get sortCritics;
+
+  /// No description provided for @sortYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'出品年份'**
+  String get sortYear;
+
+  /// No description provided for @sortOfficial.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方评级'**
+  String get sortOfficial;
+
+  /// No description provided for @sortPlayed.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放日期'**
+  String get sortPlayed;
+
+  /// No description provided for @sortRuntime.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放时长'**
+  String get sortRuntime;
+
+  /// No description provided for @sortRandom.
+  ///
+  /// In zh, this message translates to:
+  /// **'随机'**
+  String get sortRandom;
+
+  /// No description provided for @sortMenu.
+  ///
+  /// In zh, this message translates to:
+  /// **'排序'**
+  String get sortMenu;
+
+  /// No description provided for @sortReverseHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'再次选择当前排序项可反转顺序。'**
+  String get sortReverseHint;
 
   /// No description provided for @sortAscending.
   ///

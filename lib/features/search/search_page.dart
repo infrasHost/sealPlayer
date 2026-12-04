@@ -205,15 +205,10 @@ class FavoritesPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    return ScaffoldPage(
-      padding: EdgeInsets.zero,
-      header: SealHeader(title: l10n.navFavorites),
-      content: AsyncItems(
-        value: ref.watch(_favoritesProvider),
-        onRetry: () => ref.invalidate(_favoritesProvider),
-        builder: (items) =>
-            _GroupedRows(items: items, empty: l10n.favoritesEmpty),
-      ),
+    return AsyncItems(
+      value: ref.watch(_favoritesProvider),
+      onRetry: () => ref.invalidate(_favoritesProvider),
+      builder: (items) => _GroupedRows(items: items, empty: l10n.favoritesEmpty),
     );
   }
 }

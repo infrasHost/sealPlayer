@@ -6,6 +6,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:fluent_ui/fluent_ui.dart';
 
 import '../../core/l10n/app_localizations.dart';
+import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 
 /// Dark, frosted modal with a hairline edge, a circular close button and a
@@ -101,7 +102,7 @@ class ServerDialog extends StatelessWidget {
                         bottom: Radius.circular(20),
                       ),
                     ),
-                    actionThemeData: _actionTheme,
+                    actionThemeData: sealButtons,
                   ),
                   title: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -127,39 +128,6 @@ class ServerDialog extends StatelessWidget {
     );
   }
 }
-
-/// White primary button, dark ink, pill shape. Secondary buttons keep the
-/// Fluent defaults. `onPressed: null` is the busy state.
-final _actionTheme = ButtonThemeData(
-  defaultButtonStyle: ButtonStyle(
-    shape: const WidgetStatePropertyAll(StadiumBorder()),
-  ),
-  filledButtonStyle: ButtonStyle(
-    padding: const WidgetStatePropertyAll(
-      EdgeInsetsDirectional.symmetric(
-        horizontal: SealSpace.lg,
-        vertical: SealSpace.sm,
-      ),
-    ),
-    shape: const WidgetStatePropertyAll(StadiumBorder()),
-    textStyle: const WidgetStatePropertyAll(
-      TextStyle(fontWeight: FontWeight.w600),
-    ),
-    backgroundColor: WidgetStateProperty.resolveWith(
-      (states) => states.isDisabled
-          ? const Color(0x2EFFFFFF)
-          : states.isPressed
-          ? const Color(0xFFCFD4DD)
-          : states.isHovered
-          ? const Color(0xFFE3E6EC)
-          : SealColors.textPrimary,
-    ),
-    foregroundColor: WidgetStateProperty.resolveWith(
-      (states) =>
-          states.isDisabled ? const Color(0x99171717) : const Color(0xFF171717),
-    ),
-  ),
-);
 
 /// Pill background and state border for a real [TextBox] or [PasswordBox]:
 ///

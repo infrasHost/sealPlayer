@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import '../../core/widgets/glass_menu.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -106,13 +107,6 @@ class _SettingsPageState extends State<SettingsPage> {
       data: theme.copyWith(
         scaffoldBackgroundColor: _pageColor,
         micaBackgroundColor: _pageColor,
-        buttonTheme: theme.buttonTheme.merge(
-          const ButtonThemeData(
-            defaultButtonStyle: ButtonStyle(
-              shape: WidgetStatePropertyAll(StadiumBorder()),
-            ),
-          ),
-        ),
       ),
       child: ScaffoldPage(
         padding: EdgeInsets.zero,
@@ -204,7 +198,7 @@ class _SettingsPageState extends State<SettingsPage> {
           pageInset,
           0,
         ),
-        child: ComboBox<_Category>(
+        child: GlassCombo<_Category>(
           value: _category,
           isExpanded: true,
           items: [
@@ -262,53 +256,36 @@ class _GeneralSettings extends ConsumerWidget {
             SettingsRow(
               label: l10n.settingsLanguage,
               icon: FluentIcons.globe,
-              controlWidth: 200,
-              child: SizedBox(
-                height: 40,
-                width: double.infinity,
-                child: ComboBox<String>(
-                  value: ref.watch(prefLocale.provider),
-                  isExpanded: true,
-                  items: [
-                    ComboBoxItem(
-                      value: '',
-                      child: Text(l10n.settingsLanguageSystem),
-                    ),
-                    for (final entry in _languageNames.entries)
-                      ComboBoxItem(value: entry.key, child: Text(entry.value)),
-                  ],
-                  onChanged: (value) =>
-                      ref.read(prefLocale.provider.notifier).set(value ?? ''),
-                ),
+              controlWidth: settingsComboWidth,
+              child: SettingsCombo<String>(
+                value: ref.watch(prefLocale.provider),
+                items: [
+                  ComboBoxItem(
+                    value: '',
+                    child: Text(l10n.settingsLanguageSystem),
+                  ),
+                  for (final entry in _languageNames.entries)
+                    ComboBoxItem(value: entry.key, child: Text(entry.value)),
+                ],
+                onChanged: (value) =>
+                    ref.read(prefLocale.provider.notifier).set(value ?? ''),
               ),
             ),
-          ],
-        ),
-        SettingsSection(
-          children: [
             SettingsRow(
               label: l10n.settingsCloseAction,
               hint: l10n.settingsCloseActionHint,
-              controlWidth: 200,
+              controlWidth: settingsComboWidth,
               icon: FluentIcons.chrome_minimize,
-              child: SizedBox(
-                height: 40,
-                width: double.infinity,
-                child: ComboBox<String>(
-                  value: ref.watch(prefCloseAction.provider),
-                  isExpanded: true,
-                  items: [
-                    ComboBoxItem(
-                      value: 'ask',
-                      child: Text(l10n.closeActionAsk),
-                    ),
-                    ComboBoxItem(value: 'tray', child: Text(l10n.closeToTray)),
-                    ComboBoxItem(value: 'exit', child: Text(l10n.closeExit)),
-                  ],
-                  onChanged: (value) => ref
-                      .read(prefCloseAction.provider.notifier)
-                      .set(value ?? 'ask'),
-                ),
+              child: SettingsCombo<String>(
+                value: ref.watch(prefCloseAction.provider),
+                items: [
+                  ComboBoxItem(value: 'ask', child: Text(l10n.closeActionAsk)),
+                  ComboBoxItem(value: 'tray', child: Text(l10n.closeToTray)),
+                  ComboBoxItem(value: 'exit', child: Text(l10n.closeExit)),
+                ],
+                onChanged: (value) => ref
+                    .read(prefCloseAction.provider.notifier)
+                    .set(value ?? 'ask'),
               ),
             ),
           ],
@@ -326,21 +303,16 @@ class _GeneralSettings extends ConsumerWidget {
             SettingsRow(
               label: l10n.settingsScreenshotFormat,
               icon: FluentIcons.camera,
-              controlWidth: 160,
-              child: SizedBox(
-                height: 40,
-                width: double.infinity,
-                child: ComboBox<String>(
-                  value: ref.watch(prefScreenshotFormat.provider),
-                  isExpanded: true,
-                  items: const [
-                    ComboBoxItem(value: 'png', child: Text('PNG')),
-                    ComboBoxItem(value: 'jpg', child: Text('JPG')),
-                  ],
-                  onChanged: (value) => ref
-                      .read(prefScreenshotFormat.provider.notifier)
-                      .set(value ?? 'png'),
-                ),
+              controlWidth: settingsComboWidth,
+              child: SettingsCombo<String>(
+                value: ref.watch(prefScreenshotFormat.provider),
+                items: const [
+                  ComboBoxItem(value: 'png', child: Text('PNG')),
+                  ComboBoxItem(value: 'jpg', child: Text('JPG')),
+                ],
+                onChanged: (value) => ref
+                    .read(prefScreenshotFormat.provider.notifier)
+                    .set(value ?? 'png'),
               ),
             ),
             Check(
@@ -403,10 +375,6 @@ class _AboutState extends ConsumerState<_About> {
                 child: Text(l10n.settingsOpenFolder),
               ),
             ),
-          ],
-        ),
-        SettingsSection(
-          children: [
             SettingsRow(
               label: l10n.settingsCache,
               hint: l10n.settingsCacheHint,
@@ -430,10 +398,6 @@ class _AboutState extends ConsumerState<_About> {
                 ],
               ),
             ),
-          ],
-        ),
-        SettingsSection(
-          children: [
             SettingsRow(
               label: l10n.settingsLicenses,
               hint: l10n.settingsLicensesHint,

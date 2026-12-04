@@ -23,11 +23,11 @@ class LivePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    return ScaffoldPage(
-      padding: EdgeInsets.zero,
-      header: SealHeader(title: title),
-      content: AsyncItems(
+    return BrowseDrilldown(
+      title: title,
+      child: AsyncItems(
         value: ref.watch(liveChannelsProvider),
+        placeholder: const LoadingView(wide: true),
         onRetry: () => ref.invalidate(liveChannelsProvider),
         builder: (channels) => channels.isEmpty
             ? EmptyView(message: l10n.liveEmpty, icon: FluentIcons.t_v_monitor)
@@ -145,7 +145,7 @@ class _ChannelTile extends ConsumerWidget {
                   SealSpace.xs,
                 ),
                 decoration: BoxDecoration(
-                  color: SealColors.backgroundDeep,
+                  color: SealColors.glassTint,
                   borderRadius: BorderRadius.circular(SealRadius.sm),
                   border: Border.all(color: SealColors.divider),
                 ),
