@@ -40,3 +40,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool/build.ps1
 应用许可证见 `LICENSE`。字体、播放器、编解码库和其他组件各自的许可见 `licenses/` 和应用内许可证。项目地址：<https://github.com/infrasHost/sealPlayer>。公开分发前需核对该版本及所附 GPL 组件的完整对应源码可获取，满足第三方许可条件。
 
 源码工程中的 `docs/release-checklist.md` 记录干净机验收步骤；`docs/smoke.md` 是历史开发测试，不替代本版验收。
+
+界面设计规范见 `DESIGN.md`，设计值与组件预览见 `.impeccable/design.json`。
