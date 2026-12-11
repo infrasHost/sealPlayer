@@ -1,6 +1,7 @@
 import 'dart:ui';
 
-/// Design tokens. Widgets use these instead of literal colors and sizes.
+/// Design tokens for shared colors and sizes. Page-local surfaces may keep
+/// their own constants; see DESIGN.md.
 abstract final class SealColors {
   // Interactive emphasis is neutral. Brand colors belong to the logo only.
   static const accent = Color(0xFFFFFFFF);
@@ -24,7 +25,6 @@ abstract final class SealColors {
   static const textFaint = Color(0xFF989EAA);
   static const star = Color(0xFFE73D57);
   static const success = Color(0xFF68C68B);
-  static const warning = Color(0xFFF0B55F);
   static const divider = Color(0x1FFFFFFF);
 
   /// Semi-transparent bar behind player controls drawn over video.

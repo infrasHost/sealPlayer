@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -19,7 +21,9 @@ class GlassMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Fluent owns cascading menus, including their hover timers and dismissal.
-    if (items.any((e) => e is MenuFlyoutSubItem)) {
+    // Over video a cascade would blur and shadow the separate video HWND, so
+    // its groups flatten into the same translucent list instead.
+    if (!overVideo && items.any((e) => e is MenuFlyoutSubItem)) {
       return MenuFlyout(
         items: items,
         color: SealColors.glassTint,
@@ -31,38 +35,145 @@ class GlassMenu extends StatelessWidget {
         itemMargin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       );
     }
+    final blocks = overVideo
+        ? _blocks(context)
+        : [for (final item in items) [item]];
+    // A flattened group list outgrows a narrow window, so it splits in two.
+    final size = MediaQuery.sizeOf(context);
+    final twoColumns = overVideo && size.width < 560;
+    final content = twoColumns
+        ? _TwoColumns(blocks: blocks)
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final block in blocks)
+                for (final item in block) _rowOf(context, item),
+            ],
+          );
     return WindowGlass(
       radius: 14,
       blur: !overVideo,
       child: ConstrainedBox(
-        constraints: constraints,
-        child: IntrinsicWidth(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(7),
-            child: Shortcuts(
-              shortcuts: const {
-                SingleActivator(LogicalKeyboardKey.arrowDown):
-                    NextFocusIntent(),
-                SingleActivator(LogicalKeyboardKey.arrowUp):
-                    PreviousFocusIntent(),
-              },
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final item in items)
-                    if (item is MenuFlyoutItem)
-                      _MenuRow(key: item.key, item: item)
-                    else
-                      item.build(context),
-                ],
-              ),
-            ),
+        constraints: twoColumns
+            ? BoxConstraints(
+                maxWidth: math.min(640, size.width - 24),
+                maxHeight: size.height * .7,
+              )
+            : constraints,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(7),
+          child: Shortcuts(
+            shortcuts: const {
+              SingleActivator(LogicalKeyboardKey.arrowDown): NextFocusIntent(),
+              SingleActivator(LogicalKeyboardKey.arrowUp):
+                  PreviousFocusIntent(),
+            },
+            child: twoColumns ? content : IntrinsicWidth(child: content),
           ),
         ),
       ),
     );
   }
+
+  /// One block per group: its section row, then the commands it held.
+  List<List<MenuFlyoutItemBase>> _blocks(BuildContext context) => [
+    for (final item in items)
+      if (item is MenuFlyoutSubItem)
+        [_MenuSectionItem(item), ...item.items(context)]
+      else
+        [item],
+  ];
+}
+
+Widget _rowOf(BuildContext context, MenuFlyoutItemBase item) =>
+    item is MenuFlyoutItem
+    ? _MenuRow(key: item.key, item: item)
+    : item.build(context);
+
+/// Marks the start of a flattened group, so columns cut between groups.
+class _MenuSectionItem extends MenuFlyoutItemBase {
+  _MenuSectionItem(this.item);
+  final MenuFlyoutSubItem item;
+
+  @override
+  Widget build(BuildContext context) => _MenuSection(item);
+}
+
+/// The flattened groups in two balanced columns, so a narrow window shows
+/// every command without scrolling.
+class _TwoColumns extends StatelessWidget {
+  const _TwoColumns({required this.blocks});
+  final List<List<MenuFlyoutItemBase>> blocks;
+
+  @override
+  Widget build(BuildContext context) {
+    final cut = _cut();
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 7,
+      children: [
+        for (final column in [blocks.sublist(0, cut), blocks.sublist(cut)])
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final block in column)
+                  for (final item in block) _rowOf(context, item),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Cuts between groups nearest the middle, so no group is torn apart.
+  int _cut() {
+    final rows = blocks.fold(0, (sum, block) => sum + block.length);
+    var best = blocks.length, bestCost = double.infinity, before = 0;
+    for (var i = 1; i < blocks.length; i++) {
+      before += blocks[i - 1].length;
+      final cost = (before - rows / 2).abs();
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = i;
+      }
+    }
+    return best;
+  }
+}
+
+/// The name of a flattened group: readable, not a command, not focusable.
+class _MenuSection extends StatelessWidget {
+  const _MenuSection(this.item);
+  final MenuFlyoutSubItem item;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(13, 7, 13, 3),
+    child: Row(
+      spacing: 10,
+      children: [
+        if (item.leading case final leading?)
+          IconTheme.merge(
+            data: const IconThemeData(color: SealColors.textSecondary),
+            child: leading,
+          ),
+        Expanded(
+          child: DefaultTextStyle.merge(
+            style: const TextStyle(
+              color: SealColors.textSecondary,
+              fontSize: 13,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            child: item.text,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _MenuRow extends StatelessWidget {
