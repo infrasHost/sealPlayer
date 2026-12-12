@@ -17,4 +17,4 @@ https://github.com/MetaCubeX/mihomo/blob/faf5a5e0a2d72a31bac4de4f50e4f2250312fd2
 Corresponding source
 --------------------
 The corresponding-source companion for the bundled network components
-is named SealPlayer-2.3.1-network-source.zip. See the release checksums before extracting the archive.
+is named SealPlayer-2.3.2-network-source.zip. See the release checksums before extracting the archive.

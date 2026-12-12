@@ -36,7 +36,7 @@ Each keeps its own license; nothing here narrows those terms.
   mihomo.txt). It runs as a separate child process, not linked in.
   https://github.com/MetaCubeX/mihomo
   The corresponding-source companion for the local network candidate is
-  named SealPlayer-2.3.1-network-source.zip (see mihomo.txt).
+  named SealPlayer-2.3.2-network-source.zip (see mihomo.txt).
 - metacubexd dashboard, by MetaCubeX   MIT (see metacubexd-MIT.txt)
   https://github.com/MetaCubeX/metacubexd
   Its bundled fonts and its runtime dependencies are noticed separately in
