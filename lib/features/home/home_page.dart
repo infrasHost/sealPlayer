@@ -546,11 +546,7 @@ class _HeroState extends State<_Hero> {
                       alignment: Alignment.bottomLeft,
                       child: DecoratedBox(
                         key: const Key('heroTextScrim'),
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [Color(0xC0000000), Color(0xD8000000)],
-                          ),
-                        ),
+                        decoration: const BoxDecoration(),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 520),
                           child: Column(
@@ -562,6 +558,11 @@ class _HeroState extends State<_Hero> {
                                 meta: meta,
                                 style: typography.titleLarge?.copyWith(
                                   height: 1.15,
+                                  shadows: const [_heroTextShadow],
+                                ),
+                                metaStyle: const TextStyle(
+                                  color: SealColors.textSecondary,
+                                  shadows: [_heroTextShadow],
                                 ),
                                 height: 66,
                                 maxWidth: 420,
@@ -577,6 +578,7 @@ class _HeroState extends State<_Hero> {
                                   style: const TextStyle(
                                     color: SealColors.textSecondary,
                                     height: 1.55,
+                                    shadows: [_heroTextShadow],
                                   ),
                                 ),
                               ],
@@ -692,3 +694,9 @@ class _HeroState extends State<_Hero> {
     );
   }
 }
+
+const _heroTextShadow = Shadow(
+  color: Color(0x99000000),
+  blurRadius: 8,
+  offset: Offset(0, 2),
+);

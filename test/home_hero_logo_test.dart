@@ -15,8 +15,8 @@ import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
-import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/widgets/media.dart';
+import 'package:sealplayer2/core/widgets/media_title.dart';
 import 'package:sealplayer2/features/home/home_page.dart';
 
 import 'support/fake_emby.dart';
@@ -333,29 +333,22 @@ void main() {
     },
   );
 
-  testWidgets('hero text keeps a dark scrim over light and dark art', (
+  testWidgets('hero text has no panel and keeps a soft shadow', (
     tester,
   ) async {
-    await pumpHome(tester, [_movie]);
+    await pumpHome(tester, [
+      {..._movie, 'Overview': 'A clear overview.'},
+    ]);
     final scrim = tester.widget<DecoratedBox>(
       find.byKey(const Key('heroTextScrim')),
     );
-    final gradient =
-        (scrim.decoration as BoxDecoration).gradient! as LinearGradient;
-    Color over(Color art, Color veil) => Color.alphaBlend(veil, art);
-    double luminance(Color color) => color.computeLuminance();
-    double contrast(Color foreground, Color background) =>
-        (luminance(foreground) + .05) / (luminance(background) + .05);
-    for (final art in [Colors.white, Colors.black]) {
-      for (final veil in gradient.colors) {
-        final background = over(art, veil);
-        expect(
-          contrast(SealColors.textSecondary, background),
-          greaterThan(4.5),
-        );
-        expect(contrast(SealColors.textPrimary, background), greaterThan(7));
-      }
-    }
+    expect((scrim.decoration as BoxDecoration).color, isNull);
+    expect((scrim.decoration as BoxDecoration).gradient, isNull);
+    final title = tester.widget<MediaTitle>(find.byType(MediaTitle));
+    expect(title.style!.shadows, isNotEmpty);
+    expect(title.metaStyle.shadows, isNotEmpty);
+    final overview = tester.widget<Text>(find.text('A clear overview.'));
+    expect(overview.style!.shadows, isNotEmpty);
     expect(find.text('Hero Movie  ·  2008').hitTestable(), findsOneWidget);
     expect(find.byKey(const Key('heroDetails')).hitTestable(), findsOneWidget);
   });
