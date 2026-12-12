@@ -47,6 +47,15 @@ void main() {
     expect(query['IsPlayed'], 'false');
   });
 
+  test('episode queries omit chapter payloads', () async {
+    final adapter = StubHttpAdapter((_) => emptyItems());
+    await stubClient(adapter).getEpisodes('series');
+    expect(
+      adapter.requests.single.queryParameters['Fields'],
+      'Overview,PrimaryImageAspectRatio,RunTimeTicks,IndexNumber,ParentLogoItemId,ParentLogoImageTag',
+    );
+  });
+
   test('library filter metadata is scoped and normalizes missing ids',
       () async {
     final adapter = StubHttpAdapter((request) {

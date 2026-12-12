@@ -95,6 +95,63 @@ void main() {
       expect(targets(), ['e1', 'e1']);
     });
 
+    test('a replay waits until the closing player releases the video host', () async {
+      final hostCalls = <String>[];
+      final creating = Completer<void>();
+      final firstCreate = Completer<int>();
+      messenger.setMockMethodCallHandler(host, (call) async {
+        hostCalls.add(call.method);
+        if (call.method == 'destroy') return null;
+        if (!creating.isCompleted) {
+          creating.complete();
+          return firstCreate.future;
+        }
+        throw PlatformException(code: 'second-window-failed');
+      });
+      final firstOpening = session.open('first');
+      await creating.future;
+      final firstClosing = session.close();
+      final second = PlaybackSession(stubClient(adapter), box);
+      final secondOpening = second.open('second');
+      await pumpEventQueue();
+      expect(second.item?.id, 'second');
+      expect(hostCalls, ['create']);
+      firstCreate.complete(0);
+      await Future.wait([firstOpening, firstClosing, secondOpening]);
+      expect(hostCalls, ['create', 'destroy', 'create']);
+      expect(second.error, isA<PlatformException>());
+      await second.close();
+    });
+
+    test('closing a queued session releases its host lease', () async {
+      final hostCalls = <String>[];
+      final creating = Completer<void>();
+      final firstCreate = Completer<int>();
+      messenger.setMockMethodCallHandler(host, (call) async {
+        hostCalls.add(call.method);
+        if (call.method == 'destroy') return null;
+        if (!creating.isCompleted) {
+          creating.complete();
+          return firstCreate.future;
+        }
+        throw PlatformException(code: 'next-window-failed');
+      });
+      final firstOpening = session.open('first');
+      await creating.future;
+      final firstClosing = session.close();
+      final queued = PlaybackSession(stubClient(adapter), box);
+      final queuedOpening = queued.open('queued');
+      await pumpEventQueue();
+      final queuedClosing = queued.close();
+      firstCreate.complete(0);
+      await Future.wait([firstOpening, firstClosing, queuedOpening, queuedClosing]);
+      final next = PlaybackSession(stubClient(adapter), box);
+      await next.open('next');
+      expect(next.error, isA<PlatformException>());
+      expect(hostCalls, ['create', 'destroy', 'create']);
+      await next.close();
+    });
+
     test(
       'failed playback info retries the new episode with its own start and tracks',
       () async {

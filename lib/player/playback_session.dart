@@ -58,6 +58,8 @@ class PlaybackSession extends ChangeNotifier {
 
   /// The session on screen, so that quitting the app can stop it and save the position first.
   static PlaybackSession? active;
+  static Completer<void>? _hostTail;
+  Completer<void>? _hostLease;
   Future<void>? _closing;
 
   /// Replaced when the user switches routes during playback.
@@ -362,32 +364,64 @@ class PlaybackSession extends ChangeNotifier {
 
   Future<void> _createPlayer() async {
     if (_player != null) return;
-    final hwnd = await _host.invokeMethod<int>('create');
-    if (_disposed) {
-      await _host.invokeMethod<void>('destroy');
-      return;
+    final previous = _hostTail;
+    _hostTail = _hostLease = Completer<void>();
+    var hostCreated = false;
+    var ready = false;
+    try {
+      if (previous != null) await previous.future;
+      if (_disposed) return;
+      final hwnd = await _host.invokeMethod<int>('create');
+      hostCreated = true;
+      if (_disposed) return;
+      final player = MpvPlayer({
+        ...mpvOptions(hwnd!),
+        ...options,
+      }, lenient: userOptions);
+      if (player.rejected.isNotEmpty) {
+        AppLog.info('mpv rejected user options: ${player.rejected.join(', ')}');
+      }
+      _player = player;
+      _events = player.events.listen(_onEvent);
+      for (final name in const [
+        'time-pos',
+        'duration',
+        'pause',
+        'paused-for-cache',
+        'eof-reached',
+        'demuxer-cache-time',
+        'hwdec-current',
+      ]) {
+        player.observe(name);
+      }
+      player.setProperty('volume', '$volume');
+      ready = true;
+    } finally {
+      if (!ready) await _releasePlayer(hostCreated: hostCreated);
     }
-    final player = MpvPlayer({
-      ...mpvOptions(hwnd!),
-      ...options,
-    }, lenient: userOptions);
-    if (player.rejected.isNotEmpty) {
-      AppLog.info('mpv rejected user options: ${player.rejected.join(', ')}');
+  }
+
+  Future<void> _releasePlayer({required bool hostCreated}) async {
+    final lease = _hostLease;
+    if (lease == null) return;
+    try {
+      try {
+        await _events?.cancel();
+        if (fullscreen) await _host.invokeMethod<void>('setFullscreen', false);
+      } finally {
+        try {
+          await _player?.dispose();
+        } finally {
+          if (hostCreated) await _host.invokeMethod<void>('destroy');
+        }
+      }
+    } finally {
+      _events = null;
+      _player = null;
+      _hostLease = null;
+      if (identical(_hostTail, lease)) _hostTail = null;
+      lease.complete();
     }
-    _player = player;
-    _events = player.events.listen(_onEvent);
-    for (final name in const [
-      'time-pos',
-      'duration',
-      'pause',
-      'paused-for-cache',
-      'eof-reached',
-      'demuxer-cache-time',
-      'hwdec-current',
-    ]) {
-      player.observe(name);
-    }
-    player.setProperty('volume', '$volume');
   }
 
   /// (Re)loads the current item with new capabilities. No upstream URL reaches mpv.
@@ -619,12 +653,16 @@ class PlaybackSession extends ChangeNotifier {
       ..._pendingStops.values,
       ?_reporter?.stopped(),
     ]).timeout(const Duration(seconds: 4), onTimeout: () => []);
-    await _creating;
-    await _events?.cancel();
-    if (fullscreen) await _host.invokeMethod<void>('setFullscreen', false);
-    await _player?.dispose();
-    if (_player != null) await _host.invokeMethod<void>('destroy');
-    await reported;
-    if (identical(active, this)) active = null;
+    try {
+      try {
+        await _creating;
+      } on Object {
+        // The opening call reports creation errors; the host lease is already released.
+      }
+      await _releasePlayer(hostCreated: _player != null);
+    } finally {
+      await reported;
+      if (identical(active, this)) active = null;
+    }
   }
 }

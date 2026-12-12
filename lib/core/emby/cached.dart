@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive_ce/hive.dart';
 
 import '../servers/servers.dart';
 import '../storage/app_storage.dart';
@@ -29,7 +30,8 @@ Stream<List<BaseItem>> cachedItems(
   if (raw is String) {
     try {
       yield [
-        for (final item in jsonDecode(raw) as List<dynamic>) BaseItem.fromJson(item as Map<String, dynamic>),
+        for (final item in jsonDecode(raw) as List<dynamic>)
+          BaseItem.fromJson(item as Map<String, dynamic>),
       ];
       if (!refresh) return;
     } on Object {
@@ -37,9 +39,37 @@ Stream<List<BaseItem>> cachedItems(
     }
   }
   final fresh = await fetch(client);
-  // ponytail: no per-entry eviction, the whole cache is dropped once it holds 300 lists.
-  // Switch to least-recently-used eviction if that shows up as visible reloads.
-  if (box.length > 300) await box.clear();
-  await box.put(fullKey, jsonEncode([for (final item in fresh) item.toJson()]));
+  await cacheItemList(box, fullKey, fresh);
   yield fresh;
+}
+
+final _cacheWriteTails = Expando<Future<void>>();
+
+Future<void> cacheItemList(Box<Object?> box, String key, List<BaseItem> items) {
+  final tail = _cacheWriteTails[box] ?? Future<void>.value();
+  final write = tail.then((_) async {
+    final excess = box.length + (box.containsKey(key) ? 0 : 1) - 300;
+    await box.put(key, jsonEncode([for (final item in items) item.toJson()]));
+    if (excess <= 0) return;
+    final other = box.keys
+        .cast<Object>()
+        .where((entry) => entry != key)
+        .toList();
+    final candidates = <Object>{}
+      ..addAll(
+        other.whereType<String>().where((entry) => entry.contains('|grid|')),
+      )
+      ..addAll(
+        other.where(
+          (entry) =>
+              entry is! String ||
+              !entry.endsWith('|resume') && !entry.contains('|hero|'),
+        ),
+      )
+      ..addAll(other);
+    // ponytail: per-box writes are serialized to avoid concurrent over-eviction.
+    await box.deleteAll(candidates.take(excess));
+  });
+  _cacheWriteTails[box] = write.catchError((Object _) {});
+  return write;
 }

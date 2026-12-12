@@ -1,9 +1,11 @@
 // A poster wall that loads 100 items at a time as the user scrolls.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../emby/cached.dart';
 import '../emby/emby_client.dart';
 import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
@@ -178,12 +180,9 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
         isCurrent: () => _generation == generation,
       );
       if (first && widget.query.randomSeed == null) {
-        ref
-            .read(cacheBoxProvider)
-            .put(
-              _cacheKey,
-              jsonEncode([for (final i in result.items) i.toJson()]),
-            );
+        unawaited(
+          cacheItemList(ref.read(cacheBoxProvider), _cacheKey, result.items),
+        );
       }
       setState(() {
         _items = first ? result.items : [..._items, ...result.items];

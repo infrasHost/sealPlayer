@@ -347,8 +347,8 @@ class EmbyClient {
     final query = <String, dynamic>{
       'UserId': _credentials.userId,
       'Fields':
-          'Overview,PrimaryImageAspectRatio,Chapters,'
-          'RunTimeTicks,IndexNumber,ParentLogoItemId,ParentLogoImageTag',
+          'Overview,PrimaryImageAspectRatio,RunTimeTicks,IndexNumber,'
+          'ParentLogoItemId,ParentLogoImageTag',
       'EnableImageTypes': 'Primary,Logo,Backdrop',
     };
     if (seasonId != null) query['SeasonId'] = seasonId;

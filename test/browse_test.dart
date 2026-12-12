@@ -148,6 +148,25 @@ void main() {
     expect(value.value!.single.name, 'fresh', reason: 'cached list stays visible');
   });
 
+  test('a new cached list evicts only one entry at capacity', () async {
+    await cache.putAll({
+      'a|resume': '[]',
+      'a|hero|today': '[]',
+      for (var index = 0; index < 298; index++) 'b|grid|$index': '[]',
+    });
+    await cacheItemList(cache, 'a|resume', const []);
+    await cacheItemList(cache, 'a|views', const []);
+    expect(cache.length, 300);
+    expect(cache.keys.where((key) => key.startsWith('b|grid|')), hasLength(297));
+    await Future.wait([
+      cacheItemList(cache, 'c|grid|new', const []),
+      cacheItemList(cache, 'b|latest|films', const []),
+    ]);
+    expect(cache.length, 300);
+    expect(cache.keys.where((key) => key.startsWith('b|grid|')), hasLength(295));
+    expect(cache.keys, containsAll(['a|resume', 'a|hero|today', 'a|views', 'c|grid|new', 'b|latest|films']));
+  });
+
   group('browsing', () {
     Future<void> pumpApp(WidgetTester tester, {bool signedIn = true, StubResponse? respond}) async {
       tester.view.physicalSize = const Size(1400, 900);

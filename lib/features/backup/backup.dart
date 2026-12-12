@@ -114,8 +114,10 @@ Map<String, Object?> decodeBackup(List<int> bytes, {String password = ''}) {
 
 /// Replaces each part that [data] holds: servers and sign-ins, settings, keys. The app must be
 /// restarted afterwards, because everything on screen was read before.
-Future<void> restoreBackup(Map<String, Object?> data, Box<Object?> state, FlutterSecureStorage storage) async {
-  final secure = await storage.readAll();
+Future<void> restoreBackup(Map<String, Object?> data, Box<Object?> state, FlutterSecureStorage storage, {Future<void> Function()? commit}) async {
+  final previousState = state.toMap();
+  final secure = Map<String, String>.of(await storage.readAll());
+  final changedState = <Object>{};
   Future<void> replaceSecure(String prefix, Object? values) async {
     if (values is! Map) return;
     for (final key in secure.keys.where((key) => key.startsWith(prefix)).toList()) {
@@ -126,29 +128,63 @@ Future<void> restoreBackup(Map<String, Object?> data, Box<Object?> state, Flutte
     }
   }
 
-  final servers = data['servers'];
-  if (servers is List) {
-    await state.put('servers', jsonEncode(servers));
-    await state.put('currentServer', data['currentServer'] is String ? data['currentServer'] : '');
-    await replaceSecure(_tokenPrefix, data['tokens'] ?? const <String, String>{});
-  }
-  final settings = data['settings'];
-  if (settings is Map) {
-    await state.deleteAll([
-      for (final key in state.keys)
-        if (key is String && (isSetting(key) || key.startsWith(_mihomoPrefix))) key,
-    ]);
-    for (final entry in settings.entries) {
-      final key = entry.key;
-      // A backup cannot touch anything but settings, whatever it claims to hold.
-      if (key is String && isSetting(key, entry.value)) await state.put(key, entry.value);
+  try {
+    final servers = data['servers'];
+    if (servers is List) {
+      changedState.addAll(['servers', 'currentServer']);
+      await state.put('servers', jsonEncode(servers));
+      await state.put('currentServer', data['currentServer'] is String ? data['currentServer'] : '');
+      await replaceSecure(_tokenPrefix, data['tokens'] ?? const <String, String>{});
     }
-    // A restore usually comes from another machine. Its network profile and the answer that
-    // finished the wizard are not this machine's, so the next start asks again.
-    await storage.delete(key: profileStorageKey);
+    final settings = data['settings'];
+    if (settings is Map) {
+      final settingKeys = [
+        for (final key in state.keys)
+          if (key is String && (isSetting(key) || key.startsWith(_mihomoPrefix))) key,
+      ];
+      changedState.addAll(settingKeys);
+      await state.deleteAll(settingKeys);
+      for (final entry in settings.entries) {
+        final key = entry.key;
+        // A backup cannot touch anything but settings, whatever it claims to hold.
+        if (key is String && isSetting(key, entry.value)) {
+          changedState.add(key);
+          await state.put(key, entry.value);
+        }
+      }
+      // A restore usually comes from another machine. Its network profile and the answer that
+      // finished the wizard are not this machine's, so the next start asks again.
+      await storage.delete(key: profileStorageKey);
+    }
+    await replaceSecure(_secretPrefix, data['secrets']);
+    await state.flush();
+    await commit?.call();
+  } on Object catch (error, stack) {
+    try {
+      await state.deleteAll(changedState.where((key) => !previousState.containsKey(key)));
+      for (final key in changedState.where(previousState.containsKey)) {
+        await state.put(key, previousState[key]);
+      }
+      await state.flush();
+      for (final prefix in [_tokenPrefix, _secretPrefix]) {
+        final current = await storage.readAll();
+        for (final key in current.keys.where((key) => key.startsWith(prefix)).toList()) {
+          await storage.delete(key: key);
+        }
+        for (final entry in secure.entries.where((entry) => entry.key.startsWith(prefix))) {
+          await storage.write(key: entry.key, value: entry.value);
+        }
+      }
+      if (secure.containsKey(profileStorageKey)) {
+        await storage.write(key: profileStorageKey, value: secure[profileStorageKey]!);
+      } else {
+        await storage.delete(key: profileStorageKey);
+      }
+    } on Object catch (rollbackError, rollbackStack) {
+      Error.throwWithStackTrace(StateError('backup restore failed ($error); rollback also failed ($rollbackError)'), rollbackStack);
+    }
+    Error.throwWithStackTrace(error, stack);
   }
-  await replaceSecure(_secretPrefix, data['secrets']);
-  await state.flush();
 }
 
 // --- WebDAV -----------------------------------------------------------------------

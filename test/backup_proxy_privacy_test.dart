@@ -6,6 +6,7 @@ import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/features/backup/backup.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Box<Object?> state;
   var boxNumber = 0;
 
@@ -13,6 +14,46 @@ void main() {
   tearDown(() async => state.close());
 
   const storage = FlutterSecureStorage();
+
+  test('failed backup commit rolls back restored settings and secrets', () async {
+    const oldServers = '[{"id":"old"}]';
+    await state.putAll({
+      'locale': 'zh',
+      'servers': oldServers,
+      'currentServer': 'old',
+      'deviceId': 'this-machine',
+    });
+    FlutterSecureStorage.setMockInitialValues({
+      'token.old': 'old-token',
+      'secret.old': 'old-secret',
+      'mihomo.profile.v1': 'old-profile',
+      'unrelated': 'kept',
+    });
+    await expectLater(
+      restoreBackup({
+        'format': 'sealplayer2-backup',
+        'servers': <Object?>[],
+        'settings': {'locale': 'en'},
+        'tokens': <String, String>{},
+        'secrets': {'new': 'new-secret'},
+      }, state, storage, commit: () async {
+        await state.put('duringRestore', true);
+        throw StateError('snapshot commit');
+      }),
+      throwsA(isA<StateError>()),
+    );
+    expect(state.get('locale'), 'zh');
+    expect(state.get('servers'), oldServers);
+    expect(state.get('currentServer'), 'old');
+    expect(state.get('deviceId'), 'this-machine');
+    expect(state.get('duringRestore'), isTrue);
+    expect(await storage.readAll(), {
+      'token.old': 'old-token',
+      'secret.old': 'old-secret',
+      'mihomo.profile.v1': 'old-profile',
+      'unrelated': 'kept',
+    });
+  });
 
   test('a proxy address is a setting only without a sign-in', () {
     expect(isSetting('proxy.address', 'proxy.example:8080'), isTrue);
