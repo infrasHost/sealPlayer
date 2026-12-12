@@ -18,7 +18,7 @@ typedef ReportState = ({
 /// Reports one play of one item. Make a new one for every item or version.
 class PlaybackReporter {
   PlaybackReporter(
-    this._client, {
+    EmbyClient client, {
     required this.itemId,
     required this.mediaSourceId,
     required this.playSessionId,
@@ -27,11 +27,12 @@ class PlaybackReporter {
     this.runTimeTicks,
     this.liveStreamId,
     this.now = DateTime.now,
-  });
+  }) : _client = client;
 
   static const interval = Duration(seconds: 10);
 
-  final EmbyClient _client;
+  EmbyClient _client;
+  void switchClient(EmbyClient client) => _client = client;
   final String itemId;
   final String mediaSourceId;
   final String playSessionId;
@@ -46,7 +47,8 @@ class PlaybackReporter {
   final DateTime Function() now;
 
   bool _started = false;
-  bool _stopped = false;
+  Future<void>? _starting;
+  Future<void>? _stopping;
   DateTime? _last;
 
   PlaybackProgressInfo _info(ProgressEvent? event) {
@@ -72,36 +74,42 @@ class PlaybackReporter {
   /// Call on every position change. Sends the start report first, and again until it
   /// succeeds; after that, a progress report every [interval].
   Future<void> tick() async {
-    if (_stopped) return;
+    if (_stopping != null) return;
+    if (_starting != null) return _starting!;
     final time = now();
     if (_last != null && time.difference(_last!) < interval) return;
     _last = time;
     if (_started) return _send(() => _client.reportPlaybackProgress(_info(ProgressEvent.timeUpdate)));
-    await _send(() async {
+    _starting = _send(() async {
       await _client.reportPlaybackStart(_info(null));
       _started = true;
     });
+    await _starting;
+    _starting = null;
   }
 
   /// Reports a change the server should see at once: pause, seek, a track switch.
   Future<void> event(ProgressEvent event) async {
-    if (!_started || _stopped) return;
+    if (!_started || _stopping != null) return;
     _last = now();
     await _send(() => _client.reportPlaybackProgress(_info(event)));
   }
 
   /// Ends the session on the server and saves the position. Sent once, and only after a start.
-  Future<void> stopped({bool failed = false}) async {
-    if (!_started || _stopped) return;
-    _stopped = true;
-    await _send(() => _client.reportPlaybackStopped(PlaybackStopInfo(
-          itemId: itemId,
-          mediaSourceId: mediaSourceId,
-          playSessionId: playSessionId,
-          positionTicks: secondsToTicks(read().position),
-          liveStreamId: liveStreamId,
-          failed: failed,
-        )));
+  Future<void> stopped({bool failed = false}) {
+    if (!_started && _starting == null) return Future.value();
+    return _stopping ??= _send(() async {
+      final stop = PlaybackStopInfo(
+        itemId: itemId,
+        mediaSourceId: mediaSourceId,
+        playSessionId: playSessionId,
+        positionTicks: secondsToTicks(read().position),
+        liveStreamId: liveStreamId,
+        failed: failed,
+      );
+      if (!_started) await _starting;
+      if (_started) await _client.reportPlaybackStopped(stop);
+    });
   }
 
   /// A failed report must never interrupt playback.

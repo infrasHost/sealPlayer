@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -16,6 +17,8 @@ import 'package:sealplayer2/features/detail/detail_page.dart';
 import 'package:sealplayer2/features/detail/detail_playback.dart';
 import 'package:sealplayer2/features/search/search_page.dart';
 import 'package:sealplayer2/player/playback_reporter.dart';
+import 'package:sealplayer2/player/playback_session.dart';
+import 'package:sealplayer2/player/ui/player_page.dart';
 import 'support/fake_emby.dart';
 
 void main() {
@@ -83,13 +86,14 @@ void main() {
       overrides: [
         stateBoxProvider.overrideWithValue(state),
         cacheBoxProvider.overrideWithValue(cache),
+        supportDirProvider.overrideWithValue('build'),
         deviceIdProvider.overrideWithValue('fixture'),
         accountClientProvider.overrideWith((ref, id) {
           final server = ref.watch(savedAccountProvider(id));
           return server == null
               ? null
               : stubClient(
-                  adapters[id]!,
+                  adapters['$id:${server.route}'] ?? adapters[id]!,
                   server: server.url,
                   userId: id,
                   token: 'fixture-$id',
@@ -220,6 +224,111 @@ void main() {
       expect(root.read(currentServerProvider)?.id, 'a');
     },
   );
+  void mockVideoWindow(WidgetTester tester) {
+    const host = MethodChannel('sealplayer/video_host');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      host, (call) async => throw PlatformException(code: 'no-window'),
+    );
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(host, null));
+  }
+
+  testWidgets('player error switches only the playing account once, closing without a change does nothing', (tester) async {
+    mockVideoWindow(tester);
+    final alternate = adapters['b:1'] = StubHttpAdapter((request) => (503, {}));
+    final primary = adapters['b'] = StubHttpAdapter((request) {
+      if (request.path.endsWith('/PlaybackInfo')) {
+        return {'MediaSources': [{'Id': 'source', 'Container': 'mkv'}]};
+      }
+      return {'Id': 'same', 'Name': 'Movie', 'Type': 'Movie'};
+    });
+    await pump(tester);
+    final router = root.read(routerProvider);
+    router.push('/play/same?account=b');
+    await tester.pumpAndSettle();
+    expect(primary.requests.map((request) => request.path), ['/Users/b/Items/same', '/Items/same/PlaybackInfo']);
+    for (final change in [false, true]) {
+      await tester.tap(find.text('Switch route'));
+      await tester.pumpAndSettle();
+      if (change) {
+        await tester.tap(find.textContaining('alternate').first);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Close').last);
+      await tester.pumpAndSettle();
+      expect(primary.requests, hasLength(2));
+      expect(alternate.requests, hasLength(change ? 1 : 0));
+    }
+    expect(alternate.requests.single.path, '/Users/b/Items/same');
+    expect(root.read(currentServerProvider)?.id, 'a');
+    expect(root.read(currentServerProvider)?.route, 0);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(alternate.requests, hasLength(2));
+    expect(primary.requests, hasLength(2));
+    router.pop();
+    await tester.pumpAndSettle();
+  });
+
+  for (final manual in [false, true]) {
+    testWidgets('returning from playback refreshes ${manual ? 'a manual selection' : 'the next episode'} on B only', (tester) async {
+      mockVideoWindow(tester);
+      const ticks = 7890000000;
+      var completed = false;
+      Map<String, Object?> episode(int number) => {
+        'Id': 'e$number', 'Name': 'Episode $number', 'Type': 'Episode',
+        'SeriesId': 'show', 'SeasonId': 'season', 'IndexNumber': number, 'ParentIndexNumber': 1,
+        'UserData': {
+          'Played': number == 2 && completed,
+          'PlaybackPositionTicks': number == 2 && !completed ? ticks : 0,
+        },
+      };
+      adapters['b'] = StubHttpAdapter((request) {
+        final path = request.path;
+        if (path.endsWith('/Items/show')) return {'Id': 'show', 'Name': 'Show', 'Type': 'Series'};
+        if (path.endsWith('/Seasons')) return page([{'Id': 'season', 'Name': 'Season 1', 'IndexNumber': 1}]);
+        if (path.endsWith('/Resume')) return page(completed ? [] : [episode(2)]);
+        if (path.endsWith('/NextUp')) return page([episode(3)]);
+        if (path.endsWith('/Episodes')) return page([episode(1), episode(2), episode(3)]);
+        if (path.endsWith('/Items/e2')) return episode(2);
+        if (path.endsWith('/Items/e3')) return episode(3);
+        if (path.endsWith('/PlaybackInfo')) return {'MediaSources': [{'Id': 'source', 'Container': 'mkv'}]};
+        return emptyItems();
+      });
+      await pump(tester);
+      final router = root.read(routerProvider);
+      router.push('/item/show?account=b');
+      await tester.pumpAndSettle();
+      final originalRequests = adapters['a']!.requests.length;
+      if (manual) {
+        await tester.tap(find.byKey(const Key('rail-episode-e2')));
+        await tester.pumpAndSettle();
+      }
+      Future<PlayerPage> play() async {
+        await tester.tap(find.byKey(const Key('series-play')));
+        await tester.pumpAndSettle();
+        return tester.widget<PlayerPage>(find.byType(PlayerPage));
+      }
+
+      final before = await play();
+      expect((before.itemId, before.startTicks), ('e2', ticks));
+      expect(PlaybackSession.active!.accountId, 'b');
+      expect(PlaybackSession.active!.openedItems.single, (id: 'e2', seriesId: 'show', seasonId: 'season'));
+      completed = true;
+      final previous = adapters['b']!.requests.length;
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(PlaybackSession.active, isNull);
+      final refresh = adapters['b']!.requests.skip(previous).map((request) => request.path).toList();
+      expect(refresh, contains('/Users/b/Items/Resume'));
+      expect(refresh, contains('/Shows/show/Episodes'));
+      final after = await play();
+      router.pop();
+      await tester.pumpAndSettle();
+      expect((after.itemId, after.startTicks), (manual ? 'e2' : 'e3', 0));
+      expect(adapters['a']!.requests, hasLength(originalRequests));
+    });
+  }
+
   testWidgets('removed account route never falls back to default credentials', (
     t,
   ) async {

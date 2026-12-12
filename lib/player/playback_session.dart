@@ -29,6 +29,8 @@ part 'session_controls.dart';
 const _host = MethodChannel('sealplayer/video_host');
 const nextEpisodeCountdown = 10;
 
+typedef _OpenRequest = ({String id, int startTicks, PlaybackSelection? selection, String? localSubtitle});
+
 /// Playback turns the input method off so letter keys reach the shortcuts. Turn it back on
 /// while a text field is in use.
 Future<void> setInputMethod(bool enabled) => _host.invokeMethod<void>('setInputMethod', enabled);
@@ -82,6 +84,7 @@ class PlaybackSession extends ChangeNotifier {
   String? get playbackHandle => _relay?.root;
   StreamSubscription<MpvEvent>? _events;
   PlaybackReporter? _reporter;
+  final _pendingStops = <PlaybackReporter, Future<void>>{};
   Timer? _retryTimer;
   Timer? _slowTimer;
   Timer? _countdownTimer;
@@ -94,6 +97,7 @@ class PlaybackSession extends ChangeNotifier {
 
   /// Bumped on every [open], so a slow answer for an earlier item is dropped.
   int _generation = 0;
+  _OpenRequest? _pendingOpen;
 
   /// mpv track ids of subtitles added to the current file, by Emby stream index or file path.
   final _addedSids = <Object, Future<String>>{};
@@ -110,6 +114,7 @@ class PlaybackSession extends ChangeNotifier {
   }
 
   BaseItem? item;
+  final openedItems = <({String id, String? seriesId, String? seasonId})>{};
   List<MediaSourceInfo> sources = const [];
   MediaSourceInfo? source;
 
@@ -177,13 +182,24 @@ class PlaybackSession extends ChangeNotifier {
 
   /// Loads [itemId] and starts playing at [startTicks]. [selection] are the tracks picked on
   /// the detail page; without one the remembered version and the source's own defaults apply.
-  Future<void> open(String itemId, {int startTicks = 0, PlaybackSelection? selection}) async {
+  Future<void> open(String itemId, {int startTicks = 0, PlaybackSelection? selection}) =>
+      _open((id: itemId, startTicks: startTicks, selection: selection, localSubtitle: null));
+
+  Future<void> _open(_OpenRequest request) async {
+    if (_disposed) return;
+    _pendingOpen = request;
+    final itemId = request.id;
     final generation = ++_generation;
     _revoke();
     _url = null;
     _player?.commandAsync(['stop']);
     _cancelTimers();
-    unawaited(_reporter?.stopped());
+    final previous = _reporter;
+    if (previous != null) {
+      final stopping = previous.stopped();
+      _pendingStops[previous] = stopping;
+      unawaited(stopping.whenComplete(() => _pendingStops.remove(previous)));
+    }
     _reporter = null;
     _fileLoaded = false;
     loading = true;
@@ -193,7 +209,7 @@ class PlaybackSession extends ChangeNotifier {
     error = null;
     retrying = 0;
     _retries = 0;
-    position = ticksToSeconds(startTicks);
+    position = ticksToSeconds(request.startTicks);
     _retryFrom = position;
     duration = 0;
     buffered = 0;
@@ -214,8 +230,9 @@ class PlaybackSession extends ChangeNotifier {
       if (_disposed || generation != _generation) return;
       if (info.mediaSources.isEmpty) throw EmbyApiException('no playable version');
       item = loaded;
+      openedItems.add((id: loaded.id, seriesId: loaded.seriesId, seasonId: loaded.seasonId));
       sources = info.mediaSources;
-      final requested = selection ?? PlaybackSelection(sourceId: _state.get(versionKey(accountId, itemId)) as String?);
+      final requested = request.selection ?? PlaybackSelection(sourceId: _state.get(versionKey(accountId, itemId)) as String?);
       final sameSource = requested.sourceId == null || sources.any((s) => s.id == requested.sourceId);
       final chosen = chooseSource(sources, requested.sourceId);
       source = chosen;
@@ -227,7 +244,7 @@ class PlaybackSession extends ChangeNotifier {
       subtitleIndex = tracks.subtitle;
       secondaryIndex = tracks.secondary;
       if (requested.sourceId != null) _state.put(versionKey(accountId, itemId), requested.sourceId!);
-      localSubtitle = null;
+      localSubtitle = request.localSubtitle;
       subDelay = 0;
       duration = ticksToSeconds(chosen.runTimeTicks ?? loaded.runTimeTicks ?? 0);
       var method = PlayMethod.directPlay;
@@ -361,6 +378,7 @@ class PlaybackSession extends ChangeNotifier {
         if (relay == null || _player?.getProperty('path') != relay.root) return;
         // The primary demuxer is open. Do not force its format on sub-add.
         _player!.setProperty('demuxer-lavf-format', '');
+        _pendingOpen = null;
         _fileLoaded = true;
         loading = false;
         retrying = 0;
@@ -473,9 +491,14 @@ class PlaybackSession extends ChangeNotifier {
 
   /// Starts over after [error], from where playback stopped.
   void retry() {
-    final current = item;
-    if (current == null) return;
-    unawaited(open(current.id, startTicks: secondsToTicks(position), selection: currentSelection));
+    if (_pendingOpen == null && item == null) return;
+    final target = _pendingOpen ?? (
+      id: item!.id,
+      startTicks: secondsToTicks(position),
+      selection: currentSelection,
+      localSubtitle: localSubtitle,
+    );
+    unawaited(_open(target));
   }
 
   /// The tracks in use, so reopening at another position keeps them.
@@ -501,11 +524,12 @@ class PlaybackSession extends ChangeNotifier {
   Future<void> _close() async {
     _disposed = true;
     _revoke();
-    await _network.cancel();
+    unawaited(_network.cancel());
     _generation++;
     _cancelTimers();
     // Sent first and awaited last, so the report travels while the player is torn down.
-    final reported = _reporter?.stopped().timeout(const Duration(seconds: 4), onTimeout: () {});
+    final reported = Future.wait<void>([..._pendingStops.values, ?_reporter?.stopped()])
+        .timeout(const Duration(seconds: 4), onTimeout: () => []);
     await _creating;
     await _events?.cancel();
     if (fullscreen) await _host.invokeMethod<void>('setFullscreen', false);

@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:sealplayer2/core/emby/emby_client.dart';
+import 'package:sealplayer2/core/emby/ticks.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -244,10 +245,15 @@ void main() {
         bytes: Uint8List(0),
       );
       addTearDown(box.close);
+      final delayedStart = Completer<Object?>();
+      var playNumber = 0;
       final api = StubHttpAdapter((r) {
+        if (r.path == '/Sessions/Playing' && r.data['PlaySessionId'] == 'play-1') {
+          return delayedStart.future;
+        }
         if (r.path.endsWith('/PlaybackInfo')) {
           return {
-            'PlaySessionId': 'test',
+            'PlaySessionId': 'play-${++playNumber}',
             'MediaSources': [
               {
                 'Id': 'source',
@@ -269,7 +275,7 @@ void main() {
         }
         if (r.path.contains('/Items/')) {
           return {
-            'Id': 'movie',
+            'Id': r.path.split('/').last,
             'Name': 'fixture',
             'Type': 'Movie',
             'RunTimeTicks': 40000000,
@@ -278,12 +284,13 @@ void main() {
         return <String, dynamic>{};
       });
       // Exercise real session + FFI, only the window and Emby control plane are test doubles.
-      final sessionClient = EmbyClient(
-        serverUrl: origin,
+      EmbyClient clientAt(String url) => EmbyClient(
+        serverUrl: url,
         credentials: auth,
         ignoreCertificateErrors: true,
         dio: Dio()..httpClientAdapter = api,
       );
+      final sessionClient = clientAt(origin);
       const host = MethodChannel('sealplayer/video_host');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -337,18 +344,37 @@ void main() {
 
       expect(await usable(firstHandle), true);
       expect(await usable('$firstHandle?target=unused'), false);
-      await session.open('movie');
+      final previousPosition = session.position;
+      final localSubtitle = session.localSubtitle;
+      final alternate = clientAt('$origin/alternate');
+      addTearDown(alternate.close);
+      sessionClient.close();
+      session.switchClient(alternate);
+      await until(() => !session.loading && session.playbackHandle != null, 'reconnected');
       expect(await usable(firstHandle), false);
-      await until(() => session.position > 0.3, 'second load');
+      expect(session.position, greaterThanOrEqualTo(previousPosition - 0.125));
+      expect(session.localSubtitle, localSubtitle);
+      expect(session.secondaryIndex, 2);
+      await until(bothSelected, 'local and secondary subtitles after retry');
+      final lastPosition = session.position;
+      await session.open('next');
+      expect(session.localSubtitle, isNull);
+      delayedStart.complete(<String, dynamic>{});
+      await until(() => session.position > 0.3, 'next item');
       final secondHandle = session.playbackHandle!;
       await until(() => session.finished, 'session EOF');
       expect(await usable(secondHandle), false);
       expect(api.requests.any((r) => r.path == '/Sessions/Playing'), true);
-      await session.close();
-      expect(
-        api.requests.any((r) => r.path == '/Sessions/Playing/Stopped'),
-        true,
-      );
+      await Future.wait([session.close(), session.close()]);
+      final stops = api.requests.where((request) => request.path == '/Sessions/Playing/Stopped');
+      expect(stops, hasLength(3));
+      final positions = {
+        for (final request in stops)
+          (request.data['ItemId'], request.data['PlaySessionId']): request.data['PositionTicks'],
+      };
+      expect(positions[('movie', 'play-1')], secondsToTicks(previousPosition));
+      expect(positions[('movie', 'play-2')], secondsToTicks(lastPosition));
+      expect(positions[('next', 'play-3')], 40000000);
       expect(signed, greaterThanOrEqualTo(2));
       final player = MpvPlayer({
         ...mpvOptions(0),

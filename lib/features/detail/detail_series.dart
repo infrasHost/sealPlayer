@@ -126,6 +126,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
 
   BaseItem? _season;
   BaseItem? _chosenSeason;
+  bool _manualSelection = false;
   String? _highlightedId;
   String? _lastSelectedId;
   List<BaseItem>? _railEpisodes;
@@ -174,7 +175,10 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
       _chosenSeason = season;
       _highlightedId = null;
     });
-    if (!same) widget.controller._setSelection(null);
+    if (!same) {
+      _manualSelection = true;
+      widget.controller._setSelection(null);
+    }
     widget.controller._changed();
   }
 
@@ -186,7 +190,10 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
     widget.controller._changed();
   }
 
-  void _select(BaseItem episode) => widget.controller._setSelection(episode);
+  void _select(BaseItem episode) {
+    _manualSelection = true;
+    widget.controller._setSelection(episode);
+  }
 
   /// Scrolls the rail so the selected episode is on screen.
   void _revealSelection() {
@@ -222,32 +229,21 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
   /// newest copy so the header and the rail can never point at different data.
   void _ensureSelection(BaseItem season, List<BaseItem> episodes) {
     final selected = widget.controller.selection;
-    if (selected != null) {
-      final fresh = episodes.where((episode) => episode.id == selected.id).firstOrNull;
-      if (fresh != null &&
-          (identical(fresh, selected) ||
-              ((fresh.userData?.playbackPositionTicks ?? 0) == 0 &&
-                  (selected.userData?.playbackPositionTicks ?? 0) > 0))) {
-        _revealSelection();
-        return;
-      }
+    final fresh = episodes.where((episode) => episode.id == selected?.id).firstOrNull;
+    final keepProgress = fresh != null && fresh.userData?.played != true &&
+        (fresh.userData?.playbackPositionTicks ?? 0) == 0 &&
+        (selected?.userData?.playbackPositionTicks ?? 0) > 0;
+    final target = keepProgress ? selected : fresh ?? episodes.firstOrNull;
+    if (identical(target, selected)) {
+      _revealSelection();
+      return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _chosenSeason?.id != season.id) return;
-      final current = widget.controller.selection;
-      final fresh =
-          current == null ? null : episodes.where((episode) => episode.id == current.id).firstOrNull;
-      if (fresh != null) {
-        // Keep the resume copy while the listing carries no progress for it.
-        final keepProgress = (fresh.userData?.playbackPositionTicks ?? 0) == 0 &&
-            (current?.userData?.playbackPositionTicks ?? 0) > 0;
-        if (!keepProgress && !identical(fresh, current)) {
-          widget.controller._setSelection(fresh);
-          _revealSelection();
-        }
+      if (!mounted || _chosenSeason?.id != season.id || _railEpisodes != episodes ||
+          !identical(widget.controller.selection, selected)) {
         return;
       }
-      widget.controller._setSelection(episodes.firstOrNull);
+      widget.controller._setSelection(target);
     });
   }
 
@@ -338,7 +334,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
     final series = widget.series;
     final seasons = ref.watch(seriesSeasonsProvider(series.id));
     ref.listen(initialTargetProvider(series.id), (_, next) {
-      if (!next.hasValue || _chosenSeason != null) return;
+      if (_manualSelection || next.isLoading || next.hasError || !next.hasValue) return;
       final target = next.requireValue;
       setState(() => _chosenSeason = target?.season);
       widget.controller._setSelection(target?.episode);
@@ -422,7 +418,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
           isCurrent: () => _season == null && _railEpisodes == items,
         );
       }
-      _ensureSelection(season, items);
+      if (!episodes.isLoading && !episodes.hasError) _ensureSelection(season, items);
     } else {
       _railEpisodes = null;
     }

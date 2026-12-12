@@ -1,10 +1,15 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/emby/models/enums.dart';
 import 'package:sealplayer2/core/emby/models/media_source_info.dart';
 import 'package:sealplayer2/core/emby/models/media_stream.dart';
 import 'package:sealplayer2/player/playback_logic.dart';
 import 'package:sealplayer2/player/playback_reporter.dart';
+import 'package:sealplayer2/player/playback_session.dart';
 
 import 'support/fake_emby.dart';
 
@@ -12,6 +17,95 @@ MediaStream _stream(int index, MediaStreamType type, {bool external = false}) =>
     MediaStream(index: index, type: type, isExternal: external);
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('PlaybackSession retry', () {
+    late PlaybackSession session;
+    late StubHttpAdapter adapter;
+    const host = MethodChannel('sealplayer/video_host');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final delayed = Completer<Object?>();
+    var failDetails = false;
+    var failInfo = false;
+
+    setUp(() async {
+      failDetails = false;
+      failInfo = false;
+      messenger.setMockMethodCallHandler(host, (call) async => throw PlatformException(code: 'no-window'));
+      final box = await Hive.openBox<Object?>('playback', bytes: Uint8List(0));
+      adapter = StubHttpAdapter((request) {
+        if (request.path.endsWith('/slow')) return delayed.future;
+        if (request.path.endsWith('/PlaybackInfo')) {
+          if (failInfo) return (503, {});
+          return {
+            'MediaSources': [
+              {'Id': 'default', 'Container': 'mkv'},
+              {
+                'Id': 'other', 'Container': 'mkv', 'DefaultSubtitleStreamIndex': 4,
+                'MediaStreams': [
+                  {'Type': 'Audio', 'Index': 2},
+                  {'Type': 'Subtitle', 'Index': 4},
+                ],
+              },
+            ],
+          };
+        }
+        if (failDetails) return (503, {});
+        return {'Id': request.path.split('/').last, 'Name': 'Test'};
+      });
+      session = PlaybackSession(stubClient(adapter), box);
+    });
+
+    tearDown(() async {
+      await session.close();
+      messenger.setMockMethodCallHandler(host, null);
+      await Hive.close();
+    });
+
+    Iterable<String> targets() => adapter.requests
+        .where((request) => request.path.startsWith('/Users/'))
+        .map((request) => request.path.split('/').last);
+
+    test('a failed first request can retry before any item exists', () async {
+      failDetails = true;
+      await session.open('e1');
+      expect(session.error, isNotNull);
+      session.retry();
+      await pumpEventQueue();
+      expect(targets(), ['e1', 'e1']);
+    });
+
+    test('failed playback info retries the new episode with its own start and tracks', () async {
+      await session.open('e1');
+      expect(session.item?.id, 'e1');
+      failInfo = true;
+      await session.open('e2', startTicks: 123450000,
+          selection: const PlaybackSelection(sourceId: 'other', audioIndex: 2, subtitleIndex: -1));
+      failInfo = false;
+      session.retry();
+      await pumpEventQueue();
+      expect(targets(), ['e1', 'e2', 'e2']);
+      expect(session.item?.id, 'e2');
+      expect(session.position, 12.345);
+      expect(session.source?.id, 'other');
+      expect(session.audioIndex, 2);
+      expect(session.subtitleIndex, isNull);
+    });
+
+    test('a late response cannot replace the newer retry target', () async {
+      final old = session.open('slow');
+      await pumpEventQueue();
+      failDetails = true;
+      await session.open('e2');
+      delayed.complete({'Id': 'slow', 'Name': 'Old'});
+      await old;
+      session.retry();
+      await pumpEventQueue();
+      expect(targets(), ['slow', 'e2', 'e2']);
+      expect(adapter.requests, hasLength(3));
+    });
+  });
+
   test('chooseSource prefers the remembered version and falls back to the first', () {
     final sources = [MediaSourceInfo(id: 'a'), MediaSourceInfo(id: 'b')];
     expect(chooseSource(sources, 'b').id, 'b');
@@ -67,15 +161,20 @@ void main() {
     late DateTime clock;
     late bool serverDown;
     late PlaybackReporter reporter;
+    Completer<void>? pendingStart;
 
     setUp(() {
       calls = [];
       clock = DateTime(2026);
       serverDown = false;
+      pendingStart = null;
       final adapter = StubHttpAdapter((request) {
         if (serverDown) throw StateError('down');
         final body = request.data as Map<String, dynamic>;
         calls.add('${request.path.split('/').last}:${body['EventName'] ?? ''}:${body['PositionTicks']}');
+        if (request.path.endsWith('/Playing') && pendingStart != null) {
+          return pendingStart!.future.then((_) => <String, Object?>{});
+        }
         return <String, Object?>{};
       });
       var position = 0.0;
@@ -96,6 +195,32 @@ void main() {
           subtitleIndex: null,
         ),
       );
+    });
+
+    test('an early exit freezes the old position and stops once after a delayed start', () async {
+      pendingStart = Completer<void>();
+      final starting = reporter.tick();
+      await pumpEventQueue();
+      final stopping = reporter.stopped();
+      final closing = reporter.stopped();
+      reporter.read();
+      await pumpEventQueue();
+      expect(calls, ['Playing::10000000']);
+      pendingStart!.complete();
+      await Future.wait([starting, stopping, closing]);
+      expect(calls, ['Playing::10000000', 'Stopped::20000000']);
+    });
+
+    test('a slow start is shared across ticks and a rejected start sends no stop', () async {
+      pendingStart = Completer<void>();
+      final starting = reporter.tick();
+      clock = clock.add(const Duration(seconds: 11));
+      final later = reporter.tick();
+      await pumpEventQueue();
+      final stopping = reporter.stopped();
+      pendingStart!.completeError(StateError('down'));
+      await Future.wait([starting, later, stopping]);
+      expect(calls, ['Playing::10000000']);
     });
 
     test('starts once, then reports progress every 10 seconds and on events', () async {

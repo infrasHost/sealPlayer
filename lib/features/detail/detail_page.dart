@@ -117,6 +117,25 @@ final nextUpProvider = FutureProvider.autoDispose.family<BaseItem?, String>((
   )).items.firstOrNull;
 }, dependencies: [embyProvider]);
 
+void refreshPlaybackProgress(
+  ProviderContainer container,
+  Iterable<({String id, String? seriesId, String? seasonId})> items,
+) {
+  container.invalidate(resumeProvider);
+  for (final item in items) {
+    container.invalidate(itemProvider(item.id));
+    final seriesId = item.seriesId, seasonId = item.seasonId;
+    if (seriesId == null) continue;
+    container
+      ..invalidate(itemProvider(seriesId))
+      ..invalidate(seriesResumeProvider(seriesId))
+      ..invalidate(nextUpProvider(seriesId));
+    if (seasonId != null) {
+      container.invalidate(episodesProvider((seriesId: seriesId, seasonId: seasonId)));
+    }
+  }
+}
+
 String formatRuntime(AppLocalizations l10n, int ticks) {
   final minutes = ticksToDuration(ticks).inMinutes;
   return minutes >= 60

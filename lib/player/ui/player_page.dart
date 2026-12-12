@@ -16,8 +16,7 @@ import '../../core/servers/account_scope.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart' show ErrorView, BackButton, episodeArtworkBatch, episodeCode, warmEmbyImages;
-import '../../features/detail/detail_page.dart';
-import '../../features/home/home_page.dart';
+import '../../features/detail/detail_page.dart' show refreshPlaybackProgress;
 import '../../features/trakt/trakt.dart';
 import '../danmaku/dandanplay.dart';
 import '../danmaku/danmaku_overlay.dart';
@@ -105,16 +104,17 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     _focus.dispose();
     _session.removeListener(_changed);
     _danmaku.dispose();
-    final container = _container;
     // The pages underneath show progress and "next up"; refresh them once the server has the stop report.
     unawaited(_session.close().whenComplete(() {
-      container
-        ..invalidate(itemProvider)
-        ..invalidate(nextUpProvider)
-        ..invalidate(episodesProvider)
-        ..invalidate(resumeProvider);
-      if (_root != container && _root.read(currentServerProvider)?.id == _session.accountId) _root.invalidate(resumeProvider);
-      _accountLease?.close();
+      try {
+        for (final container in {_container, _root}) {
+          if (container.read(currentServerProvider)?.id == _session.accountId) {
+            refreshPlaybackProgress(container, _session.openedItems);
+          }
+        }
+      } finally {
+        _accountLease?.close();
+      }
     }));
     super.dispose();
   }
@@ -177,7 +177,6 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final server = ref.read(currentServerProvider);
     if (server == null || index == server.route) return;
     ref.read(serversProvider.notifier).put(server.copyWith(route: index));
-    _session.switchClient(ref.read(embyProvider)!);
   }
 
   void _togglePanel(_Panel panel) => setState(() => _panel = _panel == panel ? null : panel);
@@ -279,6 +278,11 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final next = session.next;
     final server = ref.watch(currentServerProvider);
     final skippable = session.skippable;
+    ref.listen(embyProvider, (_, client) {
+      if (client != null && ref.read(currentServerProvider)?.id == session.accountId) {
+        session.switchClient(client);
+      }
+    });
     ref.listen(subtitleStyleProvider, (_, style) => session.setProperties(style));
     ref.listen(prefDanmakuOn.provider, (_, on) => _danmakuSwitched(on));
     final filter = ref.watch(danmakuFilterProvider);
