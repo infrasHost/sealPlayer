@@ -106,6 +106,7 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
   var _loading = false;
   bool _firstPagePending = false;
   Object? _error;
+  int? _failedStartIndex;
   int? _total;
 
   /// Bumped on every reset, so a slow response for an old query is dropped.
@@ -133,6 +134,7 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
     _hasMore = true;
     _loading = false;
     _error = null;
+    _failedStartIndex = null;
     // The first page comes from the cache at once and is replaced when the server answers.
     final raw = widget.query.randomSeed == null
         ? ref.read(cacheBoxProvider).get(_cacheKey)
@@ -152,10 +154,14 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
     _load(first: true);
   }
 
-  Future<void> _load({bool first = false}) async {
+  void _retry() =>
+      _load(first: _failedStartIndex == 0, startIndex: _failedStartIndex);
+
+  Future<void> _load({bool first = false, int? startIndex}) async {
     final client = ref.read(embyProvider);
     if (client == null || _loading || !_hasMore) return;
     final generation = _generation;
+    final requestStartIndex = first ? 0 : startIndex ?? _items.length;
     _firstPagePending = first;
     _error = null;
     if (first) {
@@ -164,12 +170,13 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
       setState(() => _loading = true);
     }
     try {
-      final result = await widget.query.fetch(
-        client,
-        first ? 0 : _items.length,
-      );
+      final result = await widget.query.fetch(client, requestStartIndex);
       if (!mounted || generation != _generation) return;
-      warmMediaCards(ref, result.items, isCurrent: () => _generation == generation);
+      warmMediaCards(
+        ref,
+        result.items,
+        isCurrent: () => _generation == generation,
+      );
       if (first && widget.query.randomSeed == null) {
         ref
             .read(cacheBoxProvider)
@@ -187,12 +194,14 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
             result.items.length == _pageSize &&
             (_total == null || _items.length < _total!);
         _error = null;
+        _failedStartIndex = null;
         _loading = false;
       });
     } on Object catch (error) {
       if (!mounted || generation != _generation) return;
       setState(() {
         _error = error;
+        _failedStartIndex = requestStartIndex;
         _loading = false;
       });
     }
@@ -205,10 +214,7 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
     if (_items.isEmpty && _error != null) {
       body = SliverFillRemaining(
         hasScrollBody: false,
-        child: ErrorView(
-          error: _error!,
-          onRetry: () => setState(() => _load(first: true)),
-        ),
+        child: ErrorView(error: _error!, onRetry: _retry),
       );
     } else if (_items.isEmpty && !_hasMore) {
       body = SliverFillRemaining(
@@ -219,6 +225,7 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
       body = SliverLayoutBuilder(
         builder: (context, constraints) {
           final grid = posterGridDelegate(
+            context,
             constraints.crossAxisExtent,
             wall: widget.wall,
           );
@@ -303,7 +310,7 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
               child: Padding(
                 padding: const EdgeInsets.only(bottom: pageInset),
                 child: Center(
-                  child: Button(onPressed: _load, child: Text(l10n.retry)),
+                  child: Button(onPressed: _retry, child: Text(l10n.retry)),
                 ),
               ),
             ),

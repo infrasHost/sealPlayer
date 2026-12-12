@@ -7,9 +7,11 @@ import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/emby/models/enums.dart';
 import 'package:sealplayer2/core/emby/models/media_source_info.dart';
 import 'package:sealplayer2/core/emby/models/media_stream.dart';
+import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/player/playback_logic.dart';
 import 'package:sealplayer2/player/playback_reporter.dart';
 import 'package:sealplayer2/player/playback_session.dart';
+import 'package:sealplayer2/player/player_prefs.dart';
 
 import 'support/fake_emby.dart';
 
@@ -21,9 +23,11 @@ void main() {
 
   group('PlaybackSession retry', () {
     late PlaybackSession session;
+    late Box<Object?> box;
     late StubHttpAdapter adapter;
     const host = MethodChannel('sealplayer/video_host');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final delayed = Completer<Object?>();
     var failDetails = false;
     var failInfo = false;
@@ -31,17 +35,33 @@ void main() {
     setUp(() async {
       failDetails = false;
       failInfo = false;
-      messenger.setMockMethodCallHandler(host, (call) async => throw PlatformException(code: 'no-window'));
-      final box = await Hive.openBox<Object?>('playback', bytes: Uint8List(0));
+      messenger.setMockMethodCallHandler(
+        host,
+        (call) async => throw PlatformException(code: 'no-window'),
+      );
+      box = await Hive.openBox<Object?>('playback', bytes: Uint8List(0));
       adapter = StubHttpAdapter((request) {
         if (request.path.endsWith('/slow')) return delayed.future;
         if (request.path.endsWith('/PlaybackInfo')) {
           if (failInfo) return (503, {});
           return {
             'MediaSources': [
-              {'Id': 'default', 'Container': 'mkv'},
               {
-                'Id': 'other', 'Container': 'mkv', 'DefaultSubtitleStreamIndex': 4,
+                'Id': 'default',
+                'Container': 'mkv',
+                'DefaultAudioStreamIndex': 1,
+                'DefaultSubtitleStreamIndex': 3,
+                'MediaStreams': [
+                  {'Type': 'Audio', 'Index': 1},
+                  {'Type': 'Audio', 'Index': 2},
+                  {'Type': 'Subtitle', 'Index': 3},
+                  {'Type': 'Subtitle', 'Index': 4},
+                ],
+              },
+              {
+                'Id': 'other',
+                'Container': 'mkv',
+                'DefaultSubtitleStreamIndex': 4,
                 'MediaStreams': [
                   {'Type': 'Audio', 'Index': 2},
                   {'Type': 'Subtitle', 'Index': 4},
@@ -53,7 +73,7 @@ void main() {
         if (failDetails) return (503, {});
         return {'Id': request.path.split('/').last, 'Name': 'Test'};
       });
-      session = PlaybackSession(stubClient(adapter), box);
+      session = PlaybackSession(stubClient(adapter), box, accountId: 'account');
     });
 
     tearDown(() async {
@@ -75,22 +95,94 @@ void main() {
       expect(targets(), ['e1', 'e1']);
     });
 
-    test('failed playback info retries the new episode with its own start and tracks', () async {
-      await session.open('e1');
-      expect(session.item?.id, 'e1');
-      failInfo = true;
-      await session.open('e2', startTicks: 123450000,
-          selection: const PlaybackSelection(sourceId: 'other', audioIndex: 2, subtitleIndex: -1));
-      failInfo = false;
-      session.retry();
-      await pumpEventQueue();
-      expect(targets(), ['e1', 'e2', 'e2']);
-      expect(session.item?.id, 'e2');
-      expect(session.position, 12.345);
-      expect(session.source?.id, 'other');
-      expect(session.audioIndex, 2);
-      expect(session.subtitleIndex, isNull);
-    });
+    test(
+      'failed playback info retries the new episode with its own start and tracks',
+      () async {
+        await session.open('e1');
+        expect(session.item?.id, 'e1');
+        failInfo = true;
+        await session.open(
+          'e2',
+          startTicks: 123450000,
+          selection: const PlaybackSelection(
+            sourceId: 'other',
+            audioIndex: 2,
+            subtitleIndex: -1,
+          ),
+        );
+        failInfo = false;
+        session.retry();
+        await pumpEventQueue();
+        expect(targets(), ['e1', 'e2', 'e2']);
+        expect(session.item?.id, 'e2');
+        expect(session.position, 12.345);
+        expect(session.source?.id, 'other');
+        expect(session.audioIndex, 2);
+        expect(session.subtitleIndex, isNull);
+      },
+    );
+
+    test(
+      'series links and picker use the same account and episode version, including subtitle off',
+      () async {
+        final key = versionKey('account', 'e1');
+        await box.put(key, 'other');
+        await box.put(versionKey('another', 'e1'), 'default');
+        await session.open(
+          'e1',
+          selection: PlaybackSelection.fromQuery(
+            Uri.parse(playPath('e1')).queryParameters,
+          ),
+        );
+        expect((session.source?.id, session.subtitleIndex), ('other', 4));
+        await session.open('e1');
+        expect(session.source?.id, 'other');
+        await session.open(
+          'e1',
+          selection: const PlaybackSelection(subtitleIndex: -1),
+        );
+        expect((session.source?.id, session.subtitleIndex), ('other', null));
+        await session.open(
+          'e1',
+          selection: const PlaybackSelection(
+            sourceId: 'removed',
+            audioIndex: 2,
+          ),
+        );
+        expect((session.source?.id, session.audioIndex), ('other', null));
+        expect(box.get(key), 'other');
+        await box.put(key, 'removed');
+        await session.open('e1');
+        expect(
+          (session.source?.id, session.audioIndex, session.subtitleIndex),
+          ('default', 1, 3),
+        );
+      },
+    );
+
+    test(
+      'switching versions keeps position and uses the new defaults even for overlapping track IDs',
+      () async {
+        await session.open(
+          'e1',
+          startTicks: 123450000,
+          selection: const PlaybackSelection(
+            sourceId: 'other',
+            audioIndex: 2,
+            subtitleIndex: -1,
+            secondaryIndex: 4,
+          ),
+        );
+        session.setSource(session.sources.first);
+        await pumpEventQueue();
+        expect((session.source?.id, session.position), ('default', 12.345));
+        expect(
+          (session.audioIndex, session.subtitleIndex, session.secondaryIndex),
+          (1, 3, null),
+        );
+        expect(box.get(versionKey('account', 'e1')), 'default');
+      },
+    );
 
     test('a late response cannot replace the newer retry target', () async {
       final old = session.open('slow');
@@ -106,36 +198,57 @@ void main() {
     });
   });
 
-  test('chooseSource prefers the remembered version and falls back to the first', () {
-    final sources = [MediaSourceInfo(id: 'a'), MediaSourceInfo(id: 'b')];
-    expect(chooseSource(sources, 'b').id, 'b');
-    expect(chooseSource(sources, 'gone').id, 'a');
-    expect(chooseSource(sources, null).id, 'a');
-  });
+  test(
+    'chooseSource prefers the remembered version and falls back to the first',
+    () {
+      final sources = [MediaSourceInfo(id: 'a'), MediaSourceInfo(id: 'b')];
+      expect(chooseSource(sources, 'b').id, 'b');
+      expect(chooseSource(sources, 'gone').id, 'a');
+      expect(chooseSource(sources, null).id, 'a');
+    },
+  );
 
-  test('embeddedTrackId counts streams of one kind in file order and skips external ones', () {
-    final source = MediaSourceInfo(id: 's', mediaStreams: [
-      _stream(0, MediaStreamType.subtitle, external: true),
-      _stream(1, MediaStreamType.video),
-      _stream(2, MediaStreamType.audio),
-      _stream(3, MediaStreamType.audio),
-      _stream(4, MediaStreamType.subtitle),
-      _stream(5, MediaStreamType.subtitle),
-    ]);
-    expect(embeddedTrackId(source, source.mediaStreams[3]), 2);
-    expect(embeddedTrackId(source, source.mediaStreams[5]), 2);
-    expect(embeddedTrackId(source, source.mediaStreams[0]), isNull);
-  });
+  test(
+    'embeddedTrackId counts streams of one kind in file order and skips external ones',
+    () {
+      final source = MediaSourceInfo(
+        id: 's',
+        mediaStreams: [
+          _stream(0, MediaStreamType.subtitle, external: true),
+          _stream(1, MediaStreamType.video),
+          _stream(2, MediaStreamType.audio),
+          _stream(3, MediaStreamType.audio),
+          _stream(4, MediaStreamType.subtitle),
+          _stream(5, MediaStreamType.subtitle),
+        ],
+      );
+      expect(embeddedTrackId(source, source.mediaStreams[3]), 2);
+      expect(embeddedTrackId(source, source.mediaStreams[5]), 2);
+      expect(embeddedTrackId(source, source.mediaStreams[0]), isNull);
+    },
+  );
 
-  test('an end before 90% of the duration is a failure, and retries back off', () {
-    expect(endedEarly(position: 600, duration: 3600), isTrue);
-    expect(endedEarly(position: 3590, duration: 3600), isFalse);
-    expect(endedEarly(position: 10, duration: 0), isFalse, reason: 'unknown duration');
-    expect([for (var i = 1; i <= maxRetries; i++) retryDelay(i).inSeconds], [1, 2, 4, 8, 8]);
-  });
+  test(
+    'an end before 90% of the duration is a failure, and retries back off',
+    () {
+      expect(endedEarly(position: 600, duration: 3600), isTrue);
+      expect(endedEarly(position: 3590, duration: 3600), isFalse);
+      expect(
+        endedEarly(position: 10, duration: 0),
+        isFalse,
+        reason: 'unknown duration',
+      );
+      expect(
+        [for (var i = 1; i <= maxRetries; i++) retryDelay(i).inSeconds],
+        [1, 2, 4, 8, 8],
+      );
+    },
+  );
 
   test('episode and chapter navigation', () {
-    final episodes = [for (final id in ['a', 'b', 'c']) BaseItem(id: id, name: id)];
+    final episodes = [
+      for (final id in ['a', 'b', 'c']) BaseItem(id: id, name: id),
+    ];
     expect(nextEpisode(episodes, episodes[0])!.id, 'b');
     expect(nextEpisode(episodes, episodes[2]), isNull);
     expect(previousEpisode(episodes, episodes[0]), isNull);
@@ -144,17 +257,31 @@ void main() {
     const starts = [0.0, 100.0, 200.0];
     expect(nextChapterStart(starts, 150), 200);
     expect(nextChapterStart(starts, 250), isNull);
-    expect(previousChapterStart(starts, 150), 100, reason: 'back to the start of this chapter');
-    expect(previousChapterStart(starts, 101), 0, reason: 'within 3 s: the chapter before');
+    expect(
+      previousChapterStart(starts, 150),
+      100,
+      reason: 'back to the start of this chapter',
+    );
+    expect(
+      previousChapterStart(starts, 101),
+      0,
+      reason: 'within 3 s: the chapter before',
+    );
   });
 
-  test('screenshot names are valid Windows file names; positions format compactly', () {
-    expect(screenshotName('Movie: Part 1/2?', 3723.9, 'png'), 'Movie_ Part 1_2__01h02m03s.png');
-    expect(screenshotName('', 5, 'jpg'), 'screenshot_00h00m05s.jpg');
-    expect(formatPosition(3723), '1:02:03');
-    expect(formatPosition(65), '1:05');
-    expect(formatPosition(double.nan), '0:00');
-  });
+  test(
+    'screenshot names are valid Windows file names; positions format compactly',
+    () {
+      expect(
+        screenshotName('Movie: Part 1/2?', 3723.9, 'png'),
+        'Movie_ Part 1_2__01h02m03s.png',
+      );
+      expect(screenshotName('', 5, 'jpg'), 'screenshot_00h00m05s.jpg');
+      expect(formatPosition(3723), '1:02:03');
+      expect(formatPosition(65), '1:05');
+      expect(formatPosition(double.nan), '0:00');
+    },
+  );
 
   group('PlaybackReporter', () {
     late List<String> calls;
@@ -171,7 +298,9 @@ void main() {
       final adapter = StubHttpAdapter((request) {
         if (serverDown) throw StateError('down');
         final body = request.data as Map<String, dynamic>;
-        calls.add('${request.path.split('/').last}:${body['EventName'] ?? ''}:${body['PositionTicks']}');
+        calls.add(
+          '${request.path.split('/').last}:${body['EventName'] ?? ''}:${body['PositionTicks']}',
+        );
         if (request.path.endsWith('/Playing') && pendingStart != null) {
           return pendingStart!.future.then((_) => <String, Object?>{});
         }
@@ -197,57 +326,73 @@ void main() {
       );
     });
 
-    test('an early exit freezes the old position and stops once after a delayed start', () async {
-      pendingStart = Completer<void>();
-      final starting = reporter.tick();
-      await pumpEventQueue();
-      final stopping = reporter.stopped();
-      final closing = reporter.stopped();
-      reporter.read();
-      await pumpEventQueue();
-      expect(calls, ['Playing::10000000']);
-      pendingStart!.complete();
-      await Future.wait([starting, stopping, closing]);
-      expect(calls, ['Playing::10000000', 'Stopped::20000000']);
-    });
+    test(
+      'an early exit freezes the old position and stops once after a delayed start',
+      () async {
+        pendingStart = Completer<void>();
+        final starting = reporter.tick();
+        await pumpEventQueue();
+        final stopping = reporter.stopped();
+        final closing = reporter.stopped();
+        reporter.read();
+        await pumpEventQueue();
+        expect(calls, ['Playing::10000000']);
+        pendingStart!.complete();
+        await Future.wait([starting, stopping, closing]);
+        expect(calls, ['Playing::10000000', 'Stopped::20000000']);
+      },
+    );
 
-    test('a slow start is shared across ticks and a rejected start sends no stop', () async {
-      pendingStart = Completer<void>();
-      final starting = reporter.tick();
-      clock = clock.add(const Duration(seconds: 11));
-      final later = reporter.tick();
-      await pumpEventQueue();
-      final stopping = reporter.stopped();
-      pendingStart!.completeError(StateError('down'));
-      await Future.wait([starting, later, stopping]);
-      expect(calls, ['Playing::10000000']);
-    });
+    test(
+      'a slow start is shared across ticks and a rejected start sends no stop',
+      () async {
+        pendingStart = Completer<void>();
+        final starting = reporter.tick();
+        clock = clock.add(const Duration(seconds: 11));
+        final later = reporter.tick();
+        await pumpEventQueue();
+        final stopping = reporter.stopped();
+        pendingStart!.completeError(StateError('down'));
+        await Future.wait([starting, later, stopping]);
+        expect(calls, ['Playing::10000000']);
+      },
+    );
 
-    test('starts once, then reports progress every 10 seconds and on events', () async {
-      await reporter.tick();
-      await reporter.tick();
-      expect(calls, ['Playing::10000000']);
+    test(
+      'starts once, then reports progress every 10 seconds and on events',
+      () async {
+        await reporter.tick();
+        await reporter.tick();
+        expect(calls, ['Playing::10000000']);
 
-      clock = clock.add(const Duration(seconds: 10));
-      await reporter.tick();
-      await reporter.event(ProgressEvent.pause);
-      await reporter.stopped();
-      await reporter.stopped();
-      await reporter.tick();
-      expect(calls.skip(1), ['Progress:TimeUpdate:20000000', 'Progress:Pause:30000000', 'Stopped::40000000']);
-    });
+        clock = clock.add(const Duration(seconds: 10));
+        await reporter.tick();
+        await reporter.event(ProgressEvent.pause);
+        await reporter.stopped();
+        await reporter.stopped();
+        await reporter.tick();
+        expect(calls.skip(1), [
+          'Progress:TimeUpdate:20000000',
+          'Progress:Pause:30000000',
+          'Stopped::40000000',
+        ]);
+      },
+    );
 
-    test('retries the start report, and sends nothing else before it succeeds', () async {
-      serverDown = true;
-      await reporter.tick();
-      await reporter.event(ProgressEvent.pause);
-      await reporter.stopped();
-      expect(calls, isEmpty);
+    test(
+      'retries the start report, and sends nothing else before it succeeds',
+      () async {
+        serverDown = true;
+        await reporter.tick();
+        await reporter.event(ProgressEvent.pause);
+        await reporter.stopped();
+        expect(calls, isEmpty);
 
-      serverDown = false;
-      clock = clock.add(const Duration(seconds: 10));
-      await reporter.tick();
-      expect(calls.single, startsWith('Playing:'));
-    });
+        serverDown = false;
+        clock = clock.add(const Duration(seconds: 10));
+        await reporter.tick();
+        expect(calls.single, startsWith('Playing:'));
+      },
+    );
   });
 }

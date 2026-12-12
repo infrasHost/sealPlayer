@@ -33,7 +33,8 @@ import 'detail_playback.dart';
 import 'detail_series.dart';
 
 final itemProvider = FutureProvider.autoDispose.family<BaseItem, String>(
-  (ref, id) => ref.watch(embyProvider)!.getItem(id), dependencies: [embyProvider],
+  (ref, id) => ref.watch(embyProvider)!.getItem(id),
+  dependencies: [embyProvider],
 );
 
 final _previewSources = FutureProvider.autoDispose
@@ -57,13 +58,15 @@ final episodesProvider = FutureProvider.autoDispose
           (await ref
                   .watch(embyProvider)!
                   .getEpisodes(season.seriesId, seasonId: season.seasonId))
-              .items, dependencies: [embyProvider],
+              .items,
+      dependencies: [embyProvider],
     );
 
 final _similarProvider = FutureProvider.autoDispose
     .family<List<BaseItem>, String>(
       (ref, id) async =>
-          (await ref.watch(embyProvider)!.getSimilar(id, limit: 16)).items, dependencies: [embyProvider],
+          (await ref.watch(embyProvider)!.getSimilar(id, limit: 16)).items,
+      dependencies: [embyProvider],
     );
 
 /// Banner artwork with a fade into the page background, plus what sits on top of it.
@@ -85,19 +88,31 @@ class HeroHeader extends StatelessWidget {
     child: Stack(
       fit: StackFit.expand,
       children: [
-        Positioned.fill(bottom: -2, child: ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (rect) => const LinearGradient(
-            begin: Alignment.topCenter, end: Alignment.bottomCenter,
-            colors: [Color(0xFFFFFFFF), Color(0xDDFFFFFF), Color(0x00FFFFFF)],
-            stops: [0, .48, .97],
-          ).createShader(rect),
-          child: Stack(fit: StackFit.expand, children: [backdrop,
-            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-              colors: [Color(0xC00A0D12), Color(0x220A0D12)],
-            ))),
-          ]),
-        )),
+        Positioned.fill(
+          bottom: -2,
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) => const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFFFFFFF), Color(0xDDFFFFFF), Color(0x00FFFFFF)],
+              stops: [0, .48, .97],
+            ).createShader(rect),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                backdrop,
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Color(0xC00A0D12), Color(0x220A0D12)],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
         child,
       ],
     ),
@@ -131,7 +146,9 @@ void refreshPlaybackProgress(
       ..invalidate(seriesResumeProvider(seriesId))
       ..invalidate(nextUpProvider(seriesId));
     if (seasonId != null) {
-      container.invalidate(episodesProvider((seriesId: seriesId, seasonId: seasonId)));
+      container.invalidate(
+        episodesProvider((seriesId: seriesId, seasonId: seasonId)),
+      );
     }
   }
 }
@@ -144,9 +161,17 @@ String formatRuntime(AppLocalizations l10n, int ticks) {
 }
 
 class DetailPage extends ConsumerWidget {
-  const DetailPage({super.key, required this.itemId, this.seed});
+  const DetailPage({
+    super.key,
+    required this.itemId,
+    this.seed,
+    this.returnToSeriesId,
+    this.routeAccountId,
+  });
   final String itemId;
   final BaseItem? seed;
+  final String? returnToSeriesId;
+  final String? routeAccountId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -161,8 +186,14 @@ class DetailPage extends ConsumerWidget {
               onRetry: () => ref.invalidate(itemProvider(itemId)),
             )
           else
-            const Padding(padding: EdgeInsets.only(top: 96), child: SkeletonLines()),
-          Align(alignment: Alignment.topCenter, child: MediaDetailBar(onBack: context.pop)),
+            const Padding(
+              padding: EdgeInsets.only(top: 96),
+              child: SkeletonLines(),
+            ),
+          Align(
+            alignment: Alignment.topCenter,
+            child: MediaDetailBar(onBack: context.pop),
+          ),
         ],
       );
     }
@@ -172,6 +203,10 @@ class DetailPage extends ConsumerWidget {
         item: item,
         loading: detail.isLoading,
         error: detail.error,
+        returnToSeries:
+            returnToSeriesId == item.seriesId &&
+            routeAccountId ==
+                context.getInheritedWidgetOfExactType<MediaOrigin>()?.id,
       ),
     );
   }
@@ -222,10 +257,12 @@ class _Detail extends ConsumerStatefulWidget {
     required this.item,
     this.error,
     required this.loading,
+    required this.returnToSeries,
   });
   final BaseItem item;
   final Object? error;
   final bool loading;
+  final bool returnToSeries;
 
   @override
   ConsumerState<_Detail> createState() => _DetailState();
@@ -255,7 +292,11 @@ class _DetailState extends ConsumerState<_Detail> {
     final item = widget.item;
     bool isCurrent() => widget.item == item;
     warmEmbyImages(ref, item.people.map(personArtwork), isCurrent: isCurrent);
-    warmEmbyImages(ref, item.chapters.indexed.map((entry) => chapterArtwork(item, entry.$1)), isCurrent: isCurrent);
+    warmEmbyImages(
+      ref,
+      item.chapters.indexed.map((entry) => chapterArtwork(item, entry.$1)),
+      isCurrent: isCurrent,
+    );
   }
 
   void _changedSeason() {
@@ -323,7 +364,9 @@ class _DetailState extends ConsumerState<_Detail> {
       } else {
         await client.setPlayed(item.id, value);
         if (mounted && value) {
-          unawaited(ref.read(traktProvider.notifier).watched(item, source: client));
+          unawaited(
+            ref.read(traktProvider.notifier).watched(item, source: client),
+          );
         }
       }
       if (!mounted) return;
@@ -365,10 +408,13 @@ class _DetailState extends ConsumerState<_Detail> {
     final favorite = _favorite ?? data?.isFavorite ?? false;
     final played = _played ?? data?.played ?? false;
     return [
-        Tooltip(
-          message: favorite ? l10n.favoriteRemove : l10n.favoriteAdd,
-          child: WindowGlass(child: IconButton(
-            style: const ButtonStyle(backgroundColor: WidgetStatePropertyAll(Colors.transparent)),
+      Tooltip(
+        message: favorite ? l10n.favoriteRemove : l10n.favoriteAdd,
+        child: WindowGlass(
+          child: IconButton(
+            style: const ButtonStyle(
+              backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+            ),
             icon: Icon(
               favorite ? FluentIcons.heart_fill : FluentIcons.heart,
               size: 16,
@@ -377,12 +423,16 @@ class _DetailState extends ConsumerState<_Detail> {
             onPressed: _favorite == null && widget.error == null
                 ? () => _toggle(favorite: true)
                 : null,
-          )),
+          ),
         ),
-        Tooltip(
-          message: played ? l10n.markUnplayed : l10n.markPlayed,
-          child: WindowGlass(child: IconButton(
-            style: const ButtonStyle(backgroundColor: WidgetStatePropertyAll(Colors.transparent)),
+      ),
+      Tooltip(
+        message: played ? l10n.markUnplayed : l10n.markPlayed,
+        child: WindowGlass(
+          child: IconButton(
+            style: const ButtonStyle(
+              backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+            ),
             icon: Icon(
               FluentIcons.check_mark,
               size: 16,
@@ -391,8 +441,9 @@ class _DetailState extends ConsumerState<_Detail> {
             onPressed: _played == null && widget.error == null
                 ? () => _toggle(favorite: false)
                 : null,
-          )),
+          ),
         ),
+      ),
     ];
   }
 
@@ -423,13 +474,24 @@ class _DetailState extends ConsumerState<_Detail> {
       children: [
         if (episode && item.seriesId != null)
           Button(
-            onPressed: () => context.pushMedia(itemPath(item.seriesId!)),
+            onPressed: () {
+              if (widget.returnToSeries) {
+                context.pop();
+              } else {
+                context.pushReplacementMedia(itemPath(item.seriesId!));
+              }
+            },
             child: Row(
               mainAxisSize: MainAxisSize.min,
               spacing: SealSpace.xs,
               children: [
                 const Icon(FluentIcons.back, size: 12),
-                Flexible(child: Text(l10n.backToSeriesHome, overflow: TextOverflow.ellipsis)),
+                Flexible(
+                  child: Text(
+                    l10n.backToSeriesHome,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ),
           ),
@@ -456,8 +518,12 @@ class _DetailState extends ConsumerState<_Detail> {
                       child: Button(
                         key: const ValueKey('series-details'),
                         style: const ButtonStyle(
-                          backgroundColor: WidgetStatePropertyAll(Colors.transparent),
-                          padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6)),
+                          backgroundColor: WidgetStatePropertyAll(
+                            Colors.transparent,
+                          ),
+                          padding: WidgetStatePropertyAll(
+                            EdgeInsets.symmetric(horizontal: 6),
+                          ),
                           shape: WidgetStatePropertyAll(StadiumBorder()),
                         ),
                         onPressed: selectedEpisode == null
@@ -466,7 +532,11 @@ class _DetailState extends ConsumerState<_Detail> {
                                 itemPath(selectedEpisode.id),
                                 extra: selectedEpisode,
                               ),
-                        child: Text(l10n.episodeDetails, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Text(
+                          l10n.episodeDetails,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ),
@@ -545,7 +615,9 @@ class _DetailState extends ConsumerState<_Detail> {
     final resume = item.userData?.playbackPositionTicks ?? 0;
     final similar = ref.watch(_similarProvider(item.id)).value ?? const [];
     ref.listen(_similarProvider(item.id), (previous, next) {
-      if (next.value != previous?.value) warmMediaCards(ref, next.value ?? const []);
+      if (next.value != previous?.value) {
+        warmMediaCards(ref, next.value ?? const []);
+      }
     });
     final canWrite = widget.error == null && !widget.loading;
     final client = ref.watch(embyProvider);
@@ -690,14 +762,24 @@ class _DetailState extends ConsumerState<_Detail> {
             series: item,
             controller: _series,
           ),
-        if (!seasonOpen) sections else const SliverToBoxAdapter(child: SizedBox(height: SealSpace.xxl)),
+        if (!seasonOpen)
+          sections
+        else
+          const SliverToBoxAdapter(child: SizedBox(height: SealSpace.xxl)),
       ],
     );
-    return Stack(children: [
-      Positioned.fill(child: FilmBackdrop(artwork: detailArtwork(item))),
-      SizedBox(width: double.infinity, child: content),
-      Positioned(top: 0, left: 0, right: 0, child: MediaDetailBar(onBack: _back)),
-    ]);
+    return Stack(
+      children: [
+        Positioned.fill(child: FilmBackdrop(artwork: detailArtwork(item))),
+        SizedBox(width: double.infinity, child: content),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: MediaDetailBar(onBack: _back),
+        ),
+      ],
+    );
   }
 
   @override
@@ -739,9 +821,13 @@ class _DetailState extends ConsumerState<_Detail> {
           ),
         ),
       ),
-      selectors: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: SealSpace.sm, children: [
-        PlaybackSelectors(item: hydrated),
-        if (preview?.hasError == true) InfoBar(
+      selectors: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: SealSpace.sm,
+        children: [
+          PlaybackSelectors(item: hydrated),
+          if (preview?.hasError == true)
+            InfoBar(
               severity: InfoBarSeverity.warning,
               title: Text(
                 detailText(
@@ -755,7 +841,8 @@ class _DetailState extends ConsumerState<_Detail> {
                 child: Text(AppLocalizations.of(context).retry),
               ),
             ),
-      ]),
+        ],
+      ),
       technicalInfo: PlaybackTechCards(item: hydrated),
     );
   }

@@ -108,51 +108,53 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   Widget _servers(AppLocalizations l, double width) {
     final current = ref.watch(currentServerProvider);
-    return ChromeControl(child: WindowGlass(
-      child: ServerPicker(
-        key: const Key('serverPicker'),
-        buttonBuilder: (context, open) => _Press(
-          label: l.navServers,
-          semanticLabel: current == null
-              ? l.navServers
-              : '${l.navServers}: ${current.displayName}',
-          onPressed: open,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: width),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 9,
-              children: [
-                const Icon(FluentIcons.server, size: 16),
-                Flexible(
-                  child: Text(
-                    current?.displayName ?? l.navServers,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+    return ChromeControl(
+      child: WindowGlass(
+        child: ServerPicker(
+          key: const Key('serverPicker'),
+          buttonBuilder: (context, open) => _Press(
+            label: l.navServers,
+            semanticLabel: current == null
+                ? l.navServers
+                : '${l.navServers}: ${current.displayName}',
+            onPressed: open,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: width),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 9,
+                children: [
+                  const Icon(FluentIcons.server, size: 16),
+                  Flexible(
+                    child: Text(
+                      current?.displayName ?? l.navServers,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-                const Icon(FluentIcons.chevron_down, size: 10),
-              ],
+                  const Icon(FluentIcons.chevron_down, size: 10),
+                ],
+              ),
             ),
           ),
+          onSelect: (server) {
+            if (current?.id == server.id) return;
+            _endSearch();
+            context.go(AppDestination.home.path);
+            ref.read(prefCurrentServer.provider.notifier).set(server.id);
+          },
+          onAdd: () => showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => const ServerLoginForm(dialog: true),
+          ),
+          onEdit: (server) => editServer(context, server),
+          onRoutes: (server) => manageServerRoutes(context, server),
+          onRemove: (server) => removeServer(context, ref, server),
+          onDebug: kDebugMode ? () => context.push(debugPlayerPath) : null,
         ),
-        onSelect: (server) {
-          if (current?.id == server.id) return;
-          _endSearch();
-          context.go(AppDestination.home.path);
-          ref.read(prefCurrentServer.provider.notifier).set(server.id);
-        },
-        onAdd: () => showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => const ServerLoginForm(dialog: true),
-        ),
-        onEdit: (server) => editServer(context, server),
-        onRoutes: (server) => manageServerRoutes(context, server),
-        onRemove: (server) => removeServer(context, ref, server),
-        onDebug: kDebugMode ? () => context.push(debugPlayerPath) : null,
       ),
-    ));
+    );
   }
 
   Widget _scopeToggle(AppLocalizations l, bool all) {
@@ -205,48 +207,54 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
-  Widget _search(AppLocalizations l) => ChromeControl(child: WindowGlass(
-    child: SizedBox(
-      height: 40,
-      // Two actions in one visual pill, not one merged accessibility node.
-      child: Stack(
-        alignment: AlignmentDirectional.centerEnd,
-        children: [
-          Positioned.fill(
-            child: TextBox(
-              key: const Key('browseSearch'),
-              controller: _input,
-              focusNode: _focus,
-              placeholder: ref.watch(searchAllProvider)
-                  ? l.searchAllServers
-                  : l.searchCurrent,
-              suffix: const SizedBox(width: 36),
-              // Fluent draws a separate foreground underline even with a custom border.
-              highlightColor: Colors.transparent,
-              unfocusedColor: Colors.transparent,
-              prefix: const Padding(
-                padding: EdgeInsetsDirectional.only(start: 15),
-                child: Icon(FluentIcons.search, size: 16),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: WidgetStateProperty.resolveWith(
-                (states) => BoxDecoration(
-                  color: Colors.transparent, // Paint only the shared glass below.
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: states.isFocused
-                        ? SealColors.accent
-                        : Colors.transparent,
+  Widget _search(AppLocalizations l) => ChromeControl(
+    child: WindowGlass(
+      child: SizedBox(
+        height: 40,
+        // Two actions in one visual pill, not one merged accessibility node.
+        child: Stack(
+          alignment: AlignmentDirectional.centerEnd,
+          children: [
+            Positioned.fill(
+              child: TextBox(
+                key: const Key('browseSearch'),
+                controller: _input,
+                focusNode: _focus,
+                placeholder: ref.watch(searchAllProvider)
+                    ? l.searchAllServers
+                    : l.searchCurrent,
+                suffix: const SizedBox(width: 36),
+                // Fluent draws a separate foreground underline even with a custom border.
+                highlightColor: Colors.transparent,
+                unfocusedColor: Colors.transparent,
+                prefix: const Padding(
+                  padding: EdgeInsetsDirectional.only(start: 15),
+                  child: Icon(FluentIcons.search, size: 16),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: WidgetStateProperty.resolveWith(
+                  (states) => BoxDecoration(
+                    color: Colors
+                        .transparent, // Paint only the shared glass below.
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: states.isFocused
+                          ? SealColors.accent
+                          : Colors.transparent,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          _scopeToggle(l, ref.watch(searchAllProvider)),
-        ],
+            _scopeToggle(l, ref.watch(searchAllProvider)),
+          ],
+        ),
       ),
     ),
-  ));
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -256,22 +264,23 @@ class _AppShellState extends ConsumerState<AppShell> {
       child: widget.child,
     );
     final home = widget.location == '/home';
-    final managed = [
-      '/settings',
-      licensesPath,
-    ].contains(widget.location);
+    final managed = ['/settings', licensesPath].contains(widget.location);
     for (final tab in _tabs) {
       if (tab.path == widget.location) _selected = tab;
     }
     final detail = widget.location.startsWith('/item/');
-    final drilldown = detail || widget.location == '/list' || widget.location == '/live';
+    final drilldown =
+        detail || widget.location == '/list' || widget.location == '/live';
     return WindowChromeHost(
       child: drilldown
-          ? Stack(fit: StackFit.expand, children: [
-              const ColoredBox(color: SealColors.backgroundDeep),
-              if (!detail) const HomeBackdrop(),
-              body,
-            ])
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: SealColors.backgroundDeep),
+                if (!detail) const HomeBackdrop(),
+                body,
+              ],
+            )
           : managed
           ? ColoredBox(color: SealColors.background, child: widget.child)
           : LayoutBuilder(
@@ -312,24 +321,26 @@ class _AppShellState extends ConsumerState<AppShell> {
                         });
                       }),
                     if (_refresh != null)
-                      ChromeControl(child: WindowRoundButton(
-                        label: l.refreshPage,
-                        onPressed: () {
-                          if (!MediaQuery.disableAnimationsOf(context)) {
-                            setState(() => _refreshTurns++);
-                          }
-                          _refresh?.call();
-                        },
-                        child: AnimatedRotation(
-                          key: const Key('refreshRotation'),
-                          turns: _refreshTurns,
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 440),
-                          curve: Curves.easeOutCubic,
-                          child: const Icon(FluentIcons.refresh, size: 17),
+                      ChromeControl(
+                        child: WindowRoundButton(
+                          label: l.refreshPage,
+                          onPressed: () {
+                            if (!MediaQuery.disableAnimationsOf(context)) {
+                              setState(() => _refreshTurns++);
+                            }
+                            _refresh?.call();
+                          },
+                          child: AnimatedRotation(
+                            key: const Key('refreshRotation'),
+                            turns: _refreshTurns,
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 440),
+                            curve: Curves.easeOutCubic,
+                            child: const Icon(FluentIcons.refresh, size: 17),
+                          ),
                         ),
-                      )),
+                      ),
                     _tool(
                       l.navSettings,
                       FluentIcons.settings,
@@ -377,6 +388,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                         ],
                       );
                 const bottom = 76.0;
+                final showLabels =
+                    box.maxWidth >=
+                    440 * MediaQuery.textScalerOf(context).scale(14) / 14;
                 final dock = WindowGlass(
                   child: Padding(
                     padding: const EdgeInsets.all(4),
@@ -398,11 +412,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                                   size: 15,
                                   color: tab == _selected
                                       ? SealColors.textPrimary
-                                      : box.maxWidth >= 440
+                                      : showLabels
                                       ? SealColors.textSecondary
                                       : null,
                                 ),
-                                if (box.maxWidth >= 440) Text(tab.label(l)),
+                                if (showLabels) Text(tab.label(l)),
                               ],
                             ),
                           ),
@@ -429,14 +443,30 @@ class _AppShellState extends ConsumerState<AppShell> {
                           child: body,
                         ),
                       Positioned(
-                        top: 12, left: 0, right: 0,
+                        top: 12,
+                        left: 0,
+                        right: 0,
                         height: stacked ? 88 : browseChromeHeight,
-                        child: WindowChromeDragArea(child: Stack(children: [
-                          Positioned(top: stacked ? 48 : 0, left: inset, right: inset,
-                            height: browseChromeHeight, child: header),
-                          const Positioned(top: 0, right: inset,
-                              child: ChromeControl(child: WindowChromeCapsule())),
-                        ])),
+                        child: WindowChromeDragArea(
+                          child: Stack(
+                            children: [
+                              Positioned(
+                                top: stacked ? 48 : 0,
+                                left: inset,
+                                right: inset,
+                                height: browseChromeHeight,
+                                child: header,
+                              ),
+                              const Positioned(
+                                top: 0,
+                                right: inset,
+                                child: ChromeControl(
+                                  child: WindowChromeCapsule(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                       Positioned(
                         bottom: 14,
@@ -453,11 +483,13 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   Widget _tool(String label, IconData icon, VoidCallback activate) =>
-      ChromeControl(child: WindowRoundButton(
-        label: label,
-        onPressed: activate,
-        child: Icon(icon, size: 17),
-      ));
+      ChromeControl(
+        child: WindowRoundButton(
+          label: label,
+          onPressed: activate,
+          child: Icon(icon, size: 17),
+        ),
+      );
 }
 
 Duration _feedbackDuration(BuildContext context) =>

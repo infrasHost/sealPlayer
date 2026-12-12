@@ -86,6 +86,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cachedLibraries => 'Showing saved libraries';
 
   @override
+  String get cachedHomeItems => 'Showing saved items';
+
+  @override
   String get accountUnavailable =>
       'This server account is no longer available.';
 

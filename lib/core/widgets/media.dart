@@ -1,5 +1,6 @@
 // Shared building blocks for every browsing page: images, cards, rows, and load states.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluent_ui/fluent_ui.dart';
@@ -80,10 +81,17 @@ class EmbyImage extends ConsumerWidget {
       fit: fit,
       alignment: alignment,
       memCacheWidth: width,
-      fadeInDuration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
+      fadeInDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
       fadeOutDuration: Duration.zero,
       placeholder: (context, url) =>
-          placeholder ?? const SkeletonBox(width: double.infinity, height: double.infinity, borderRadius: 0),
+          placeholder ??
+          const SkeletonBox(
+            width: double.infinity,
+            height: double.infinity,
+            borderRadius: 0,
+          ),
       errorWidget: (context, url, error) {
         onError?.call();
         return fallbackWidget;
@@ -108,13 +116,24 @@ class EmbyImage extends ConsumerWidget {
     if (wide && item.type != 'Episode') {
       final thumb = item.imageTags['Thumb'];
       if (thumb != null) {
-        return EmbyImage(itemId: item.id, tag: thumb, type: 'Thumb', width: 480);
+        return EmbyImage(
+          itemId: item.id,
+          tag: thumb,
+          type: 'Thumb',
+          width: 480,
+        );
       }
       if (item.hasBackdrop) {
-        return EmbyImage(itemId: item.id, tag: item.backdropImageTag, type: 'Backdrop', width: 480);
+        return EmbyImage(
+          itemId: item.id,
+          tag: item.backdropImageTag,
+          type: 'Backdrop',
+          width: 480,
+        );
       }
     }
-    final inherited = !item.hasPrimaryImage && item.seriesPrimaryImageTag != null;
+    final inherited =
+        !item.hasPrimaryImage && item.seriesPrimaryImageTag != null;
     return EmbyImage(
       itemId: inherited ? item.seriesId : item.id,
       tag: inherited ? item.seriesPrimaryImageTag : item.primaryImageTag,
@@ -126,12 +145,21 @@ class EmbyImage extends ConsumerWidget {
 
 const _artworkBatchSize = 24;
 
-Iterable<BaseItem> episodeArtworkBatch(List<BaseItem> episodes, String? currentId) {
+Iterable<BaseItem> episodeArtworkBatch(
+  List<BaseItem> episodes,
+  String? currentId,
+) {
   final center = episodes.indexWhere((episode) => episode.id == currentId);
   if (center <= 0) return episodes.take(_artworkBatchSize);
   final batch = [episodes[center]];
-  for (var distance = 1; batch.length < _artworkBatchSize && batch.length < episodes.length; distance++) {
-    if (center + distance < episodes.length) batch.add(episodes[center + distance]);
+  for (
+    var distance = 1;
+    batch.length < _artworkBatchSize && batch.length < episodes.length;
+    distance++
+  ) {
+    if (center + distance < episodes.length) {
+      batch.add(episodes[center + distance]);
+    }
     if (center >= distance) batch.add(episodes[center - distance]);
   }
   return batch.take(_artworkBatchSize);
@@ -151,13 +179,27 @@ void warmEmbyImages(
     late final serverId = ref.read(currentServerProvider)?.id;
     for (final image in images.take(_artworkBatchSize)) {
       if (image.itemId == null || image.tag == null) continue;
-      if (!context.mounted || ref.read(embyProvider) != client || isCurrent?.call() == false) return;
+      if (!context.mounted ||
+          ref.read(embyProvider) != client ||
+          isCurrent?.call() == false) {
+        return;
+      }
       final provider = image._provider(client, serverId);
       if (decode) {
-        unawaited(precacheImage(ResizeImage(provider, width: image.width), context, onError: (_, _) {}));
+        unawaited(
+          precacheImage(
+            ResizeImage(provider, width: image.width),
+            context,
+            onError: (_, _) {},
+          ),
+        );
       } else {
         try {
-          await imageCacheManager.getSingleFile(provider.url, key: provider.cacheKey, headers: provider.headers);
+          await imageCacheManager.getSingleFile(
+            provider.url,
+            key: provider.cacheKey,
+            headers: provider.headers,
+          );
         } on Object {
           continue;
         }
@@ -166,9 +208,18 @@ void warmEmbyImages(
   });
 }
 
-void warmMediaCards(WidgetRef ref, Iterable<BaseItem> items, {bool wide = false, bool Function()? isCurrent}) {
+void warmMediaCards(
+  WidgetRef ref,
+  Iterable<BaseItem> items, {
+  bool wide = false,
+  bool Function()? isCurrent,
+}) {
   if (items.isNotEmpty) {
-    warmEmbyImages(ref, items.map((item) => EmbyImage.card(item, wide: wide)), isCurrent: isCurrent);
+    warmEmbyImages(
+      ref,
+      items.map((item) => EmbyImage.card(item, wide: wide)),
+      isCurrent: isCurrent,
+    );
   }
 }
 
@@ -178,7 +229,13 @@ void openItem(BuildContext context, BaseItem item) {
     case 'Person':
       context.pushMedia(listPath(title: item.name, personId: item.id));
     case 'BoxSet' || 'Folder' || 'CollectionFolder' || 'UserView':
-      context.pushMedia(listPath(title: item.name, parentId: item.id, collectionType: item.collectionType));
+      context.pushMedia(
+        listPath(
+          title: item.name,
+          parentId: item.id,
+          collectionType: item.collectionType,
+        ),
+      );
     default:
       // The card is the detail page's fallback while it loads, or if it cannot.
       context.pushMedia(itemPath(item.id), extra: item);
@@ -208,18 +265,36 @@ class MediaCard extends StatelessWidget {
   final bool episodeOverview;
   final VoidCallback? onPressed;
 
-  static const double textHeight = 46;
-  static const double wallTextHeight = 68;
-  static const double episodeOverviewTextHeight = 88;
+  static const _lineHeight = 1.4;
+
+  static double textHeight(
+    BuildContext context, {
+    bool wall = false,
+    bool episodeOverview = false,
+  }) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double line(double size) =>
+        (scaler.scale(size) * _lineHeight).ceilToDouble();
+    final title = wall ? 2 * line(15) : line(13);
+    final subtitle = (episodeOverview ? 2 : 1) * line(12);
+    final minimum = wall
+        ? 68.0
+        : episodeOverview
+        ? 88.0
+        : 46.0;
+    return math.max(minimum, SealSpace.sm + title + subtitle);
+  }
 
   /// Height of a card that is [width] wide.
   static double heightFor(
+    BuildContext context,
     double width, {
     bool wide = false,
+    bool wall = false,
     bool episodeOverview = false,
   }) =>
       width / (wide ? 16 / 9 : 2 / 3) +
-      (episodeOverview ? episodeOverviewTextHeight : textHeight);
+      textHeight(context, wall: wall, episodeOverview: episodeOverview);
 
   @override
   Widget build(BuildContext context) {
@@ -262,7 +337,10 @@ class MediaCard extends StatelessWidget {
                         top: SealSpace.sm,
                         left: SealSpace.sm,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: SealSpace.sm, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: SealSpace.sm,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: SealColors.scrim,
                             borderRadius: BorderRadius.circular(SealRadius.sm),
@@ -281,13 +359,20 @@ class MediaCard extends StatelessWidget {
                       const Positioned(
                         top: SealSpace.sm,
                         right: SealSpace.sm,
-                        child: _Badge(child: Icon(FluentIcons.check_mark, size: 10)),
+                        child: _Badge(
+                          child: Icon(FluentIcons.check_mark, size: 10),
+                        ),
                       )
                     else if ((data?.unplayedItemCount ?? 0) > 0)
                       Positioned(
                         top: SealSpace.sm,
                         right: SealSpace.sm,
-                        child: _Badge(child: Text('${data!.unplayedItemCount!.clamp(0, 999)}', maxLines: 1)),
+                        child: _Badge(
+                          child: Text(
+                            '${data!.unplayedItemCount!.clamp(0, 999)}',
+                            maxLines: 1,
+                          ),
+                        ),
                       ),
                     if (progress > 0 && progress < 1)
                       Align(
@@ -305,13 +390,17 @@ class MediaCard extends StatelessWidget {
               ),
             ),
             SizedBox(
-              height: wall
-                  ? wallTextHeight
-                  : episodeOverview
-                  ? episodeOverviewTextHeight
-                  : textHeight,
+              height: textHeight(
+                context,
+                wall: wall,
+                episodeOverview: episodeOverview,
+              ),
               child: Padding(
-                padding: const EdgeInsets.only(top: SealSpace.sm, left: 2, right: 2),
+                padding: const EdgeInsets.only(
+                  top: SealSpace.sm,
+                  left: 2,
+                  right: 2,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -319,14 +408,22 @@ class MediaCard extends StatelessWidget {
                       title,
                       maxLines: wall ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: wall ? 15 : 13, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                        fontSize: wall ? 15 : 13,
+                        height: _lineHeight,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                     if (subtitle.isNotEmpty)
                       Text(
                         subtitle,
                         maxLines: episodeOverview ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12, color: SealColors.textSecondary),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          height: _lineHeight,
+                          color: SealColors.textSecondary,
+                        ),
                       ),
                   ],
                 ),
@@ -348,17 +445,24 @@ class _Badge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-        dimension: size,
-        child: WindowGlass(
-          radius: size / 2,
-          child: Center(
-            child: DefaultTextStyle.merge(
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: SealColors.textPrimary),
-              child: IconTheme.merge(data: const IconThemeData(color: SealColors.textPrimary), child: child),
-            ),
+    dimension: size,
+    child: WindowGlass(
+      radius: size / 2,
+      child: Center(
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: SealColors.textPrimary,
+          ),
+          child: IconTheme.merge(
+            data: const IconThemeData(color: SealColors.textPrimary),
+            child: child,
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Page padding shared by headers, rows and grids.
@@ -371,22 +475,61 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(pageInset, SealSpace.xxl, pageInset, SealSpace.md),
-        child: Row(
-          children: [
-            Expanded(child: onOpen == null ? Text(text, style: FluentTheme.of(context).typography.subtitle) : Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: HoverButton(onPressed: onOpen, builder: (context, states) => FocusBorder(focused: states.isFocused, child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3), child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-                  Flexible(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: FluentTheme.of(context).typography.subtitle)),
-                  Icon(FluentIcons.chevron_right, size: 14, color: states.isHovered ? SealColors.accent : SealColors.textSecondary),
-                ])))),
-            )),
-            if (onSeeAll != null)
-              HyperlinkButton(onPressed: onSeeAll, child: Text(AppLocalizations.of(context).seeAll)),
-          ],
+    padding: const EdgeInsets.fromLTRB(
+      pageInset,
+      SealSpace.xxl,
+      pageInset,
+      SealSpace.md,
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: onOpen == null
+              ? Text(text, style: FluentTheme.of(context).typography.subtitle)
+              : Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: HoverButton(
+                    onPressed: onOpen,
+                    builder: (context, states) => FocusBorder(
+                      focused: states.isFocused,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 6,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                text,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: FluentTheme.of(
+                                  context,
+                                ).typography.subtitle,
+                              ),
+                            ),
+                            Icon(
+                              FluentIcons.chevron_right,
+                              size: 14,
+                              color: states.isHovered
+                                  ? SealColors.accent
+                                  : SealColors.textSecondary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
         ),
-      );
+        if (onSeeAll != null)
+          HyperlinkButton(
+            onPressed: onSeeAll,
+            child: Text(AppLocalizations.of(context).seeAll),
+          ),
+      ],
+    ),
+  );
 }
 
 /// A titled, horizontally scrolling row of cards. Renders nothing when [items] is empty.
@@ -424,13 +567,26 @@ class MediaRow extends StatelessWidget {
         SectionTitle(title, onOpen: onOpen),
         SectionRail(
           // Room below the cards, so the arrows and card text never crowd the next row.
-          height: MediaCard.heightFor(width, wide: wide, episodeOverview: episodeOverview) + SealSpace.lg,
+          height:
+              MediaCard.heightFor(
+                context,
+                width,
+                wide: wide,
+                episodeOverview: episodeOverview,
+              ) +
+              SealSpace.lg,
           itemWidth: width,
           itemCount: items.length,
-          arrows: pager ? (pagerAlways ? RailArrows.always : RailArrows.onHover) : RailArrows.none,
+          arrows: pager
+              ? (pagerAlways ? RailArrows.always : RailArrows.onHover)
+              : RailArrows.none,
           itemBuilder: (context, index) => SizedBox(
             width: width,
-            child: MediaCard(item: items[index], wide: wide, episodeOverview: episodeOverview),
+            child: MediaCard(
+              item: items[index],
+              wide: wide,
+              episodeOverview: episodeOverview,
+            ),
           ),
         ),
       ],
@@ -439,14 +595,23 @@ class MediaRow extends StatelessWidget {
 }
 
 /// Columns and card height for a poster grid that is [width] wide.
-SliverGridDelegateWithFixedCrossAxisCount posterGridDelegate(double width, {bool wall = false}) {
-  final columns = ((width - pageInset * 2 + SealSpace.lg) / ((wall ? 184 : 148) + SealSpace.lg)).floor().clamp(2, 12);
-  final cardWidth = (width - pageInset * 2 - SealSpace.lg * (columns - 1)) / columns;
+SliverGridDelegateWithFixedCrossAxisCount posterGridDelegate(
+  BuildContext context,
+  double width, {
+  bool wall = false,
+}) {
+  final columns =
+      ((width - pageInset * 2 + SealSpace.lg) /
+              ((wall ? 184 : 148) + SealSpace.lg))
+          .floor()
+          .clamp(2, 12);
+  final cardWidth =
+      (width - pageInset * 2 - SealSpace.lg * (columns - 1)) / columns;
   return SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: columns,
     crossAxisSpacing: SealSpace.lg,
     mainAxisSpacing: SealSpace.lg,
-    mainAxisExtent: MediaCard.heightFor(cardWidth) + (wall ? MediaCard.wallTextHeight - MediaCard.textHeight : 0),
+    mainAxisExtent: MediaCard.heightFor(context, cardWidth, wall: wall),
   );
 }
 
@@ -467,7 +632,12 @@ class BrowseDrilldown extends StatelessWidget {
 }
 
 class MediaDetailBar extends StatelessWidget {
-  const MediaDetailBar({super.key, this.title, this.center, required this.onBack});
+  const MediaDetailBar({
+    super.key,
+    this.title,
+    this.center,
+    required this.onBack,
+  });
   final Widget? center;
   final String? title;
   final VoidCallback onBack;
@@ -476,16 +646,30 @@ class MediaDetailBar extends StatelessWidget {
   Widget build(BuildContext context) => WindowChromeBar(
     leading: BackButton(onPressed: onBack),
     center: center,
-    title: title == null ? null : Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: FluentTheme.of(context).typography.subtitle),
-    trailing: WindowRoundButton(label: AppLocalizations.of(context).navSearch,
-        onPressed: () => context.push('/search'), child: const Icon(FluentIcons.search, size: 16)),
+    title: title == null
+        ? null
+        : Text(
+            title!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: FluentTheme.of(context).typography.subtitle,
+          ),
+    trailing: WindowRoundButton(
+      label: AppLocalizations.of(context).navSearch,
+      onPressed: () => context.push('/search'),
+      child: const Icon(FluentIcons.search, size: 16),
+    ),
   );
 }
 
 /// Page title with a back button when there is somewhere to go back to.
 class SealHeader extends StatelessWidget {
-  const SealHeader({super.key, required this.title, this.trailing, this.windowBar = false});
+  const SealHeader({
+    super.key,
+    required this.title,
+    this.trailing,
+    this.windowBar = false,
+  });
   final String title;
   final Widget? trailing;
   final bool windowBar;
@@ -496,14 +680,36 @@ class SealHeader extends StatelessWidget {
     final text = Text(title, maxLines: 1, overflow: TextOverflow.ellipsis);
     if (windowBar && WindowChromeScope.maybeOf(context) != null) {
       final wrap = trailing != null && MediaQuery.sizeOf(context).width < 500;
-      return Column(mainAxisSize: MainAxisSize.min, children: [
-        WindowChromeBar(leading: back, title: DefaultTextStyle.merge(style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600), child: text), trailing: wrap ? null : trailing),
-        if (wrap) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: trailing),
-      ]);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          WindowChromeBar(
+            leading: back,
+            title: DefaultTextStyle.merge(
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+              child: text,
+            ),
+            trailing: wrap ? null : trailing,
+          ),
+          if (wrap)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: trailing,
+            ),
+        ],
+      );
     }
-    return PageHeader(padding: pageInset,
-      leading: back == null ? null : Padding(padding: const EdgeInsets.only(right: SealSpace.sm), child: back),
-      title: text, commandBar: trailing);
+    return PageHeader(
+      padding: pageInset,
+      leading: back == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(right: SealSpace.sm),
+              child: back,
+            ),
+      title: text,
+      commandBar: trailing,
+    );
   }
 }
 
@@ -514,10 +720,10 @@ class BackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => WindowRoundButton(
-        label: AppLocalizations.of(context).back,
-        onPressed: onPressed,
-        child: const Icon(FluentIcons.back, size: 16),
-      );
+    label: AppLocalizations.of(context).back,
+    onPressed: onPressed,
+    child: const Icon(FluentIcons.back, size: 16),
+  );
 }
 
 class LoadingView extends StatelessWidget {
@@ -525,25 +731,38 @@ class LoadingView extends StatelessWidget {
   final bool wide;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(physics: const NeverScrollableScrollPhysics(), child: SkeletonRail(width: wide ? 264 : 148, aspectRatio: wide ? 16/9 : 2/3));
+  Widget build(BuildContext context) {
+    final width = wide ? 264.0 : 148.0;
+    return SingleChildScrollView(
+      physics: const NeverScrollableScrollPhysics(),
+      child: SizedBox(
+        height: MediaCard.heightFor(context, width, wide: wide) + SealSpace.lg,
+        child: SkeletonRail(width: width, aspectRatio: wide ? 16 / 9 : 2 / 3),
+      ),
+    );
+  }
 }
 
 class EmptyView extends StatelessWidget {
-  const EmptyView({super.key, required this.message, this.icon = FluentIcons.video});
+  const EmptyView({
+    super.key,
+    required this.message,
+    this.icon = FluentIcons.video,
+  });
   final String message;
   final IconData icon;
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: SealSpace.md,
-          children: [
-            Icon(icon, size: 32, color: SealColors.textFaint),
-            Text(message, style: const TextStyle(color: SealColors.textSecondary)),
-          ],
-        ),
-      );
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: SealSpace.md,
+      children: [
+        Icon(icon, size: 32, color: SealColors.textFaint),
+        Text(message, style: const TextStyle(color: SealColors.textSecondary)),
+      ],
+    ),
+  );
 }
 
 /// What went wrong, in the user's words, with the way out.
@@ -574,16 +793,24 @@ class ErrorView extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: SealSpace.md,
           children: [
-            const Icon(FluentIcons.plug_disconnected, size: 32, color: SealColors.textFaint),
+            const Icon(
+              FluentIcons.plug_disconnected,
+              size: 32,
+              color: SealColors.textFaint,
+            ),
             Text(describeError(l10n, error), textAlign: TextAlign.center),
             Row(
               mainAxisSize: MainAxisSize.min,
               spacing: SealSpace.sm,
               children: [
-                if (onRetry != null) FilledButton(onPressed: onRetry, child: Text(l10n.retry)),
+                if (onRetry != null)
+                  FilledButton(onPressed: onRetry, child: Text(l10n.retry)),
                 Button(
                   onPressed: () {
-                    final server = ProviderScope.containerOf(context, listen: false).read(currentServerProvider);
+                    final server = ProviderScope.containerOf(
+                      context,
+                      listen: false,
+                    ).read(currentServerProvider);
                     if (server != null) manageServerRoutes(context, server);
                   },
                   child: Text(l10n.switchRoute),
@@ -633,8 +860,14 @@ class _AsyncItemsState extends ConsumerState<AsyncItems> {
   void _warmImages() {
     final items = widget.value.value;
     if (items == null || items.isEmpty) return;
-    final artwork = widget.artwork ?? (item) => EmbyImage.card(item, wide: item.type == 'Episode');
-    warmEmbyImages(ref, items.map(artwork), isCurrent: () => widget.value.value == items);
+    final artwork =
+        widget.artwork ??
+        (item) => EmbyImage.card(item, wide: item.type == 'Episode');
+    warmEmbyImages(
+      ref,
+      items.map(artwork),
+      isCurrent: () => widget.value.value == items,
+    );
   }
 
   @override
@@ -644,7 +877,9 @@ class _AsyncItemsState extends ConsumerState<AsyncItems> {
     if (value.hasValue) {
       return ContentReveal(child: widget.builder(value.requireValue));
     }
-    if (value.hasError) return ErrorView(error: value.error!, onRetry: widget.onRetry);
+    if (value.hasError) {
+      return ErrorView(error: value.error!, onRetry: widget.onRetry);
+    }
     return widget.placeholder;
   }
 }

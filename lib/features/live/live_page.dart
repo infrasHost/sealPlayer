@@ -52,7 +52,9 @@ class LivePage extends ConsumerWidget {
                       crossAxisCount: columns,
                       crossAxisSpacing: SealSpace.lg,
                       mainAxisSpacing: SealSpace.lg,
-                      mainAxisExtent: MediaCard.heightFor(width, wide: true),
+                      mainAxisExtent:
+                          MediaCard.heightFor(context, width, wide: true) +
+                          SealSpace.md,
                     ),
                     itemCount: channels.length,
                     itemBuilder: (context, index) =>
@@ -138,7 +140,7 @@ class _ChannelTile extends ConsumerWidget {
               ),
             ),
             SizedBox(
-              height: MediaCard.textHeight,
+              height: MediaCard.textHeight(context) + SealSpace.md,
               child: Container(
                 margin: const EdgeInsets.only(top: SealSpace.sm),
                 padding: const EdgeInsets.fromLTRB(

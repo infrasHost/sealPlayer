@@ -29,11 +29,17 @@ part 'session_controls.dart';
 const _host = MethodChannel('sealplayer/video_host');
 const nextEpisodeCountdown = 10;
 
-typedef _OpenRequest = ({String id, int startTicks, PlaybackSelection? selection, String? localSubtitle});
+typedef _OpenRequest = ({
+  String id,
+  int startTicks,
+  PlaybackSelection? selection,
+  String? localSubtitle,
+});
 
 /// Playback turns the input method off so letter keys reach the shortcuts. Turn it back on
 /// while a text field is in use.
-Future<void> setInputMethod(bool enabled) => _host.invokeMethod<void>('setInputMethod', enabled);
+Future<void> setInputMethod(bool enabled) =>
+    _host.invokeMethod<void>('setInputMethod', enabled);
 
 class PlaybackSession extends ChangeNotifier {
   PlaybackSession(
@@ -78,8 +84,10 @@ class PlaybackSession extends ChangeNotifier {
 
   MpvPlayer? _player;
   @visibleForTesting
-  ({String? primary, String? secondary}) get selectedMpvSubtitles =>
-      (primary: _player?.getProperty('sid'), secondary: _player?.getProperty('secondary-sid'));
+  ({String? primary, String? secondary}) get selectedMpvSubtitles => (
+    primary: _player?.getProperty('sid'),
+    secondary: _player?.getProperty('secondary-sid'),
+  );
   @visibleForTesting
   String? get playbackHandle => _relay?.root;
   StreamSubscription<MpvEvent>? _events;
@@ -167,8 +175,9 @@ class PlaybackSession extends ChangeNotifier {
   int get volume => (_state.get('volume') as int?) ?? 100;
 
   List<double> get chapterStarts => [
-        for (final chapter in item?.chapters ?? const <ChapterInfo>[]) ticksToSeconds(chapter.startPositionTicks),
-      ];
+    for (final chapter in item?.chapters ?? const <ChapterInfo>[])
+      ticksToSeconds(chapter.startPositionTicks),
+  ];
 
   /// The intro or credits the position is inside, when the server marked them.
   SkipKind? get skippable => item == null || finished || !_fileLoaded
@@ -178,12 +187,21 @@ class PlaybackSession extends ChangeNotifier {
   void _changed() => notifyListeners();
 
   BaseItem? get next => item == null ? null : nextEpisode(episodes, item!);
-  BaseItem? get previous => item == null ? null : previousEpisode(episodes, item!);
+  BaseItem? get previous =>
+      item == null ? null : previousEpisode(episodes, item!);
 
   /// Loads [itemId] and starts playing at [startTicks]. [selection] are the tracks picked on
   /// the detail page; without one the remembered version and the source's own defaults apply.
-  Future<void> open(String itemId, {int startTicks = 0, PlaybackSelection? selection}) =>
-      _open((id: itemId, startTicks: startTicks, selection: selection, localSubtitle: null));
+  Future<void> open(
+    String itemId, {
+    int startTicks = 0,
+    PlaybackSelection? selection,
+  }) => _open((
+    id: itemId,
+    startTicks: startTicks,
+    selection: selection,
+    localSubtitle: null,
+  ));
 
   Future<void> _open(_OpenRequest request) async {
     if (_disposed) return;
@@ -228,35 +246,66 @@ class PlaybackSession extends ChangeNotifier {
         ),
       );
       if (_disposed || generation != _generation) return;
-      if (info.mediaSources.isEmpty) throw EmbyApiException('no playable version');
+      if (info.mediaSources.isEmpty) {
+        throw EmbyApiException('no playable version');
+      }
       item = loaded;
-      openedItems.add((id: loaded.id, seriesId: loaded.seriesId, seasonId: loaded.seasonId));
+      openedItems.add((
+        id: loaded.id,
+        seriesId: loaded.seriesId,
+        seasonId: loaded.seasonId,
+      ));
       sources = info.mediaSources;
-      final requested = request.selection ?? PlaybackSelection(sourceId: _state.get(versionKey(accountId, itemId)) as String?);
-      final sameSource = requested.sourceId == null || sources.any((s) => s.id == requested.sourceId);
-      final chosen = chooseSource(sources, requested.sourceId);
+      final requested = request.selection ?? PlaybackSelection.none;
+      final key = versionKey(accountId, itemId);
+      final remembered = _state.get(key) as String?;
+      final explicit = sources
+          .where((source) => source.id == requested.sourceId)
+          .firstOrNull;
+      final chosen = explicit ?? chooseSource(sources, remembered);
       source = chosen;
       // Track indexes belong to the version they were picked in. When the server no longer
       // offers that version, the fallback version's own defaults are used instead of its
       // same-numbered but unrelated tracks.
-      final tracks = sameSource ? resolveSelection(chosen, requested) : resolveSelection(chosen, PlaybackSelection.none);
+      final tracks = resolveSelection(
+        chosen,
+        explicit != null || requested.sourceId == null
+            ? requested
+            : PlaybackSelection(
+                subtitleIndex: requested.subtitleIndex == -1 ? -1 : null,
+              ),
+      );
       audioIndex = tracks.audio;
       subtitleIndex = tracks.subtitle;
       secondaryIndex = tracks.secondary;
-      if (requested.sourceId != null) _state.put(versionKey(accountId, itemId), requested.sourceId!);
+      if (explicit != null && explicit.id != remembered) {
+        _state.put(key, explicit.id);
+      }
       localSubtitle = request.localSubtitle;
       subDelay = 0;
-      duration = ticksToSeconds(chosen.runTimeTicks ?? loaded.runTimeTicks ?? 0);
+      duration = ticksToSeconds(
+        chosen.runTimeTicks ?? loaded.runTimeTicks ?? 0,
+      );
       var method = PlayMethod.directPlay;
       if (live) {
-        final stream = _client.liveStream(itemId, chosen, direct: liveDirect, playSessionId: info.playSessionId);
+        final stream = _client.liveStream(
+          itemId,
+          chosen,
+          direct: liveDirect,
+          playSessionId: info.playSessionId,
+        );
         _url = stream.url;
         method = stream.method;
         position = 0;
         _retryFrom = 0;
       } else {
         // Always the original file: this app never transcodes.
-        _url = _client.buildStreamUrl(itemId, chosen, forceStatic: true, playSessionId: info.playSessionId);
+        _url = _client.buildStreamUrl(
+          itemId,
+          chosen,
+          forceStatic: true,
+          playSessionId: info.playSessionId,
+        );
       }
       _reporter = PlaybackReporter(
         _client,
@@ -276,7 +325,8 @@ class PlaybackSession extends ChangeNotifier {
           subtitleIndex: subtitleIndex,
         ),
       );
-      if ((live || loaded.seriesId != null) && !episodes.any((e) => e.id == itemId)) {
+      if ((live || loaded.seriesId != null) &&
+          !episodes.any((e) => e.id == itemId)) {
         unawaited(_loadEpisodes(live ? null : loaded.seriesId, generation));
       }
       await _ensurePlayer();
@@ -294,7 +344,9 @@ class PlaybackSession extends ChangeNotifier {
   /// The episodes of [seriesId], or the channel list when it is null.
   Future<void> _loadEpisodes(String? seriesId, int generation) async {
     try {
-      final loaded = seriesId == null ? await _client.getLiveChannels() : (await _client.getEpisodes(seriesId)).items;
+      final loaded = seriesId == null
+          ? await _client.getLiveChannels()
+          : (await _client.getEpisodes(seriesId)).items;
       if (_disposed || generation != _generation) return;
       episodes = loaded;
       notifyListeners();
@@ -305,7 +357,8 @@ class PlaybackSession extends ChangeNotifier {
   }
 
   Future<void>? _creating;
-  Future<void> _ensurePlayer() => _creating ??= _createPlayer().whenComplete(() => _creating = null);
+  Future<void> _ensurePlayer() =>
+      _creating ??= _createPlayer().whenComplete(() => _creating = null);
 
   Future<void> _createPlayer() async {
     if (_player != null) return;
@@ -314,8 +367,13 @@ class PlaybackSession extends ChangeNotifier {
       await _host.invokeMethod<void>('destroy');
       return;
     }
-    final player = MpvPlayer({...mpvOptions(hwnd!), ...options}, lenient: userOptions);
-    if (player.rejected.isNotEmpty) AppLog.info('mpv rejected user options: ${player.rejected.join(', ')}');
+    final player = MpvPlayer({
+      ...mpvOptions(hwnd!),
+      ...options,
+    }, lenient: userOptions);
+    if (player.rejected.isNotEmpty) {
+      AppLog.info('mpv rejected user options: ${player.rejected.join(', ')}');
+    }
     _player = player;
     _events = player.events.listen(_onEvent);
     for (final name in const [
@@ -341,14 +399,25 @@ class PlaybackSession extends ChangeNotifier {
     _fileLoaded = false;
     _armSlowTimer();
     try {
-      final relay = await MediaRelay.bind(currentCoreAuthority, Uri.parse(_client.serverUrl), _client.credentials,
-          allowBadCert: _client.ignoreCertificateErrors, proxyPrivate: _client.proxyPrivate);
-      if (load != _loadId) { await relay.close(); return; }
+      final relay = await MediaRelay.bind(
+        currentCoreAuthority,
+        Uri.parse(_client.serverUrl),
+        _client.credentials,
+        allowBadCert: _client.ignoreCertificateErrors,
+        proxyPrivate: _client.proxyPrivate,
+      );
+      if (load != _loadId) {
+        await relay.close();
+        return;
+      }
       _relay = relay;
       await relay.prepare(url);
       if (load != _loadId) return;
       player.setProperty('sub-delay', '$subDelay');
-      player.setProperty('start', position > 0 && !live ? '+$position' : 'none');
+      player.setProperty(
+        'start',
+        position > 0 && !live ? '+$position' : 'none',
+      );
       player.setProperty('pause', 'no');
       player.setProperty('http-proxy', relay.address);
       player.commandAsync(relay.loadCommand);
@@ -421,7 +490,9 @@ class PlaybackSession extends ChangeNotifier {
         hwdecCurrent = value ?? '';
       case 'eof-reached':
         if (value != 'yes' || !_fileLoaded) return;
-        live || endedEarly(position: position, duration: duration) ? _fail() : _finish();
+        live || endedEarly(position: position, duration: duration)
+            ? _fail()
+            : _finish();
         return;
       default:
         return;
@@ -431,7 +502,12 @@ class PlaybackSession extends ChangeNotifier {
 
   /// Reloads where playback stopped, up to [maxRetries] times in a row, then gives up.
   void _fail() {
-    if (_disposed || finished || _url == null || (_retryTimer?.isActive ?? false)) return;
+    if (_disposed ||
+        finished ||
+        _url == null ||
+        (_retryTimer?.isActive ?? false)) {
+      return;
+    }
     _revoke();
     _fileLoaded = false;
     _clearSlow();
@@ -447,7 +523,9 @@ class PlaybackSession extends ChangeNotifier {
     _retryFrom = position;
     retrying = _retries;
     loading = true;
-    AppLog.info('playback interrupted at ${position.toStringAsFixed(1)}s, reload $_retries of $maxRetries');
+    AppLog.info(
+      'playback interrupted at ${position.toStringAsFixed(1)}s, reload $_retries of $maxRetries',
+    );
     _retryTimer = Timer(retryDelay(_retries), _load);
     notifyListeners();
   }
@@ -481,7 +559,14 @@ class PlaybackSession extends ChangeNotifier {
 
   void playNext() {
     final episode = next;
-    if (episode != null) unawaited(open(episode.id, startTicks: episode.userData?.playbackPositionTicks ?? 0));
+    if (episode != null) {
+      unawaited(
+        open(
+          episode.id,
+          startTicks: episode.userData?.playbackPositionTicks ?? 0,
+        ),
+      );
+    }
   }
 
   void playPrevious() {
@@ -492,22 +577,24 @@ class PlaybackSession extends ChangeNotifier {
   /// Starts over after [error], from where playback stopped.
   void retry() {
     if (_pendingOpen == null && item == null) return;
-    final target = _pendingOpen ?? (
-      id: item!.id,
-      startTicks: secondsToTicks(position),
-      selection: currentSelection,
-      localSubtitle: localSubtitle,
-    );
+    final target =
+        _pendingOpen ??
+        (
+          id: item!.id,
+          startTicks: secondsToTicks(position),
+          selection: currentSelection,
+          localSubtitle: localSubtitle,
+        );
     unawaited(_open(target));
   }
 
   /// The tracks in use, so reopening at another position keeps them.
   PlaybackSelection get currentSelection => PlaybackSelection(
-        sourceId: source?.id,
-        audioIndex: audioIndex,
-        subtitleIndex: subtitleIndex ?? -1,
-        secondaryIndex: secondaryIndex ?? -1,
-      );
+    sourceId: source?.id,
+    audioIndex: audioIndex,
+    subtitleIndex: subtitleIndex ?? -1,
+    secondaryIndex: secondaryIndex ?? -1,
+  );
 
   // --- Teardown ---------------------------------------------------------------
 
@@ -528,8 +615,10 @@ class PlaybackSession extends ChangeNotifier {
     _generation++;
     _cancelTimers();
     // Sent first and awaited last, so the report travels while the player is torn down.
-    final reported = Future.wait<void>([..._pendingStops.values, ?_reporter?.stopped()])
-        .timeout(const Duration(seconds: 4), onTimeout: () => []);
+    final reported = Future.wait<void>([
+      ..._pendingStops.values,
+      ?_reporter?.stopped(),
+    ]).timeout(const Duration(seconds: 4), onTimeout: () => []);
     await _creating;
     await _events?.cancel();
     if (fullscreen) await _host.invokeMethod<void>('setFullscreen', false);

@@ -28,11 +28,7 @@ final accountContainerProvider = Provider.autoDispose
     });
 
 class AccountScope extends ConsumerWidget {
-  const AccountScope({
-    super.key,
-    required this.accountId,
-    required this.child,
-  });
+  const AccountScope({super.key, required this.accountId, required this.child});
   final String accountId;
   final Widget child;
 
@@ -70,18 +66,26 @@ class MediaOrigin extends InheritedWidget {
 }
 
 extension MediaNavigation on BuildContext {
-  Future<T?> pushMedia<T extends Object?>(String path, {Object? extra}) {
+  String _mediaPath(String path, {String? returnToSeries}) {
     final id = getInheritedWidgetOfExactType<MediaOrigin>()?.id;
     final uri = Uri.parse(path);
-    return push<T>(
-      id == null
-          ? path
-          : uri
-                .replace(
-                  queryParameters: {...uri.queryParameters, 'account': id},
-                )
-                .toString(),
-      extra: extra,
-    );
+    return uri
+        .replace(
+          queryParameters: {
+            ...uri.queryParameters,
+            'account': ?id,
+            'returnToSeries': ?returnToSeries,
+          },
+        )
+        .toString();
   }
+
+  Future<T?> pushMedia<T extends Object?>(
+    String path, {
+    Object? extra,
+    String? returnToSeries,
+  }) => push<T>(_mediaPath(path, returnToSeries: returnToSeries), extra: extra);
+
+  void pushReplacementMedia(String path, {Object? extra}) =>
+      pushReplacement(_mediaPath(path), extra: extra);
 }

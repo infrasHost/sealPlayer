@@ -43,7 +43,7 @@ Future<void> _pump(WidgetTester tester, BaseItem item) async {
                 content: Center(
                   child: SizedBox(
                     width: 148,
-                    height: MediaCard.heightFor(148),
+                    height: MediaCard.heightFor(context, 148),
                     child: MediaCard(item: item, onPressed: () {}),
                   ),
                 ),

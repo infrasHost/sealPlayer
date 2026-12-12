@@ -1,6 +1,5 @@
 // Home: a rotating hero of unwatched picks, things to resume, and the latest of each library.
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,7 +16,6 @@ import '../../core/widgets/film_backdrop.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/media_title.dart';
 import '../../core/widgets/skeleton.dart';
-import '../../core/widgets/content_placeholder.dart';
 import '../../core/widgets/section_rail.dart';
 import '../library/library_page.dart';
 
@@ -108,7 +106,8 @@ final _latestProvider = StreamProvider.autoDispose
         'latest|$viewId',
         (client) => client.getLatestItems(parentId: viewId, limit: 24),
       ),
-    dependencies: [currentServerProvider, embyProvider]);
+      dependencies: [currentServerProvider, embyProvider],
+    );
 
 const _videoLibraries = {
   'movies',
@@ -131,7 +130,9 @@ class HomePage extends ConsumerWidget {
               error: views.error!,
               onRetry: () => ref.invalidate(viewsProvider),
             )
-          : ListView(children: const [_HeroPlaceholder(), SkeletonRail(width: 264, aspectRatio: 16/9)]);
+          : ListView(
+              children: const [_HeroPlaceholder(), LoadingView(wide: true)],
+            );
     }
     final libraries = [
       for (final view in views.requireValue)
@@ -148,15 +149,43 @@ class HomePage extends ConsumerWidget {
       String title, {
       bool wide = false,
       VoidCallback? open,
+      required VoidCallback retry,
     }) {
       if (!value.hasValue && !value.hasError) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SectionTitle(title, onOpen: open),
-            SkeletonRail(
-              width: wide ? 264 : 148,
-              aspectRatio: wide ? 16 / 9 : 2 / 3,
+            LoadingView(wide: wide),
+          ],
+        );
+      }
+      if (value.hasError) {
+        final items = value.value ?? const <BaseItem>[];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (items.isNotEmpty)
+              MediaRow(
+                title: title,
+                items: items,
+                wide: wide,
+                pager: true,
+                onOpen: open,
+              )
+            else
+              SectionTitle(title, onOpen: open),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: pageInset),
+              child: InfoBar(
+                title: Text(
+                  items.isEmpty
+                      ? describeError(l10n, value.error!)
+                      : l10n.cachedHomeItems,
+                ),
+                severity: InfoBarSeverity.warning,
+                action: Button(onPressed: retry, child: Text(l10n.retry)),
+              ),
             ),
           ],
         );
@@ -182,12 +211,18 @@ class HomePage extends ConsumerWidget {
       index: ref.watch(_heroIndex),
       onShow: (value) => ref.read(_heroIndex.notifier).state = value,
       shelves: [
-        shelf(resume, l10n.continueWatching, wide: true),
+        shelf(
+          resume,
+          l10n.continueWatching,
+          wide: true,
+          retry: () => ref.invalidate(resumeProvider),
+        ),
         HomeLibraryRail(views: views.requireValue),
         for (final view in libraries)
           shelf(
             latest[view.id]!,
             l10n.latestIn(view.name),
+            retry: () => ref.invalidate(_latestProvider(view.id)),
             open: () => context.pushMedia(
               listPath(
                 title: view.name,
@@ -248,22 +283,40 @@ class _HomeSurfaceState extends ConsumerState<_HomeSurface> {
         for (final item in widget.hero) ...[
           _backdrop(item),
           if (item.logo case final logo?)
-            EmbyImage(itemId: logo.itemId, tag: logo.tag, type: 'Logo', width: 840),
+            EmbyImage(
+              itemId: logo.itemId,
+              tag: logo.tag,
+              type: 'Logo',
+              width: 840,
+            ),
         ],
       ], decode: true);
     }
     if (widget.resume != old?.resume) {
       final resume = widget.resume;
-      warmMediaCards(ref, resume ?? const [], wide: true, isCurrent: () => widget.resume == resume);
+      warmMediaCards(
+        ref,
+        resume ?? const [],
+        wide: true,
+        isCurrent: () => widget.resume == resume,
+      );
     }
     if (widget.views != old?.views) {
       final views = widget.views;
-      warmEmbyImages(ref, views.map(libraryArtwork), isCurrent: () => widget.views == views);
+      warmEmbyImages(
+        ref,
+        views.map(libraryArtwork),
+        isCurrent: () => widget.views == views,
+      );
     }
     for (final entry in widget.latest.entries) {
       final items = entry.value.value;
       if (items != null && items != old?.latest[entry.key]?.value) {
-        warmMediaCards(ref, items, isCurrent: () => widget.latest[entry.key]?.value == items);
+        warmMediaCards(
+          ref,
+          items,
+          isCurrent: () => widget.latest[entry.key]?.value == items,
+        );
       }
     }
   }
@@ -278,34 +331,48 @@ class _HomeSurfaceState extends ConsumerState<_HomeSurface> {
       fit: StackFit.expand,
       children: [
         const HomeBackdrop(),
-        ListView(
-          padding: EdgeInsets.only(
-            top: item == null && !widget.heroLoading ? insets.top : 0,
-            bottom: insets.bottom + 12,
-          ),
-          children: [
-            if (widget.heroLoading) const _HeroPlaceholder(),
-            if (item != null)
-              ContentReveal(
-                child: _Hero(
-                  items: items,
-                  index: current,
-                  onShow: widget.onShow,
+        SafeArea(
+          top: false,
+          child: ListView(
+            padding: EdgeInsets.only(
+              top: item == null && !widget.heroLoading ? insets.top : 0,
+              bottom: SealSpace.md,
+            ),
+            children: [
+              if (widget.heroLoading) const _HeroPlaceholder(),
+              if (item != null)
+                ContentReveal(
+                  child: _Hero(
+                    items: items,
+                    index: current,
+                    onShow: widget.onShow,
+                  ),
                 ),
-              ),
-            ...widget.shelves,
-          ],
+              ...widget.shelves,
+            ],
+          ),
         ),
       ],
     );
   }
 }
 
+double _heroMinHeight(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return (size.height * (size.width < 600 ? .45 : .49)).clamp(288.0, 570.0);
+}
+
 class _HeroPlaceholder extends StatelessWidget {
   const _HeroPlaceholder();
   @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.fromLTRB(pageInset, 70, pageInset, 16), child: SkeletonBox(width: double.infinity,
-    height: (MediaQuery.sizeOf(context).height * .54).clamp(320.0, 570.0) - 86, borderRadius: 14));
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(pageInset, 70, pageInset, 16),
+    child: SkeletonBox(
+      width: double.infinity,
+      height: _heroMinHeight(context) - 86,
+      borderRadius: 14,
+    ),
+  );
 }
 
 EmbyImage _backdrop(BaseItem item) => EmbyImage(
@@ -406,15 +473,12 @@ class _HeroState extends State<_Hero> {
       ...item.genres.take(3),
     ];
     final top = MediaQuery.paddingOf(context).top;
-    final height = math.max(
-      top + 274,
-      (MediaQuery.sizeOf(context).height * .54).clamp(320.0, 570.0),
-    );
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     final multiple = widget.items.length > 1;
     final arrowsShown = multiple && (_hovered || _focused);
-    return SizedBox(
+    return ConstrainedBox(
       key: const Key('homeHero'),
-      height: height,
+      constraints: BoxConstraints(minHeight: _heroMinHeight(context)),
       child: Focus(
         canRequestFocus: false,
         onFocusChange: (value) => setState(() => _focused = value),
@@ -425,7 +489,7 @@ class _HeroState extends State<_Hero> {
             onExit: (_) => setState(() => _hovered = false),
             child: Stack(
               alignment: Alignment.center,
-              fit: StackFit.expand,
+              fit: StackFit.passthrough,
               children: [
                 Positioned.fill(
                   bottom: -2,
@@ -476,7 +540,7 @@ class _HeroState extends State<_Hero> {
                       pageInset + 48,
                       top,
                       pageInset + 48,
-                      35,
+                      SealSpace.xxl,
                     ),
                     child: Align(
                       alignment: Alignment.bottomLeft,
@@ -496,10 +560,12 @@ class _HeroState extends State<_Hero> {
                               maxWidth: 420,
                             ),
                             if (item.overview?.isNotEmpty ?? false) ...[
-                              const SizedBox(height: SealSpace.md),
+                              SizedBox(
+                                height: narrow ? SealSpace.sm : SealSpace.md,
+                              ),
                               Text(
                                 item.overview!,
-                                maxLines: 2,
+                                maxLines: narrow ? 1 : 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: SealColors.textSecondary,
@@ -507,7 +573,9 @@ class _HeroState extends State<_Hero> {
                                 ),
                               ),
                             ],
-                            const SizedBox(height: SealSpace.xl),
+                            SizedBox(
+                              height: narrow ? SealSpace.md : SealSpace.xl,
+                            ),
                             Button(
                               key: const Key('heroDetails'),
                               onPressed: () => openItem(context, item),
@@ -528,7 +596,9 @@ class _HeroState extends State<_Hero> {
                         ignoring: !arrowsShown,
                         child: AnimatedOpacity(
                           opacity: arrowsShown ? 1 : 0,
-                          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 150),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 150),
                           child: RailArrow(
                             key: const Key('heroPrev'),
                             back: true,
@@ -547,7 +617,9 @@ class _HeroState extends State<_Hero> {
                         ignoring: !arrowsShown,
                         child: AnimatedOpacity(
                           opacity: arrowsShown ? 1 : 0,
-                          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 150),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 150),
                           child: RailArrow(
                             key: const Key('heroNext'),
                             back: false,
@@ -583,7 +655,10 @@ class _HeroState extends State<_Hero> {
                                     vertical: 9,
                                   ),
                                   child: AnimatedContainer(
-                                    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
+                                    duration:
+                                        MediaQuery.disableAnimationsOf(context)
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 220),
                                     curve: Curves.easeOutCubic,
                                     width: i == _index ? 22 : 6,
                                     height: 6,

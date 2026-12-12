@@ -5,16 +5,27 @@ extension PlaybackControls on PlaybackSession {
   void togglePause() {
     if (finished) return seek(0);
     _player?.setProperty('pause', paused ? 'no' : 'yes');
-    unawaited(_reporter?.event(paused ? ProgressEvent.unpause : ProgressEvent.pause));
+    unawaited(
+      _reporter?.event(paused ? ProgressEvent.unpause : ProgressEvent.pause),
+    );
   }
 
   void seek(double seconds) {
     final player = _player;
     if (player == null || !_fileLoaded || live) return;
-    final target = seconds.clamp(0.0, duration > 0 ? duration : double.maxFinite);
+    final target = seconds.clamp(
+      0.0,
+      duration > 0 ? duration : double.maxFinite,
+    );
     if (finished) {
       // Leaving the end: this play was already reported as stopped, so it starts again.
-      unawaited(open(item!.id, startTicks: secondsToTicks(target), selection: currentSelection));
+      unawaited(
+        open(
+          item!.id,
+          startTicks: secondsToTicks(target),
+          selection: currentSelection,
+        ),
+      );
       return;
     }
     position = target;
@@ -105,24 +116,29 @@ extension PlaybackControls on PlaybackSession {
   void setSource(MediaSourceInfo chosen) {
     final current = item;
     if (current == null || chosen.id == source?.id) return;
-    _state.put(versionKey(accountId, current.id), chosen.id);
-    unawaited(open(
-      current.id,
-      startTicks: secondsToTicks(position),
-      selection: PlaybackSelection(
-        sourceId: chosen.id,
-        audioIndex: audioIndex,
-        subtitleIndex: subtitleIndex ?? -1,
-        secondaryIndex: secondaryIndex ?? -1,
+    unawaited(
+      open(
+        current.id,
+        startTicks: secondsToTicks(position),
+        selection: PlaybackSelection(sourceId: chosen.id),
       ),
-    ));
+    );
   }
 
   /// Saves the current frame into [directory] and returns the file path.
-  String screenshot({required String directory, required String format, required bool subtitles}) {
+  String screenshot({
+    required String directory,
+    required String format,
+    required bool subtitles,
+  }) {
     Directory(directory).createSync(recursive: true);
-    final path = '$directory${Platform.pathSeparator}${screenshotName(item?.name ?? '', position, format)}';
-    _player!.command(['screenshot-to-file', path, subtitles ? 'subtitles' : 'video']);
+    final path =
+        '$directory${Platform.pathSeparator}${screenshotName(item?.name ?? '', position, format)}';
+    _player!.command([
+      'screenshot-to-file',
+      path,
+      subtitles ? 'subtitles' : 'video',
+    ]);
     return path;
   }
 
@@ -131,8 +147,9 @@ extension PlaybackControls on PlaybackSession {
     _applySubtitles();
   }
 
-  MediaStream? _stream(int? index) =>
-      index == null ? null : source?.mediaStreams.where((s) => s.index == index).firstOrNull;
+  MediaStream? _stream(int? index) => index == null
+      ? null
+      : source?.mediaStreams.where((s) => s.index == index).firstOrNull;
 
   void _applyAudio() {
     final stream = _stream(audioIndex);
@@ -144,7 +161,11 @@ extension PlaybackControls on PlaybackSession {
     final player = _player, relay = _relay;
     if (player == null || relay == null || !_fileLoaded) return;
     final change = ++_trackChange;
-    bool current() => !_disposed && _fileLoaded && identical(relay, _relay) && change == _trackChange;
+    bool current() =>
+        !_disposed &&
+        _fileLoaded &&
+        identical(relay, _relay) &&
+        change == _trackChange;
     Future<String> id(MediaStream? stream, String? local) async {
       if (local == null && stream == null) return 'no';
       final embedded = stream == null ? null : embeddedTrackId(source!, stream);
@@ -152,26 +173,43 @@ extension PlaybackControls on PlaybackSession {
       final key = local ?? stream!.index;
       final previous = _addedSids[key];
       if (previous != null) return previous;
-      final location = local ?? relay.subtitle(_client.buildSubtitleUrl(item!.id, source!.id, stream!));
+      final location =
+          local ??
+          relay.subtitle(
+            _client.buildSubtitleUrl(item!.id, source!.id, stream!),
+          );
       final result = _addedSids[key] = () async {
-        await player.commandReply(['sub-add', location, 'auto', stream?.label ?? File(location).uri.pathSegments.last]);
+        await player.commandReply([
+          'sub-add',
+          location,
+          'auto',
+          stream?.label ?? File(location).uri.pathSegments.last,
+        ]);
         if (!identical(relay, _relay)) return 'no';
         final count = int.parse(player.getProperty('track-list/count')!);
         for (var i = 0; i < count; i++) {
           final name = player.getProperty('track-list/$i/external-filename');
-          if (name == location || (local != null && name != null &&
-              path.windows.equals(name, local))) {
+          if (name == location ||
+              (local != null &&
+                  name != null &&
+                  path.windows.equals(name, local))) {
             return player.getProperty('track-list/$i/id')!;
           }
         }
         throw StateError('subtitle unavailable');
       }();
-      try { return await result; } catch (_) {
+      try {
+        return await result;
+      } catch (_) {
         if (identical(_addedSids[key], result)) _addedSids.remove(key);
         rethrow;
       }
     }
-    for (final (property, stream, local) in [('sid', _stream(subtitleIndex), localSubtitle), ('secondary-sid', _stream(secondaryIndex), null)]) {
+
+    for (final (property, stream, local) in [
+      ('sid', _stream(subtitleIndex), localSubtitle),
+      ('secondary-sid', _stream(secondaryIndex), null),
+    ]) {
       try {
         final selected = await id(stream, local);
         if (!current()) return;
@@ -179,7 +217,9 @@ extension PlaybackControls on PlaybackSession {
       } on Object catch (e) {
         if (!current()) return;
         player.setProperty(property, 'no');
-        AppLog.info('could not select subtitle (${e is MpvException ? e.code : e.runtimeType})');
+        AppLog.info(
+          'could not select subtitle (${e is MpvException ? e.code : e.runtimeType})',
+        );
       }
     }
   }
@@ -187,7 +227,9 @@ extension PlaybackControls on PlaybackSession {
   /// Jumps over the intro, or past the credits: to the next episode when there is one.
   void skip() {
     final kind = skippable;
-    if (kind == SkipKind.intro) return seek(skipSegments(item!.chapters).introEnd!);
+    if (kind == SkipKind.intro) {
+      return seek(skipSegments(item!.chapters).introEnd!);
+    }
     if (kind != SkipKind.credits) return;
     final episode = next;
     if (episode == null) return seek(duration);
@@ -207,7 +249,9 @@ extension PlaybackControls on PlaybackSession {
 
   /// Downloaded subtitles of the current item, newest first.
   List<String> get localSubtitles {
-    final directory = Directory('$subtitleDir${Platform.pathSeparator}${item?.id}');
+    final directory = Directory(
+      '$subtitleDir${Platform.pathSeparator}${item?.id}',
+    );
     if (item == null || !directory.existsSync()) return const [];
     final files = directory.listSync().whereType<File>().toList()
       ..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));

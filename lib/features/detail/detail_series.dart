@@ -17,25 +17,35 @@ import 'detail_page.dart' show episodesProvider, formatRuntime, nextUpProvider;
 import 'detail_text.dart';
 
 /// Seasons of one series, shared by the overview cards.
-final seriesSeasonsProvider = FutureProvider.autoDispose.family<List<BaseItem>, String>(
-  (ref, seriesId) async => (await ref.watch(embyProvider)!.getSeasons(seriesId)).items, dependencies: [embyProvider],
-);
+final seriesSeasonsProvider = FutureProvider.autoDispose
+    .family<List<BaseItem>, String>(
+      (ref, seriesId) async =>
+          (await ref.watch(embyProvider)!.getSeasons(seriesId)).items,
+      dependencies: [embyProvider],
+    );
 
 /// The most recently unfinished episode of [seriesId], from the server's
 /// resume list (which is newest first).
-final seriesResumeProvider = FutureProvider.autoDispose.family<BaseItem?, String>(
-  (ref, seriesId) async {
-    final items =
-        (await ref.watch(embyProvider)!.getResumeItems(
-          parentId: seriesId,
-          includeItemTypes: const ['Episode'],
-        )).items;
-    return items
-        .where((episode) => episode.seriesId == null || episode.seriesId == seriesId)
-        .where((episode) => (episode.userData?.playbackPositionTicks ?? 0) > 0)
-        .firstOrNull;
-  }, dependencies: [embyProvider],
-);
+final seriesResumeProvider = FutureProvider.autoDispose
+    .family<BaseItem?, String>((ref, seriesId) async {
+      final items =
+          (await ref
+                  .watch(embyProvider)!
+                  .getResumeItems(
+                    parentId: seriesId,
+                    includeItemTypes: const ['Episode'],
+                  ))
+              .items;
+      return items
+          .where(
+            (episode) =>
+                episode.seriesId == null || episode.seriesId == seriesId,
+          )
+          .where(
+            (episode) => (episode.userData?.playbackPositionTicks ?? 0) > 0,
+          )
+          .firstOrNull;
+    }, dependencies: [embyProvider]);
 
 typedef _StartTarget = ({BaseItem season, BaseItem? episode});
 
@@ -50,33 +60,36 @@ bool _isSpecialSeason(BaseItem season) {
 /// Where an overview starts: the most recently unfinished episode, else the
 /// next-up episode when there is viewing history, else the first regular
 /// season and episode (Specials are skipped).
-final initialTargetProvider = FutureProvider.autoDispose.family<_StartTarget?, String>(
-  (ref, seriesId) async {
-    final client = ref.watch(embyProvider)!;
-    final seasons = await ref.watch(seriesSeasonsProvider(seriesId).future);
-    BaseItem? start;
-    try {
-      start = await ref.watch(seriesResumeProvider(seriesId).future);
-      start ??= await ref.watch(nextUpProvider(seriesId).future);
-    } catch (_) {
-      // Without history the regular first episode below is still a fine start.
-    }
-    final found = start;
-    if (found != null) {
-      final season = seasons.where((season) => season.id == found.seasonId).firstOrNull;
-      if (season != null) return (season: season, episode: found);
-    }
-    final season =
-        seasons.where((season) => !_isSpecialSeason(season)).firstOrNull ?? seasons.firstOrNull;
-    if (season == null) return null;
-    final episodes = (await client.getEpisodes(seriesId, seasonId: season.id)).items;
-    return (
-      season: season,
-      episode: episodes.where((episode) => episode.indexNumber != 0).firstOrNull ??
-          episodes.firstOrNull,
+final initialTargetProvider = FutureProvider.autoDispose
+    .family<_StartTarget?, String>(
+      (ref, seriesId) async {
+        final seasons = await ref.watch(seriesSeasonsProvider(seriesId).future);
+        BaseItem? start;
+        try {
+          start = await ref.watch(seriesResumeProvider(seriesId).future);
+          start ??= await ref.watch(nextUpProvider(seriesId).future);
+        } catch (_) {
+          // Without history the regular first episode below is still a fine start.
+        }
+        final found = start;
+        if (found != null) {
+          final season = seasons
+              .where((season) => season.id == found.seasonId)
+              .firstOrNull;
+          if (season != null) return (season: season, episode: found);
+        }
+        final season =
+            seasons.where((season) => !_isSpecialSeason(season)).firstOrNull ??
+            seasons.firstOrNull;
+        if (season == null) return null;
+        return (season: season, episode: null);
+      },
+      dependencies: [
+        seriesSeasonsProvider,
+        seriesResumeProvider,
+        nextUpProvider,
+      ],
     );
-  }, dependencies: [embyProvider, seriesSeasonsProvider, seriesResumeProvider, nextUpProvider],
-);
 
 /// Lets the page's own back button return to the overview before leaving the
 /// series. The widget also intercepts the system back itself; a page only needs
@@ -112,7 +125,11 @@ class SeriesDetailController extends ChangeNotifier {
 /// selected season's episode rail and one poster card per season; opening a
 /// season replaces them with its episodes and a back control.
 class SeriesDetail extends ConsumerStatefulWidget {
-  const SeriesDetail({super.key, required this.series, required this.controller});
+  const SeriesDetail({
+    super.key,
+    required this.series,
+    required this.controller,
+  });
 
   final BaseItem series;
   final SeriesDetailController controller;
@@ -208,12 +225,14 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
       final position = _railScroll.position;
       final start = pageInset + index * (_railCardWidth + SealSpace.lg);
       final end = start + _railCardWidth;
-      if (start >= position.pixels && end <= position.pixels + position.viewportDimension) {
+      if (start >= position.pixels &&
+          end <= position.pixels + position.viewportDimension) {
         return;
       }
       final target = (start - (position.viewportDimension - _railCardWidth) / 2)
           .clamp(position.minScrollExtent, position.maxScrollExtent);
-      if (MediaQuery.disableAnimationsOf(context) || (target - position.pixels).abs() > position.viewportDimension * 2) {
+      if (MediaQuery.disableAnimationsOf(context) ||
+          (target - position.pixels).abs() > position.viewportDimension * 2) {
         _railScroll.jumpTo(target);
       } else {
         _railScroll.animateTo(
@@ -229,17 +248,28 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
   /// newest copy so the header and the rail can never point at different data.
   void _ensureSelection(BaseItem season, List<BaseItem> episodes) {
     final selected = widget.controller.selection;
-    final fresh = episodes.where((episode) => episode.id == selected?.id).firstOrNull;
-    final keepProgress = fresh != null && fresh.userData?.played != true &&
+    final fresh = episodes
+        .where((episode) => episode.id == selected?.id)
+        .firstOrNull;
+    final keepProgress =
+        fresh != null &&
+        fresh.userData?.played != true &&
         (fresh.userData?.playbackPositionTicks ?? 0) == 0 &&
         (selected?.userData?.playbackPositionTicks ?? 0) > 0;
-    final target = keepProgress ? selected : fresh ?? episodes.firstOrNull;
+    final firstRegular = episodes
+        .where((episode) => episode.indexNumber != 0)
+        .firstOrNull;
+    final target = keepProgress
+        ? selected
+        : fresh ?? firstRegular ?? episodes.firstOrNull;
     if (identical(target, selected)) {
       _revealSelection();
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _chosenSeason?.id != season.id || _railEpisodes != episodes ||
+      if (!mounted ||
+          _chosenSeason?.id != season.id ||
+          _railEpisodes != episodes ||
           !identical(widget.controller.selection, selected)) {
         return;
       }
@@ -254,16 +284,20 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
       builder: (_) => const _JumpToEpisodeDialog(),
     );
     if (number == null || !mounted || _season == null) return;
-    final index = episodes.indexWhere((episode) => episode.indexNumber == number);
+    final index = episodes.indexWhere(
+      (episode) => episode.indexNumber == number,
+    );
     if (index < 0) {
       showDialog<void>(
         context: context,
         builder: (context) => ContentDialog(
-          content: Text(detailText(
-            context,
-            '找不到第 $number 集。',
-            'Episode $number was not found.',
-          )),
+          content: Text(
+            detailText(
+              context,
+              '找不到第 $number 集。',
+              'Episode $number was not found.',
+            ),
+          ),
           actions: [
             FilledButton(
               onPressed: () => Navigator.pop(context),
@@ -274,59 +308,81 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
       );
       return;
     }
-    final list = _episodeList.currentContext?.findRenderObject() as RenderSliverFixedExtentList?;
+    final list =
+        _episodeList.currentContext?.findRenderObject()
+            as RenderSliverFixedExtentList?;
     if (list == null) return;
     setState(() => _highlightedId = episodes[index].id);
     final position = Scrollable.of(context).position;
-    final top = list.constraints.precedingScrollExtent + index * list.itemExtent;
+    final top =
+        list.constraints.precedingScrollExtent + index * list.itemExtent;
     final offset = (top - (position.viewportDimension - list.itemExtent) * .2)
         .clamp(position.minScrollExtent, position.maxScrollExtent);
-    if (MediaQuery.disableAnimationsOf(context) || (offset - position.pixels).abs() > position.viewportDimension * 2) {
+    if (MediaQuery.disableAnimationsOf(context) ||
+        (offset - position.pixels).abs() > position.viewportDimension * 2) {
       position.jumpTo(offset);
     } else {
-      await position.animateTo(offset, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+      await position.animateTo(
+        offset,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final season = _season;
-    final episodes = season == null ? null : ref.watch(
-      episodesProvider((seriesId: widget.series.id, seasonId: season.id)),
-    );
+    final episodes = season == null
+        ? null
+        : ref.watch(
+            episodesProvider((seriesId: widget.series.id, seasonId: season.id)),
+          );
     return PopScope(
       canPop: season == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && season != null) _backToOverview();
       },
-      child: SliverMainAxisGroup(slivers: [
-        SliverToBoxAdapter(
-          child: AnimatedSwitcher(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 200),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeOutCubic,
-            child: season == null ? _overview(context) : _seasonHeader(context, season, episodes!),
+      child: SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeOutCubic,
+              child: season == null
+                  ? _overview(context)
+                  : _seasonHeader(context, season, episodes!),
+            ),
           ),
-        ),
-        if (episodes?.value case final items? when items.isNotEmpty)
-          SliverFixedExtentList.builder(
-            key: _episodeList,
-            itemExtent: MediaQuery.textScalerOf(context).scale(108).clamp(108.0, double.infinity) + 28,
-            itemCount: items.length,
-            itemBuilder: (context, index) {
-              final episode = items[index];
-              return _EpisodeTile(
-                key: ValueKey(episode.id),
-                episode: episode,
-                series: widget.series,
-                highlighted: episode.id == _highlightedId,
-                onPressed: () => context.pushMedia(itemPath(episode.id), extra: episode),
-              );
-            },
-          ),
-      ]),
+          if (episodes?.value case final items? when items.isNotEmpty)
+            SliverFixedExtentList.builder(
+              key: _episodeList,
+              itemExtent:
+                  MediaQuery.textScalerOf(
+                    context,
+                  ).scale(108).clamp(108.0, double.infinity) +
+                  28,
+              itemCount: items.length,
+              itemBuilder: (context, index) {
+                final episode = items[index];
+                return _EpisodeTile(
+                  key: ValueKey(episode.id),
+                  episode: episode,
+                  series: widget.series,
+                  highlighted: episode.id == _highlightedId,
+                  onPressed: () => context.pushMedia(
+                    itemPath(episode.id),
+                    extra: episode,
+                    returnToSeries: widget.series.id,
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
     );
   }
 
@@ -334,7 +390,12 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
     final series = widget.series;
     final seasons = ref.watch(seriesSeasonsProvider(series.id));
     ref.listen(initialTargetProvider(series.id), (_, next) {
-      if (_manualSelection || next.isLoading || next.hasError || !next.hasValue) return;
+      if (_manualSelection ||
+          next.isLoading ||
+          next.hasError ||
+          !next.hasValue) {
+        return;
+      }
       final target = next.requireValue;
       setState(() => _chosenSeason = target?.season);
       widget.controller._setSelection(target?.episode);
@@ -348,22 +409,29 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
         children: [
           if (chosen != null) _chosenRail(context, series, chosen),
           ...switch (seasons) {
-            AsyncValue(hasValue: true) => _seasonCards(context, seasons.requireValue),
+            AsyncValue(hasValue: true) => _seasonCards(
+              context,
+              seasons.requireValue,
+            ),
             AsyncValue(hasError: true) => [
-                SizedBox(
-                  height: 220,
-                  child: ErrorView(
-                    error: seasons.error!,
-                    onRetry: () => ref.invalidate(seriesSeasonsProvider(series.id)),
-                  ),
+              SizedBox(
+                height: 220,
+                child: ErrorView(
+                  error: seasons.error!,
+                  onRetry: () =>
+                      ref.invalidate(seriesSeasonsProvider(series.id)),
                 ),
-              ],
+              ),
+            ],
             _ => [
-                const SizedBox(
-                  height: 220,
-                  child: SingleChildScrollView(physics: NeverScrollableScrollPhysics(), child: SkeletonRail()),
+              const SizedBox(
+                height: 220,
+                child: SingleChildScrollView(
+                  physics: NeverScrollableScrollPhysics(),
+                  child: SkeletonRail(),
                 ),
-              ],
+              ),
+            ],
           },
         ],
       ),
@@ -371,12 +439,23 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
   }
 
   List<Widget> _seasonCards(BuildContext context, List<BaseItem> seasons) {
-    final title = detailText(context, '季 (${seasons.length})', 'Seasons (${seasons.length})');
+    final title = detailText(
+      context,
+      '季 (${seasons.length})',
+      'Seasons (${seasons.length})',
+    );
     if (seasons.isEmpty) {
-      final message = detailText(context, '这部剧还没有季。', 'This series has no seasons.');
+      final message = detailText(
+        context,
+        '这部剧还没有季。',
+        'This series has no seasons.',
+      );
       return [
         SectionTitle(title),
-        SizedBox(height: 180, child: EmptyView(message: message, icon: FluentIcons.video)),
+        SizedBox(
+          height: 180,
+          child: EmptyView(message: message, icon: FluentIcons.video),
+        ),
       ];
     }
     return [
@@ -391,8 +470,11 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
               SizedBox(
                 key: ValueKey('season-${season.id}'),
                 width: 148,
-                height: MediaCard.heightFor(148),
-                child: MediaCard(item: season, onPressed: () => _openSeason(season)),
+                height: MediaCard.heightFor(context, 148),
+                child: MediaCard(
+                  item: season,
+                  onPressed: () => _openSeason(season),
+                ),
               ),
           ],
         ),
@@ -405,7 +487,12 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
       episodesProvider((seriesId: series.id, seasonId: season.id)),
     );
     final height =
-        MediaCard.heightFor(_railCardWidth, wide: true, episodeOverview: true) +
+        MediaCard.heightFor(
+          context,
+          _railCardWidth,
+          wide: true,
+          episodeOverview: true,
+        ) +
         SealSpace.lg;
     if (episodes.hasValue) {
       final items = episodes.requireValue;
@@ -418,7 +505,9 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
           isCurrent: () => _season == null && _railEpisodes == items,
         );
       }
-      if (!episodes.isLoading && !episodes.hasError) _ensureSelection(season, items);
+      if (!episodes.isLoading && !episodes.hasError) {
+        _ensureSelection(season, items);
+      }
     } else {
       _railEpisodes = null;
     }
@@ -428,50 +517,44 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
         SectionTitle(season.name, onSeeAll: () => _openSeason(season)),
         ...switch (episodes) {
           AsyncValue(hasValue: true) => [
-              if (episodes.requireValue.isEmpty)
-                SizedBox(
-                  height: height,
-                  child: EmptyView(
-                    message: detailText(context, '这一季还没有剧集。', 'This season has no episodes.'),
-                    icon: FluentIcons.video,
-                  ),
-                )
-              else
-                _episodeRail(context, episodes.requireValue),
-            ],
-          AsyncValue(hasError: true) => [
+            if (episodes.requireValue.isEmpty)
               SizedBox(
                 height: height,
-                child: ErrorView(
-                  error: episodes.error!,
-                  onRetry: () =>
-                      ref.invalidate(episodesProvider((seriesId: series.id, seasonId: season.id))),
+                child: EmptyView(
+                  message: detailText(
+                    context,
+                    '这一季还没有剧集。',
+                    'This season has no episodes.',
+                  ),
+                  icon: FluentIcons.video,
+                ),
+              )
+            else
+              _episodeRail(episodes.requireValue, height),
+          ],
+          AsyncValue(hasError: true) => [
+            SizedBox(
+              height: height,
+              child: ErrorView(
+                error: episodes.error!,
+                onRetry: () => ref.invalidate(
+                  episodesProvider((seriesId: series.id, seasonId: season.id)),
                 ),
               ),
-            ],
-          _ => [
-              SizedBox(
-                height: height,
-                child: const SkeletonLines(),
-              ),
-            ],
+            ),
+          ],
+          _ => [SizedBox(height: height, child: const SkeletonLines())],
         },
       ],
     );
   }
 
-  Widget _episodeRail(BuildContext context, List<BaseItem> episodes) {
+  Widget _episodeRail(List<BaseItem> episodes, double height) {
     final selectedId = widget.controller.selection?.id;
     return SectionRail(
       scrollController: _railScroll,
       itemWidth: _railCardWidth,
-      height:
-          MediaCard.heightFor(
-            _railCardWidth,
-            wide: true,
-            episodeOverview: true,
-          ) +
-          SealSpace.lg,
+      height: height,
       itemCount: episodes.length,
       itemBuilder: (context, index) {
         final episode = episodes[index];
@@ -483,15 +566,26 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
             episode: episode,
             selected: episode.id == selectedId,
             onSelected: () => _select(episode),
-            onDetails: () => context.pushMedia(itemPath(episode.id), extra: episode),
+            onDetails: () => context.pushMedia(
+              itemPath(episode.id),
+              extra: episode,
+              returnToSeries: widget.series.id,
+            ),
           ),
         );
       },
     );
   }
 
-  Widget _seasonHeader(BuildContext context, BaseItem season, AsyncValue<List<BaseItem>> episodes) {
-    final provider = episodesProvider((seriesId: widget.series.id, seasonId: season.id));
+  Widget _seasonHeader(
+    BuildContext context,
+    BaseItem season,
+    AsyncValue<List<BaseItem>> episodes,
+  ) {
+    final provider = episodesProvider((
+      seriesId: widget.series.id,
+      seasonId: season.id,
+    ));
     return Padding(
       key: ValueKey('season-${season.id}'),
       padding: const EdgeInsets.only(bottom: SealSpace.md),
@@ -531,11 +625,19 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(pageInset, SealSpace.sm, pageInset, 0),
+            padding: const EdgeInsets.fromLTRB(
+              pageInset,
+              SealSpace.sm,
+              pageInset,
+              0,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(season.name, style: FluentTheme.of(context).typography.subtitle),
+                Text(
+                  season.name,
+                  style: FluentTheme.of(context).typography.subtitle,
+                ),
                 if (episodes.hasValue)
                   Text(
                     _episodeCount(context, episodes.requireValue.length),
@@ -548,14 +650,21 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
             SizedBox(
               height: 220,
               child: episodes.hasError
-                  ? ErrorView(error: episodes.error!, onRetry: () => ref.invalidate(provider))
+                  ? ErrorView(
+                      error: episodes.error!,
+                      onRetry: () => ref.invalidate(provider),
+                    )
                   : const SkeletonLines(),
             )
           else if (episodes.requireValue.isEmpty)
             SizedBox(
               height: 220,
               child: EmptyView(
-                message: detailText(context, '这一季还没有剧集。', 'This season has no episodes.'),
+                message: detailText(
+                  context,
+                  '这一季还没有剧集。',
+                  'This season has no episodes.',
+                ),
                 icon: FluentIcons.video,
               ),
             ),
@@ -565,10 +674,10 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
   }
 
   String _episodeCount(BuildContext context, int count) => detailText(
-        context,
-        '$count 集',
-        count == 1 ? '1 episode' : '$count episodes',
-      );
+    context,
+    '$count 集',
+    count == 1 ? '1 episode' : '$count episodes',
+  );
 }
 
 /// Same-season episodes other than [episode], for the bottom of an episode's page.
@@ -586,8 +695,12 @@ class SeasonSiblingsRow extends ConsumerWidget {
     ref.listen(provider, (previous, next) {
       final items = next.value;
       if (items != null && items != previous?.value) {
-        warmMediaCards(ref, episodeArtworkBatch(items, episode.id), wide: true,
-            isCurrent: () => ref.read(provider).value == items);
+        warmMediaCards(
+          ref,
+          episodeArtworkBatch(items, episode.id),
+          wide: true,
+          isCurrent: () => ref.read(provider).value == items,
+        );
       }
     });
     final siblings = [
@@ -608,7 +721,12 @@ class SeasonSiblingsRow extends ConsumerWidget {
 /// Episode still, or the series artwork when the episode has none.
 Widget _episodeImage(BaseItem episode, BaseItem series, {required int width}) {
   if (episode.primaryImageTag != null) {
-    return EmbyImage(itemId: episode.id, tag: episode.primaryImageTag, width: width, icon: FluentIcons.video);
+    return EmbyImage(
+      itemId: episode.id,
+      tag: episode.primaryImageTag,
+      width: width,
+      icon: FluentIcons.video,
+    );
   }
   if (episode.seriesId != null && episode.seriesPrimaryImageTag != null) {
     return EmbyImage(
@@ -619,9 +737,18 @@ Widget _episodeImage(BaseItem episode, BaseItem series, {required int width}) {
     );
   }
   if (series.primaryImageTag != null) {
-    return EmbyImage(itemId: series.id, tag: series.primaryImageTag, width: width);
+    return EmbyImage(
+      itemId: series.id,
+      tag: series.primaryImageTag,
+      width: width,
+    );
   }
-  return EmbyImage(itemId: null, tag: null, width: width, icon: FluentIcons.video);
+  return EmbyImage(
+    itemId: null,
+    tag: null,
+    width: width,
+    icon: FluentIcons.video,
+  );
 }
 
 /// One selectable episode in the overview rail; selecting it does not leave the
@@ -663,7 +790,8 @@ class _EpisodeCard extends StatelessWidget {
       ),
       Positioned(
         right: SealSpace.sm,
-        bottom: MediaCard.episodeOverviewTextHeight + SealSpace.sm,
+        bottom:
+            MediaCard.textHeight(context, episodeOverview: true) + SealSpace.sm,
         child: Tooltip(
           message: AppLocalizations.of(context).episodeDetails,
           child: IconButton(
@@ -705,10 +833,17 @@ class _EpisodeTile extends StatelessWidget {
       builder: (context, states) => FocusBorder(
         focused: states.isFocused,
         child: Container(
-          margin: const EdgeInsets.fromLTRB(pageInset - SealSpace.sm, 0, pageInset - SealSpace.sm, SealSpace.sm),
+          margin: const EdgeInsets.fromLTRB(
+            pageInset - SealSpace.sm,
+            0,
+            pageInset - SealSpace.sm,
+            SealSpace.sm,
+          ),
           padding: const EdgeInsets.all(SealSpace.sm),
           decoration: BoxDecoration(
-            color: highlighted || states.isHovered ? SealColors.surfaceHigh : null,
+            color: highlighted || states.isHovered
+                ? SealColors.surfaceHigh
+                : null,
             border: Border.all(
               color: highlighted ? SealColors.accent : SealColors.divider,
               width: highlighted ? 2 : 1,
@@ -735,7 +870,10 @@ class _EpisodeTile extends StatelessWidget {
                             widthFactor: progress,
                             child: const ColoredBox(
                               color: SealColors.accent,
-                              child: SizedBox(height: 3, width: double.infinity),
+                              child: SizedBox(
+                                height: 3,
+                                width: double.infinity,
+                              ),
                             ),
                           ),
                         ),
@@ -749,7 +887,11 @@ class _EpisodeTile extends StatelessWidget {
                   spacing: SealSpace.xs,
                   children: [
                     Text(
-                      [if (episode.indexNumber != null) '${episode.indexNumber}.', episode.name].join(' '),
+                      [
+                        if (episode.indexNumber != null)
+                          '${episode.indexNumber}.',
+                        episode.name,
+                      ].join(' '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: FluentTheme.of(context).typography.bodyStrong,
@@ -757,23 +899,38 @@ class _EpisodeTile extends StatelessWidget {
                     if (episode.runTimeTicks != null || (data?.played ?? false))
                       Text(
                         [
-                          if (episode.runTimeTicks != null) formatRuntime(AppLocalizations.of(context), episode.runTimeTicks!),
-                          if (data?.played ?? false) detailText(context, '已看', 'Watched'),
+                          if (episode.runTimeTicks != null)
+                            formatRuntime(
+                              AppLocalizations.of(context),
+                              episode.runTimeTicks!,
+                            ),
+                          if (data?.played ?? false)
+                            detailText(context, '已看', 'Watched'),
                         ].join('  ·  '),
-                        style: const TextStyle(fontSize: 12, color: SealColors.textSecondary),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: SealColors.textSecondary,
+                        ),
                       ),
                     if (episode.overview?.isNotEmpty ?? false)
                       Text(
                         episode.overview!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: SealColors.textSecondary, height: 1.5),
+                        style: const TextStyle(
+                          color: SealColors.textSecondary,
+                          height: 1.5,
+                        ),
                       ),
                   ],
                 ),
               ),
               const SizedBox(width: SealSpace.md),
-              const Icon(FluentIcons.chevron_right, size: 14, color: SealColors.textFaint),
+              const Icon(
+                FluentIcons.chevron_right,
+                size: 14,
+                color: SealColors.textFaint,
+              ),
             ],
           ),
         ),
@@ -799,28 +956,29 @@ class _JumpToEpisodeDialogState extends State<_JumpToEpisodeDialog> {
     super.dispose();
   }
 
-  void _submit() => Navigator.pop(context, int.tryParse(_controller.text.trim()));
+  void _submit() =>
+      Navigator.pop(context, int.tryParse(_controller.text.trim()));
 
   @override
   Widget build(BuildContext context) => ContentDialog(
-        title: Text(detailText(context, '跳转到集数', 'Jump to episode')),
-        content: TextBox(
-          key: const ValueKey('jump-episode-input'),
-          controller: _controller,
-          autofocus: true,
-          onSubmitted: (_) => _submit(),
-          placeholder: detailText(context, '集数', 'Episode number'),
-        ),
-        actions: [
-          Button(
-            onPressed: () => Navigator.pop(context),
-            child: Text(detailText(context, '取消', 'Cancel')),
-          ),
-          FilledButton(
-            key: const ValueKey('jump-episode-go'),
-            onPressed: _submit,
-            child: Text(detailText(context, '跳转', 'Jump')),
-          ),
-        ],
-      );
+    title: Text(detailText(context, '跳转到集数', 'Jump to episode')),
+    content: TextBox(
+      key: const ValueKey('jump-episode-input'),
+      controller: _controller,
+      autofocus: true,
+      onSubmitted: (_) => _submit(),
+      placeholder: detailText(context, '集数', 'Episode number'),
+    ),
+    actions: [
+      Button(
+        onPressed: () => Navigator.pop(context),
+        child: Text(detailText(context, '取消', 'Cancel')),
+      ),
+      FilledButton(
+        key: const ValueKey('jump-episode-go'),
+        onPressed: _submit,
+        child: Text(detailText(context, '跳转', 'Jump')),
+      ),
+    ],
+  );
 }

@@ -83,6 +83,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cachedLibraries => '正在显示已缓存的媒体库';
 
   @override
+  String get cachedHomeItems => '正在显示已缓存的媒体';
+
+  @override
   String get accountUnavailable => '此服务器账号已移除。';
 
   @override

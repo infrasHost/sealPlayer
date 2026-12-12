@@ -242,6 +242,12 @@ abstract class AppLocalizations {
   /// **'正在显示已缓存的媒体库'**
   String get cachedLibraries;
 
+  /// No description provided for @cachedHomeItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在显示已缓存的媒体'**
+  String get cachedHomeItems;
+
   /// No description provided for @accountUnavailable.
   ///
   /// In zh, this message translates to:

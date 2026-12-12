@@ -31,6 +31,7 @@
   "refreshPage": "Refresh this page",
   "searchAllServers": "Search all servers",
   "cachedLibraries": "Showing saved libraries",
+  "cachedHomeItems": "Showing saved items",
   "accountUnavailable": "This server account is no longer available.",
   "switchSearchToAll": "Searching this server. Click to search all servers.",
   "switchSearchToCurrent": "Searching all servers. Click to search this server.",
