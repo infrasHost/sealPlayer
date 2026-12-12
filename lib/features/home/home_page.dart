@@ -253,14 +253,17 @@ class _HomeSurfaceState extends ConsumerState<_HomeSurface> {
       ], decode: true);
     }
     if (widget.resume != old?.resume) {
-      warmMediaCards(ref, widget.resume ?? const [], wide: true);
+      final resume = widget.resume;
+      warmMediaCards(ref, resume ?? const [], wide: true, isCurrent: () => widget.resume == resume);
     }
     if (widget.views != old?.views) {
-      warmEmbyImages(ref, widget.views.map(libraryArtwork));
+      final views = widget.views;
+      warmEmbyImages(ref, views.map(libraryArtwork), isCurrent: () => widget.views == views);
     }
     for (final entry in widget.latest.entries) {
-      if (entry.value.value != old?.latest[entry.key]?.value) {
-        warmMediaCards(ref, entry.value.value ?? const []);
+      final items = entry.value.value;
+      if (items != null && items != old?.latest[entry.key]?.value) {
+        warmMediaCards(ref, items, isCurrent: () => widget.latest[entry.key]?.value == items);
       }
     }
   }

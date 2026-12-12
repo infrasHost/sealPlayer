@@ -15,7 +15,7 @@ import '../../core/servers/servers.dart';
 import '../../core/servers/account_scope.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/theme/tokens.dart';
-import '../../core/widgets/media.dart' show ErrorView, BackButton, episodeCode, warmEmbyImages;
+import '../../core/widgets/media.dart' show ErrorView, BackButton, episodeArtworkBatch, episodeCode, warmEmbyImages;
 import '../../features/detail/detail_page.dart';
 import '../../features/home/home_page.dart';
 import '../../features/trakt/trakt.dart';
@@ -62,7 +62,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
 
   late final _danmaku = DanmakuLoader(ref.read(stateBoxProvider), _session.accountId);
   String? _danmakuItem;
-  Object? _thumbnailSeason;
+  Object? _thumbnailTarget;
   List<DanmakuComment> _shown = const [];
   Object? _shownFrom;
 
@@ -123,11 +123,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     if (!mounted) return;
     // A new item (first load, or the next episode) needs its own comments.
     final item = _session.item;
-    final season = (_session.episodes, item?.seasonId);
-    if (item != null && _session.episodes.isNotEmpty && _thumbnailSeason != season) {
-      _thumbnailSeason = season;
-      final episodes = _session.episodes.where((episode) => _session.live || episode.seasonId == item.seasonId);
-      warmEmbyImages(ref, episodes.map(episodeThumbnail));
+    final target = (_session.episodes, item?.id);
+    if (item != null && _session.episodes.isNotEmpty && _thumbnailTarget != target) {
+      _thumbnailTarget = target;
+      final episodes = _session.episodes.where((episode) => _session.live || episode.seasonId == item.seasonId).toList();
+      warmEmbyImages(ref, episodeArtworkBatch(episodes, item.id).map(episodeThumbnail),
+          isCurrent: () => _thumbnailTarget == target);
     }
     if (item != null && item.id != _danmakuItem && !_session.live && ref.read(prefDanmakuOn.provider)) {
       _danmakuItem = item.id;

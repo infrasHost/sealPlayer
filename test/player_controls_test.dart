@@ -83,6 +83,14 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  void expectEpisodeFocus(WidgetTester tester, String label) {
+    final cell = find.ancestor(
+      of: find.text(label).hitTestable(),
+      matching: find.byType(FocusableActionDetector),
+    );
+    expect(tester.widget<FocusableActionDetector>(cell.first).focusNode?.hasFocus, isTrue);
+  }
+
   testWidgets('player pin is round, sends its owner token and reflects native state', (t) async {
     const channel = MethodChannel('sealplayer/window');
     final calls = <MethodCall>[];
@@ -192,6 +200,31 @@ void main() {
       await t.pumpAndSettle();
     },
   );
+  testWidgets('chapters use one snapshot and changing media closes the menu', (tester) async {
+    await show(tester, 480);
+    await tester.tap(find.byKey(const ValueKey('playerMore')));
+    await tester.pumpAndSettle();
+    session.position = 4;
+    session.cancelCountdown();
+    await tester.pumpAndSettle();
+    expect(find.text('Chapters'), findsOneWidget);
+    session.item = BaseItem(id: 'next', name: 'Next');
+    await tester.tap(find.text('Chapters'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('0:01'), findsOneWidget);
+    session.cancelCountdown();
+    await tester.pumpAndSettle();
+    expect(find.text('Back'), findsNothing);
+    expect(pins, [true, false]);
+    await show(tester, 480);
+    await tester.tap(find.byKey(const ValueKey('playerMore')));
+    await tester.pumpAndSettle();
+    expect(find.text('Chapters'), findsNothing);
+    expect(find.text('Speed'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a long series opens its episode picker inside the menu', (
     t,
   ) async {
@@ -240,14 +273,7 @@ void main() {
     // The playing episode is scrolled into view and holds the focus.
     expect(find.text('Episode 820').hitTestable(), findsOneWidget);
     expect(find.text('Episode 1'), findsNothing);
-    final focused = find.ancestor(
-      of: find.text('Episode 820'),
-      matching: find.byType(FocusableActionDetector),
-    );
-    expect(
-      t.widget<FocusableActionDetector>(focused.first).focusNode?.hasFocus,
-      isTrue,
-    );
+    expectEpisodeFocus(t, 'Episode 820');
     // The menu stayed open, so the controls are still pinned.
     expect(pins, [true]);
     await t.tap(find.text('Numbers only'));
@@ -259,6 +285,12 @@ void main() {
     int columns() => (t.widget<GridView>(find.byType(GridView)).gridDelegate as SliverGridDelegateWithFixedCrossAxisCount).crossAxisCount;
     final narrowColumns = columns();
     expect(narrowColumns, greaterThan(1));
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.pumpAndSettle();
+    expectEpisodeFocus(t, '${820 + narrowColumns}');
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await t.pumpAndSettle();
+    expectEpisodeFocus(t, '820');
     await t.tap(find.text('Full details'));
     await t.pumpAndSettle();
     expect(find.text('Episode 820').hitTestable(), findsOneWidget);
@@ -281,8 +313,20 @@ void main() {
     await t.pumpAndSettle();
     expect(columns(), greaterThan(narrowColumns));
     expect(find.text('820').hitTestable(), findsOneWidget);
-    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    session.item = session.episodes[820];
+    session.cancelCountdown();
     await t.pumpAndSettle();
     expect(pins, [true, false, true, false]);
+    expect(find.byType(GridView), findsNothing);
+    await show(t, 1280);
+    await t.tap(find.byIcon(FluentIcons.playlist_music));
+    await t.pumpAndSettle();
+    expectEpisodeFocus(t, 'Episode 821');
+    await t.tap(find.text('Numbers only'));
+    await t.pumpAndSettle();
+    expectEpisodeFocus(t, '821');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(pins, [true, false, true, false, true, false]);
   });
 }

@@ -1,6 +1,7 @@
 // Movie, episode and series details.
 import 'dart:async';
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -233,8 +234,9 @@ class _DetailState extends ConsumerState<_Detail> {
 
   void _warmArtwork() {
     final item = widget.item;
-    warmEmbyImages(ref, item.people.map(personArtwork));
-    warmEmbyImages(ref, item.chapters.indexed.map((entry) => chapterArtwork(item, entry.$1)));
+    bool isCurrent() => widget.item == item;
+    warmEmbyImages(ref, item.people.map(personArtwork), isCurrent: isCurrent);
+    warmEmbyImages(ref, item.chapters.indexed.map((entry) => chapterArtwork(item, entry.$1)), isCurrent: isCurrent);
   }
 
   void _changedSeason() {
@@ -587,10 +589,7 @@ class _DetailState extends ConsumerState<_Detail> {
               : directLinkFor(client, item.id, source),
         ),
     ];
-    final content = SingleChildScrollView(
-      controller: _scroll,
-      key: PageStorageKey('detail-${item.id}'),
-      padding: const EdgeInsets.only(bottom: SealSpace.xxl),
+    final header = SliverToBoxAdapter(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -632,13 +631,15 @@ class _DetailState extends ConsumerState<_Detail> {
                 isLong: true,
               ),
             ),
-          if (series)
-            SeriesDetail(
-              key: ValueKey('seasons-${item.id}'),
-              series: item,
-              controller: _series,
-            ),
-          if (!seasonOpen) ...[
+        ],
+      ),
+    );
+    final sections = SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: SealSpace.xxl),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             if (!series && item.chapters.isNotEmpty && play != null && canWrite)
               ChaptersSection(item: item, onStart: play),
             if (item.people.isNotEmpty) PeopleSection(people: item.people),
@@ -655,8 +656,23 @@ class _DetailState extends ConsumerState<_Detail> {
               ExternalLinksSection(links: item.externalUrls),
             technicalInfo,
           ],
-        ],
+        ),
       ),
+    );
+    final content = CustomScrollView(
+      controller: _scroll,
+      key: PageStorageKey('detail-${item.id}'),
+      scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+      slivers: [
+        header,
+        if (series)
+          SeriesDetail(
+            key: ValueKey('seasons-${item.id}'),
+            series: item,
+            controller: _series,
+          ),
+        if (!seasonOpen) sections else const SliverToBoxAdapter(child: SizedBox(height: SealSpace.xxl)),
+      ],
     );
     return Stack(children: [
       Positioned.fill(child: FilmBackdrop(artwork: detailArtwork(item))),

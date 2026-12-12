@@ -90,9 +90,7 @@ void main() {
               GoRoute(
                 path: '/',
                 builder: (context, state) => ScaffoldPage(
-                  content: SingleChildScrollView(
-                    child: DetailPage(itemId: 'e1', seed: _episode),
-                  ),
+                  content: DetailPage(itemId: 'e1', seed: _episode),
                 ),
               ),
               GoRoute(

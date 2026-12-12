@@ -2,6 +2,7 @@
 // season poster cards, and the episode list of one season with jump-to-episode.
 import '../../core/widgets/content_placeholder.dart';
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/rendering.dart' show RenderSliverFixedExtentList;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/emby/models/base_item.dart';
@@ -128,7 +129,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
   String? _highlightedId;
   String? _lastSelectedId;
   List<BaseItem>? _railEpisodes;
-  final _rowKeys = <String, GlobalKey>{};
+  final _episodeList = GlobalKey();
   final _railScroll = ScrollController();
 
   @override
@@ -205,7 +206,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
       }
       final target = (start - (position.viewportDimension - _railCardWidth) / 2)
           .clamp(position.minScrollExtent, position.maxScrollExtent);
-      if (MediaQuery.disableAnimationsOf(context)) {
+      if (MediaQuery.disableAnimationsOf(context) || (target - position.pixels).abs() > position.viewportDimension * 2) {
         _railScroll.jumpTo(target);
       } else {
         _railScroll.animateTo(
@@ -256,9 +257,9 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
       context: context,
       builder: (_) => const _JumpToEpisodeDialog(),
     );
-    if (number == null || !mounted) return;
-    final target = episodes.where((episode) => episode.indexNumber == number).firstOrNull;
-    if (target == null) {
+    if (number == null || !mounted || _season == null) return;
+    final index = episodes.indexWhere((episode) => episode.indexNumber == number);
+    if (index < 0) {
       showDialog<void>(
         context: context,
         builder: (context) => ContentDialog(
@@ -277,38 +278,59 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
       );
       return;
     }
-    setState(() => _highlightedId = target.id);
-    final key = _rowKeys[target.id];
-    if (key?.currentContext != null) {
-      await Scrollable.ensureVisible(
-        key!.currentContext!,
-        alignment: .2,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 300),
-        curve: Curves.easeOutCubic,
-      );
+    final list = _episodeList.currentContext?.findRenderObject() as RenderSliverFixedExtentList?;
+    if (list == null) return;
+    setState(() => _highlightedId = episodes[index].id);
+    final position = Scrollable.of(context).position;
+    final top = list.constraints.precedingScrollExtent + index * list.itemExtent;
+    final offset = (top - (position.viewportDimension - list.itemExtent) * .2)
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    if (MediaQuery.disableAnimationsOf(context) || (offset - position.pixels).abs() > position.viewportDimension * 2) {
+      position.jumpTo(offset);
+    } else {
+      await position.animateTo(offset, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final season = _season;
+    final episodes = season == null ? null : ref.watch(
+      episodesProvider((seriesId: widget.series.id, seasonId: season.id)),
+    );
     return PopScope(
       canPop: season == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && season != null) _backToOverview();
       },
-      child: AnimatedSwitcher(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 200),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeOutCubic,
-        child: season == null
-            ? _overview(context)
-            : _seasonEpisodes(context, season),
-      ),
+      child: SliverMainAxisGroup(slivers: [
+        SliverToBoxAdapter(
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeOutCubic,
+            child: season == null ? _overview(context) : _seasonHeader(context, season, episodes!),
+          ),
+        ),
+        if (episodes?.value case final items? when items.isNotEmpty)
+          SliverFixedExtentList.builder(
+            key: _episodeList,
+            itemExtent: MediaQuery.textScalerOf(context).scale(108).clamp(108.0, double.infinity) + 28,
+            itemCount: items.length,
+            itemBuilder: (context, index) {
+              final episode = items[index];
+              return _EpisodeTile(
+                key: ValueKey(episode.id),
+                episode: episode,
+                series: widget.series,
+                highlighted: episode.id == _highlightedId,
+                onPressed: () => context.pushMedia(itemPath(episode.id), extra: episode),
+              );
+            },
+          ),
+      ]),
     );
   }
 
@@ -390,11 +412,17 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
         MediaCard.heightFor(_railCardWidth, wide: true, episodeOverview: true) +
         SealSpace.lg;
     if (episodes.hasValue) {
-      if (_railEpisodes != episodes.requireValue) {
-        warmMediaCards(ref, episodes.requireValue, wide: true);
+      final items = episodes.requireValue;
+      if (_railEpisodes != items) {
+        _railEpisodes = items;
+        warmMediaCards(
+          ref,
+          episodeArtworkBatch(items, widget.controller.selection?.id),
+          wide: true,
+          isCurrent: () => _season == null && _railEpisodes == items,
+        );
       }
-      _railEpisodes = episodes.requireValue;
-      _ensureSelection(season, episodes.requireValue);
+      _ensureSelection(season, items);
     } else {
       _railEpisodes = null;
     }
@@ -440,6 +468,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
     final selectedId = widget.controller.selection?.id;
     return SectionRail(
       scrollController: _railScroll,
+      itemWidth: _railCardWidth,
       height:
           MediaCard.heightFor(
             _railCardWidth,
@@ -465,13 +494,11 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
     );
   }
 
-  Widget _seasonEpisodes(BuildContext context, BaseItem season) {
-    final series = widget.series;
-    final provider = episodesProvider((seriesId: series.id, seasonId: season.id));
-    final episodes = ref.watch(provider);
+  Widget _seasonHeader(BuildContext context, BaseItem season, AsyncValue<List<BaseItem>> episodes) {
+    final provider = episodesProvider((seriesId: widget.series.id, seasonId: season.id));
     return Padding(
       key: ValueKey('season-${season.id}'),
-      padding: const EdgeInsets.only(bottom: SealSpace.xl),
+      padding: const EdgeInsets.only(bottom: SealSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -521,32 +548,14 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
               ],
             ),
           ),
-          const SizedBox(height: SealSpace.md),
-          ...switch (episodes) {
-            AsyncValue(hasValue: true) => [
-                for (final episode in episodes.requireValue)
-                  _EpisodeTile(
-                    key: _rowKeys.putIfAbsent(episode.id, GlobalKey.new),
-                    episode: episode,
-                    series: series,
-                    highlighted: episode.id == _highlightedId,
-                    onPressed: () => context.pushMedia(itemPath(episode.id), extra: episode),
-                  ),
-              ],
-            AsyncValue(hasError: true) => [
-                SizedBox(
-                  height: 220,
-                  child: ErrorView(error: episodes.error!, onRetry: () => ref.invalidate(provider)),
-                ),
-              ],
-            _ => [
-                const SizedBox(
-                  height: 220,
-                  child: SkeletonLines(),
-                ),
-              ],
-          },
-          if (episodes.hasValue && episodes.requireValue.isEmpty)
+          if (!episodes.hasValue)
+            SizedBox(
+              height: 220,
+              child: episodes.hasError
+                  ? ErrorView(error: episodes.error!, onRetry: () => ref.invalidate(provider))
+                  : const SkeletonLines(),
+            )
+          else if (episodes.requireValue.isEmpty)
             SizedBox(
               height: 220,
               child: EmptyView(
@@ -579,7 +588,11 @@ class SeasonSiblingsRow extends ConsumerWidget {
     if (seriesId == null || seasonId == null) return const SizedBox.shrink();
     final provider = episodesProvider((seriesId: seriesId, seasonId: seasonId));
     ref.listen(provider, (previous, next) {
-      if (next.value != previous?.value) warmMediaCards(ref, next.value ?? const [], wide: true);
+      final items = next.value;
+      if (items != null && items != previous?.value) {
+        warmMediaCards(ref, episodeArtworkBatch(items, episode.id), wide: true,
+            isCurrent: () => ref.read(provider).value == items);
+      }
     });
     final siblings = [
       for (final sibling in ref.watch(provider).value ?? const <BaseItem>[])

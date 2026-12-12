@@ -124,16 +124,34 @@ class EmbyImage extends ConsumerWidget {
   }
 }
 
-void warmEmbyImages(WidgetRef ref, Iterable<EmbyImage> images, {bool decode = false}) {
+const _artworkBatchSize = 24;
+
+Iterable<BaseItem> episodeArtworkBatch(List<BaseItem> episodes, String? currentId) {
+  final center = episodes.indexWhere((episode) => episode.id == currentId);
+  if (center <= 0) return episodes.take(_artworkBatchSize);
+  final batch = [episodes[center]];
+  for (var distance = 1; batch.length < _artworkBatchSize && batch.length < episodes.length; distance++) {
+    if (center + distance < episodes.length) batch.add(episodes[center + distance]);
+    if (center >= distance) batch.add(episodes[center - distance]);
+  }
+  return batch.take(_artworkBatchSize);
+}
+
+void warmEmbyImages(
+  WidgetRef ref,
+  Iterable<EmbyImage> images, {
+  bool decode = false,
+  bool Function()? isCurrent,
+}) {
   final client = ref.read(embyProvider);
   if (client == null) return;
   final context = ref.context;
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     if (!context.mounted || ref.read(embyProvider) != client) return;
     late final serverId = ref.read(currentServerProvider)?.id;
-    for (final image in images) {
+    for (final image in images.take(_artworkBatchSize)) {
       if (image.itemId == null || image.tag == null) continue;
-      if (!context.mounted || ref.read(embyProvider) != client) return;
+      if (!context.mounted || ref.read(embyProvider) != client || isCurrent?.call() == false) return;
       final provider = image._provider(client, serverId);
       if (decode) {
         unawaited(precacheImage(ResizeImage(provider, width: image.width), context, onError: (_, _) {}));
@@ -148,9 +166,9 @@ void warmEmbyImages(WidgetRef ref, Iterable<EmbyImage> images, {bool decode = fa
   });
 }
 
-void warmMediaCards(WidgetRef ref, Iterable<BaseItem> items, {bool wide = false}) {
+void warmMediaCards(WidgetRef ref, Iterable<BaseItem> items, {bool wide = false, bool Function()? isCurrent}) {
   if (items.isNotEmpty) {
-    warmEmbyImages(ref, items.map((item) => EmbyImage.card(item, wide: wide)));
+    warmEmbyImages(ref, items.map((item) => EmbyImage.card(item, wide: wide)), isCurrent: isCurrent);
   }
 }
 
@@ -407,6 +425,7 @@ class MediaRow extends StatelessWidget {
         SectionRail(
           // Room below the cards, so the arrows and card text never crowd the next row.
           height: MediaCard.heightFor(width, wide: wide, episodeOverview: episodeOverview) + SealSpace.lg,
+          itemWidth: width,
           itemCount: items.length,
           arrows: pager ? (pagerAlways ? RailArrows.always : RailArrows.onHover) : RailArrows.none,
           itemBuilder: (context, index) => SizedBox(
@@ -615,7 +634,7 @@ class _AsyncItemsState extends ConsumerState<AsyncItems> {
     final items = widget.value.value;
     if (items == null || items.isEmpty) return;
     final artwork = widget.artwork ?? (item) => EmbyImage.card(item, wide: item.type == 'Episode');
-    warmEmbyImages(ref, items.map(artwork));
+    warmEmbyImages(ref, items.map(artwork), isCurrent: () => widget.value.value == items);
   }
 
   @override

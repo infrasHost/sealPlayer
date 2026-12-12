@@ -147,7 +147,8 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
         _items = [];
       }
     }
-    warmMediaCards(ref, _items);
+    final cached = _items;
+    warmMediaCards(ref, cached, isCurrent: () => _items == cached);
     _load(first: true);
   }
 
@@ -168,7 +169,7 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
         first ? 0 : _items.length,
       );
       if (!mounted || generation != _generation) return;
-      warmMediaCards(ref, result.items);
+      warmMediaCards(ref, result.items, isCurrent: () => _generation == generation);
       if (first && widget.query.randomSeed == null) {
         ref
             .read(cacheBoxProvider)

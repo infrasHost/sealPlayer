@@ -1,6 +1,7 @@
 // A horizontal rail of fixed-height cards with edge arrows. Shared by every shelf.
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../l10n/app_localizations.dart';
 import '../theme/tokens.dart';
@@ -27,6 +28,7 @@ class SectionRail extends StatefulWidget {
     required this.height,
     required this.itemCount,
     required this.itemBuilder,
+    this.itemWidth,
     this.padding = const EdgeInsets.fromLTRB(SealSpace.xl, 0, SealSpace.xl, SealSpace.lg),
     this.separator = SealSpace.lg,
     this.arrows = RailArrows.always,
@@ -37,6 +39,7 @@ class SectionRail extends StatefulWidget {
   final double height;
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
+  final double? itemWidth;
   final EdgeInsets padding;
   final double separator;
   final RailArrows arrows;
@@ -109,18 +112,26 @@ class _SectionRailState extends State<SectionRail> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncEdges();
     });
+    final width = widget.itemWidth;
+    final gap = widget.separator;
     // A mouse wheel only scrolls vertically, so let the row be dragged too.
     final list = ScrollConfiguration(
       behavior: ScrollConfiguration.of(
         context,
       ).copyWith(dragDevices: {...PointerDeviceKind.values}, pointerAxisModifiers: const {}, scrollbars: false),
-      child: ListView.separated(
+      child: ListView.builder(
         controller: _scroll,
         scrollDirection: Axis.horizontal,
-        padding: widget.padding,
+        scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+        itemExtent: width == null ? null : width + gap,
+        padding: width == null ? widget.padding : widget.padding.copyWith(
+          right: (widget.padding.right - gap).clamp(0, double.infinity),
+        ),
         itemCount: widget.itemCount,
-        separatorBuilder: (context, index) => SizedBox(width: widget.separator),
-        itemBuilder: widget.itemBuilder,
+        itemBuilder: (context, index) => Padding(
+          padding: EdgeInsets.only(right: width == null && index == widget.itemCount - 1 ? 0 : gap),
+          child: widget.itemBuilder(context, index),
+        ),
       ),
     );
     if (widget.arrows == RailArrows.none) return SizedBox(height: widget.height, child: list);

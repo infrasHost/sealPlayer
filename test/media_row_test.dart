@@ -27,11 +27,11 @@ Widget _page(Widget child) => ProviderScope(
       ),
     );
 
-Future<void> _pumpRow(WidgetTester tester) async {
+Future<void> _pumpRow(WidgetTester tester, [Widget? child]) async {
   tester.view.physicalSize = const Size(1200, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(_page(MediaRow(
+  await tester.pumpWidget(_page(child ?? MediaRow(
     title: 'Row',
     pager: true,
     items: [for (var i = 0; i < 12; i++) BaseItem(id: '$i', name: 'Item $i')],
@@ -48,6 +48,27 @@ ScrollableState _row(WidgetTester tester) => tester.state<ScrollableState>(
     );
 
 void main() {
+  testWidgets('a long result list only warms the first batch before scrolling', (tester) async {
+    final items = List.generate(400, (index) => BaseItem(id: '$index', name: 'Item $index'));
+    final requested = <BaseItem>[];
+    await _pumpRow(tester, AsyncItems(
+      value: AsyncData(items),
+      onRetry: () {},
+      artwork: (item) {
+        requested.add(item);
+        return EmbyImage.card(item);
+      },
+      builder: (items) => MediaRow(title: 'Results', items: items),
+    ));
+    expect(requested, items.take(24));
+    expect(find.text('Item 23').hitTestable(), findsNothing);
+    final position = _row(tester).position;
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(find.text('Item 399').hitTestable(), findsOneWidget);
+    expect(find.text('Item 390', skipOffstage: false), findsOneWidget);
+  });
+
   testWidgets('no scrollbar, and the arrows only show on hover, on the side that can still move', (tester) async {
     await _pumpRow(tester);
     expect(find.byType(Scrollbar), findsNothing);

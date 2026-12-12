@@ -4,6 +4,8 @@ import 'dart:math' as math;
 
 import '../../core/widgets/glass_menu.dart';
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:flutter/services.dart';
 
 import '../../core/emby/models/base_item.dart';
 import '../../core/emby/models/media_stream.dart';
@@ -102,6 +104,7 @@ class PlayerBottomBar extends StatelessWidget {
           } else {
             tools.add(
               _MenuButton(
+                session: session,
                 tooltip: name,
                 icon: icon,
                 caption: caption,
@@ -179,7 +182,7 @@ class PlayerBottomBar extends StatelessWidget {
         }
         if (!live && chapters.length > 1) {
           group(l.playerChapters, FluentIcons.bulleted_list, () {
-            final starts = session.chapterStarts;
+            final starts = [for (final chapter in chapters) ticksToSeconds(chapter.startPositionTicks)];
             final index = starts.lastIndexWhere((s) => s <= session.position);
             return [
               for (final (i, ch) in chapters.indexed)
@@ -214,6 +217,7 @@ class PlayerBottomBar extends StatelessWidget {
           } else {
             tools.add(
               _MenuButton(
+                session: session,
                 tooltip: name,
                 icon: FluentIcons.playlist_music,
                 onMenu: onMenu,
@@ -349,6 +353,7 @@ class PlayerBottomBar extends StatelessWidget {
                     if (compact)
                       _MenuButton(
                         key: const ValueKey('playerMore'),
+                        session: session,
                         tooltip: l.playerMore,
                         icon: FluentIcons.more,
                         onMenu: onMenu,
@@ -356,6 +361,7 @@ class PlayerBottomBar extends StatelessWidget {
                       ),
                     _MenuButton(
                       key: const ValueKey('playerSubtitles'),
+                      session: session,
                       tooltip: l.mediaSubtitles,
                       icon: FluentIcons.closed_caption,
                       onMenu: onMenu,
@@ -481,8 +487,9 @@ class _EpisodePageState extends State<_EpisodePage> {
         _current.requestFocus();
       });
     }
-    return GridView.builder(
+    final grid = GridView.builder(
       controller: _scroll,
+      scrollCacheExtent: numbersOnly ? null : const ScrollCacheExtent.viewport(1),
       padding: EdgeInsets.zero,
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
@@ -509,6 +516,14 @@ class _EpisodePageState extends State<_EpisodePage> {
               : _details(episode, label, box.maxWidth >= 260),
         );
       },
+    );
+    if (columns == 1) return grid;
+    return Shortcuts(
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.arrowDown): DirectionalFocusIntent(TraversalDirection.down),
+        SingleActivator(LogicalKeyboardKey.arrowUp): DirectionalFocusIntent(TraversalDirection.up),
+      },
+      child: grid,
     );
   }
 
@@ -713,12 +728,14 @@ class _BarButton extends StatelessWidget {
 class _MenuButton extends StatefulWidget {
   const _MenuButton({
     super.key,
+    required this.session,
     required this.tooltip,
     required this.icon,
     required this.menu,
     required this.onMenu,
     this.caption,
   });
+  final PlaybackSession session;
   final String tooltip;
   final IconData icon;
   final String? caption;
@@ -738,13 +755,23 @@ class _MenuButtonState extends State<_MenuButton> {
 
   Future<void> _open() async {
     final notify = widget.onMenu;
+    final session = widget.session;
+    final itemId = session.item?.id;
+    void closeOnItemChange() {
+      if (session.item?.id != itemId && _controller.isAttached && _controller.isOpen) {
+        _controller.forceClose();
+      }
+    }
+
     notify(true);
+    session.addListener(closeOnItemChange);
     try {
       await _controller.showFlyout<void>(
         placementMode: FlyoutPlacementMode.topCenter,
         builder: widget.menu,
       );
     } finally {
+      session.removeListener(closeOnItemChange);
       notify(false);
     }
   }

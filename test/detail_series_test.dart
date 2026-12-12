@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +12,7 @@ import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/widgets/media.dart';
 import 'package:sealplayer2/core/widgets/section_rail.dart';
+import 'package:sealplayer2/features/detail/detail_page.dart' show episodesProvider;
 import 'package:sealplayer2/features/detail/detail_series.dart';
 
 import 'support/fake_emby.dart';
@@ -101,7 +103,10 @@ Widget _app(Widget child, {EmbyClient? client, Locale locale = const Locale('zh'
         routerConfig: GoRouter(routes: [
           GoRoute(
             path: '/',
-            builder: (context, state) => ScaffoldPage(content: SingleChildScrollView(child: child)),
+            builder: (context, state) => ScaffoldPage(content: CustomScrollView(
+              scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+              slivers: [child is SeasonSiblingsRow ? SliverToBoxAdapter(child: child) : child],
+            )),
           ),
           GoRoute(
             path: '/item/:id',
@@ -161,6 +166,57 @@ bool _isSelected(WidgetTester tester, String id) =>
     (_cardDecoration(tester, id).border! as Border).top.color == SealColors.accent;
 
 void main() {
+  test('artwork starts at the current episode and stays within one batch', () {
+    final episodes = List.generate(1000, (index) => BaseItem(id: 'e$index', name: 'Episode $index'));
+    final batch = episodeArtworkBatch(episodes, 'e819').toList();
+    expect(batch.take(3), [episodes[819], episodes[820], episodes[818]]);
+    expect(batch, hasLength(24));
+    expect(batch.toSet(), episodes.sublist(808, 832).toSet());
+    expect(episodeArtworkBatch(episodes, 'e999'), episodes.reversed.take(24));
+    expect(episodeArtworkBatch(episodes, null), episodes.take(24));
+    expect(episodeArtworkBatch(episodes.sublist(0, 6), 'e2').toSet(), episodes.take(6).toSet());
+  });
+
+  testWidgets('a long rail preloads offscreen cards around resume, then around the new viewport', (tester) async {
+    final controller = SeriesDetailController();
+    addTearDown(controller.dispose);
+    await _pump(
+      tester,
+      ProviderScope(
+        overrides: [
+          episodesProvider((seriesId: 's1', seasonId: 'sea1')).overrideWith((ref) async => [
+            for (var number = 1; number <= 1000; number++) BaseItem.fromJson(_episode(number)),
+          ]),
+        ],
+        child: SeriesDetail(series: _series, controller: controller),
+      ),
+      client: _client(resume: [_resumeItem(820, 1000000000)]),
+    );
+    final rail = find.byType(SectionRail);
+    final scrollable = tester.state<ScrollableState>(find.descendant(of: rail, matching: find.byType(Scrollable)));
+    final images = find.descendant(of: rail, matching: find.byType(EmbyImage, skipOffstage: false), skipOffstage: false);
+    Iterable<String?> loaded() => tester.widgetList<EmbyImage>(images).map((image) => image.itemId);
+    expect(find.text('Episode 820').hitTestable(), findsOneWidget);
+    expect(find.text('Episode 825').hitTestable(), findsNothing);
+    expect(loaded(), contains('e825'));
+    expect(loaded().length, lessThan(24));
+    scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+    await _advance(tester);
+    expect(loaded(), contains('e1000'));
+    expect(loaded(), isNot(contains('e820')));
+    expect(loaded().length, lessThan(24));
+    await _openSeason(tester, 'sea1');
+    final covers = find.byType(EmbyImage, skipOffstage: false);
+    expect(covers.evaluate().length, lessThan(24));
+    await tester.tap(find.byKey(const ValueKey('jump-episode')));
+    await _advance(tester);
+    await tester.enterText(find.byKey(const ValueKey('jump-episode-input')), '820');
+    await tester.tap(find.byKey(const ValueKey('jump-episode-go')));
+    await _advance(tester);
+    expect(find.text('820. Episode 820').hitTestable(), findsOneWidget);
+    expect(covers.evaluate().length, lessThan(24));
+  });
+
   testWidgets('overview shows the chosen season rail with the next-up episode selected', (tester) async {
     late final SeriesDetailController controller;
     await _pump(
@@ -346,6 +402,7 @@ void main() {
     expect(
       find.byWidgetPredicate(
         (widget) => widget is EmbyImage && widget.itemId == 's1' && widget.tag == 'seriestag' && widget.width == 480,
+        skipOffstage: false,
       ),
       findsOneWidget,
     );
