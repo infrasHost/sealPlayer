@@ -444,6 +444,29 @@ void main() {
     },
   );
 
+  testWidgets('the selected episode exposes a separate play action', (
+    tester,
+  ) async {
+    late final SeriesDetailController controller;
+    await _pump(
+      tester,
+      SeriesDetail(
+        series: _series,
+        controller: controller = SeriesDetailController(),
+      ),
+    );
+    addTearDown(controller.dispose);
+
+    expect(find.byKey(const ValueKey('episode-play-e3')), findsOneWidget);
+    expect(_cardDecoration(tester, 'e3').color, SealColors.glassSelected);
+    await tester.tap(find.byKey(const ValueKey('rail-episode-e1')));
+    await _advance(tester);
+    expect(find.byKey(const ValueKey('episode-play-e1')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('episode-play-e1')));
+    await _advance(tester);
+    expect(find.text('play e1 0'), findsOneWidget);
+  });
+
   testWidgets('an offscreen selected episode is scrolled into view', (
     tester,
   ) async {

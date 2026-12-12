@@ -1069,6 +1069,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsGeneral => 'General';
 
   @override
+  String get settingsGroupApplication => 'App';
+
+  @override
+  String get settingsGroupPlayback => 'Playback experience';
+
+  @override
   String get settingsSubtitlesDanmaku => 'Subtitles and danmaku';
 
   @override

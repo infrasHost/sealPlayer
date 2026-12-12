@@ -346,6 +346,8 @@
   "settingsLiveDirect": "Play live channels from their own address",
   "settingsLiveDirectHint": "When a channel has its own stream address (an IPTV source), the player connects to it directly instead of going through the Emby server. Turn this off if channels fail to play.",
   "settingsGeneral": "General",
+  "settingsGroupApplication": "App",
+  "settingsGroupPlayback": "Playback experience",
   "settingsSubtitlesDanmaku": "Subtitles and danmaku",
   "settingsNetwork": "Network",
   "settingsTrakt": "Trakt",

@@ -33,6 +33,8 @@ class GlassMenu extends StatefulWidget {
 
 class _GlassMenuState extends State<GlassMenu> {
   GlassMenuPageItem? _opened;
+  final Map<int, FocusNode> _pageFocusNodes = {};
+  FocusNode? _returnFocus;
 
   @override
   void initState() {
@@ -42,12 +44,37 @@ class _GlassMenuState extends State<GlassMenu> {
     }
   }
 
-  void open(GlassMenuPageItem item) => setState(() => _opened = item);
+  void open(GlassMenuPageItem item, FocusNode? focusNode) {
+    _returnFocus = focusNode;
+    setState(() => _opened = item);
+  }
 
   /// A menu opened straight on its page has no rows to return to.
-  void back() => widget.openPage
-      ? Navigator.of(context).maybePop()
-      : setState(() => _opened = null);
+  void back() {
+    if (widget.openPage || _opened == null) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    final focusNode = _returnFocus;
+    _returnFocus = null;
+    setState(() => _opened = null);
+    if (focusNode != null) {
+      Future<void>.delayed(FluentTheme.of(context).fastAnimationDuration, () {
+        if (mounted) focusNode.requestFocus();
+      });
+    }
+  }
+
+  FocusNode pageFocusNode(int index) =>
+      _pageFocusNodes.putIfAbsent(index, FocusNode.new);
+
+  @override
+  void dispose() {
+    for (final focusNode in _pageFocusNodes.values) {
+      focusNode.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,13 +96,21 @@ class _GlassMenuState extends State<GlassMenu> {
     final theme = FluentTheme.of(context);
     final size = MediaQuery.sizeOf(context);
     final opened = _opened;
-    final twoColumns = overVideo && size.width < 560 &&
-        items.length > 1 && items.any((item) => item is MenuFlyoutSubItem || item is GlassMenuPageItem);
+    final twoColumns =
+        overVideo &&
+        size.width < 560 &&
+        items.length > 1 &&
+        items.any(
+          (item) => item is MenuFlyoutSubItem || item is GlassMenuPageItem,
+        );
     final split = (items.length + 1) ~/ 2;
-    Widget column(Iterable<MenuFlyoutItemBase> entries) => Column(
+    Widget column(Iterable<MenuFlyoutItemBase> entries, int offset) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [for (final item in entries) _rowOf(context, item)],
+      children: [
+        for (final (index, item) in entries.indexed)
+          _rowOf(context, item, state: this, focusIndex: offset + index),
+      ],
     );
     final rows = SingleChildScrollView(
       padding: const EdgeInsets.all(7),
@@ -84,47 +119,54 @@ class _GlassMenuState extends State<GlassMenu> {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 7,
               children: [
-                Expanded(child: column(items.take(split))),
-                Expanded(child: column(items.skip(split))),
+                Expanded(child: column(items.take(split), 0)),
+                Expanded(child: column(items.skip(split), split)),
               ],
             )
-          : IntrinsicWidth(child: column(items)),
+          : IntrinsicWidth(child: column(items, 0)),
     );
     return WindowGlass(
       radius: 14,
       blur: !overVideo,
       child: ConstrainedBox(
         constraints: twoColumns
-            ? BoxConstraints(maxWidth: size.width - 24, maxHeight: size.height * .7)
+            ? BoxConstraints(
+                maxWidth: size.width - 24,
+                maxHeight: size.height * .7,
+              )
             : widget.constraints,
-        child: Shortcuts(
-          shortcuts: const {
-            SingleActivator(LogicalKeyboardKey.arrowDown): NextFocusIntent(),
-            SingleActivator(LogicalKeyboardKey.arrowUp): PreviousFocusIntent(),
-          },
-          // The surface holds its place while its content and size move over.
-          child: AnimatedSize(
-            duration: theme.fastAnimationDuration,
-            curve: theme.animationCurve,
-            child: AnimatedSwitcher(
+        child: CallbackShortcuts(
+          bindings: {const SingleActivator(LogicalKeyboardKey.escape): back},
+          child: Shortcuts(
+            shortcuts: const {
+              SingleActivator(LogicalKeyboardKey.arrowDown): NextFocusIntent(),
+              SingleActivator(LogicalKeyboardKey.arrowUp):
+                  PreviousFocusIntent(),
+            },
+            // The surface holds its place while its content and size move over.
+            child: AnimatedSize(
               duration: theme.fastAnimationDuration,
-              child: KeyedSubtree(
-                key: ValueKey(opened != null),
-                child: opened == null
-                    ? rows
-                    : ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: math.min(
-                            widget.constraints.maxWidth,
-                            size.width - 24,
+              curve: theme.animationCurve,
+              child: AnimatedSwitcher(
+                duration: theme.fastAnimationDuration,
+                child: KeyedSubtree(
+                  key: ValueKey(opened != null),
+                  child: opened == null
+                      ? rows
+                      : ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: math.min(
+                              widget.constraints.maxWidth,
+                              size.width - 24,
+                            ),
+                            maxHeight: size.height * .7,
                           ),
-                          maxHeight: size.height * .7,
+                          child: Padding(
+                            padding: const EdgeInsets.all(7),
+                            child: opened.page(context, back),
+                          ),
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(7),
-                          child: opened.page(context, back),
-                        ),
-                      ),
+                ),
               ),
             ),
           ),
@@ -182,8 +224,18 @@ class GlassSubPage extends StatelessWidget {
   );
 }
 
-Widget _rowOf(BuildContext context, MenuFlyoutItemBase item) => switch (item) {
-  final GlassMenuPageItem page => GlassMenuRow(key: item.key, item: page),
+Widget _rowOf(
+  BuildContext context,
+  MenuFlyoutItemBase item, {
+  _GlassMenuState? state,
+  int? focusIndex,
+}) => switch (item) {
+  final GlassMenuPageItem page => GlassMenuRow(
+    key: item.key,
+    item: page,
+    focusNode: (state ?? context.findAncestorStateOfType<_GlassMenuState>())
+        ?.pageFocusNode(focusIndex ?? 0),
+  ),
   // A group becomes one row that opens its commands as a page.
   final MenuFlyoutSubItem group => GlassMenuRow(
     key: item.key,
@@ -193,26 +245,32 @@ Widget _rowOf(BuildContext context, MenuFlyoutItemBase item) => switch (item) {
       trailing: group.trailing,
       page: (context, back) => GlassSubPage(item: group, back: back),
     ),
+    focusNode: (state ?? context.findAncestorStateOfType<_GlassMenuState>())
+        ?.pageFocusNode(focusIndex ?? 0),
   ),
   final MenuFlyoutItem row => GlassMenuRow(key: item.key, item: row),
   _ => item.build(context),
 };
 
 class GlassMenuRow extends StatelessWidget {
-  const GlassMenuRow({super.key, required this.item});
+  const GlassMenuRow({super.key, required this.item, this.focusNode});
   final MenuFlyoutItem item;
+  final FocusNode? focusNode;
   @override
   Widget build(BuildContext context) => Semantics(
     selected: item.selected,
     child: HoverButton(
-      focusNode: item.focusNode,
+      focusNode: focusNode ?? item.focusNode,
       onLongPress: item.onLongPress,
       onPressed: item.onPressed == null
           ? null
           : () {
               final row = item;
               if (row is GlassMenuPageItem) {
-                context.findAncestorStateOfType<_GlassMenuState>()?.open(row);
+                context.findAncestorStateOfType<_GlassMenuState>()?.open(
+                  row,
+                  focusNode ?? row.focusNode,
+                );
                 return;
               }
               if (row.closeAfterClick) Navigator.of(context).maybePop();
@@ -222,10 +280,7 @@ class GlassMenuRow extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 40),
         margin: const EdgeInsets.symmetric(vertical: 1),
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-        decoration: glassRowDecoration(
-          selected: item.selected,
-          states: states,
-        ),
+        decoration: glassRowDecoration(selected: item.selected, states: states),
         child: Row(
           spacing: 10,
           children: [

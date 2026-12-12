@@ -8,6 +8,7 @@ import 'package:sealplayer2/core/emby/models/media_source_info.dart';
 import 'package:sealplayer2/core/emby/models/media_stream.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/router/window_chrome.dart';
+import 'package:sealplayer2/core/widgets/glass_menu.dart';
 import 'package:sealplayer2/player/playback_session.dart';
 import 'package:sealplayer2/player/ui/player_controls.dart';
 import 'package:sealplayer2/player/ui/seek_bar.dart';
@@ -88,31 +89,69 @@ void main() {
       of: find.text(label).hitTestable(),
       matching: find.byType(FocusableActionDetector),
     );
-    expect(tester.widget<FocusableActionDetector>(cell.first).focusNode?.hasFocus, isTrue);
+    expect(
+      tester.widget<FocusableActionDetector>(cell.first).focusNode?.hasFocus,
+      isTrue,
+    );
   }
 
-  testWidgets('player pin is round, sends its owner token and reflects native state', (t) async {
-    const channel = MethodChannel('sealplayer/window');
-    final calls = <MethodCall>[];
-    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async { calls.add(call); return null; });
-    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
-    Future<void> showPin(bool pinned, {bool playback = true}) => t.pumpWidget(FluentApp(
-      localizationsDelegates: const [...AppLocalizations.localizationsDelegates, FluentLocalizations.delegate],
-      home: Center(child: WindowChromeScope(active: true, overVideo: playback, token: 7,
-        hover: -1, pressed: false, maximized: false, layout: 0, pinned: pinned, child: const PlayerPinButton())),
-    ));
-    await showPin(false);
-    expect(t.getSize(find.byType(WindowRoundButton)), const Size.square(40));
-    await t.tap(find.byIcon(FluentIcons.pin));
-    await t.pump(const Duration(milliseconds: 150));
-    expect((calls.single.method, calls.single.arguments), ('chromeTogglePin', 7));
-    expect(find.byIcon(FluentIcons.pin), findsOneWidget);
-    await showPin(true);
-    expect(find.byIcon(FluentIcons.pinned), findsOneWidget);
-    expect(find.bySemanticsLabel('Stop keeping player on top'), findsOneWidget);
-    await showPin(false, playback: false);
-    expect(find.byType(WindowRoundButton), findsNothing);
-  });
+  testWidgets(
+    'player pin is round, sends its owner token and reflects native state',
+    (t) async {
+      const channel = MethodChannel('sealplayer/window');
+      final calls = <MethodCall>[];
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        calls.add(call);
+        return null;
+      });
+      addTearDown(
+        () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      Future<void> showPin(bool pinned, {bool playback = true}) => t.pumpWidget(
+        FluentApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            FluentLocalizations.delegate,
+          ],
+          home: Center(
+            child: WindowChromeScope(
+              active: true,
+              overVideo: playback,
+              token: 7,
+              hover: -1,
+              pressed: false,
+              maximized: false,
+              layout: 0,
+              pinned: pinned,
+              child: const PlayerPinButton(),
+            ),
+          ),
+        ),
+      );
+      await showPin(false);
+      expect(t.getSize(find.byType(WindowRoundButton)), const Size.square(40));
+      await t.tap(find.byIcon(FluentIcons.pin));
+      await t.pump(const Duration(milliseconds: 150));
+      expect(
+        (calls.single.method, calls.single.arguments),
+        ('chromeTogglePin', 7),
+      );
+      expect(find.byIcon(FluentIcons.pin), findsOneWidget);
+      await showPin(true);
+      expect(find.byIcon(FluentIcons.pinned), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Stop keeping player on top'),
+        findsOneWidget,
+      );
+      await showPin(false, playback: false);
+      expect(find.byType(WindowRoundButton), findsNothing);
+    },
+  );
 
   testWidgets(
     'title and time surround seek; secondary selection excludes primary and pins controls',
@@ -133,7 +172,10 @@ void main() {
       await t.tap(find.byKey(const ValueKey('playerSubtitles')));
       await t.pumpAndSettle();
       expect(pins, [true]);
-      final buttons = find.descendant(of: find.byType(ToggleButton), matching: find.byType(Button));
+      final buttons = find.descendant(
+        of: find.byType(ToggleButton),
+        matching: find.byType(Button),
+      );
       expect(buttons, findsNWidgets(2));
       for (final button in t.widgetList<Button>(buttons)) {
         expect(button.style!.shape!.resolve({}), isA<StadiumBorder>());
@@ -200,7 +242,9 @@ void main() {
       await t.pumpAndSettle();
     },
   );
-  testWidgets('chapters use one snapshot and changing media closes the menu', (tester) async {
+  testWidgets('chapters use one snapshot and changing media closes the menu', (
+    tester,
+  ) async {
     await show(tester, 480);
     await tester.tap(find.byKey(const ValueKey('playerMore')));
     await tester.pumpAndSettle();
@@ -282,7 +326,10 @@ void main() {
     expect(find.text('Episode 820'), findsNothing);
     expect(find.text('820').hitTestable(), findsOneWidget);
     expect(find.text('Full details'), findsOneWidget);
-    int columns() => (t.widget<GridView>(find.byType(GridView)).gridDelegate as SliverGridDelegateWithFixedCrossAxisCount).crossAxisCount;
+    int columns() =>
+        (t.widget<GridView>(find.byType(GridView)).gridDelegate
+                as SliverGridDelegateWithFixedCrossAxisCount)
+            .crossAxisCount;
     final narrowColumns = columns();
     expect(narrowColumns, greaterThan(1));
     await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -294,11 +341,27 @@ void main() {
     await t.tap(find.text('Full details'));
     await t.pumpAndSettle();
     expect(find.text('Episode 820').hitTestable(), findsOneWidget);
-    await t.tap(find.text('Back'));
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     expect(find.text('Back'), findsNothing);
     expect(find.text('Episodes'), findsOneWidget);
     expect(pins, [true]);
+    final episodeRow = find.ancestor(
+      of: find.text('Episodes'),
+      matching: find.byType(HoverButton),
+    );
+    expect(
+      t
+          .widget<FocusableActionDetector>(
+            find.descendant(
+              of: episodeRow,
+              matching: find.byType(FocusableActionDetector),
+            ),
+          )
+          .focusNode
+          ?.hasFocus,
+      isTrue,
+    );
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     expect(pins, [true, false]);
@@ -328,5 +391,37 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pumpAndSettle();
     expect(pins, [true, false, true, false, true, false]);
+  });
+
+  testWidgets('a short number picker shrinks to two content rows', (t) async {
+    session.item = BaseItem(
+      id: 'e6',
+      name: 'Episode 6',
+      type: 'Episode',
+      seasonId: 's1',
+      indexNumber: 6,
+    );
+    session.episodes = [
+      for (var i = 1; i <= 12; i++)
+        BaseItem(
+          id: 'e$i',
+          name: 'Episode $i',
+          type: 'Episode',
+          seasonId: 's1',
+          indexNumber: i,
+        ),
+    ];
+    await show(t, 340);
+    await t.tap(find.byKey(const ValueKey('playerMore')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Episodes'));
+    await t.pumpAndSettle();
+    expect(find.text('Episode 6').hitTestable(), findsOneWidget);
+    await t.tap(find.text('Numbers only'));
+    await t.pumpAndSettle();
+    expect(t.getSize(find.byType(GridView)).height, lessThan(320));
+    expect(t.getSize(find.byType(GlassMenu)).height, lessThan(320));
+    expect(find.text('6').hitTestable(), findsOneWidget);
+    expectEpisodeFocus(t, '6');
   });
 }

@@ -245,7 +245,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       _overPin = false;
       _session.setFullscreen(!_session.fullscreen);
     } else if (key == LogicalKeyboardKey.escape) {
-      _session.fullscreen ? _session.setFullscreen(false) : _leave();
+      if (_panel != null) {
+        setState(() => _panel = null);
+      } else if (_session.fullscreen) {
+        _session.setFullscreen(false);
+      } else {
+        _leave();
+      }
     } else if (key == LogicalKeyboardKey.keyM) {
       _session.toggleMute();
     } else if (key == LogicalKeyboardKey.keyS) {

@@ -81,9 +81,9 @@ enum _Group {
   final List<_Category> categories;
 
   String label(AppLocalizations l10n) => switch (this) {
-    general => l10n.settingsGeneral,
-    player => l10n.settingsPlayback,
-    about => l10n.settingsAbout,
+    general => l10n.settingsGroupApplication,
+    player => l10n.settingsGroupPlayback,
+    about => '',
   };
 }
 
@@ -132,22 +132,23 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: const EdgeInsets.fromLTRB(32, SealSpace.sm, 4, pageInset),
       children: [
         for (final group in _Group.values) ...[
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              SealSpace.sm,
-              group == _Group.general ? SealSpace.sm : SealSpace.xl,
-              SealSpace.sm,
-              SealSpace.xs,
-            ),
-            child: Text(
-              group.label(l10n),
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: SealColors.textFaint,
+          if (group.label(l10n).isNotEmpty)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                SealSpace.sm,
+                group == _Group.general ? SealSpace.sm : SealSpace.xl,
+                SealSpace.sm,
+                SealSpace.xs,
+              ),
+              child: Text(
+                group.label(l10n),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: SealColors.textFaint,
+                ),
               ),
             ),
-          ),
           for (final category in group.categories)
             HoverButton(
               onPressed: () => _select(category),
@@ -164,6 +165,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     borderRadius: BorderRadius.circular(22),
                     color: category == _category
                         ? const Color(0xFF343940)
+                        : states.isHovered
+                        ? SealColors.glassHover
                         : Colors.transparent,
                     border: Border.all(
                       color: states.isFocused

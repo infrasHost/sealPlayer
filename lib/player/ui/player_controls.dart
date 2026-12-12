@@ -182,7 +182,10 @@ class PlayerBottomBar extends StatelessWidget {
         }
         if (!live && chapters.length > 1) {
           group(l.playerChapters, FluentIcons.bulleted_list, () {
-            final starts = [for (final chapter in chapters) ticksToSeconds(chapter.startPositionTicks)];
+            final starts = [
+              for (final chapter in chapters)
+                ticksToSeconds(chapter.startPositionTicks),
+            ];
             final index = starts.lastIndexWhere((s) => s <= session.position);
             return [
               for (final (i, ch) in chapters.indexed)
@@ -209,7 +212,9 @@ class PlayerBottomBar extends StatelessWidget {
                 back: compact ? back : null,
               );
               final account = session.accountId;
-              return account == null ? picker : AccountScope(accountId: account, child: picker);
+              return account == null
+                  ? picker
+                  : AccountScope(accountId: account, child: picker);
             },
           );
           if (compact) {
@@ -414,7 +419,9 @@ class _EpisodePageState extends State<_EpisodePage> {
   bool numbersOnly = false;
   final _current = FocusNode();
   final _scroll = ScrollController();
-  late final _playing = widget.episodes.indexWhere((episode) => episode.id == widget.session.item?.id);
+  late final _playing = widget.episodes.indexWhere(
+    (episode) => episode.id == widget.session.item?.id,
+  );
   (int, double, double)? _layout;
 
   @override
@@ -472,24 +479,36 @@ class _EpisodePageState extends State<_EpisodePage> {
   }
 
   Widget _episodeList(BuildContext context, BoxConstraints box) {
-    final scale = math.max(1.0, MediaQuery.textScalerOf(context).scale(14) / 14);
+    final scale = math.max(
+      1.0,
+      MediaQuery.textScalerOf(context).scale(14) / 14,
+    );
     final columns = numbersOnly ? math.max(1, box.maxWidth ~/ (54 * scale)) : 1;
     final extent = (numbersOnly ? 40.0 : 88.0) * scale;
     final gap = numbersOnly ? 7.0 : 2.0;
+    final rows = (widget.episodes.length / columns).ceil();
+    final contentHeight = rows == 0 ? 0.0 : rows * (extent + gap) - gap;
+    final listHeight = math.min(contentHeight, box.maxHeight);
     final layout = (columns, extent, box.maxHeight);
     if (_playing >= 0 && _layout != layout) {
       _layout = layout;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_scroll.hasClients || _layout != layout) return;
         final position = _scroll.position;
-        final offset = (_playing ~/ columns) * (extent + gap) - (position.viewportDimension - extent) / 2;
+        final offset =
+            (_playing ~/ columns) * (extent + gap) -
+            (position.viewportDimension - extent) / 2;
         _scroll.jumpTo(offset.clamp(0.0, position.maxScrollExtent));
         _current.requestFocus();
       });
     }
     final grid = GridView.builder(
       controller: _scroll,
-      scrollCacheExtent: numbersOnly ? null : const ScrollCacheExtent.viewport(1),
+      shrinkWrap: true,
+      primary: false,
+      scrollCacheExtent: numbersOnly
+          ? null
+          : const ScrollCacheExtent.viewport(1),
       padding: EdgeInsets.zero,
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
@@ -500,42 +519,70 @@ class _EpisodePageState extends State<_EpisodePage> {
       itemCount: widget.episodes.length,
       itemBuilder: (context, index) {
         final episode = widget.episodes[index];
-        final number = widget.session.live ? episode.channelNumber : episode.indexNumber;
+        final number = widget.session.live
+            ? episode.channelNumber
+            : episode.indexNumber;
         final label = '${number ?? index + 1}';
         return _EpisodeCell(
           key: ValueKey(episode.id),
           focusNode: index == _playing ? _current : null,
           selected: index == _playing,
           onPressed: () {
+            widget.session.open(
+              episode.id,
+              startTicks: episode.userData?.playbackPositionTicks ?? 0,
+            );
             Navigator.of(context).pop();
-            widget.session.open(episode.id, startTicks: episode.userData?.playbackPositionTicks ?? 0);
           },
-          padding: numbersOnly ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 13),
+          padding: numbersOnly
+              ? EdgeInsets.zero
+              : const EdgeInsets.symmetric(horizontal: 13),
           child: numbersOnly
-              ? Center(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis))
+              ? Center(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )
               : _details(episode, label, box.maxWidth >= 260),
         );
       },
     );
-    if (columns == 1) return grid;
-    return Shortcuts(
-      shortcuts: const {
-        SingleActivator(LogicalKeyboardKey.arrowDown): DirectionalFocusIntent(TraversalDirection.down),
-        SingleActivator(LogicalKeyboardKey.arrowUp): DirectionalFocusIntent(TraversalDirection.up),
-      },
-      child: grid,
+    return SizedBox(
+      height: listHeight,
+      child: columns == 1
+          ? grid
+          : Shortcuts(
+              shortcuts: const {
+                SingleActivator(LogicalKeyboardKey.arrowDown):
+                    DirectionalFocusIntent(TraversalDirection.down),
+                SingleActivator(LogicalKeyboardKey.arrowUp):
+                    DirectionalFocusIntent(TraversalDirection.up),
+              },
+              child: grid,
+            ),
     );
   }
 
   Widget _details(BaseItem episode, String number, bool showStill) {
-    const caption = TextStyle(color: SealColors.textSecondary, fontSize: 12, height: 1.3);
+    const caption = TextStyle(
+      color: SealColors.textSecondary,
+      fontSize: 12,
+      height: 1.3,
+    );
     return Row(
       spacing: 10,
       children: [
-        if (showStill && (episode.primaryImageTag ?? episode.seriesPrimaryImageTag) != null)
+        if (showStill &&
+            (episode.primaryImageTag ?? episode.seriesPrimaryImageTag) != null)
           ClipRRect(
             borderRadius: BorderRadius.circular(SealRadius.sm),
-            child: SizedBox(width: 96, height: 54, child: episodeThumbnail(episode)),
+            child: SizedBox(
+              width: 96,
+              height: 54,
+              child: episodeThumbnail(episode),
+            ),
           ),
         Expanded(
           child: Column(
@@ -544,10 +591,22 @@ class _EpisodePageState extends State<_EpisodePage> {
             spacing: 2,
             children: [
               Text(number, style: caption, maxLines: 1),
-              Text(episode.name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: SealColors.textPrimary, fontSize: 14, height: 1.3)),
+              Text(
+                episode.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: SealColors.textPrimary,
+                  fontSize: 14,
+                  height: 1.3,
+                ),
+              ),
               if (episode.runTimeTicks != null)
-                Text(formatPosition(ticksToSeconds(episode.runTimeTicks!)), style: caption, maxLines: 1),
+                Text(
+                  formatPosition(ticksToSeconds(episode.runTimeTicks!)),
+                  style: caption,
+                  maxLines: 1,
+                ),
             ],
           ),
         ),
@@ -616,7 +675,8 @@ class _SubtitleMenuState extends State<_SubtitleMenu> {
         ? const <MediaStream>[]
         : subtitleStreams(source);
     final selected = secondary ? session.secondaryIndex : session.subtitleIndex;
-    return GlassMenu(overVideo: true,
+    return GlassMenu(
+      overVideo: true,
       constraints: const BoxConstraints(minWidth: 220, maxWidth: 340),
       items: [
         MenuFlyoutItemBuilder(
@@ -632,7 +692,11 @@ class _SubtitleMenuState extends State<_SubtitleMenu> {
                     style: ToggleButtonThemeData(
                       checkedButtonStyle: ToggleButtonTheme.of(context)
                           .checkedButtonStyle!
-                          .copyWith(shape: const WidgetStatePropertyAll(StadiumBorder())),
+                          .copyWith(
+                            shape: const WidgetStatePropertyAll(
+                              StadiumBorder(),
+                            ),
+                          ),
                       uncheckedButtonStyle: const ButtonStyle(
                         shape: WidgetStatePropertyAll(StadiumBorder()),
                       ),
@@ -758,7 +822,9 @@ class _MenuButtonState extends State<_MenuButton> {
     final session = widget.session;
     final itemId = session.item?.id;
     void closeOnItemChange() {
-      if (session.item?.id != itemId && _controller.isAttached && _controller.isOpen) {
+      if (session.item?.id != itemId &&
+          _controller.isAttached &&
+          _controller.isOpen) {
         _controller.forceClose();
       }
     }

@@ -1018,6 +1018,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsGeneral => '常规';
 
   @override
+  String get settingsGroupApplication => '应用';
+
+  @override
+  String get settingsGroupPlayback => '播放体验';
+
+  @override
   String get settingsSubtitlesDanmaku => '字幕与弹幕';
 
   @override

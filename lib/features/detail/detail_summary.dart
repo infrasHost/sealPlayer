@@ -48,10 +48,10 @@ class DetailSummary extends StatelessWidget {
     builder: (context, box) {
       final split = box.maxWidth >= 720;
       final inset = split ? (box.maxWidth * .035).clamp(28.0, 64.0) : pageInset;
-      final height = (MediaQuery.sizeOf(context).height * .83).clamp(
-        400.0,
-        750.0,
-      );
+      final viewportHeight = MediaQuery.sizeOf(context).height;
+      final height = (viewportHeight * (viewportHeight < 800 ? .68 : .83))
+          .clamp(400.0, 750.0);
+      final compact = viewportHeight < 800;
       return Stack(
         children: [
           Positioned.fill(
@@ -64,7 +64,16 @@ class DetailSummary extends StatelessWidget {
           Container(
             alignment: Alignment.bottomLeft,
             constraints: BoxConstraints(minHeight: height),
-            padding: EdgeInsets.fromLTRB(inset, split ? 96 : 104, inset, 28),
+            padding: EdgeInsets.fromLTRB(
+              inset,
+              compact
+                  ? 72
+                  : split
+                  ? 96
+                  : 104,
+              inset,
+              compact ? 16 : 28,
+            ),
             child: split
                 ? Row(
                     crossAxisAlignment: CrossAxisAlignment.end,

@@ -775,6 +775,7 @@ class _EpisodeCard extends StatelessWidget {
             ? Duration.zero
             : const Duration(milliseconds: 150),
         decoration: BoxDecoration(
+          color: selected ? SealColors.glassSelected : null,
           border: Border.all(
             color: selected ? SealColors.accent : Colors.transparent,
             width: 2,
@@ -792,18 +793,44 @@ class _EpisodeCard extends StatelessWidget {
         right: SealSpace.sm,
         bottom:
             MediaCard.textHeight(context, episodeOverview: true) + SealSpace.sm,
-        child: Tooltip(
-          message: AppLocalizations.of(context).episodeDetails,
-          child: IconButton(
-            key: ValueKey('episode-details-${episode.id}'),
-            icon: const Icon(FluentIcons.info, size: 14),
-            style: const ButtonStyle(
-              padding: WidgetStatePropertyAll(EdgeInsets.all(SealSpace.xs)),
-              backgroundColor: WidgetStatePropertyAll(SealColors.scrim),
-              shape: WidgetStatePropertyAll(CircleBorder()),
+        child: Row(
+          spacing: SealSpace.xs,
+          children: [
+            if (selected)
+              Tooltip(
+                message: AppLocalizations.of(context).play,
+                child: IconButton(
+                  key: ValueKey('episode-play-${episode.id}'),
+                  icon: const Icon(FluentIcons.play_solid, size: 14),
+                  style: const ButtonStyle(
+                    padding: WidgetStatePropertyAll(
+                      EdgeInsets.all(SealSpace.xs),
+                    ),
+                    backgroundColor: WidgetStatePropertyAll(SealColors.scrim),
+                    shape: WidgetStatePropertyAll(CircleBorder()),
+                  ),
+                  onPressed: () => context.pushMedia(
+                    playPath(
+                      episode.id,
+                      startTicks: episode.userData?.playbackPositionTicks ?? 0,
+                    ),
+                  ),
+                ),
+              ),
+            Tooltip(
+              message: AppLocalizations.of(context).episodeDetails,
+              child: IconButton(
+                key: ValueKey('episode-details-${episode.id}'),
+                icon: const Icon(FluentIcons.info, size: 14),
+                style: const ButtonStyle(
+                  padding: WidgetStatePropertyAll(EdgeInsets.all(SealSpace.xs)),
+                  backgroundColor: WidgetStatePropertyAll(SealColors.scrim),
+                  shape: WidgetStatePropertyAll(CircleBorder()),
+                ),
+                onPressed: onDetails,
+              ),
             ),
-            onPressed: onDetails,
-          ),
+          ],
         ),
       ),
     ],

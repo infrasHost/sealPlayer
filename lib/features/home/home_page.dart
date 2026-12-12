@@ -544,44 +544,52 @@ class _HeroState extends State<_Hero> {
                     ),
                     child: Align(
                       alignment: Alignment.bottomLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 520),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            MediaTitle(
-                              item: item,
-                              meta: meta,
-                              style: typography.titleLarge?.copyWith(
-                                height: 1.15,
-                              ),
-                              height: 66,
-                              maxWidth: 420,
-                            ),
-                            if (item.overview?.isNotEmpty ?? false) ...[
-                              SizedBox(
-                                height: narrow ? SealSpace.sm : SealSpace.md,
-                              ),
-                              Text(
-                                item.overview!,
-                                maxLines: narrow ? 1 : 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: SealColors.textSecondary,
-                                  height: 1.55,
+                      child: DecoratedBox(
+                        key: const Key('heroTextScrim'),
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [Color(0xC0000000), Color(0xD8000000)],
+                          ),
+                        ),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 520),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              MediaTitle(
+                                item: item,
+                                meta: meta,
+                                style: typography.titleLarge?.copyWith(
+                                  height: 1.15,
                                 ),
+                                height: 66,
+                                maxWidth: 420,
+                              ),
+                              if (item.overview?.isNotEmpty ?? false) ...[
+                                SizedBox(
+                                  height: narrow ? SealSpace.sm : SealSpace.md,
+                                ),
+                                Text(
+                                  item.overview!,
+                                  maxLines: narrow ? 1 : 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: SealColors.textSecondary,
+                                    height: 1.55,
+                                  ),
+                                ),
+                              ],
+                              SizedBox(
+                                height: narrow ? SealSpace.md : SealSpace.xl,
+                              ),
+                              Button(
+                                key: const Key('heroDetails'),
+                                onPressed: () => openItem(context, item),
+                                child: Text(l10n.viewDetails),
                               ),
                             ],
-                            SizedBox(
-                              height: narrow ? SealSpace.md : SealSpace.xl,
-                            ),
-                            Button(
-                              key: const Key('heroDetails'),
-                              onPressed: () => openItem(context, item),
-                              child: Text(l10n.viewDetails),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),

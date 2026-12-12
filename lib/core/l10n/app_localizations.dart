@@ -2024,6 +2024,18 @@ abstract class AppLocalizations {
   /// **'常规'**
   String get settingsGeneral;
 
+  /// No description provided for @settingsGroupApplication.
+  ///
+  /// In zh, this message translates to:
+  /// **'应用'**
+  String get settingsGroupApplication;
+
+  /// No description provided for @settingsGroupPlayback.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放体验'**
+  String get settingsGroupPlayback;
+
   /// No description provided for @settingsSubtitlesDanmaku.
   ///
   /// In zh, this message translates to:

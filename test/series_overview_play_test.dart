@@ -88,7 +88,8 @@ void main() {
           ),
           GoRoute(
             path: '/item/:id',
-            builder: (context, state) => Text('details ${state.pathParameters['id']}'),
+            builder: (context, state) =>
+                Text('details ${state.pathParameters['id']}'),
           ),
           GoRoute(
             path: '/play/:id',
@@ -122,8 +123,11 @@ void main() {
       final play = find.byKey(const ValueKey('series-play'));
       expect(find.text('播放： S2:E2 Episode 2-2'), findsOneWidget);
       final details = find.text('当集详情');
-      for (final icon in [FluentIcons.heart, FluentIcons.check_mark]) {
-        expect(tester.getCenter(find.byIcon(icon)).dy, closeTo(tester.getCenter(details).dy, 1));
+      for (final icon in [FluentIcons.heart, FluentIcons.circle_ring]) {
+        expect(
+          tester.getCenter(find.byIcon(icon)).dy,
+          closeTo(tester.getCenter(details).dy, 1),
+        );
       }
       await tester.ensureVisible(play);
       await tester.tap(play);

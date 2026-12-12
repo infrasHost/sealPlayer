@@ -434,9 +434,11 @@ class _DetailState extends ConsumerState<_Detail> {
               backgroundColor: WidgetStatePropertyAll(Colors.transparent),
             ),
             icon: Icon(
-              FluentIcons.check_mark,
+              played
+                  ? FluentIcons.status_circle_checkmark
+                  : FluentIcons.circle_ring,
               size: 16,
-              color: played ? SealColors.accent : null,
+              color: played ? SealColors.success : null,
             ),
             onPressed: _played == null && widget.error == null
                 ? () => _toggle(favorite: false)

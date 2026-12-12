@@ -452,6 +452,8 @@
   "settingsLiveDirect": "直播使用直链",
   "settingsLiveDirectHint": "频道有自己的直播地址（IPTV 源）时，播放器直接连接这个地址，不经过 Emby 服务器。频道放不出来时请关闭。",
   "settingsGeneral": "常规",
+  "settingsGroupApplication": "应用",
+  "settingsGroupPlayback": "播放体验",
   "settingsSubtitlesDanmaku": "字幕与弹幕",
   "settingsNetwork": "网络",
   "settingsTrakt": "Trakt",
