@@ -383,9 +383,16 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
   }
 
   Widget _chosenRail(BuildContext context, BaseItem series, BaseItem season) {
-    final episodes = ref.watch(episodesProvider((seriesId: series.id, seasonId: season.id)));
-    final height = MediaCard.heightFor(_railCardWidth, wide: true) + SealSpace.lg;
+    final episodes = ref.watch(
+      episodesProvider((seriesId: series.id, seasonId: season.id)),
+    );
+    final height =
+        MediaCard.heightFor(_railCardWidth, wide: true, episodeOverview: true) +
+        SealSpace.lg;
     if (episodes.hasValue) {
+      if (_railEpisodes != episodes.requireValue) {
+        warmMediaCards(ref, episodes.requireValue, wide: true);
+      }
       _railEpisodes = episodes.requireValue;
       _ensureSelection(season, episodes.requireValue);
     } else {
@@ -433,7 +440,13 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
     final selectedId = widget.controller.selection?.id;
     return SectionRail(
       scrollController: _railScroll,
-      height: MediaCard.heightFor(_railCardWidth, wide: true) + SealSpace.lg,
+      height:
+          MediaCard.heightFor(
+            _railCardWidth,
+            wide: true,
+            episodeOverview: true,
+          ) +
+          SealSpace.lg,
       itemCount: episodes.length,
       itemBuilder: (context, index) {
         final episode = episodes[index];
@@ -564,15 +577,19 @@ class SeasonSiblingsRow extends ConsumerWidget {
     final seriesId = episode.seriesId;
     final seasonId = episode.seasonId;
     if (seriesId == null || seasonId == null) return const SizedBox.shrink();
+    final provider = episodesProvider((seriesId: seriesId, seasonId: seasonId));
+    ref.listen(provider, (previous, next) {
+      if (next.value != previous?.value) warmMediaCards(ref, next.value ?? const [], wide: true);
+    });
     final siblings = [
-      for (final sibling in ref.watch(episodesProvider((seriesId: seriesId, seasonId: seasonId))).value ??
-          const <BaseItem>[])
+      for (final sibling in ref.watch(provider).value ?? const <BaseItem>[])
         if (sibling.id != episode.id) sibling,
     ];
     return MediaRow(
       title: detailText(context, '本季其他剧集', 'More from this season'),
       items: siblings,
       wide: true,
+      episodeOverview: true,
       pager: true,
       pagerAlways: true,
     );
@@ -616,39 +633,44 @@ class _EpisodeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Stack(
-        children: [
-          AnimatedContainer(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 150),
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: selected ? SealColors.accent : Colors.transparent,
-                width: 2,
-              ),
-              borderRadius: BorderRadius.circular(SealRadius.md),
-            ),
-            child: MediaCard(item: episode, wide: true, onPressed: onSelected),
+    children: [
+      AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 150),
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: selected ? SealColors.accent : Colors.transparent,
+            width: 2,
           ),
-          Positioned(
-            right: SealSpace.sm,
-            bottom: MediaCard.textHeight + SealSpace.sm,
-            child: Tooltip(
-              message: AppLocalizations.of(context).details,
-              child: IconButton(
-                key: ValueKey('episode-details-${episode.id}'),
-                icon: const Icon(FluentIcons.info, size: 14),
-                style: const ButtonStyle(
-                  padding: WidgetStatePropertyAll(EdgeInsets.all(SealSpace.xs)),
-                  backgroundColor: WidgetStatePropertyAll(SealColors.scrim),
-                  shape: WidgetStatePropertyAll(CircleBorder()),
-                ),
-                onPressed: onDetails,
-              ),
+          borderRadius: BorderRadius.circular(SealRadius.md),
+        ),
+        child: MediaCard(
+          item: episode,
+          wide: true,
+          episodeOverview: true,
+          onPressed: onSelected,
+        ),
+      ),
+      Positioned(
+        right: SealSpace.sm,
+        bottom: MediaCard.episodeOverviewTextHeight + SealSpace.sm,
+        child: Tooltip(
+          message: AppLocalizations.of(context).episodeDetails,
+          child: IconButton(
+            key: ValueKey('episode-details-${episode.id}'),
+            icon: const Icon(FluentIcons.info, size: 14),
+            style: const ButtonStyle(
+              padding: WidgetStatePropertyAll(EdgeInsets.all(SealSpace.xs)),
+              backgroundColor: WidgetStatePropertyAll(SealColors.scrim),
+              shape: WidgetStatePropertyAll(CircleBorder()),
             ),
+            onPressed: onDetails,
           ),
-        ],
-      );
+        ),
+      ),
+    ],
+  );
 }
 
 class _EpisodeTile extends StatelessWidget {

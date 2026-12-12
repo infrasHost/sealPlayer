@@ -346,8 +346,9 @@ class EmbyClient {
   Future<ItemsResult> getEpisodes(String seriesId, {String? seasonId}) async {
     final query = <String, dynamic>{
       'UserId': _credentials.userId,
-      'Fields': 'Overview,PrimaryImageAspectRatio,Chapters,'
-          'ParentLogoItemId,ParentLogoImageTag',
+      'Fields':
+          'Overview,PrimaryImageAspectRatio,Chapters,'
+          'RunTimeTicks,IndexNumber,ParentLogoItemId,ParentLogoImageTag',
       'EnableImageTypes': 'Primary,Logo,Backdrop',
     };
     if (seasonId != null) query['SeasonId'] = seasonId;

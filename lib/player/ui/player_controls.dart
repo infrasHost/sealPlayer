@@ -1,15 +1,18 @@
 // The controls paint only their own surfaces; libmpv owns the video window.
 import 'dart:io';
+import 'dart:math' as math;
 
 import '../../core/widgets/glass_menu.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 
 import '../../core/emby/models/base_item.dart';
 import '../../core/emby/models/media_stream.dart';
+import '../../core/emby/ticks.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../core/servers/account_scope.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/seal_slider.dart';
-import '../../core/widgets/media.dart' show episodeCode;
+import '../../core/widgets/media.dart' show EmbyImage, episodeCode;
 import '../playback_logic.dart';
 import '../playback_session.dart';
 import 'seek_bar.dart';
@@ -189,23 +192,43 @@ class PlayerBottomBar extends StatelessWidget {
           });
         }
         if (episodes.length > 1) {
-          group(
-            live ? l.liveChannels : l.kindEpisodes,
-            FluentIcons.playlist_music,
-            () => [
-              for (final e in episodes)
-                _choice(
-                  live
-                      ? '${e.channelNumber ?? ''} ${e.name}'.trim()
-                      : '${e.indexNumber ?? ''}. ${e.name}',
-                  e.id == item?.id,
-                  () => session.open(
-                    e.id,
-                    startTicks: e.userData?.playbackPositionTicks ?? 0,
-                  ),
-                ),
-            ],
+          // A long series would crowd every other tool, so it gets its own
+          // page inside the menu instead of one row per episode.
+          final name = live ? l.liveChannels : l.playerEpisodes;
+          final page = GlassMenuPageItem(
+            text: Text(name),
+            leading: const Icon(FluentIcons.playlist_music, size: 14),
+            trailing: const Icon(FluentIcons.chevron_right, size: 12),
+            page: (context, back) {
+              final picker = _EpisodePage(
+                session: session,
+                episodes: episodes,
+                back: compact ? back : null,
+              );
+              final account = session.accountId;
+              return account == null ? picker : AccountScope(accountId: account, child: picker);
+            },
           );
+          if (compact) {
+            more.add(page);
+          } else {
+            tools.add(
+              _MenuButton(
+                tooltip: name,
+                icon: FluentIcons.playlist_music,
+                onMenu: onMenu,
+                menu: (_) => GlassMenu(
+                  overVideo: true,
+                  openPage: true,
+                  constraints: const BoxConstraints(
+                    minWidth: 260,
+                    maxWidth: 420,
+                  ),
+                  items: [page],
+                ),
+              ),
+            );
+          }
         }
         if (session.sources.length > 1) {
           group(
@@ -363,6 +386,199 @@ class PlayerBottomBar extends StatelessWidget {
   }
 }
 
+/// The episode picker: full rows (still, number, title, runtime) or a grid of
+/// episode numbers, behind a back row and a toggle between the two.
+class _EpisodePage extends StatefulWidget {
+  const _EpisodePage({
+    required this.session,
+    required this.episodes,
+    required this.back,
+  });
+  final PlaybackSession session;
+  final List<BaseItem> episodes;
+
+  /// Null when the menu opened straight onto this page: there are no rows to
+  /// go back to, so the page leaves the back row out.
+  final VoidCallback? back;
+  @override
+  State<_EpisodePage> createState() => _EpisodePageState();
+}
+
+class _EpisodePageState extends State<_EpisodePage> {
+  bool numbersOnly = false;
+  final _current = FocusNode();
+  final _scroll = ScrollController();
+  late final _playing = widget.episodes.indexWhere((episode) => episode.id == widget.session.item?.id);
+  (int, double, double)? _layout;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final back = widget.back;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          spacing: 7,
+          children: [
+            if (back != null)
+              Expanded(
+                child: GlassMenuRow(
+                  item: MenuFlyoutItem(
+                    leading: const Icon(FluentIcons.back, size: 14),
+                    text: Text(l.back),
+                    closeAfterClick: false,
+                    onPressed: back,
+                  ),
+                ),
+              ),
+            Expanded(
+              child: GlassMenuRow(
+                item: MenuFlyoutItem(
+                  // The row offers the other mode, so it names what it switches to.
+                  leading: Icon(
+                    numbersOnly ? FluentIcons.list : FluentIcons.number_field,
+                    size: 14,
+                  ),
+                  text: Text(
+                    numbersOnly ? l.playerEpisodesFull : l.playerEpisodesNumber,
+                  ),
+                  closeAfterClick: false,
+                  onPressed: () => setState(() => numbersOnly = !numbersOnly),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const Divider(),
+        Flexible(child: LayoutBuilder(builder: _episodeList)),
+      ],
+    );
+  }
+
+  Widget _episodeList(BuildContext context, BoxConstraints box) {
+    final scale = math.max(1.0, MediaQuery.textScalerOf(context).scale(14) / 14);
+    final columns = numbersOnly ? math.max(1, box.maxWidth ~/ (54 * scale)) : 1;
+    final extent = (numbersOnly ? 40.0 : 88.0) * scale;
+    final gap = numbersOnly ? 7.0 : 2.0;
+    final layout = (columns, extent, box.maxHeight);
+    if (_playing >= 0 && _layout != layout) {
+      _layout = layout;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scroll.hasClients || _layout != layout) return;
+        final position = _scroll.position;
+        final offset = (_playing ~/ columns) * (extent + gap) - (position.viewportDimension - extent) / 2;
+        _scroll.jumpTo(offset.clamp(0.0, position.maxScrollExtent));
+        _current.requestFocus();
+      });
+    }
+    return GridView.builder(
+      controller: _scroll,
+      padding: EdgeInsets.zero,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        mainAxisExtent: extent,
+        mainAxisSpacing: gap,
+        crossAxisSpacing: gap,
+      ),
+      itemCount: widget.episodes.length,
+      itemBuilder: (context, index) {
+        final episode = widget.episodes[index];
+        final number = widget.session.live ? episode.channelNumber : episode.indexNumber;
+        final label = '${number ?? index + 1}';
+        return _EpisodeCell(
+          key: ValueKey(episode.id),
+          focusNode: index == _playing ? _current : null,
+          selected: index == _playing,
+          onPressed: () {
+            Navigator.of(context).pop();
+            widget.session.open(episode.id, startTicks: episode.userData?.playbackPositionTicks ?? 0);
+          },
+          padding: numbersOnly ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 13),
+          child: numbersOnly
+              ? Center(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis))
+              : _details(episode, label, box.maxWidth >= 260),
+        );
+      },
+    );
+  }
+
+  Widget _details(BaseItem episode, String number, bool showStill) {
+    const caption = TextStyle(color: SealColors.textSecondary, fontSize: 12, height: 1.3);
+    return Row(
+      spacing: 10,
+      children: [
+        if (showStill && (episode.primaryImageTag ?? episode.seriesPrimaryImageTag) != null)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(SealRadius.sm),
+            child: SizedBox(width: 96, height: 54, child: episodeThumbnail(episode)),
+          ),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(number, style: caption, maxLines: 1),
+              Text(episode.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: SealColors.textPrimary, fontSize: 14, height: 1.3)),
+              if (episode.runTimeTicks != null)
+                Text(formatPosition(ticksToSeconds(episode.runTimeTicks!)), style: caption, maxLines: 1),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+EmbyImage episodeThumbnail(BaseItem episode) => EmbyImage(
+  itemId: episode.primaryImageTag != null ? episode.id : episode.seriesId,
+  tag: episode.primaryImageTag ?? episode.seriesPrimaryImageTag,
+  width: 192,
+);
+
+/// One episode, in the menu's row material.
+class _EpisodeCell extends StatelessWidget {
+  const _EpisodeCell({
+    super.key,
+    required this.onPressed,
+    required this.selected,
+    required this.padding,
+    required this.child,
+    this.focusNode,
+  });
+  final VoidCallback onPressed;
+  final bool selected;
+  final EdgeInsets padding;
+  final Widget child;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: selected,
+    child: HoverButton(
+      focusNode: focusNode,
+      onPressed: onPressed,
+      builder: (context, states) => Container(
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: padding,
+        decoration: glassRowDecoration(selected: selected, states: states),
+        child: child,
+      ),
+    ),
+  );
+}
+
 class _SubtitleMenu extends StatefulWidget {
   const _SubtitleMenu({
     required this.session,
@@ -398,6 +614,14 @@ class _SubtitleMenuState extends State<_SubtitleMenu> {
                   ToggleButton(
                     checked: secondary == second,
                     onChanged: (_) => setState(() => secondary = second),
+                    style: ToggleButtonThemeData(
+                      checkedButtonStyle: ToggleButtonTheme.of(context)
+                          .checkedButtonStyle!
+                          .copyWith(shape: const WidgetStatePropertyAll(StadiumBorder())),
+                      uncheckedButtonStyle: const ButtonStyle(
+                        shape: WidgetStatePropertyAll(StadiumBorder()),
+                      ),
+                    ),
                     child: Text(
                       second ? l.playerSecondSubtitle : l.playerPrimarySubtitle,
                     ),

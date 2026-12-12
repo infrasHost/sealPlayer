@@ -23,6 +23,7 @@ class MediaTitle extends StatefulWidget {
     this.tagline,
     this.height = 72,
     this.maxWidth = 360,
+    this.fillWidth = false,
     this.spacing = SealSpace.sm,
   });
 
@@ -33,12 +34,12 @@ class MediaTitle extends StatefulWidget {
   final TextStyle? style;
   final TextStyle metaStyle;
 
-  /// Optional line between the title and its metadata (a tagline).
   final String? tagline;
 
   /// The tallest the logo may be, and its widest allowed extent.
   final double height;
   final double maxWidth;
+  final bool fillWidth;
   final double spacing;
 
   @override
@@ -70,11 +71,11 @@ class _MediaTitleState extends State<MediaTitle> {
     });
   }
 
-  Widget _text() => Text(
+  Widget _text(TextStyle? style) => Text(
     widget.item.name,
     maxLines: 2,
     overflow: TextOverflow.ellipsis,
-    style: widget.style,
+    style: style,
   );
 
   @override
@@ -82,7 +83,7 @@ class _MediaTitleState extends State<MediaTitle> {
     final logo = _logoFailed ? null : widget.item.logo;
     final itemId = widget.item.id;
     final meta = [
-      if (logo != null) widget.item.name,
+      if (logo != null && !widget.fillWidth) widget.item.name,
       ...widget.meta,
     ].where((part) => part.isNotEmpty);
     final tagline = widget.tagline?.trim() ?? '';
@@ -92,35 +93,37 @@ class _MediaTitleState extends State<MediaTitle> {
       spacing: widget.spacing,
       children: [
         if (logo == null)
-          _text()
+          _text(widget.style)
         else
           Semantics(
             image: true,
             label: widget.item.name,
             excludeSemantics: true,
-            child: SizedBox(
-              height: widget.height,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: widget.maxWidth,
-                    maxHeight: widget.height,
-                  ),
-                  child: EmbyImage(
-                    itemId: logo.itemId,
-                    tag: logo.tag,
-                    type: 'Logo',
-                    width: (widget.maxWidth * 2).round(),
-                    fit: BoxFit.contain,
-                    alignment: Alignment.centerLeft,
-                    placeholder: const SizedBox.shrink(),
-                    fallback: _text(),
-                    onError: () => _logoFailedLater(itemId, logo),
-                  ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: widget.maxWidth,
+                minHeight: widget.fillWidth ? 0 : widget.height,
+                maxHeight: widget.fillWidth ? widget.maxWidth : widget.height,
+              ),
+              child: SizedBox(
+                width: widget.maxWidth,
+                child: EmbyImage(
+                  itemId: logo.itemId,
+                  tag: logo.tag,
+                  type: 'Logo',
+                  width: (widget.maxWidth * 2).round(),
+                  fit: BoxFit.contain,
+                  alignment: Alignment.centerLeft,
+                  placeholder: SizedBox(height: widget.height),
+                  fallback: const SizedBox.shrink(),
+                  onError: () => _logoFailedLater(itemId, logo),
                 ),
               ),
             ),
+          ),
+        if (widget.fillWidth)
+          ExcludeSemantics(
+            child: _text(const TextStyle(fontWeight: FontWeight.w600)),
           ),
         if (tagline.isNotEmpty)
           Text(

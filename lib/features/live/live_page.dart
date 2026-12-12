@@ -27,6 +27,7 @@ class LivePage extends ConsumerWidget {
       title: title,
       child: AsyncItems(
         value: ref.watch(liveChannelsProvider),
+        artwork: _channelLogo,
         placeholder: const LoadingView(wide: true),
         onRetry: () => ref.invalidate(liveChannelsProvider),
         builder: (channels) => channels.isEmpty
@@ -72,6 +73,14 @@ double programmeProgress(DateTime? start, DateTime? end, DateTime now) {
       .toDouble();
 }
 
+EmbyImage _channelLogo(BaseItem channel) => EmbyImage(
+  itemId: channel.id,
+  tag: channel.primaryImageTag,
+  width: 320,
+  icon: FluentIcons.t_v_monitor,
+  fit: BoxFit.contain,
+);
+
 class _ChannelTile extends ConsumerWidget {
   const _ChannelTile({required this.channel});
   final BaseItem channel;
@@ -111,13 +120,7 @@ class _ChannelTile extends ConsumerWidget {
                     Padding(
                       // Channel logos are drawn to their edges; give them air.
                       padding: const EdgeInsets.all(SealSpace.xl),
-                      child: EmbyImage(
-                        itemId: channel.id,
-                        tag: channel.primaryImageTag,
-                        width: 320,
-                        icon: FluentIcons.t_v_monitor,
-                        fit: BoxFit.contain,
-                      ),
+                      child: _channelLogo(channel),
                     ),
                     if (progress > 0)
                       Align(

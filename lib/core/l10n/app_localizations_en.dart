@@ -511,6 +511,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get viewDetails => 'View details';
 
   @override
+  String get episodeDetails => 'Episode details';
+
+  @override
+  String get backToSeriesHome => 'Back to series home';
+
+  @override
+  String get overviewExpand => 'Show more';
+
+  @override
+  String get overviewCollapse => 'Show less';
+
+  @override
   String get kindMovies => 'Movies';
 
   @override
@@ -681,6 +693,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerMore => 'More controls';
+
+  @override
+  String get playerEpisodes => 'Episodes';
+
+  @override
+  String get playerEpisodesFull => 'Full details';
+
+  @override
+  String get playerEpisodesNumber => 'Numbers only';
 
   @override
   String get playerPrimarySubtitle => 'Primary subtitle';

@@ -998,6 +998,30 @@ abstract class AppLocalizations {
   /// **'查看详情'**
   String get viewDetails;
 
+  /// No description provided for @episodeDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'当集详情'**
+  String get episodeDetails;
+
+  /// No description provided for @backToSeriesHome.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回剧集首页'**
+  String get backToSeriesHome;
+
+  /// No description provided for @overviewExpand.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开'**
+  String get overviewExpand;
+
+  /// No description provided for @overviewCollapse.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get overviewCollapse;
+
   /// No description provided for @kindMovies.
   ///
   /// In zh, this message translates to:
@@ -1315,6 +1339,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'更多播放工具'**
   String get playerMore;
+
+  /// No description provided for @playerEpisodes.
+  ///
+  /// In zh, this message translates to:
+  /// **'选集'**
+  String get playerEpisodes;
+
+  /// No description provided for @playerEpisodesFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'完整信息'**
+  String get playerEpisodesFull;
+
+  /// No description provided for @playerEpisodesNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅集数'**
+  String get playerEpisodesNumber;
 
   /// No description provided for @playerPrimarySubtitle.
   ///

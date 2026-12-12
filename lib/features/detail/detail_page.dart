@@ -146,12 +146,53 @@ class DetailPage extends ConsumerWidget {
         ],
       );
     }
-    return ContentReveal(child: _Detail(
-      key: ValueKey(itemId),
-      item: item,
-      loading: detail.isLoading,
-      error: detail.error,
-    ));
+    return ContentReveal(
+      child: _Detail(
+        key: ValueKey(itemId),
+        item: item,
+        loading: detail.isLoading,
+        error: detail.error,
+      ),
+    );
+  }
+}
+
+class _OverviewText extends StatelessWidget {
+  const _OverviewText({
+    required this.text,
+    required this.expanded,
+    required this.onToggle,
+  });
+
+  final String text;
+  final bool expanded;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = text.characters.take(150).toString();
+    final truncated = !expanded && preview != text;
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: SealSpace.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SelectableText(
+            truncated ? '$preview…' : text,
+            onTap: truncated ? onToggle : null,
+            style: const TextStyle(fontSize: 15, height: 1.55),
+          ),
+          if (preview != text)
+            HyperlinkButton(
+              onPressed: onToggle,
+              child: Text(
+                truncated ? l10n.overviewExpand : l10n.overviewCollapse,
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 
@@ -175,10 +216,25 @@ class _DetailState extends ConsumerState<_Detail> {
   final _scroll = ScrollController();
   double _overviewOffset = 0;
   bool _wasSeasonOpen = false;
+  bool _showFullOverview = false;
+
   @override
   void initState() {
     super.initState();
     _series.addListener(_changedSeason);
+    _warmArtwork();
+  }
+
+  @override
+  void didUpdateWidget(_Detail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.item != oldWidget.item) _warmArtwork();
+  }
+
+  void _warmArtwork() {
+    final item = widget.item;
+    warmEmbyImages(ref, item.people.map(personArtwork));
+    warmEmbyImages(ref, item.chapters.indexed.map((entry) => chapterArtwork(item, entry.$1)));
   }
 
   void _changedSeason() {
@@ -255,7 +311,10 @@ class _DetailState extends ConsumerState<_Detail> {
       } else {
         ref.invalidate(resumeProvider);
         final root = ref.read(appContainerProvider);
-        if (root.read(currentServerProvider)?.id == ref.read(currentServerProvider)?.id) root.invalidate(resumeProvider);
+        if (root.read(currentServerProvider)?.id ==
+            ref.read(currentServerProvider)?.id) {
+          root.invalidate(resumeProvider);
+        }
       }
       ref.invalidate(itemProvider(item.id));
       await ref.read(itemProvider(item.id).future);
@@ -321,6 +380,7 @@ class _DetailState extends ConsumerState<_Detail> {
     required List<Widget> actions,
     required MediaSourceInfo? source,
     required Widget selectors,
+    BaseItem? selectedEpisode,
   }) {
     final l10n = AppLocalizations.of(context);
     final episode = item.type == 'Episode';
@@ -340,36 +400,115 @@ class _DetailState extends ConsumerState<_Detail> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: SealSpace.sm,
       children: [
-        if (episode && item.seriesId != null && item.seriesName != null)
-          HyperlinkButton(
+        if (episode && item.seriesId != null)
+          Button(
             onPressed: () => context.pushMedia(itemPath(item.seriesId!)),
-            child: Text(item.seriesName!),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: SealSpace.xs,
+              children: [
+                const Icon(FluentIcons.back, size: 12),
+                Flexible(child: Text(l10n.backToSeriesHome, overflow: TextOverflow.ellipsis)),
+              ],
+            ),
           ),
         MediaTitle(
           item: item,
           meta: const [],
           style: FluentTheme.of(context).typography.titleLarge,
           tagline: tagline,
+          fillWidth: true,
         ),
-        Row(spacing: SealSpace.sm, children: [
-          for (final button in _statusButtons(context)) Expanded(child: SizedBox(height: 38, child: button)),
-          if (actions.lastOrNull is DirectLinkButton) Expanded(child: SizedBox(height: 38, child: WindowGlass(child: actions.last))),
-        ]),
-        if (actions.skip(1).any((a) => a is! DirectLinkButton)) Wrap(spacing: SealSpace.sm, runSpacing: SealSpace.sm, children: actions.skip(1).where((a) => a is! DirectLinkButton).toList()),
+        Row(
+          spacing: SealSpace.sm,
+          children: [
+            for (final button in _statusButtons(context))
+              Expanded(child: SizedBox(height: 38, child: button)),
+            if (item.type == 'Series')
+              Expanded(
+                flex: 2,
+                child: SizedBox(
+                  height: 38,
+                  child: Tooltip(
+                    message: l10n.episodeDetails,
+                    child: WindowGlass(
+                      child: Button(
+                        key: const ValueKey('series-details'),
+                        style: const ButtonStyle(
+                          backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+                          padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6)),
+                          shape: WidgetStatePropertyAll(StadiumBorder()),
+                        ),
+                        onPressed: selectedEpisode == null
+                            ? null
+                            : () => context.pushMedia(
+                                itemPath(selectedEpisode.id),
+                                extra: selectedEpisode,
+                              ),
+                        child: Text(l10n.episodeDetails, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (actions.lastOrNull is DirectLinkButton)
+              Expanded(
+                child: SizedBox(
+                  height: 38,
+                  child: WindowGlass(child: actions.last),
+                ),
+              ),
+          ],
+        ),
+        if (actions.skip(1).any((a) => a is! DirectLinkButton))
+          Wrap(
+            spacing: SealSpace.sm,
+            runSpacing: SealSpace.sm,
+            children: actions
+                .skip(1)
+                .where((a) => a is! DirectLinkButton)
+                .toList(),
+          ),
         if (actions.isNotEmpty)
           SizedBox(width: double.infinity, height: 44, child: actions.first),
       ],
     );
     final facts = source == null ? '' : sourceSummary(source);
-    final info = Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: SealSpace.sm, children: [
-      if (meta.isNotEmpty || item.genres.isNotEmpty) Wrap(spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        if (meta.isNotEmpty) Text(meta.join('  ·  '), style: const TextStyle(fontWeight: FontWeight.w600)),
-        for (final genre in item.genres) HyperlinkButton(onPressed: () => context.pushMedia(listPath(title: genre, genre: genre)), child: Text(genre)),
-      ]),
-      if (facts.isNotEmpty) Text(facts, style: const TextStyle(color: SealColors.textPrimary)),
-      if (item.type != 'Series') selectors,
-      if (item.overview?.trim().isNotEmpty ?? false) Padding(padding: const EdgeInsets.only(top: SealSpace.sm), child: SelectableText(item.overview!, style: const TextStyle(fontSize: 15, height: 1.55))),
-    ]);
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: SealSpace.sm,
+      children: [
+        if (meta.isNotEmpty || item.genres.isNotEmpty)
+          Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (meta.isNotEmpty)
+                Text(
+                  meta.join('  ·  '),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              for (final genre in item.genres)
+                HyperlinkButton(
+                  onPressed: () =>
+                      context.pushMedia(listPath(title: genre, genre: genre)),
+                  child: Text(genre),
+                ),
+            ],
+          ),
+        if (facts.isNotEmpty)
+          Text(facts, style: const TextStyle(color: SealColors.textPrimary)),
+        if (item.type != 'Series') selectors,
+        if (item.overview?.trim().isNotEmpty ?? false)
+          _OverviewText(
+            text: item.overview!,
+            expanded: _showFullOverview,
+            onToggle: () =>
+                setState(() => _showFullOverview = !_showFullOverview),
+          ),
+      ],
+    );
     return DetailSummary(item: item, identity: identity, information: info);
   }
 
@@ -384,11 +523,16 @@ class _DetailState extends ConsumerState<_Detail> {
     final series = item.type == 'Series';
     final resume = item.userData?.playbackPositionTicks ?? 0;
     final similar = ref.watch(_similarProvider(item.id)).value ?? const [];
+    ref.listen(_similarProvider(item.id), (previous, next) {
+      if (next.value != previous?.value) warmMediaCards(ref, next.value ?? const []);
+    });
     final canWrite = widget.error == null && !widget.loading;
     final client = ref.watch(embyProvider);
     final seasonOpen = series && _series.isSeasonOpen;
     final selectedEpisode = series ? _series.selection : null;
-    final selectedResume = selectedEpisode?.userData?.playbackPositionTicks ?? 0;
+    final selectedEpisodeTitle = selectedEpisode == null
+        ? ''
+        : '${episodeCode(selectedEpisode)} ${selectedEpisode.name}'.trim();
     final actions = <Widget>[
       if (series && !seasonOpen)
         FilledButton(
@@ -401,21 +545,17 @@ class _DetailState extends ConsumerState<_Detail> {
             spacing: SealSpace.sm,
             children: [
               const Icon(FluentIcons.play_solid, size: 12),
-              Text(
-                selectedResume > 0
-                    ? '${l10n.resume} · ${formatPosition(ticksToSeconds(selectedResume))}'
-                    : l10n.play,
+              Flexible(
+                child: Text(
+                  selectedEpisodeTitle.isEmpty
+                      ? l10n.play
+                      : '${l10n.play}${detailText(context, '：', ':')} $selectedEpisodeTitle',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
-        ),
-      if (series && !seasonOpen)
-        Button(
-          key: const ValueKey('series-details'),
-          onPressed: selectedEpisode == null
-              ? null
-              : () => context.pushMedia(itemPath(selectedEpisode.id), extra: selectedEpisode),
-          child: Text(l10n.details),
         ),
       if (!series)
         FilledButton(
@@ -456,7 +596,13 @@ class _DetailState extends ConsumerState<_Detail> {
         children: [
           if (seasonOpen) const SizedBox(height: 66),
           if (!seasonOpen)
-            _summary(item, actions: actions, selectors: selectors, source: source),
+            _summary(
+              item,
+              actions: actions,
+              selectors: selectors,
+              source: source,
+              selectedEpisode: selectedEpisode,
+            ),
           if (widget.loading && item.overview == null) const SkeletonLines(),
           if (widget.error != null)
             Padding(

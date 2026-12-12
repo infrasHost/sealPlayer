@@ -337,6 +337,16 @@ String _chapterTime(int ticks) {
       : '$minutes:${seconds.toString().padLeft(2, '0')}';
 }
 
+EmbyImage chapterArtwork(BaseItem item, int index) {
+  final chapter = item.chapters[index];
+  return EmbyImage(
+    itemId: item.id,
+    tag: chapter.imageTag,
+    type: 'Chapter/${chapter.chapterIndex ?? index}',
+    width: 440,
+  );
+}
+
 /// Chapter thumbnails; [onStart] receives the chapter's start ticks. Without it
 /// the player opens at that chapter.
 class ChaptersSection extends StatelessWidget {
@@ -360,7 +370,6 @@ class ChaptersSection extends StatelessWidget {
             itemBuilder: (context, index) {
               final chapter = item.chapters[index];
               final start = chapter.startPositionTicks;
-              final imageIndex = chapter.chapterIndex ?? index;
               final callback = onStart;
               return HoverButton(
                 onPressed: () => callback != null
@@ -387,12 +396,7 @@ class ChaptersSection extends StatelessWidget {
                               child: Stack(
                                 fit: StackFit.expand,
                                 children: [
-                                  EmbyImage(
-                                    itemId: item.id,
-                                    tag: chapter.imageTag,
-                                    type: 'Chapter/$imageIndex',
-                                    width: 440,
-                                  ),
+                                  chapterArtwork(item, index),
                                   Align(
                                     alignment: Alignment.bottomLeft,
                                     child: Container(
@@ -461,6 +465,13 @@ String? _roleOf(BuildContext context, Person person) {
   };
 }
 
+EmbyImage personArtwork(Person person) => EmbyImage(
+  itemId: person.id,
+  tag: person.primaryImageTag,
+  width: 240,
+  icon: FluentIcons.contact,
+);
+
 /// Cast and crew with the played role; tapping opens the person unless
 /// [onPersonTap] handles it.
 class PeopleSection extends StatelessWidget {
@@ -504,12 +515,7 @@ class PeopleSection extends StatelessWidget {
                           SizedBox.square(
                             dimension: 90,
                             child: ClipOval(
-                              child: EmbyImage(
-                                itemId: person.id,
-                                tag: person.primaryImageTag,
-                                width: 240,
-                                icon: FluentIcons.contact,
-                              ),
+                              child: personArtwork(person),
                             ),
                           ),
                           Text(

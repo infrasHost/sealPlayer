@@ -125,6 +125,11 @@ void main() {
       await t.tap(find.byKey(const ValueKey('playerSubtitles')));
       await t.pumpAndSettle();
       expect(pins, [true]);
+      final buttons = find.descendant(of: find.byType(ToggleButton), matching: find.byType(Button));
+      expect(buttons, findsNWidgets(2));
+      for (final button in t.widgetList<Button>(buttons)) {
+        expect(button.style!.shape!.resolve({}), isA<StadiumBorder>());
+      }
       expect(find.text('English'), findsOneWidget);
       await t.tap(find.text('Second subtitle'));
       await t.pumpAndSettle();
@@ -187,4 +192,97 @@ void main() {
       await t.pumpAndSettle();
     },
   );
+  testWidgets('a long series opens its episode picker inside the menu', (
+    t,
+  ) async {
+    session.item = BaseItem(
+      id: 'e820',
+      name: 'Episode 820',
+      type: 'Episode',
+      seasonId: 's1',
+      indexNumber: 820,
+    );
+    session.episodes = [
+      for (var i = 1; i <= 1000; i++)
+        BaseItem(
+          id: 'e$i',
+          name: 'Episode $i',
+          type: 'Episode',
+          seasonId: 's1',
+          indexNumber: i,
+          runTimeTicks: 45 * 10000000,
+        ),
+    ];
+    await show(t, 340);
+    await t.tap(find.byKey(const ValueKey('playerMore')));
+    await t.pumpAndSettle();
+    // Every tool is one row, so a long season crowds none of them.
+    expect(find.text('Episodes'), findsOneWidget);
+    expect(find.text('Speed'), findsOneWidget);
+    expect(find.text('0.5×'), findsNothing);
+    await t.tap(find.text('Episodes'));
+    await t.pumpAndSettle();
+    expect(find.text('Back'), findsOneWidget);
+    // Details: number, title and runtime, with the still when there is room.
+    final current = find.ancestor(
+      of: find.text('Episode 820'),
+      matching: find.byType(HoverButton),
+    );
+    expect(current, findsOneWidget);
+    expect(
+      find.descendant(of: current, matching: find.text('820')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: current, matching: find.text('0:45')),
+      findsOneWidget,
+    );
+    // The playing episode is scrolled into view and holds the focus.
+    expect(find.text('Episode 820').hitTestable(), findsOneWidget);
+    expect(find.text('Episode 1'), findsNothing);
+    final focused = find.ancestor(
+      of: find.text('Episode 820'),
+      matching: find.byType(FocusableActionDetector),
+    );
+    expect(
+      t.widget<FocusableActionDetector>(focused.first).focusNode?.hasFocus,
+      isTrue,
+    );
+    // The menu stayed open, so the controls are still pinned.
+    expect(pins, [true]);
+    await t.tap(find.text('Numbers only'));
+    await t.pumpAndSettle();
+    // Numbers only: every episode becomes a button, many per row.
+    expect(find.text('Episode 820'), findsNothing);
+    expect(find.text('820').hitTestable(), findsOneWidget);
+    expect(find.text('Full details'), findsOneWidget);
+    int columns() => (t.widget<GridView>(find.byType(GridView)).gridDelegate as SliverGridDelegateWithFixedCrossAxisCount).crossAxisCount;
+    final narrowColumns = columns();
+    expect(narrowColumns, greaterThan(1));
+    await t.tap(find.text('Full details'));
+    await t.pumpAndSettle();
+    expect(find.text('Episode 820').hitTestable(), findsOneWidget);
+    await t.tap(find.text('Back'));
+    await t.pumpAndSettle();
+    expect(find.text('Back'), findsNothing);
+    expect(find.text('Episodes'), findsOneWidget);
+    expect(pins, [true]);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(pins, [true, false]);
+    // A wide window opens the same page straight from its own toolbar button.
+    await show(t, 1280);
+    await t.tap(find.byIcon(FluentIcons.playlist_music));
+    await t.pumpAndSettle();
+    // Opened straight onto the page, it has no rows to go back to.
+    expect(find.text('Back'), findsNothing);
+    expect(find.text('Episode 820').hitTestable(), findsOneWidget);
+    await t.tap(find.text('Numbers only'));
+    await t.pumpAndSettle();
+    expect(columns(), greaterThan(narrowColumns));
+    expect(find.text('820').hitTestable(), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(pins, [true, false, true, false]);
+  });
 }

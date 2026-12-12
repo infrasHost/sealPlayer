@@ -129,11 +129,21 @@ void main() {
       expect(other.top, sub.top); expect(other.left, greaterThan(sub.right));
       expect(find.textContaining('Codec: hevc'), findsNWidgets(2));
       expect(find.descendant(of:find.byKey(const ValueKey('track-A-Video-0')), matching:find.text('Current selection')), findsNothing);
-      expect(find.textContaining('Second subtitle:'), findsOneWidget, reason: 'secondary selection is shown once, without duplicating tracks');
+      expect(find.textContaining('Second subtitle:'), findsNothing, reason: 'the detail page does not expose secondary subtitles');
 
       notifier.chooseSubtitle(-1);
       await tester.pumpAndSettle();
-      expect(find.text('Current selection'), findsNWidgets(3), reason: 'no subtitle card stays marked when switched off');
+      expect(find.text('Current selection'), findsNWidgets(3), reason: 'subtitle off does not add a selection badge');
+      expect(find.textContaining('Subtitles: Off'), findsNothing);
+      expect(find.textContaining('Second subtitle'), findsNothing);
+      for (final index in [2, 3]) {
+        final track = find.byKey(ValueKey('track-B-Subtitle-$index'));
+        expect(track, findsOneWidget);
+        expect(find.descendant(of: track, matching: find.text('Current selection')), findsNothing);
+      }
+      notifier.chooseSubtitle(3);
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byKey(const ValueKey('track-B-Subtitle-3')), matching: find.text('Current selection')), findsOneWidget);
     });
 
     testWidgets('selectors offer the primary subtitle line but no second line', (tester) async {

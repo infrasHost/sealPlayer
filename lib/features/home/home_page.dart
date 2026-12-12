@@ -138,21 +138,57 @@ class HomePage extends ConsumerWidget {
         if (_videoLibraries.contains(view.collectionType)) view,
     ];
     final hero = ref.watch(_currentHeroPicks);
-    Widget shelf(AsyncValue<List<BaseItem>> value, String title, {bool wide = false, VoidCallback? open}) {
-      if (!value.hasValue && !value.hasError) return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SectionTitle(title, onOpen: open), SkeletonRail(width: wide ? 264 : 148, aspectRatio: wide ? 16/9 : 2/3)]);
-      return ContentReveal(child: MediaRow(title: title, items: value.value ?? const [], wide: wide, pager: true, onOpen: open));
+    final resume = ref.watch(resumeProvider);
+    final latest = {
+      for (final view in libraries)
+        view.id: ref.watch(_latestProvider(view.id)),
+    };
+    Widget shelf(
+      AsyncValue<List<BaseItem>> value,
+      String title, {
+      bool wide = false,
+      VoidCallback? open,
+    }) {
+      if (!value.hasValue && !value.hasError) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SectionTitle(title, onOpen: open),
+            SkeletonRail(
+              width: wide ? 264 : 148,
+              aspectRatio: wide ? 16 / 9 : 2 / 3,
+            ),
+          ],
+        );
+      }
+      return ContentReveal(
+        child: MediaRow(
+          title: title,
+          items: value.value ?? const [],
+          wide: wide,
+          pager: true,
+          onOpen: open,
+        ),
+      );
     }
+
     return _HomeSurface(
       key: ValueKey(ref.watch(currentServerProvider)?.id),
       hero: hero,
+      resume: resume.value,
+      latest: latest,
+      views: views.requireValue,
       heroLoading: ref.watch(_heroProvider).isLoading && hero.isEmpty,
       index: ref.watch(_heroIndex),
       onShow: (value) => ref.read(_heroIndex.notifier).state = value,
       shelves: [
-        shelf(ref.watch(resumeProvider), l10n.continueWatching, wide: true),
+        shelf(resume, l10n.continueWatching, wide: true),
         HomeLibraryRail(views: views.requireValue),
         for (final view in libraries)
-          shelf(ref.watch(_latestProvider(view.id)), l10n.latestIn(view.name), open: () => context.pushMedia(
+          shelf(
+            latest[view.id]!,
+            l10n.latestIn(view.name),
+            open: () => context.pushMedia(
               listPath(
                 title: view.name,
                 parentId: view.id,
@@ -168,26 +204,72 @@ class HomePage extends ConsumerWidget {
 
 /// Both paintings share the same cache key, decoded size and authenticated request.
 /// Only the backdrop is blurred, never the shelves or their text.
-class _HomeSurface extends StatelessWidget {
+class _HomeSurface extends ConsumerStatefulWidget {
   const _HomeSurface({
     super.key,
     required this.hero,
+    required this.resume,
+    required this.latest,
+    required this.views,
     required this.heroLoading,
     required this.index,
     required this.onShow,
     required this.shelves,
   });
   final List<BaseItem> hero;
+  final List<BaseItem>? resume;
+  final Map<String, AsyncValue<List<BaseItem>>> latest;
+  final List<BaseItem> views;
   final bool heroLoading;
   final int index;
   final ValueChanged<int> onShow;
   final List<Widget> shelves;
 
   @override
+  ConsumerState<_HomeSurface> createState() => _HomeSurfaceState();
+}
+
+class _HomeSurfaceState extends ConsumerState<_HomeSurface> {
+  @override
+  void initState() {
+    super.initState();
+    _warmImages();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomeSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _warmImages(oldWidget);
+  }
+
+  void _warmImages([_HomeSurface? old]) {
+    if (widget.hero != old?.hero) {
+      warmEmbyImages(ref, [
+        for (final item in widget.hero) ...[
+          _backdrop(item),
+          if (item.logo case final logo?)
+            EmbyImage(itemId: logo.itemId, tag: logo.tag, type: 'Logo', width: 840),
+        ],
+      ], decode: true);
+    }
+    if (widget.resume != old?.resume) {
+      warmMediaCards(ref, widget.resume ?? const [], wide: true);
+    }
+    if (widget.views != old?.views) {
+      warmEmbyImages(ref, widget.views.map(libraryArtwork));
+    }
+    for (final entry in widget.latest.entries) {
+      if (entry.value.value != old?.latest[entry.key]?.value) {
+        warmMediaCards(ref, entry.value.value ?? const []);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final insets = MediaQuery.paddingOf(context);
-    final items = hero;
-    final current = items.isEmpty ? 0 : index % items.length;
+    final items = widget.hero;
+    final current = items.isEmpty ? 0 : widget.index % items.length;
     final item = items.isEmpty ? null : items[current];
     return Stack(
       fit: StackFit.expand,
@@ -195,18 +277,20 @@ class _HomeSurface extends StatelessWidget {
         const HomeBackdrop(),
         ListView(
           padding: EdgeInsets.only(
-            top: item == null && !heroLoading ? insets.top : 0,
+            top: item == null && !widget.heroLoading ? insets.top : 0,
             bottom: insets.bottom + 12,
           ),
           children: [
-            if (heroLoading) const _HeroPlaceholder(),
+            if (widget.heroLoading) const _HeroPlaceholder(),
             if (item != null)
-              ContentReveal(child: _Hero(
-                items: items,
-                index: current,
-                onShow: onShow,
-              )),
-            ...shelves,
+              ContentReveal(
+                child: _Hero(
+                  items: items,
+                  index: current,
+                  onShow: widget.onShow,
+                ),
+              ),
+            ...widget.shelves,
           ],
         ),
       ],
@@ -221,7 +305,7 @@ class _HeroPlaceholder extends StatelessWidget {
     height: (MediaQuery.sizeOf(context).height * .54).clamp(320.0, 570.0) - 86, borderRadius: 14));
 }
 
-Widget _backdrop(BaseItem item) => EmbyImage(
+EmbyImage _backdrop(BaseItem item) => EmbyImage(
   itemId: item.id,
   tag: item.backdropImageTag,
   type: 'Backdrop',
@@ -340,43 +424,46 @@ class _HeroState extends State<_Hero> {
               alignment: Alignment.center,
               fit: StackFit.expand,
               children: [
-                ShaderMask(
-                  shaderCallback: (rect) => const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFFFFFFFF),
-                      Color(0xFFFFFFFF),
-                      Color(0x00FFFFFF),
-                    ],
-                    stops: [0, .6, 1],
-                  ).createShader(rect),
-                  blendMode: BlendMode.dstIn,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      AnimatedSwitcher(
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 450),
-                        child: SizedBox.expand(
-                          key: ValueKey(item.id),
-                          child: _backdrop(item),
-                        ),
-                      ),
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              Color(0xA80A0D12),
-                              Color(0x520A0D12),
-                              Color(0x000A0D12),
-                            ],
-                            stops: [0, .40, .85],
+                Positioned.fill(
+                  bottom: -2,
+                  child: ShaderMask(
+                    shaderCallback: (rect) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0xFFFFFFFF),
+                        Color(0xFFFFFFFF),
+                        Color(0x00FFFFFF),
+                      ],
+                      stops: [0, .6, .97],
+                    ).createShader(rect),
+                    blendMode: BlendMode.dstIn,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        AnimatedSwitcher(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 450),
+                          child: SizedBox.expand(
+                            key: ValueKey(item.id),
+                            child: _backdrop(item),
                           ),
                         ),
-                      ),
-                    ],
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Color(0xA80A0D12),
+                                Color(0x520A0D12),
+                                Color(0x000A0D12),
+                              ],
+                              stops: [0, .40, .85],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 FocusTraversalOrder(

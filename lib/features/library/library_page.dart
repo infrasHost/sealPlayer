@@ -94,6 +94,7 @@ class _ServerLibraries extends ConsumerWidget {
           height: _railHeight,
           child: AsyncItems(
             value: rows,
+            artwork: libraryArtwork,
             placeholder: const SkeletonRail(width: _cardWidth, aspectRatio: 16/9, coverOnly: true),
             onRetry: () => ref.invalidate(viewsProvider),
             builder: (views) => views.isEmpty
@@ -117,6 +118,13 @@ class _ServerLibraries extends ConsumerWidget {
     );
   }
 }
+
+EmbyImage libraryArtwork(BaseItem view) => EmbyImage(
+  itemId: view.id,
+  tag: view.primaryImageTag,
+  width: 640,
+  icon: view.collectionType == 'livetv' ? FluentIcons.t_v_monitor : FluentIcons.library,
+);
 
 class _LibraryTile extends StatelessWidget {
   const _LibraryTile({required this.view});
@@ -145,14 +153,7 @@ class _LibraryTile extends StatelessWidget {
               scale: states.isHovered ? 1.04 : 1,
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
-              child: EmbyImage(
-                itemId: view.id,
-                tag: view.primaryImageTag,
-                width: 640,
-                icon: view.collectionType == 'livetv'
-                    ? FluentIcons.t_v_monitor
-                    : FluentIcons.library,
-              ),
+              child: libraryArtwork(view),
             ),
             const DecoratedBox(
               decoration: BoxDecoration(

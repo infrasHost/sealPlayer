@@ -1,4 +1,6 @@
 // Shared building blocks for every browsing page: images, cards, rows, and load states.
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -69,13 +71,12 @@ class EmbyImage extends ConsumerWidget {
       onError?.call();
       return fallbackWidget;
     }
+    final provider = _provider(client, ref.watch(currentServerProvider)?.id);
     return CachedNetworkImage(
-      imageUrl: client.imageUrl(itemId!, type, tag: tag, maxWidth: width),
-      httpHeaders: {...client.imageHeaders, imageServerOrigin: client.serverUrl,
-        if (client.ignoreCertificateErrors) imageAllowBadCert: '1', if (client.proxyPrivate) imageProxyPrivate: '1'},
-      cacheManager: imageCacheManager,
-      // Without the host, so switching routes keeps the cache.
-      cacheKey: '${ref.watch(currentServerProvider)?.id}/$itemId/$type/$tag/$width',
+      imageUrl: provider.url,
+      httpHeaders: provider.headers,
+      cacheManager: provider.cacheManager,
+      cacheKey: provider.cacheKey,
       fit: fit,
       alignment: alignment,
       memCacheWidth: width,
@@ -88,6 +89,68 @@ class EmbyImage extends ConsumerWidget {
         return fallbackWidget;
       },
     );
+  }
+
+  CachedNetworkImageProvider _provider(EmbyClient client, String? serverId) =>
+      CachedNetworkImageProvider(
+        client.imageUrl(itemId!, type, tag: tag, maxWidth: width),
+        headers: {
+          ...client.imageHeaders,
+          imageServerOrigin: client.serverUrl,
+          if (client.ignoreCertificateErrors) imageAllowBadCert: '1',
+          if (client.proxyPrivate) imageProxyPrivate: '1',
+        },
+        cacheManager: imageCacheManager,
+        cacheKey: '$serverId/$itemId/$type/$tag/$width',
+      );
+
+  factory EmbyImage.card(BaseItem item, {bool wide = false}) {
+    if (wide && item.type != 'Episode') {
+      final thumb = item.imageTags['Thumb'];
+      if (thumb != null) {
+        return EmbyImage(itemId: item.id, tag: thumb, type: 'Thumb', width: 480);
+      }
+      if (item.hasBackdrop) {
+        return EmbyImage(itemId: item.id, tag: item.backdropImageTag, type: 'Backdrop', width: 480);
+      }
+    }
+    final inherited = !item.hasPrimaryImage && item.seriesPrimaryImageTag != null;
+    return EmbyImage(
+      itemId: inherited ? item.seriesId : item.id,
+      tag: inherited ? item.seriesPrimaryImageTag : item.primaryImageTag,
+      width: wide ? 480 : 400,
+      icon: item.type == 'Person' ? FluentIcons.contact : FluentIcons.video,
+    );
+  }
+}
+
+void warmEmbyImages(WidgetRef ref, Iterable<EmbyImage> images, {bool decode = false}) {
+  final client = ref.read(embyProvider);
+  if (client == null) return;
+  final context = ref.context;
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    if (!context.mounted || ref.read(embyProvider) != client) return;
+    late final serverId = ref.read(currentServerProvider)?.id;
+    for (final image in images) {
+      if (image.itemId == null || image.tag == null) continue;
+      if (!context.mounted || ref.read(embyProvider) != client) return;
+      final provider = image._provider(client, serverId);
+      if (decode) {
+        unawaited(precacheImage(ResizeImage(provider, width: image.width), context, onError: (_, _) {}));
+      } else {
+        try {
+          await imageCacheManager.getSingleFile(provider.url, key: provider.cacheKey, headers: provider.headers);
+        } on Object {
+          continue;
+        }
+      }
+    }
+  });
+}
+
+void warmMediaCards(WidgetRef ref, Iterable<BaseItem> items, {bool wide = false}) {
+  if (items.isNotEmpty) {
+    warmEmbyImages(ref, items.map((item) => EmbyImage.card(item, wide: wide)));
   }
 }
 
@@ -112,47 +175,49 @@ String episodeCode(BaseItem item) {
 
 /// A poster with its title. [wide] uses a 16:9 still, for rows of things to resume.
 class MediaCard extends StatelessWidget {
-  const MediaCard({super.key, required this.item, this.wide = false, this.wall = false, this.onPressed});
+  const MediaCard({
+    super.key,
+    required this.item,
+    this.wide = false,
+    this.wall = false,
+    this.episodeOverview = false,
+    this.onPressed,
+  });
 
   final BaseItem item;
   final bool wide;
   final bool wall;
+  final bool episodeOverview;
   final VoidCallback? onPressed;
 
   static const double textHeight = 46;
   static const double wallTextHeight = 68;
+  static const double episodeOverviewTextHeight = 88;
 
   /// Height of a card that is [width] wide.
-  static double heightFor(double width, {bool wide = false}) =>
-      width / (wide ? 16 / 9 : 2 / 3) + textHeight;
+  static double heightFor(
+    double width, {
+    bool wide = false,
+    bool episodeOverview = false,
+  }) =>
+      width / (wide ? 16 / 9 : 2 / 3) +
+      (episodeOverview ? episodeOverviewTextHeight : textHeight);
 
   @override
   Widget build(BuildContext context) {
     final isEpisode = item.type == 'Episode';
-    final isPerson = item.type == 'Person';
-    final title = isEpisode && wide ? (item.seriesName ?? item.name) : item.name;
+    final code = isEpisode ? episodeCode(item) : '';
+    final title = isEpisode && wide && !episodeOverview
+        ? (item.seriesName ?? item.name)
+        : item.name;
     final subtitle = switch (item.type) {
-      'Episode' => wide ? '${episodeCode(item)} ${item.name}'.trim() : episodeCode(item),
+      'Episode' when episodeOverview => item.overview?.trim() ?? '',
+      'Episode' when wide => '$code ${item.name}'.trim(),
+      'Episode' => code,
       'Person' => '',
       _ => item.productionYear?.toString() ?? '',
     };
-    final Widget image;
-    if (wide) {
-      final thumb = item.imageTags['Thumb'];
-      image = isEpisode || !item.hasBackdrop && thumb == null
-          ? EmbyImage(itemId: item.id, tag: item.primaryImageTag, width: 480)
-          : thumb != null
-              ? EmbyImage(itemId: item.id, tag: thumb, type: 'Thumb', width: 480)
-              : EmbyImage(itemId: item.id, tag: item.backdropImageTag, type: 'Backdrop', width: 480);
-    } else if (!item.hasPrimaryImage && item.seriesPrimaryImageTag != null) {
-      image = EmbyImage(itemId: item.seriesId, tag: item.seriesPrimaryImageTag);
-    } else {
-      image = EmbyImage(
-        itemId: item.id,
-        tag: item.primaryImageTag,
-        icon: isPerson ? FluentIcons.contact : FluentIcons.video,
-      );
-    }
+    final image = EmbyImage.card(item, wide: wide);
     final data = item.userData;
     final progress = (data?.playedPercentage ?? 0) / 100;
     return HoverButton(
@@ -174,6 +239,26 @@ class MediaCard extends StatelessWidget {
                       curve: Curves.easeOutCubic,
                       child: image,
                     ),
+                    if (episodeOverview && code.isNotEmpty)
+                      Positioned(
+                        top: SealSpace.sm,
+                        left: SealSpace.sm,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: SealSpace.sm, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: SealColors.scrim,
+                            borderRadius: BorderRadius.circular(SealRadius.sm),
+                          ),
+                          child: Text(
+                            code,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: SealColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
                     if (data?.played ?? false)
                       const Positioned(
                         top: SealSpace.sm,
@@ -202,7 +287,11 @@ class MediaCard extends StatelessWidget {
               ),
             ),
             SizedBox(
-              height: wall ? wallTextHeight : textHeight,
+              height: wall
+                  ? wallTextHeight
+                  : episodeOverview
+                  ? episodeOverviewTextHeight
+                  : textHeight,
               child: Padding(
                 padding: const EdgeInsets.only(top: SealSpace.sm, left: 2, right: 2),
                 child: Column(
@@ -217,7 +306,7 @@ class MediaCard extends StatelessWidget {
                     if (subtitle.isNotEmpty)
                       Text(
                         subtitle,
-                        maxLines: 1,
+                        maxLines: episodeOverview ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 12, color: SealColors.textSecondary),
                       ),
@@ -289,6 +378,7 @@ class MediaRow extends StatelessWidget {
     required this.title,
     required this.items,
     this.wide = false,
+    this.episodeOverview = false,
     this.onOpen,
     this.pager = false,
     this.pagerAlways = false,
@@ -297,6 +387,7 @@ class MediaRow extends StatelessWidget {
   final String title;
   final List<BaseItem> items;
   final bool wide;
+  final bool episodeOverview;
   final VoidCallback? onOpen;
 
   /// Overlay left/right page buttons instead of the bar underneath (the home page).
@@ -315,12 +406,12 @@ class MediaRow extends StatelessWidget {
         SectionTitle(title, onOpen: onOpen),
         SectionRail(
           // Room below the cards, so the arrows and card text never crowd the next row.
-          height: MediaCard.heightFor(width, wide: wide) + SealSpace.lg,
+          height: MediaCard.heightFor(width, wide: wide, episodeOverview: episodeOverview) + SealSpace.lg,
           itemCount: items.length,
           arrows: pager ? (pagerAlways ? RailArrows.always : RailArrows.onHover) : RailArrows.none,
           itemBuilder: (context, index) => SizedBox(
             width: width,
-            child: MediaCard(item: items[index], wide: wide),
+            child: MediaCard(item: items[index], wide: wide, episodeOverview: episodeOverview),
           ),
         ),
       ],
@@ -488,18 +579,53 @@ class ErrorView extends StatelessWidget {
 }
 
 /// Renders an item list that may be showing cached data while it refreshes.
-class AsyncItems extends StatelessWidget {
-  const AsyncItems({super.key, required this.value, required this.onRetry, required this.builder, this.placeholder = const LoadingView()});
+class AsyncItems extends ConsumerStatefulWidget {
+  const AsyncItems({
+    super.key,
+    required this.value,
+    required this.onRetry,
+    required this.builder,
+    this.artwork,
+    this.placeholder = const LoadingView(),
+  });
   final Widget placeholder;
   final AsyncValue<List<BaseItem>> value;
   final VoidCallback onRetry;
   final Widget Function(List<BaseItem> items) builder;
+  final EmbyImage Function(BaseItem item)? artwork;
+
+  @override
+  ConsumerState<AsyncItems> createState() => _AsyncItemsState();
+}
+
+class _AsyncItemsState extends ConsumerState<AsyncItems> {
+  @override
+  void initState() {
+    super.initState();
+    _warmImages();
+  }
+
+  @override
+  void didUpdateWidget(AsyncItems oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value.value != oldWidget.value.value) _warmImages();
+  }
+
+  void _warmImages() {
+    final items = widget.value.value;
+    if (items == null || items.isEmpty) return;
+    final artwork = widget.artwork ?? (item) => EmbyImage.card(item, wide: item.type == 'Episode');
+    warmEmbyImages(ref, items.map(artwork));
+  }
 
   @override
   Widget build(BuildContext context) {
+    final value = widget.value;
     // Cached data stays up when the refresh fails.
-    if (value.hasValue) return ContentReveal(child: builder(value.requireValue));
-    if (value.hasError) return ErrorView(error: value.error!, onRetry: onRetry);
-    return placeholder;
+    if (value.hasValue) {
+      return ContentReveal(child: widget.builder(value.requireValue));
+    }
+    if (value.hasError) return ErrorView(error: value.error!, onRetry: widget.onRetry);
+    return widget.placeholder;
   }
 }

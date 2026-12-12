@@ -3,31 +3,62 @@ import 'dart:math' as math;
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/app_localizations.dart';
 import '../router/window_chrome.dart';
 import '../theme/tokens.dart';
 
 /// One clipped, translucent surface for command menus and value pickers.
-class GlassMenu extends StatelessWidget {
+///
+/// A [MenuFlyoutSubItem] opens [GlassSubPage] inside the same surface instead of
+/// cascading a second flyout: over video a second flyout would blur and shadow
+/// the separate video HWND.
+class GlassMenu extends StatefulWidget {
   const GlassMenu({
     super.key,
     required this.items,
     this.constraints = const BoxConstraints(minWidth: 192, maxWidth: 380),
     this.overVideo = false,
+    this.openPage = false,
   });
   final List<MenuFlyoutItemBase> items;
   final BoxConstraints constraints;
   final bool overVideo;
 
+  /// Open on the first [GlassMenuPageItem] instead of the menu's own rows.
+  final bool openPage;
+
+  @override
+  State<GlassMenu> createState() => _GlassMenuState();
+}
+
+class _GlassMenuState extends State<GlassMenu> {
+  GlassMenuPageItem? _opened;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.openPage) {
+      _opened = widget.items.whereType<GlassMenuPageItem>().firstOrNull;
+    }
+  }
+
+  void open(GlassMenuPageItem item) => setState(() => _opened = item);
+
+  /// A menu opened straight on its page has no rows to return to.
+  void back() => widget.openPage
+      ? Navigator.of(context).maybePop()
+      : setState(() => _opened = null);
+
   @override
   Widget build(BuildContext context) {
-    // Fluent owns cascading menus, including their hover timers and dismissal.
-    // Over video a cascade would blur and shadow the separate video HWND, so
-    // its groups flatten into the same translucent list instead.
+    final items = widget.items, overVideo = widget.overVideo;
+    // Fluent owns cascading menus away from the video, including their hover
+    // timers and dismissal.
     if (!overVideo && items.any((e) => e is MenuFlyoutSubItem)) {
       return MenuFlyout(
         items: items,
         color: SealColors.glassTint,
-        constraints: constraints,
+        constraints: widget.constraints,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
           side: const BorderSide(color: SealColors.glassBorder),
@@ -35,149 +66,140 @@ class GlassMenu extends StatelessWidget {
         itemMargin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       );
     }
-    final blocks = overVideo
-        ? _blocks(context)
-        : [for (final item in items) [item]];
-    // A flattened group list outgrows a narrow window, so it splits in two.
+    final theme = FluentTheme.of(context);
     final size = MediaQuery.sizeOf(context);
-    final twoColumns = overVideo && size.width < 560;
-    final content = twoColumns
-        ? _TwoColumns(blocks: blocks)
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final block in blocks)
-                for (final item in block) _rowOf(context, item),
-            ],
-          );
+    final opened = _opened;
+    final twoColumns = overVideo && size.width < 560 &&
+        items.length > 1 && items.any((item) => item is MenuFlyoutSubItem || item is GlassMenuPageItem);
+    final split = (items.length + 1) ~/ 2;
+    Widget column(Iterable<MenuFlyoutItemBase> entries) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [for (final item in entries) _rowOf(context, item)],
+    );
+    final rows = SingleChildScrollView(
+      padding: const EdgeInsets.all(7),
+      child: twoColumns
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 7,
+              children: [
+                Expanded(child: column(items.take(split))),
+                Expanded(child: column(items.skip(split))),
+              ],
+            )
+          : IntrinsicWidth(child: column(items)),
+    );
     return WindowGlass(
       radius: 14,
       blur: !overVideo,
       child: ConstrainedBox(
         constraints: twoColumns
-            ? BoxConstraints(
-                maxWidth: math.min(640, size.width - 24),
-                maxHeight: size.height * .7,
-              )
-            : constraints,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(7),
-          child: Shortcuts(
-            shortcuts: const {
-              SingleActivator(LogicalKeyboardKey.arrowDown): NextFocusIntent(),
-              SingleActivator(LogicalKeyboardKey.arrowUp):
-                  PreviousFocusIntent(),
-            },
-            child: twoColumns ? content : IntrinsicWidth(child: content),
+            ? BoxConstraints(maxWidth: size.width - 24, maxHeight: size.height * .7)
+            : widget.constraints,
+        child: Shortcuts(
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.arrowDown): NextFocusIntent(),
+            SingleActivator(LogicalKeyboardKey.arrowUp): PreviousFocusIntent(),
+          },
+          // The surface holds its place while its content and size move over.
+          child: AnimatedSize(
+            duration: theme.fastAnimationDuration,
+            curve: theme.animationCurve,
+            child: AnimatedSwitcher(
+              duration: theme.fastAnimationDuration,
+              child: KeyedSubtree(
+                key: ValueKey(opened != null),
+                child: opened == null
+                    ? rows
+                    : ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: math.min(
+                            widget.constraints.maxWidth,
+                            size.width - 24,
+                          ),
+                          maxHeight: size.height * .7,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(7),
+                          child: opened.page(context, back),
+                        ),
+                      ),
+              ),
+            ),
           ),
         ),
       ),
     );
   }
-
-  /// One block per group: its section row, then the commands it held.
-  List<List<MenuFlyoutItemBase>> _blocks(BuildContext context) => [
-    for (final item in items)
-      if (item is MenuFlyoutSubItem)
-        [_MenuSectionItem(item), ...item.items(context)]
-      else
-        [item],
-  ];
 }
 
-Widget _rowOf(BuildContext context, MenuFlyoutItemBase item) =>
-    item is MenuFlyoutItem
-    ? _MenuRow(key: item.key, item: item)
-    : item.build(context);
+/// A row that opens [page] inside the same menu instead of closing it.
+class GlassMenuPageItem extends MenuFlyoutItem {
+  GlassMenuPageItem({
+    required super.text,
+    required this.page,
+    super.leading,
+    super.trailing,
+  }) : super(onPressed: () {}, closeAfterClick: false);
 
-/// Marks the start of a flattened group, so columns cut between groups.
-class _MenuSectionItem extends MenuFlyoutItemBase {
-  _MenuSectionItem(this.item);
+  /// The second-level page, given the callback that returns to the rows.
+  final Widget Function(BuildContext context, VoidCallback back) page;
+}
+
+/// The second level of a [MenuFlyoutSubItem]: a back row, then its commands.
+class GlassSubPage extends StatelessWidget {
+  const GlassSubPage({super.key, required this.item, required this.back});
   final MenuFlyoutSubItem item;
+  final VoidCallback back;
 
   @override
-  Widget build(BuildContext context) => _MenuSection(item);
-}
-
-/// The flattened groups in two balanced columns, so a narrow window shows
-/// every command without scrolling.
-class _TwoColumns extends StatelessWidget {
-  const _TwoColumns({required this.blocks});
-  final List<List<MenuFlyoutItemBase>> blocks;
-
-  @override
-  Widget build(BuildContext context) {
-    final cut = _cut();
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 7,
-      children: [
-        for (final column in [blocks.sublist(0, cut), blocks.sublist(cut)])
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final block in column)
-                  for (final item in block) _rowOf(context, item),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  /// Cuts between groups nearest the middle, so no group is torn apart.
-  int _cut() {
-    final rows = blocks.fold(0, (sum, block) => sum + block.length);
-    var best = blocks.length, bestCost = double.infinity, before = 0;
-    for (var i = 1; i < blocks.length; i++) {
-      before += blocks[i - 1].length;
-      final cost = (before - rows / 2).abs();
-      if (cost < bestCost) {
-        bestCost = cost;
-        best = i;
-      }
-    }
-    return best;
-  }
-}
-
-/// The name of a flattened group: readable, not a command, not focusable.
-class _MenuSection extends StatelessWidget {
-  const _MenuSection(this.item);
-  final MenuFlyoutSubItem item;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(13, 7, 13, 3),
-    child: Row(
-      spacing: 10,
-      children: [
-        if (item.leading case final leading?)
-          IconTheme.merge(
-            data: const IconThemeData(color: SealColors.textSecondary),
-            child: leading,
-          ),
-        Expanded(
-          child: DefaultTextStyle.merge(
-            style: const TextStyle(
-              color: SealColors.textSecondary,
-              fontSize: 13,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            child: item.text,
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      GlassMenuRow(
+        item: MenuFlyoutItem(
+          leading: const Icon(FluentIcons.back, size: 14),
+          text: Text(AppLocalizations.of(context).back),
+          closeAfterClick: false,
+          onPressed: back,
+        ),
+      ),
+      const Divider(),
+      Flexible(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final child in item.items(context)) _rowOf(context, child),
+            ],
           ),
         ),
-      ],
-    ),
+      ),
+    ],
   );
 }
 
-class _MenuRow extends StatelessWidget {
-  const _MenuRow({super.key, required this.item});
+Widget _rowOf(BuildContext context, MenuFlyoutItemBase item) => switch (item) {
+  final GlassMenuPageItem page => GlassMenuRow(key: item.key, item: page),
+  // A group becomes one row that opens its commands as a page.
+  final MenuFlyoutSubItem group => GlassMenuRow(
+    key: item.key,
+    item: GlassMenuPageItem(
+      text: group.text,
+      leading: group.leading,
+      trailing: group.trailing,
+      page: (context, back) => GlassSubPage(item: group, back: back),
+    ),
+  ),
+  final MenuFlyoutItem row => GlassMenuRow(key: item.key, item: row),
+  _ => item.build(context),
+};
+
+class GlassMenuRow extends StatelessWidget {
+  const GlassMenuRow({super.key, required this.item});
   final MenuFlyoutItem item;
   @override
   Widget build(BuildContext context) => Semantics(
@@ -188,23 +210,21 @@ class _MenuRow extends StatelessWidget {
       onPressed: item.onPressed == null
           ? null
           : () {
-              if (item.closeAfterClick) Navigator.of(context).maybePop();
-              item.onPressed!();
+              final row = item;
+              if (row is GlassMenuPageItem) {
+                context.findAncestorStateOfType<_GlassMenuState>()?.open(row);
+                return;
+              }
+              if (row.closeAfterClick) Navigator.of(context).maybePop();
+              row.onPressed!();
             },
       builder: (context, states) => Container(
         constraints: const BoxConstraints(minHeight: 40),
         margin: const EdgeInsets.symmetric(vertical: 1),
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(9),
-          color: item.selected || states.isPressed
-              ? SealColors.glassSelected
-              : states.isHovered || states.isFocused
-              ? SealColors.glassHover
-              : Colors.transparent,
-          border: Border.all(
-            color: states.isFocused ? SealColors.accent : Colors.transparent,
-          ),
+        decoration: glassRowDecoration(
+          selected: item.selected,
+          states: states,
         ),
         child: Row(
           spacing: 10,
@@ -229,6 +249,22 @@ class _MenuRow extends StatelessWidget {
     ),
   );
 }
+
+/// The row material, so a page can style its own cells like the menu's rows.
+BoxDecoration glassRowDecoration({
+  required bool selected,
+  required Set<WidgetState> states,
+}) => BoxDecoration(
+  borderRadius: BorderRadius.circular(9),
+  color: selected || states.isPressed
+      ? SealColors.glassSelected
+      : states.isHovered || states.isFocused
+      ? SealColors.glassHover
+      : Colors.transparent,
+  border: Border.all(
+    color: states.isFocused ? SealColors.accent : Colors.transparent,
+  ),
+);
 
 /// Shares the trigger material with the sort and playback controls. A null
 /// callback keeps the selected value readable without opening an empty list.

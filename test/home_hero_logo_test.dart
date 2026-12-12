@@ -1,5 +1,9 @@
+import 'dart:ui' as ui;
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -122,6 +126,38 @@ void main() {
     expect(tester.widget<EmbyImage>(logo).tag, 'hero-logo');
     expect(find.text('Hero Movie  ·  2008'), findsOneWidget);
   });
+
+  testWidgets('the next hero backdrop and logo are requested before paging', (tester) async {
+    await pumpHome(tester, [_movieN(1), {..._movieN(2), 'ImageTags': {'Logo': 'next-logo'}}]);
+    expect(_backdropId(tester), 'm1');
+    for (final (type, tag, width) in [('Backdrop', 'backdrop2', 1920), ('Logo', 'next-logo', 840)]) {
+      final image = ResizeImage(CachedNetworkImageProvider('', cacheKey: 's1:user-1/m2/$type/$tag/$width'), width: width);
+      final key = await image.obtainKey(ImageConfiguration.empty);
+      expect(tester.binding.imageCache.containsKey(key), isTrue, reason: type);
+    }
+  });
+
+  for (final scale in [1.25, 1.5]) {
+    testWidgets('the home hero fades to transparent before the edge at $scale x', (tester) async {
+      await pumpHome(tester, [_movie]);
+      tester.view.devicePixelRatio = scale;
+      tester.view.physicalSize = const Size(1400, 907);
+      await _advance(tester);
+      final hero = find.byKey(const Key('homeHero'));
+      final layer = tester.renderObject<RenderRepaintBoundary>(
+        find.ancestor(of: hero, matching: find.byType(RepaintBoundary)).first,
+      );
+      expect(layer.size, tester.getSize(hero));
+      final image = (await tester.runAsync(() => layer.toImage(pixelRatio: scale)))!;
+      addTearDown(image.dispose);
+      final pixels = (await tester.runAsync(() => image.toByteData(format: ui.ImageByteFormat.rawRgba)))!;
+      int alpha(int row) => pixels.getUint8((row * image.width + 10) * 4 + 3);
+      expect(alpha(image.height ~/ 2), greaterThan(0));
+      for (var row = image.height - 4; row < image.height; row++) {
+        expect(alpha(row), 0, reason: 'row $row');
+      }
+    });
+  }
 
   testWidgets('hero arrows switch items and wrap both ways', (tester) async {
     await pumpHome(tester, [_movieN(1), _movieN(2), _movieN(3)]);

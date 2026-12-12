@@ -471,6 +471,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get viewDetails => '查看详情';
 
   @override
+  String get episodeDetails => '当集详情';
+
+  @override
+  String get backToSeriesHome => '返回剧集首页';
+
+  @override
+  String get overviewExpand => '展开';
+
+  @override
+  String get overviewCollapse => '收起';
+
+  @override
   String get kindMovies => '电影';
 
   @override
@@ -639,6 +651,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get playerMore => '更多播放工具';
+
+  @override
+  String get playerEpisodes => '选集';
+
+  @override
+  String get playerEpisodesFull => '完整信息';
+
+  @override
+  String get playerEpisodesNumber => '仅集数';
 
   @override
   String get playerPrimarySubtitle => '主字幕';

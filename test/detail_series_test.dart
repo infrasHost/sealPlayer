@@ -177,6 +177,15 @@ void main() {
     expect(controller.selection?.id, 'e3');
     expect(_isSelected(tester, 'e3'), isTrue);
     expect(_isSelected(tester, 'e1'), isFalse);
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('rail-card-e3')), matching: find.text('S1:E3')),
+      findsOneWidget,
+    );
+    expect(find.text('Episode 3'), findsOneWidget);
+    final overview = tester.widget<Text>(find.text('Episode 3 overview'));
+    expect(overview.maxLines, 2);
+    expect(overview.overflow, TextOverflow.ellipsis);
+    expect(find.textContaining('Show'), findsNothing);
   });
 
   testWidgets('a conflict between resume and next up starts on the most recently unfinished episode', (tester) async {
@@ -410,6 +419,8 @@ void main() {
     await _pump(tester, SeasonSiblingsRow(episode: episode));
 
     expect(find.text('本季其他剧集'), findsOneWidget);
+    expect(find.text('S1:E1'), findsOneWidget);
+    expect(find.text('S1:E3'), findsNothing);
     expect(find.byType(MediaCard), findsWidgets);
     expect(find.byWidgetPredicate((widget) => widget is MediaCard && widget.item.id == 'e3'), findsNothing);
     final row = tester.widget<MediaRow>(find.byType(MediaRow));

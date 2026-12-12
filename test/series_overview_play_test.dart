@@ -87,6 +87,10 @@ void main() {
                 const ScaffoldPage(content: DetailPage(itemId: 'show')),
           ),
           GoRoute(
+            path: '/item/:id',
+            builder: (context, state) => Text('details ${state.pathParameters['id']}'),
+          ),
+          GoRoute(
             path: '/play/:id',
             builder: (context, state) => Text(
               'playing ${state.pathParameters['id']} at ${state.uri.queryParameters['start']}',
@@ -104,7 +108,7 @@ void main() {
             cacheBoxProvider.overrideWithValue(box),
           ],
           child: FluentApp.router(
-            locale: const Locale('en'),
+            locale: const Locale('zh'),
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: const [
               ...AppLocalizations.localizationsDelegates,
@@ -115,7 +119,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final play = find.byType(FilledButton).first;
+      final play = find.byKey(const ValueKey('series-play'));
+      expect(find.text('播放： S2:E2 Episode 2-2'), findsOneWidget);
+      final details = find.text('当集详情');
+      for (final icon in [FluentIcons.heart, FluentIcons.check_mark]) {
+        expect(tester.getCenter(find.byIcon(icon)).dy, closeTo(tester.getCenter(details).dy, 1));
+      }
       await tester.ensureVisible(play);
       await tester.tap(play);
       await tester.pumpAndSettle();
@@ -125,6 +134,13 @@ void main() {
       final other = find.textContaining('Episode 2-3').first;
       await tester.ensureVisible(other);
       await tester.tap(other);
+      await tester.pumpAndSettle();
+      expect(find.text('播放： S2:E3 Episode 2-3'), findsOneWidget);
+      await tester.ensureVisible(details);
+      await tester.tap(details);
+      await tester.pumpAndSettle();
+      expect(find.text('details s2e3'), findsOneWidget);
+      router.pop();
       await tester.pumpAndSettle();
       await tester.ensureVisible(play);
       await tester.tap(play);

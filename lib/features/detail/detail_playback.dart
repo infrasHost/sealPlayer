@@ -383,8 +383,7 @@ class PlaybackTechCards extends ConsumerWidget {
                                         ? identical(stream, video)
                                         : stream.isAudio
                                         ? stream.index == tracks.audio
-                                        : stream.index == tracks.subtitle ||
-                                              stream.index == tracks.secondary);
+                                        : stream.index == tracks.subtitle);
                                 return SizedBox(
                                   key: ValueKey(
                                     'track-${option.id}-${stream.type.wire}-${stream.index}',
@@ -400,16 +399,6 @@ class PlaybackTechCards extends ConsumerWidget {
                               },
                             ),
                           ],
-                        if (current &&
-                            option.subtitleStreams.isNotEmpty &&
-                            tracks.subtitle == null)
-                          Text(
-                            '${l10n.mediaSubtitles}: ${l10n.playerSubtitleOff}',
-                          ),
-                        if (current && option.subtitleStreams.length > 1)
-                          Text(
-                            '${l10n.playerSecondSubtitle}: ${option.subtitleStreams.where((s) => s.index == tracks.secondary).firstOrNull?.label ?? l10n.playerSubtitleOff}',
-                          ),
                       ],
                     ),
                   );

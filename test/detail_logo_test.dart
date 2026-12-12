@@ -23,6 +23,7 @@ const _server = Server(
   routes: [ServerRoute(name: '', url: 'http://example.test')],
 );
 
+final _preview = '${'剧' * 149}🎬';
 final _episode = BaseItem.fromJson({
   'Id': 'e1',
   'Name': 'The Episode',
@@ -33,6 +34,8 @@ final _episode = BaseItem.fromJson({
   'ParentIndexNumber': 1,
   'IndexNumber': 2,
   'ProductionYear': 2020,
+  'Taglines': ['Series tagline'],
+  'Overview': '$_preview后续剧情',
   'RunTimeTicks': 25200000000,
   'ParentLogoItemId': 'show-1',
   'ParentLogoImageTag': 'parent-logo-tag',
@@ -94,7 +97,7 @@ void main() {
               ),
               GoRoute(
                 path: '/item/:id',
-                builder: (context, state) => const ScaffoldPage(),
+                builder: (context, state) => Text('item ${state.pathParameters['id']}'),
               ),
             ],
           ),
@@ -104,18 +107,49 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
 
-    final logo = tester.widget<EmbyImage>(
-      find.byWidgetPredicate(
-        (widget) => widget is EmbyImage && widget.type == 'Logo',
-      ),
+    final artwork = find.byWidgetPredicate(
+      (widget) => widget is EmbyImage && widget.type == 'Logo',
     );
+    final logo = tester.widget<EmbyImage>(artwork);
     expect(logo.itemId, 'show-1');
     expect(find.text('The Episode'), findsOneWidget);
     expect(tester.getTopLeft(find.textContaining('S1:E2  ·  2020')).dx, greaterThan(tester.getTopLeft(find.text('The Episode')).dx));
     expect(logo.tag, 'parent-logo-tag');
+    final back = find.text('Back to series home');
+    expect(tester.getBottomLeft(back).dy, lessThan(tester.getTopLeft(artwork).dy));
+    expect(tester.getSize(artwork).width, closeTo(336, 1));
+    expect(tester.getBottomLeft(find.text('The Episode')).dy, lessThan(tester.getTopLeft(find.text('Series tagline')).dy));
+    double? fontSize(String text) => tester.widget<RichText>(
+      find.descendant(of: find.text(text), matching: find.byType(RichText)),
+    ).text.style?.fontSize;
+    expect(fontSize('The Episode'), fontSize('Series tagline'));
+    expect(find.text('$_preview…'), findsOneWidget);
+    await tester.tap(find.text('Show more'));
+    await tester.pumpAndSettle();
+    expect(find.text(_episode.overview!), findsOneWidget);
+    await tester.tap(find.text('Show less'));
+    await tester.pumpAndSettle();
+    expect(find.text('$_preview…'), findsOneWidget);
     expect(
       find.textContaining('S1:E2  ·  2020'),
       findsOneWidget,
     );
+    tester.view.physicalSize = const Size(380, 900);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(artwork).width, closeTo(380 - 2 * pageInset, 1));
+    tester.widget<EmbyImage>(artwork).onError!();
+    tester.binding.scheduleFrame();
+    await tester.pumpAndSettle();
+    expect(artwork, findsNothing);
+    final titles = find.text('The Episode');
+    expect(titles, findsNWidgets(2));
+    final heading = FluentTheme.of(tester.element(titles.first)).typography.titleLarge;
+    expect(tester.widget<Text>(titles.first).style?.fontSize, heading?.fontSize);
+    expect(tester.getBottomLeft(titles.first).dy, lessThan(tester.getTopLeft(titles.last).dy));
+    expect(tester.getSize(titles.last).height, tester.getSize(find.text('Series tagline')).height);
+    await tester.ensureVisible(back);
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(find.text('item show-1'), findsOneWidget);
   });
 }

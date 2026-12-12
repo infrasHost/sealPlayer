@@ -88,7 +88,7 @@ components:
 
 ## Typography
 
-中英文都用随应用分发的 MiSans（Regular、Medium、Semibold）。影片有自己的标题 Logo 时保留原图，不能显示时换成真实片名；不要把片名在标题和元数据里重复写两遍。
+中英文都用随应用分发的 MiSans（Regular、Medium、Semibold）。标题 Logo 缺失或加载失败时，原位显示大号片名。详情页始终在其下保留与宣传语同字号的小标题；首页则不在元数据中重复已显示的大号片名。
 
 | 阅读任务 | 已用样式 |
 | --- | --- |

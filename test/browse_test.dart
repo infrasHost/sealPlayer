@@ -308,7 +308,9 @@ void main() {
           ? (503, <String, Object?>{}) : _fakeServer(r.path));
       await tester.tap(find.text('Big Buck Bunny').first);
       await tester.pumpAndSettle();
-      expect(find.text('Big Buck Bunny'), findsOneWidget);
+      final titles = find.text('Big Buck Bunny');
+      expect(titles, findsNWidgets(2));
+      expect(tester.getSize(titles.first).height, greaterThan(tester.getSize(titles.last).height));
       expect(find.textContaining('未能更新详情'), findsOneWidget);
       fail = false;
       final retry = find.descendant(of: find.byType(InfoBar), matching: find.byType(Button));
