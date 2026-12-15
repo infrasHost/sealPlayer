@@ -7,6 +7,7 @@ import 'subscription_policy.dart';
 const defaultProbe = 'https://cp.cloudflare.com/generate_204';
 
 const profileStorageKey = 'mihomo.profile.v1';
+const _manualFeed = 'local:manual-upstream';
 
 enum NetworkMode { direct, system, manual, subscription }
 
@@ -229,6 +230,25 @@ class NetworkProfile {
       mode == exit || resolve(emby) == exit || resolve(others) == exit;
   bool get missingNode => uses(NetworkMode.subscription) && active == null;
 
+  NetworkProfile migrateManual() {
+    if (mode != NetworkMode.manual) return this;
+    const name = 'Manual HTTP proxy';
+    final node = {...upstream(address), 'name': name};
+    final nodes = savedNodes(jsonEncode([node]));
+    for (final field in ['username', 'password']) {
+      if ((nodes.single[field] ?? '') != (node[field] ?? '')) {
+        throw const FormatException('upstream');
+      }
+    }
+    return withSettings(
+      mode: NetworkMode.subscription,
+      address: _manualFeed,
+      feeds: [...feeds, NetworkFeed(_manualFeed, nodes, enabled: false)],
+      selected: name,
+      group: '',
+    );
+  }
+
   String encode() => jsonEncode({
     'version': 3,
     'probeUrl': probeUrl,
@@ -251,27 +271,53 @@ class NetworkProfile {
       throw const FormatException('profile');
     }
     final mode = NetworkMode.values.byName(j['mode'] as String);
-    final feeds = j['version'] != 1
-        ? [for (final f in j['feeds'] as List) NetworkFeed.decode(f as Map)]
-        : <NetworkFeed>[];
+    final address =
+        j['version'] != 3 &&
+            mode != NetworkMode.subscription &&
+            mode != NetworkMode.manual
+        ? ''
+        : j['address'] as String;
+    var selected = j['selected'] as String;
+    final feeds = [
+      if (j['version'] == 1 && mode == NetworkMode.subscription)
+        NetworkFeed(
+          address,
+          savedNodes(jsonEncode(j['nodes'])),
+          lastNode: selected,
+        ),
+      if (j['version'] != 1)
+        for (final feed in j['feeds'] as List) NetworkFeed.decode(feed as Map),
+    ];
     final hours = j['hours'] as int? ?? 24;
-    if (feeds.length > 32 ||
+    if ((j['version'] == 1 &&
+            feeds.isNotEmpty &&
+            !validSubscriptionUrl(address)) ||
+        feeds.where((feed) => feed.url != _manualFeed).length > 32 ||
         feeds.map((f) => f.url).toSet().length != feeds.length ||
         hours < 0 ||
         hours > 720) {
       throw const FormatException('profile');
     }
-    final nodes = j['version'] == 1 && mode == NetworkMode.subscription
-        ? savedNodes(jsonEncode(j['nodes']))
-        : feeds.where((feed) => feed.url == j['address']).firstOrNull?.nodes ??
-              <Map<String, Object?>>[];
+    for (final (index, feed) in feeds.indexed) {
+      if (feed.policy != null) continue;
+      final renamed = _renameLegacyNodes(feed);
+      if (renamed.isEmpty) continue;
+      if (feed.url == address) selected = renamed[selected] ?? selected;
+      final last = feed.lastNode.isEmpty && feed.url == address
+          ? selected
+          : feed.lastNode;
+      feeds[index] = feed.edit(lastNode: renamed[last] ?? last);
+    }
+    final nodes =
+        feeds.where((feed) => feed.url == address).firstOrNull?.nodes ??
+        <Map<String, Object?>>[];
     NetworkRoute route(String key) => j['version'] == 3
         ? NetworkRoute.values.byName(j[key] as String)
         : legacyRoute(j[key] as bool);
     final p = NetworkProfile(
       mode,
-      address: j['address'] as String,
-      selected: j['selected'] as String,
+      address: address,
+      selected: selected,
       nodes: nodes,
       feeds: feeds,
       hours: hours,
@@ -297,6 +343,44 @@ class NetworkProfile {
     if (mode == NetworkMode.manual) upstream(p.address);
     return p;
   }
+}
+
+Map<String, String> _renameLegacyNodes(NetworkFeed feed) {
+  const reserved = {
+    'DIRECT',
+    'REJECT',
+    'REJECT-DROP',
+    'GLOBAL',
+    'PASS',
+    'COMPATIBLE',
+    'Seal proxy',
+    'Seal system',
+    'Seal rules',
+    'Seal Windows',
+    'Seal upstream',
+  };
+  final taken = {
+    ...feed.groups.keys,
+    for (final node in feed.nodes) node['name'],
+  };
+  final renamed = <String, String>{};
+  for (final node in feed.nodes) {
+    final name = node['name'] as String;
+    if (!reserved.contains(name)) continue;
+    var alias = 'Node $name', suffix = 1;
+    while (!taken.add(alias)) {
+      alias = 'Node $name ${++suffix}';
+    }
+    node['name'] = renamed[name] = alias;
+  }
+  if (renamed.isNotEmpty) {
+    for (final members in feed.groups.values) {
+      for (final (index, member) in members.indexed) {
+        members[index] = renamed[member] ?? member;
+      }
+    }
+  }
+  return renamed;
 }
 
 bool validSubscriptionUrl(String text) {
@@ -487,7 +571,7 @@ Map<String, Object?> coreConfig(
   }
   String via(String user, NetworkMode mode) => switch (mode) {
     NetworkMode.system => 'SUB-RULE,(IN-USER,$user),Seal system',
-    NetworkMode.subscription when p.ruleMode && user != 'maintenance' =>
+    NetworkMode.subscription when p.ruleMode =>
       'SUB-RULE,(IN-USER,$user),Seal rules',
     NetworkMode.subscription =>
       'IN-USER,$user,${p.active == null ? 'REJECT' : 'Seal proxy'}',

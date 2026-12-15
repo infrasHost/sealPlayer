@@ -13,11 +13,14 @@ import 'package:sealplayer2/core/emby/cached.dart';
 import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
+import 'package:sealplayer2/core/net/network_boot.dart';
+import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/widgets/windows_ime.dart';
 import 'package:sealplayer2/features/servers/login_page.dart';
+import 'package:sealplayer2/features/settings/network_settings.dart';
 
 import 'support/fake_emby.dart';
 
@@ -168,7 +171,7 @@ void main() {
   });
 
   group('browsing', () {
-    Future<void> pumpApp(WidgetTester tester, {bool signedIn = true, StubResponse? respond}) async {
+    Future<void> pumpApp(WidgetTester tester, {bool signedIn = true, StubResponse? respond, NetworkBoot? boot}) async {
       tester.view.physicalSize = const Size(1400, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -179,6 +182,7 @@ void main() {
         overrides: [
           stateBoxProvider.overrideWithValue(state),
           cacheBoxProvider.overrideWithValue(cache),
+          if (boot != null) networkBootProvider.overrideWithValue(boot),
           deviceIdProvider.overrideWithValue('test-device'),
           accountClientProvider.overrideWith((ref, id) => stubClient(StubHttpAdapter(respond ?? (r) => _fakeServer(r.path)))),
         ],
@@ -196,6 +200,48 @@ void main() {
       expect(find.byType(LoginPage), findsOneWidget);
       expect(find.byType(PasswordBox), findsOneWidget);
     });
+
+    testWidgets(
+      'first login can manage subscriptions and return to the same form',
+      (tester) async {
+        final boot =
+            NetworkBoot(state, () async => null, (_) async {}, Directory('.'))
+              ..phase = BootPhase.ready
+              ..profile = const NetworkProfile(NetworkMode.direct);
+        addTearDown(boot.shutdown);
+        await pumpApp(tester, signedIn: false, boot: boot);
+        final fields = find.byType(TextBox);
+        await tester.enterText(fields.first, 'https://library.test');
+        await tester.enterText(fields.at(1), 'tester');
+        await tester.enterText(find.byType(PasswordBox), 'fixture-password');
+        await tester.tap(find.byKey(const Key('serverExit')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('通过内置代理'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('loginNetworkSettings')));
+        await tester.pumpAndSettle();
+        expect(find.byType(NetworkSettings), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('network-2')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('feedFile')), findsOneWidget);
+        await tester.tap(find.text('返回'));
+        await tester.pumpAndSettle();
+        expect(find.byType(NetworkSettings), findsNothing);
+        expect(
+          tester.widget<TextBox>(fields.first).controller!.text,
+          'https://library.test',
+        );
+        expect(tester.widget<TextBox>(fields.at(1)).controller!.text, 'tester');
+        expect(
+          tester.widget<PasswordBox>(find.byType(PasswordBox)).controller!.text,
+          'fixture-password',
+        );
+        expect(
+          tester.widget<ServerExitField>(find.byType(ServerExitField)).value,
+          NetworkRoute.subscription,
+        );
+      },
+    );
 
     testWidgets('native drag band follows the toolbar and excludes each actual control', (t) async {
       const channel = MethodChannel('sealplayer/window');

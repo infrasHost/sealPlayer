@@ -15,6 +15,7 @@ import '../../core/theme/tokens.dart';
 import '../../core/widgets/glass_menu.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/windows_ime.dart';
+import '../settings/network_settings.dart';
 import 'server_dialog.dart';
 
 Future<bool> confirmServerCertificate(BuildContext context, String server) async {
@@ -125,6 +126,21 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
   Object? _error;
   String? _failedUrl;
   NetworkRoute? _routeOverride;
+
+  Future<void> _networkSettings() => showDialog<void>(
+    context: context,
+    builder: (dialog) {
+      final labels = AppLocalizations.of(dialog);
+      void back() => Navigator.pop(dialog);
+      return ServerDialog(
+        maxWidth: 1040,
+        title: labels.settingsNetwork,
+        onClose: back,
+        content: const NetworkSettings(),
+        actions: [Button(onPressed: back, child: Text(labels.back))],
+      );
+    },
+  );
 
   @override
   void dispose() {
@@ -299,6 +315,22 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
                     fields,
                     const SizedBox(height: SealSpace.xl),
                     submit,
+                    if (!hasServers &&
+                        ref.watch(networkBootProvider) != null) ...[
+                      const SizedBox(height: SealSpace.sm),
+                      Button(
+                        key: const Key('loginNetworkSettings'),
+                        onPressed: _busy ? null : _networkSettings,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: SealSpace.sm,
+                          children: [
+                            const Icon(FluentIcons.globe, size: 15),
+                            Text(l10n.settingsNetwork),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 )),
               ),

@@ -148,7 +148,7 @@ class _SetupFormState extends State<_SetupForm> {
       {};
   late NetworkRoute emby = previous.emby, others = previous.others;
   var via = NetworkMode.direct;
-  bool fetching = false;
+  bool fetching = false, deactivateFeed = false;
   String? fetchError;
   @override
   void dispose() {
@@ -291,6 +291,19 @@ class _SetupFormState extends State<_SetupForm> {
             ),
           route(l.proxyEmby, emby, (value) => emby = value),
           route(l.proxyOthers, others, (value) => others = value),
+          if (!needsNode && previous.active != null)
+            Checkbox(
+              key: const Key('deactivateNetworkFeed'),
+              checked: deactivateFeed,
+              onChanged: (value) => setState(() => deactivateFeed = value!),
+              content: Flexible(
+                child: Text(
+                  l.localeName.startsWith('zh')
+                      ? '停用当前订阅并保留列表。单独使用内置代理的服务器将在重新激活前暂停连接。'
+                      : 'Deactivate the subscription and keep the list. Servers using the built-in proxy will wait for reactivation.',
+                ),
+              ),
+            ),
           if (needsNode) ...[
             InfoLabel(
               label: l.netUrl,
@@ -415,7 +428,8 @@ class _SetupFormState extends State<_SetupForm> {
                               ? address.text.trim()
                               : mode == NetworkMode.manual
                               ? manual.text.trim()
-                              : previous.mode == NetworkMode.manual
+                              : previous.mode == NetworkMode.manual ||
+                                    deactivateFeed
                               ? ''
                               : null,
                           feeds: [

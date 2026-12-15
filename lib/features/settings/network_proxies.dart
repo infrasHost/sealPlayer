@@ -82,11 +82,14 @@ class _ProxiesState extends State<_Proxies> {
     for (final entry in groups.entries)
       entry.key: (entry.value['proxies'] as List).cast<String>(),
   };
-  late String? expanded = profile.ruleMode
+  static const _batchSize = 48;
+  static const _expandAllBudget = 192;
+  String get initialGroup => profile.ruleMode
       ? groups.keys.firstOrNull ?? ''
       : groups.containsKey(profile.selected)
       ? profile.selected
       : '';
+  late final expanded = <String, int>{initialGroup: _batchSize};
   _Sort sort = _Sort.original;
   Map<String, String> current = {};
   Timer? timer;
@@ -189,14 +192,15 @@ class _ProxiesState extends State<_Proxies> {
   }
 
   void filter(String value) => setState(() {
-    if (!profile.ruleMode && filtered('').isNotEmpty) {
-      expanded = '';
-    } else {
-      expanded = [
-        ...members.keys.skip(1),
-        '',
-      ].where((group) => filtered(group).isNotEmpty).firstOrNull;
-    }
+    final first = value.trim().isEmpty
+        ? initialGroup
+        : [
+            initialGroup,
+            ...members.keys.skip(1),
+            '',
+          ].where((group) => filtered(group).isNotEmpty).firstOrNull;
+    expanded.clear();
+    if (first != null) expanded[first] = _batchSize;
   });
 
   @override
@@ -337,6 +341,24 @@ class _ProxiesState extends State<_Proxies> {
                       FluentIcons.settings,
                       idle ? editTest : null,
                     ),
+                    _action(
+                      context.text('全部展开', 'Expand all'),
+                      FluentIcons.expand_all,
+                      visible.keys.every(expanded.containsKey)
+                          ? null
+                          : () => setState(() {
+                              final limit = (_expandAllBudget ~/ visible.length)
+                                  .clamp(1, _batchSize);
+                              for (final group in visible.keys) {
+                                expanded[group] ??= limit;
+                              }
+                            }),
+                    ),
+                    _action(
+                      context.text('全部收起', 'Collapse all'),
+                      FluentIcons.collapse_all,
+                      expanded.isEmpty ? null : () => setState(expanded.clear),
+                    ),
                   ],
                 );
               },
@@ -363,9 +385,7 @@ class _ProxiesState extends State<_Proxies> {
   }
 
   Widget groupPanel(String name, List<String> visible) {
-    final group = groups[name],
-        selected = active(name),
-        open = expanded == name;
+    final group = groups[name], selected = active(name), limit = expanded[name];
     final title = name.isEmpty ? AppLocalizations.of(context).netAll : name;
     final type = group == null ? null : typeName(group['type'] as String);
     final global = !profile.ruleMode && name == profile.selected;
@@ -386,16 +406,21 @@ class _ProxiesState extends State<_Proxies> {
           children: [
             Expanded(
               child: Semantics(
-                expanded: open,
+                expanded: limit != null,
                 child: Button(
                   style: _surface,
-                  onPressed: () =>
-                      setState(() => expanded = open ? null : name),
+                  onPressed: () => setState(() {
+                    if (limit == null) {
+                      expanded[name] = _batchSize;
+                    } else {
+                      expanded.remove(name);
+                    }
+                  }),
                   child: Row(
                     spacing: SealSpace.md,
                     children: [
                       Icon(
-                        open
+                        limit != null
                             ? FluentIcons.chevron_down
                             : FluentIcons.chevron_right,
                         size: 12,
@@ -452,13 +477,28 @@ class _ProxiesState extends State<_Proxies> {
               ),
           ],
         ),
-        if (open) grid(name, visible, selected),
+        if (limit != null) ...[
+          grid(name, visible, selected, limit),
+          if (limit < visible.length)
+            Align(
+              child: Button(
+                onPressed: () =>
+                    setState(() => expanded[name] = limit + _batchSize),
+                child: Text(
+                  context.text(
+                    '显示更多（剩余 ${visible.length - limit} 个）',
+                    'Show more (${visible.length - limit} remaining)',
+                  ),
+                ),
+              ),
+            ),
+        ],
       ],
     );
   }
 
-  Widget grid(String group, List<String> visible, String? selected) {
-    final ordered = visible.toList();
+  Widget grid(String group, List<String> visible, String? selected, int limit) {
+    final ordered = sort == _Sort.original ? visible : visible.toList();
     int delay(String name) {
       final value = boot.delays[name];
       return value == null || value < 0 ? 1 << 30 : value;
@@ -484,7 +524,7 @@ class _ProxiesState extends State<_Proxies> {
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (final name in ordered)
+            for (final name in ordered.take(limit))
               SizedBox(
                 key: ValueKey((group, name)),
                 width: width,

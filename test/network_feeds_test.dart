@@ -53,9 +53,13 @@ void main() {
   );
   const local = NetworkFeed(
     'local:fixture',
-    nodes,
+    [
+      ...nodes,
+      {'name': 'West', 'type': 'http', 'server': 'localhost', 'port': 8081},
+    ],
     label: 'Offline',
     enabled: false,
+    lastNode: 'West',
   );
   late _Boot boot;
   late Box<Object?> box;
@@ -146,12 +150,35 @@ void main() {
       await tester.tap(find.text('使用此订阅'));
       await tester.pumpAndSettle();
       expect(boot.profile!.active!.url, local.url);
+      expect(boot.profile!.selected, 'West');
       expect(boot.profile!.mode, NetworkMode.direct);
       await tester.tap(find.byTooltip(labels.netDelete));
       await tester.pumpAndSettle();
       await tester.tap(find.text(labels.netDelete).last);
       await tester.pumpAndSettle();
       expect(boot.profile!.catalog.single.local, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'inactive subscriptions can choose another node before activation',
+    (tester) async {
+      final labels = await show(tester, narrow: true);
+      await tester.ensureVisible(find.byTooltip(labels.netChoose));
+      await tester.tap(find.byTooltip(labels.netChoose));
+      await tester.pumpAndSettle();
+      expect(find.text('West'), findsOneWidget);
+      await tester.tap(find.text('West'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('North'));
+      await tester.pumpAndSettle();
+      expect(boot.profile!.active!.url, source);
+      await tester.tap(find.text(labels.netUse));
+      await tester.pumpAndSettle();
+      expect(boot.profile!.active!.url, local.url);
+      expect(boot.profile!.selected, 'North');
+      expect(boot.profile!.mode, NetworkMode.direct);
       expect(tester.takeException(), isNull);
     },
   );

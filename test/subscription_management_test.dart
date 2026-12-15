@@ -254,6 +254,26 @@ void main() {
       expect(bh[h], greaterThan(beforeProbe));
       expect(boot.profile!.selected, 'B');
       await boot.configure(
+        boot.profile!.withSettings(emby: NetworkRoute.direct),
+      );
+      await box.put('servers', '[{"routeOverride":"subscription"}]');
+      final beforeRefresh = currentCoreAuthority, previous = await snap.read();
+      body = doc([first, second]);
+      probeOK = false;
+      await expectLater(
+        boot.refreshFeed(
+          boot.profile!.active!,
+          rescue: NetworkMode.subscription,
+          automatic: true,
+        ),
+        throwsA(isA<SubscriptionFailure>()),
+      );
+      expect(boot.notice, 'probe');
+      expect(currentCoreAuthority == beforeRefresh, isTrue);
+      expect(await snap.read() == previous, isTrue);
+      await box.delete('servers');
+      probeOK = true;
+      await boot.configure(
         boot.profile!.withSettings(
           mode: NetworkMode.subscription,
           emby: NetworkRoute.inherit,
@@ -271,6 +291,18 @@ void main() {
       await boot.selectGroup('Manual', 'B');
       await boot.configure(boot.profile!.withSettings(ruleMode: true));
       expect((await boot.groupStatus())['Manual'], 'B');
+      final config = coreConfig(
+        boot.profile!,
+        dataPort: 1,
+        controlPort: 2,
+        password: 'test',
+        secret: 'test',
+      );
+      expect(
+        config['rules'],
+        contains('SUB-RULE,(IN-USER,maintenance),Seal rules'),
+      );
+      expect(config['rules'], contains('IN-USER,probe,Seal proxy'));
       final beforeMissing = currentCoreAuthority;
       body = grouped(['DIRECT', 'A']);
       await expectLater(

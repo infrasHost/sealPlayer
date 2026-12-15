@@ -251,12 +251,7 @@ extension SubscriptionManagement on NetworkBoot {
         group.isNotEmpty && !(f.groups[group]?.contains(node) ?? false)) {
       throw const FormatException('selection');
     }
-    return p.withSettings(
-      mode: p.mode == NetworkMode.manual ? NetworkMode.subscription : p.mode,
-      address: f.url,
-      selected: node,
-      group: group,
-    );
+    return p.withSettings(address: f.url, selected: node, group: group);
   }
 
   Future<void> configure(NetworkProfile p) => _operation(() => _promote(p));
@@ -354,7 +349,7 @@ extension SubscriptionManagement on NetworkBoot {
 
   Future<void> removeFeed(NetworkFeed f) => _operation(() async {
     final p = profile!;
-    if (p.address == f.url && p.uses(NetworkMode.subscription)) {
+    if (p.address == f.url && _needsProbe(p)) {
       throw StateError('active');
     }
     await _promote(
@@ -513,7 +508,7 @@ extension SubscriptionManagement on NetworkBoot {
           _check(epoch);
           throw _ProbeFailed(e.code);
         }
-        if (!force && next.uses(NetworkMode.subscription)) {
+        if (!force && _needsProbe(next)) {
           await _probeNode(trial, next);
         }
       }

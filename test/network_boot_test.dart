@@ -144,8 +144,16 @@ void main() {
       final saved = NetworkProfile.decode(stored!);
       expect(
         (saved.mode, saved.address, saved.others),
-        (NetworkMode.manual, 'proxy.test:8888', NetworkRoute.direct),
+        (
+          NetworkMode.subscription,
+          'local:manual-upstream',
+          NetworkRoute.direct,
+        ),
       );
+      expect(saved.active!.local, isTrue);
+      expect(saved.nodes.single['server'], 'proxy.test');
+      expect(saved.nodes.single['port'], 8888);
+      expect(boot.profile!.mode, NetworkMode.subscription);
       expect(state.containsKey('proxy.address'), isFalse);
       expect(state.get('currentServer'), 'local');
       expect(state.get('trakt.queue'), '[]');
@@ -160,6 +168,80 @@ void main() {
       expect(() => mpvProxy('https://library.test'), throwsStateError);
     },
   );
+  test(
+    'manual upstream migration keeps empty credentials and can recover without losing feeds',
+    () async {
+      const feed = NetworkFeed('https://feed.example/list', [
+        {'name': 'Test', 'type': 'http', 'server': 'localhost', 'port': 8080},
+      ]);
+      String legacy(String address) => NetworkProfile(
+        NetworkMode.manual,
+        address: address,
+        feeds: const [feed],
+      ).encode();
+      stored = legacy('https://user:@proxy.example:443');
+      await boot.load();
+      expect(boot.phase, BootPhase.ready);
+      expect(boot.profile!.active!.local, isTrue);
+      expect(boot.profile!.active!.nodes.single, containsPair('tls', true));
+      expect(boot.profile!.active!.nodes.single['username'], 'user');
+      expect(boot.profile!.catalog.first.url, feed.url);
+      stored = legacy('http://user:%20abc@proxy.example:8080');
+      await boot.load();
+      expect(boot.phase, BootPhase.failed);
+      await boot.edit();
+      expect(boot.initial.mode, NetworkMode.manual);
+      expect(boot.initial.catalog.single.url, feed.url);
+      await boot.apply(
+        boot.initial.withSettings(address: 'proxy.example:8080'),
+      );
+      expect(boot.phase, BootPhase.ready);
+      final saved = NetworkProfile.decode(stored!);
+      expect(saved.catalog.first.url, feed.url);
+      expect(saved.active!.local, isTrue);
+    },
+  );
+
+  testWidgets(
+    'a failed active profile can be deactivated without deleting the catalog',
+    (tester) async {
+      await state.put('locale', 'en');
+      stored = const NetworkProfile(
+        NetworkMode.direct,
+        address: 'https://feed.example/list',
+        selected: 'Test',
+        nodes: [
+          {'name': 'Test', 'type': 'http', 'server': 'localhost', 'port': 8080},
+        ],
+      ).encode();
+      boot.refuse = true;
+      await boot.load();
+      expect(boot.phase, BootPhase.failed);
+      await boot.edit();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [stateBoxProvider.overrideWithValue(state)],
+          child: NetworkGate(boot: boot, child: const SizedBox()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final checkbox = find.byKey(const Key('deactivateNetworkFeed'));
+      await tester.ensureVisible(checkbox);
+      await tester.tap(checkbox);
+      await tester.pumpAndSettle();
+      boot.refuse = false;
+      final confirm = find.byKey(const Key('confirmNetwork'));
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(boot.phase, BootPhase.ready);
+      final saved = NetworkProfile.decode(stored!);
+      expect(saved.active, isNull);
+      expect(saved.catalog.single.lastNode, 'Test');
+      await tester.runAsync(boot.shutdown);
+    },
+  );
+
   test(
     'shutdown during save does not publish, and waits for the write',
     () async {

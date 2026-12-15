@@ -143,8 +143,8 @@ rules: ['MATCH,Main']
       expect(find.text('UDP'), findsOneWidget);
       expect(find.text('SOCKS5'), findsOneWidget);
       await tap(tester, find.text('Main'));
-      expect(find.text('South'), findsNothing);
-      await tap(tester, find.text('East'));
+      expect(find.text('South'), findsOneWidget);
+      await tap(tester, find.byKey(const ValueKey(('Main', 'East'))));
       expect(boot.profile!.active!.selections['Main'], 'East');
       expect(boot.profile!.selected, 'West');
       await tap(tester, find.byTooltip('Set as global proxy').first);
@@ -161,6 +161,54 @@ rules: ['MATCH,Main']
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('narrow layout expands and collapses groups independently', (
+    tester,
+  ) async {
+    await mount(tester, language: 'zh', width: 340);
+    await tap(tester, find.byTooltip('全部收起'));
+    expect(find.text('West'), findsNothing);
+    await tap(tester, find.text('Auto'));
+    await tap(tester, find.text('Main'));
+    expect(find.text('West'), findsNWidgets(2));
+    expect(find.text('South'), findsNothing);
+    await tap(tester, find.text('Main'));
+    expect(find.byKey(const ValueKey(('Auto', 'West'))), findsOneWidget);
+    expect(find.byKey(const ValueKey(('Main', 'West'))), findsNothing);
+    await tap(tester, find.byTooltip('全部展开'));
+    expect(find.text('West'), findsNWidgets(3));
+    expect(find.text('South'), findsOneWidget);
+    await tap(tester, find.byTooltip('全部收起'));
+    expect(find.text('West'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('large feeds bound expansion and search all hidden nodes', (
+    tester,
+  ) async {
+    final names = List.generate(90, (index) => 'Node $index');
+    final feed = NetworkFeed(
+      profile.address,
+      [
+        for (final name in names) {'name': name, 'type': 'http'},
+      ],
+      groups: {for (var index = 0; index < 7; index++) 'Group $index': names},
+    );
+    boot.profile = profile.withSettings(feeds: [feed], selected: names.first);
+    await mount(tester);
+    await tap(tester, find.byTooltip('Collapse all'));
+    await tap(tester, find.byTooltip('Expand all'));
+    expect(find.text('Node 0'), findsNWidgets(8));
+    expect(find.text('Node 25'), findsNothing);
+    await tap(tester, find.textContaining('Show more').first);
+    expect(find.byKey(const ValueKey(('Group 0', 'Node 25'))), findsOneWidget);
+    expect(find.text('Node 25'), findsOneWidget);
+    await tester.enterText(find.byType(TextBox), 'Node 89');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey(('', 'Node 89'))), findsOneWidget);
+    expect(find.text('Node 0'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'measures one, nested leaves or all and retains status on errors',
@@ -264,6 +312,7 @@ rules: ['MATCH,Main']
     );
     boot.profile = profile.withSettings(feeds: [feed]);
     await mount(tester);
+    await tap(tester, find.byTooltip('Collapse all'));
     await tap(tester, find.text('Favorites'));
     expect(find.text('South'), findsNothing);
     expect(find.byTooltip('Set as global proxy'), findsNothing);

@@ -125,6 +125,7 @@ void main() {
         mode: NetworkMode.direct,
         emby: NetworkRoute.system,
         others: NetworkRoute.subscription,
+        dns: true,
       );
       final core = await CoreProcess.start(profile, temp, (
         server: '127.0.0.1:$system',

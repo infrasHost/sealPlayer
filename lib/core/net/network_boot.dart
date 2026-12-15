@@ -101,10 +101,13 @@ class NetworkBoot extends ChangeNotifier {
   final _starting = <Future<CoreProcess>>{};
   Future<void>? _closing;
   Future<CoreProcess> _start(NetworkProfile candidate) async {
+    final windows = systemProxy();
     final start = launch(candidate);
     _starting.add(start);
     try {
-      return await start;
+      final core = await start;
+      _appliedSystem[core] = windows;
+      return core;
     } finally {
       _starting.remove(start);
     }
@@ -138,6 +141,17 @@ class NetworkBoot extends ChangeNotifier {
         emby: legacyRoute(box.get('proxy.emby') != false),
         others: legacyRoute(box.get('proxy.others') != false),
       );
+
+  bool _needsProbe(NetworkProfile candidate) {
+    if (candidate.active == null) return false;
+    if (candidate.uses(NetworkMode.subscription)) return true;
+    final raw = box.get('servers');
+    return raw is String &&
+        (jsonDecode(raw) as List).whereType<Map>().any(
+          (server) => server['routeOverride'] == NetworkRoute.subscription.name,
+        );
+  }
+
   void _state(BootPhase p, [String error = '']) {
     phase = p;
     issue = error;
@@ -165,14 +179,11 @@ class NetworkBoot extends ChangeNotifier {
   }
 
   Future<CoreProcess> launch(NetworkProfile p) async {
-    final windows = systemProxy();
-    final core = await CoreProcess.start(
+    return CoreProcess.start(
       p,
       Directory(path.join(directory.path, 'network')),
-      windows,
+      systemProxy(),
     );
-    _appliedSystem[core] = windows;
-    return core;
   }
 
   Future<void> _drop() async {
@@ -254,6 +265,7 @@ class NetworkBoot extends ChangeNotifier {
     if (_closing != null) return;
     final epoch = ++_epoch;
     final error = issue;
+    imported = null;
     _state(BootPhase.starting);
     await _drop();
     if (epoch == _epoch) _state(BootPhase.setup, error == 'geo' ? error : '');
@@ -274,6 +286,11 @@ class NetworkBoot extends ChangeNotifier {
     if (epoch != _epoch) return;
     CoreProcess? c;
     try {
+      final manual = candidate.mode == NetworkMode.manual;
+      candidate = candidate.migrateManual();
+      if (candidate.missingNode) throw const SubscriptionFailure._('selection');
+      final encoded = save ? candidate.encode() : null;
+      if (encoded != null) NetworkProfile.decode(encoded);
       c = await _start(candidate);
       if (epoch != _epoch) {
         await c.stop();
@@ -281,13 +298,13 @@ class NetworkBoot extends ChangeNotifier {
       }
       _core = c;
       if (!c.alive) throw StateError('core exited');
-      if (save) {
-        if (candidate.uses(NetworkMode.subscription)) {
+      if (encoded != null) {
+        if (!manual && _needsProbe(candidate)) {
           await _probeNode(c, candidate);
           if (epoch != _epoch) return;
         }
         try {
-          await (_saving = saveProfile(candidate.encode()));
+          await (_saving = saveProfile(encoded));
         } on Object {
           throw const SubscriptionFailure._('save');
         } finally {

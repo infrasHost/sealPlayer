@@ -101,7 +101,6 @@ class _ControlsState extends State<_Controls> {
   }
 
   Widget routes(NetworkProfile p) {
-    final idle = !b.busy;
     String effective(NetworkMode mode) => switch (mode) {
       NetworkMode.system when b.systemUnavailable => l.netSystemError,
       NetworkMode.system when b.systemOff => l.netSystemOff,
@@ -129,20 +128,10 @@ class _ControlsState extends State<_Controls> {
             NetworkMode.direct: l.netDirect,
             NetworkMode.subscription: l.netSubscription,
             NetworkMode.system: l.netSystem,
-            if (p.mode == NetworkMode.manual) NetworkMode.manual: l.netManual,
           },
-          (mode) => run(
-            () => b.configure(
-              p.withSettings(
-                mode: mode,
-                address: p.mode == NetworkMode.manual ? '' : null,
-              ),
-            ),
-          ),
+          (mode) => run(() => b.configure(p.withSettings(mode: mode))),
           hint: effective(p.mode),
         ),
-        if (p.mode == NetworkMode.manual)
-          Button(onPressed: idle ? b.edit : null, child: Text(l.netEdit)),
         pick(
           l.proxyEmby,
           p.emby,

@@ -224,6 +224,52 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
     run(() => boot.configure(profile.withSettings(feeds: all)));
   }
 
+  Future<void> chooseNode(NetworkFeed feed) async {
+    final labels = context.labels;
+    final names = [
+      for (final node in feed.nodes) node['name'] as String,
+      for (final group in feed.policy?.proxyGroups ?? const [])
+        group['name'] as String,
+    ];
+    var selected = feed.contains(feed.lastNode) ? feed.lastNode : names.first;
+    final node = await showDialog<String>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, update) => ServerDialog(
+          title: labels.netChoose,
+          onClose: () => Navigator.pop(dialog),
+          content: SettingsCombo<String>(
+            value: selected,
+            items: [
+              for (final name in names)
+                ComboBoxItem(value: name, child: Text(name)),
+            ],
+            onChanged: (value) => update(() => selected = value!),
+          ),
+          actions: [
+            Button(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(labels.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, selected),
+              child: Text(labels.netUse),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || node == null) return;
+    final current = boot.profile!.catalog
+        .where((item) => item.url == feed.url)
+        .firstOrNull;
+    if (current == null || !current.contains(node)) {
+      setState(() => fileError = 'missing');
+      return;
+    }
+    await run(() => boot.choose(current, node, ''));
+  }
+
   @override
   Widget build(BuildContext context) {
     final profile = boot.profile;
@@ -564,6 +610,14 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
                   ),
                   Wrap(
                     children: [
+                      if (!active &&
+                          (count > 1 ||
+                              feed.policy?.proxyGroups.isNotEmpty == true))
+                        action(
+                          labels.netChoose,
+                          FluentIcons.network_tower,
+                          () => chooseNode(feed),
+                        ),
                       if (!feed.local)
                         action(
                           labels.netRefresh,
