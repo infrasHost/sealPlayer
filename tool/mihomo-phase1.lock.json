@@ -18,19 +18,6 @@
     },
     "license": "GPL-3.0"
   },
-  "metacubexd": {
-    "repo": "MetaCubeX/metacubexd",
-    "tag": "v1.278.1",
-    "commit": "06ed83e2259eea25a2f6d5aa7a92bf2c8689c23c",
-    "staticCommit": "6bdc7e7ea193bdea0c20fcb93855076b7c40377a",
-    "sourceArchiveSha256": "620251c3cd23931abb2c07a283d3e109bb2981e57ee2bf962b6fc92a7ebfcade",
-    "buildJob": "142123302914",
-    "toolchain": "node v27.0.0-alpha.0.2.0; pnpm@10.34.1",
-    "assetId": 814135752,
-    "url": "https://github.com/MetaCubeX/metacubexd/releases/download/v1.278.1/compressed-dist.tgz",
-    "archiveSha256": "c99b71a5bf48898d14ed7fdb71866938abe66cb4b7950e18e3162557a1b40c53",
-    "license": "MIT"
-  },
   "libmpv": {
     "ref": "tool/fetch_deps.ps1",
     "member": "libmpv-2.dll",

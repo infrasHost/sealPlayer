@@ -66,6 +66,15 @@ Name: "zh"; MessagesFile: "ChineseSimplified.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[InstallDelete]
+Type: files; Name: "{app}\metacubexd\ui.tgz"
+Type: files; Name: "{app}\licenses\metacubexd-MIT.txt"
+Type: files; Name: "{app}\licenses\metacubexd-notices.txt"
+Type: files; Name: "{app}\licenses\Ubuntu-UFL.txt"
+Type: files; Name: "{app}\data\flutter_assets\licenses\metacubexd-MIT.txt"
+Type: files; Name: "{app}\data\flutter_assets\licenses\metacubexd-notices.txt"
+Type: files; Name: "{app}\data\flutter_assets\licenses\Ubuntu-UFL.txt"
+
 [Files]
 ; The whole release payload, minus symbols. The licenses folder travels with it.
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs

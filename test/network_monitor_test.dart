@@ -24,7 +24,7 @@ class _Core extends Fake implements CoreProcess {
 
   @override
   Future<({List<NetworkConnection> rows, int up, int down, int memory})>
-  panelConnections() async {
+  connections() async {
     polls++;
     await pending?.future;
     if (failing) throw StateError('sensitive');
@@ -50,7 +50,7 @@ class _Core extends Fake implements CoreProcess {
   }
 
   @override
-  Future<void> disconnectPanelConnection(String id) async {
+  Future<void> disconnectConnection(String id) async {
     closed.add(id);
   }
 }

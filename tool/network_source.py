@@ -58,9 +58,9 @@ def embedded_ca(exe, lock):
 
 def build(out):
     pins = json.loads(LOCK.read_text(encoding='utf-8'))
-    core = pins['mihomo']; panel = pins['metacubexd']
+    core = pins['mihomo']
     cache = ROOT/'build/source-inputs'; cache.mkdir(parents=True, exist_ok=True)
-    files = {name+'.tar.gz': fetch(cache, name, f"https://codeload.github.com/{p['repo']}/tar.gz/{p['commit']}", p['sourceArchiveSha256']) for name,p in [('mihomo',core),('metacubexd',panel)]}
+    files = {'mihomo.tar.gz': fetch(cache, 'mihomo', f"https://codeload.github.com/{core['repo']}/tar.gz/{core['commit']}", core['sourceArchiveSha256'])}
     for name, data in core['buildInputsFromReleaseMetadata'].items():
         files[name+'.tar.gz'] = fetch(cache,name,f"https://api.github.com/repos/{core['repo']}/releases/assets/{data['assetId']}",data['sha256'])
     files.update({'lock.json':LOCK, 'mihomo-build.commit':ROOT/'tool/mihomo-build.commit',

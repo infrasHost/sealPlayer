@@ -17,8 +17,6 @@ import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/emby/emby_auth.dart';
 import 'package:sealplayer2/core/net/core_process.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
-import 'package:sealplayer2/core/net/local_panel.dart';
-import 'package:sealplayer2/core/net/panel_assets.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/player/media_relay.dart';
 import 'package:sealplayer2/player/mpv/mpv_player.dart';
@@ -248,7 +246,8 @@ void main() {
       final delayedStart = Completer<Object?>();
       var playNumber = 0;
       final api = StubHttpAdapter((r) {
-        if (r.path == '/Sessions/Playing' && r.data['PlaySessionId'] == 'play-1') {
+        if (r.path == '/Sessions/Playing' &&
+            r.data['PlaySessionId'] == 'play-1') {
           return delayedStart.future;
         }
         if (r.path.endsWith('/PlaybackInfo')) {
@@ -350,7 +349,10 @@ void main() {
       addTearDown(alternate.close);
       sessionClient.close();
       session.switchClient(alternate);
-      await until(() => !session.loading && session.playbackHandle != null, 'reconnected');
+      await until(
+        () => !session.loading && session.playbackHandle != null,
+        'reconnected',
+      );
       expect(await usable(firstHandle), false);
       expect(session.position, greaterThanOrEqualTo(previousPosition - 0.125));
       expect(session.localSubtitle, localSubtitle);
@@ -366,11 +368,14 @@ void main() {
       expect(await usable(secondHandle), false);
       expect(api.requests.any((r) => r.path == '/Sessions/Playing'), true);
       await Future.wait([session.close(), session.close()]);
-      final stops = api.requests.where((request) => request.path == '/Sessions/Playing/Stopped');
+      final stops = api.requests.where(
+        (request) => request.path == '/Sessions/Playing/Stopped',
+      );
       expect(stops, hasLength(3));
       final positions = {
         for (final request in stops)
-          (request.data['ItemId'], request.data['PlaySessionId']): request.data['PositionTicks'],
+          (request.data['ItemId'], request.data['PlaySessionId']):
+              request.data['PositionTicks'],
       };
       expect(positions[('movie', 'play-1')], secondsToTicks(previousPosition));
       expect(positions[('movie', 'play-2')], secondsToTicks(lastPosition));
@@ -420,18 +425,8 @@ void main() {
           reason: '$path: hits=$hits; subtitle/log probes complete',
         );
         if (path == 'long.wav') {
-          final panel = await LocalPanel.start(
-            assets: await PanelAssets.load(
-              File('build/windows/x64/runner/Release/metacubexd/ui.tgz'),
-            ),
-            core: core,
-            nodes: const [],
-            selected: '',
-            select: (_) async {},
-            measure: (_) async => 0,
-            onChange: () {},
-          );
-          await panel.stop();
+          final snapshot = await core.connections();
+          expect(snapshot.down, greaterThan(0));
           expect(currentCoreAuthority == core.authority, true);
           player.commandAsync(['seek', '500', 'absolute+exact']);
           await until(

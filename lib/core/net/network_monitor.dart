@@ -83,7 +83,7 @@ class NetworkMonitor extends ChangeNotifier {
       if (_sampling || epoch != _statsEpoch) return;
       _sampling = true;
       try {
-        final sample = await core.panelConnections();
+        final sample = await core.connections();
         if (epoch != _statsEpoch) return;
         final ms = _elapsed.elapsedMilliseconds;
         _elapsed
@@ -152,7 +152,7 @@ class NetworkMonitor extends ChangeNotifier {
       if (epoch != _statsEpoch) return;
       if (!connections.containsKey(id)) continue;
       try {
-        await core.disconnectPanelConnection(id);
+        await core.disconnectConnection(id);
       } on Object {
         if (epoch != _statsEpoch) return;
         disconnectFailed = true;

@@ -18,7 +18,7 @@ if ($difference) {
     throw 'Payload differs from the reviewed release-files allowlist'
 }
 $pin = Get-Content "$PSScriptRoot\mihomo-phase1.lock.json" -Raw | ConvertFrom-Json
-foreach ($pair in @(@('mihomo/mihomo.exe',$pin.mihomo.binarySha256),@('metacubexd/ui.tgz',$pin.metacubexd.archiveSha256),@('libmpv-2.dll',$pin.libmpv.binarySha256))) {
+foreach ($pair in @(@('mihomo/mihomo.exe',$pin.mihomo.binarySha256),@('libmpv-2.dll',$pin.libmpv.binarySha256))) {
     if ((Get-FileHash -LiteralPath (Join-Path $base $pair[0])).Hash -ne $pair[1]) { throw "Pinned dependency mismatch: $($pair[0])" }
 }
 foreach ($name in $names | Where-Object { $_ -like 'licenses/*' }) {

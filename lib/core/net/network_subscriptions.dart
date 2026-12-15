@@ -259,34 +259,9 @@ extension SubscriptionManagement on NetworkBoot {
     );
   }
 
-  Future<int> latency(NetworkFeed f, String node) => _operation(() async {
-    final epoch = _epoch,
-        c = await _trial(
-          _select(
-            profile!,
-            f,
-            node,
-            '',
-          ).withSettings(mode: NetworkMode.subscription),
-          _epoch,
-        );
-    try {
-      final ms = await _probeNode(c, profile!);
-      _check(epoch);
-      return ms;
-    } finally {
-      await _discard(c);
-    }
-  });
   Future<void> configure(NetworkProfile p) => _operation(() => _promote(p));
-  Future<void> choose(
-    NetworkFeed f,
-    String node,
-    String group, {
-    bool Function()? authorized,
-  }) => _operation(
-    () => _promote(_select(profile!, f, node, group), authorized: authorized),
-  );
+  Future<void> choose(NetworkFeed feed, String node, String group) =>
+      _operation(() => _promote(_select(profile!, feed, node, group)));
   Future<void> activate(NetworkFeed feed) {
     final selected = feed.contains(feed.lastNode)
         ? feed.lastNode
@@ -452,7 +427,8 @@ extension SubscriptionManagement on NetworkBoot {
                   group['name'] == entry.key && group['type'] == 'select',
             )
             .firstOrNull;
-        if (group == null || !(group['proxies'] as List).contains(entry.value)) {
+        if (group == null ||
+            !(group['proxies'] as List).contains(entry.value)) {
           throw const SubscriptionFailure._('missing');
         }
       }
@@ -514,7 +490,6 @@ extension SubscriptionManagement on NetworkBoot {
     NetworkProfile next, {
     bool deferIfPlaying = false,
     bool force = false,
-    bool Function()? authorized,
   }) async {
     final epoch = _epoch, old = profile!, owner = _core!;
     CoreProcess? trial;
@@ -552,7 +527,6 @@ extension SubscriptionManagement on NetworkBoot {
       if (!owner.alive || trial?.alive == false) {
         throw StateError('core unavailable');
       }
-      if (authorized?.call() == false) throw StateError('closed');
       final encoded = next.encode();
       NetworkProfile.decode(encoded);
       // Keep recovery/shutdown behind both the write and any rollback. A
@@ -564,8 +538,7 @@ extension SubscriptionManagement on NetworkBoot {
           throw const SubscriptionFailure._('save');
         }
         final playing = trial != null && isPlaying();
-        if (authorized?.call() == false ||
-            playing ||
+        if (playing ||
             epoch != _epoch ||
             !owner.alive ||
             trial?.alive == false) {
@@ -621,13 +594,6 @@ extension SubscriptionManagement on NetworkBoot {
         _retried = false;
         _watch(trial);
         trial = null;
-        // Detach the previous listener before the browser receives its receipt.
-        // A new open after that receipt belongs to the new generation.
-        final previousPanel = panel;
-        ++_panelEpoch;
-        panel = null;
-        if (authorized != null) await previousPanel?.acknowledgeSelection();
-        await previousPanel?.stop();
         await owner.stop();
       }
     } finally {

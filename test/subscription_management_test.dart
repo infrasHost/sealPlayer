@@ -1,7 +1,6 @@
 @TestOn('windows')
 library;
 
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -176,76 +175,12 @@ void main() {
       );
       addTearDown(boot.shutdown);
       await boot.load();
-      // Browser operations call the same tested native selection and probe paths.
-      await boot.enablePanel(true);
-      final browser = HttpClient()..findProxy = (_) => 'DIRECT';
-      addTearDown(() => browser.close(force: true));
-      Future<void> dashboard(String target) async {
-        await boot.openPanel(
-          bundle: File('third_party/metacubexd/ui.tgz'),
-          launchBrowser: (_) async {},
-        );
-        final session = boot.panel!, base = Uri.parse(session.origin);
-        final pair = await browser.postUrl(base.resolve('/pair'));
-        pair.headers.set('origin', session.origin);
-        pair.write(session.pairingCode);
-        final key = await utf8.decoder.bind(await pair.close()).join();
-        Future<HttpClientResponse> operation(
-          String method,
-          String path, {
-          String? body,
-        }) async {
-          final r = await browser.openUrl(method, base.resolve(path));
-          r.headers.set('authorization', 'Bearer $key');
-          r.headers.set('origin', session.origin);
-          if (body != null) r.write(body);
-          return r.close();
-        }
-
-        final probe = await operation(
-          'GET',
-          '/api/proxies/Node%201/delay?url=https%3A%2F%2Fcp.cloudflare.com%2Fgenerate_204&timeout=5000',
-        );
-        expect(probe.statusCode, 200);
-        expect(
-          jsonDecode(await utf8.decoder.bind(probe).join())['delay'],
-          isA<int>(),
-        );
-        final other = await operation(
-          'GET',
-          '/api/proxies/Node%201/delay?url=https%3A%2F%2Fother.invalid',
-        );
-        expect(other.statusCode, 403);
-        await other.drain<void>();
-        final use = await operation(
-          'PUT',
-          '/api/proxies/Seal',
-          body: jsonEncode({'name': target}),
-        );
-        expect(use.statusCode, 204);
-        await use.drain<void>();
-        // The receipt acknowledges promotion, not the old job's asynchronous
-        // cleanup. The periodic updater intentionally skips a busy owner.
-        final idle = Completer<void>();
-        void check() {
-          if (!boot.busy && !idle.isCompleted) idle.complete();
-        }
-
-        boot.addListener(check);
-        try {
-          check();
-          await idle.future.timeout(const Duration(seconds: 5));
-        } finally {
-          boot.removeListener(check);
-        }
-      }
-
       final original = currentCoreAuthority;
-      await dashboard('Node 2');
+      await boot.choose(boot.profile!.active!, 'B', 'G');
       expect(boot.profile!.selected, 'B');
       expect((await boot.groupStatus())['Seal proxy'], 'B');
       expect(currentCoreAuthority == original, isTrue);
-      await dashboard('Node 1');
+      await boot.choose(boot.profile!.active!, 'A', 'G');
       expect(boot.profile!.selected, 'A');
       final old = currentCoreAuthority;
       await boot.refreshDue();
@@ -292,8 +227,8 @@ void main() {
       body = doc([first]);
       probeOK = false;
       await expectLater(
-        boot.latency(boot.profile!.catalog.first, 'B'),
-        throwsA(anything),
+        boot.configure(boot.profile!.withSettings(emby: NetworkRoute.direct)),
+        throwsA(isA<SubscriptionFailure>()),
       );
       expect(boot.notice, 'probe');
       await refused('missing');

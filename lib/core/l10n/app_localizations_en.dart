@@ -104,29 +104,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchCurrent => 'Search this server';
 
   @override
-  String get panelEnable => 'Enable the local dashboard';
-
-  @override
-  String get panelHint =>
-      'Opens in your browser for 30 minutes. Stopping the panel does not stop playback.';
-
-  @override
-  String get panelOpen => 'Open dashboard';
-
-  @override
-  String get panelStop => 'Stop dashboard';
-
-  @override
-  String get panelCode => 'One-time browser pairing code';
-
-  @override
-  String get panelPaired => 'Browser paired. Reopen to pair a new tab.';
-
-  @override
-  String get panelError =>
-      'Could not open the verified dashboard. Check the local installation and try again.';
-
-  @override
   String get netSources => 'Subscriptions';
 
   @override
@@ -185,10 +162,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netUse => 'Use selected node';
-
-  @override
-  String get netProbeHint =>
-      'Latency checks use a fixed HTTPS endpoint through the candidate node.';
 
   @override
   String get netEmpty => 'No subscriptions yet.';
@@ -277,10 +250,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get netMissingGroup =>
       'The selected node is gone and no replacement is available in its group. The previous list is still in use.';
-
-  @override
-  String get netAutoHint =>
-      'Enabled subscriptions refresh in turn through the active node. Updates never switch to a rescue route on their own.';
 
   @override
   String get netRoute => 'Connection';

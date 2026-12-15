@@ -272,48 +272,6 @@ abstract class AppLocalizations {
   /// **'搜索当前服务器'**
   String get searchCurrent;
 
-  /// No description provided for @panelEnable.
-  ///
-  /// In zh, this message translates to:
-  /// **'启用本机面板'**
-  String get panelEnable;
-
-  /// No description provided for @panelHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'在默认浏览器中打开，授权 30 分钟。停止面板不会停止播放。'**
-  String get panelHint;
-
-  /// No description provided for @panelOpen.
-  ///
-  /// In zh, this message translates to:
-  /// **'打开面板'**
-  String get panelOpen;
-
-  /// No description provided for @panelStop.
-  ///
-  /// In zh, this message translates to:
-  /// **'停止面板'**
-  String get panelStop;
-
-  /// No description provided for @panelCode.
-  ///
-  /// In zh, this message translates to:
-  /// **'浏览器一次性配对码'**
-  String get panelCode;
-
-  /// No description provided for @panelPaired.
-  ///
-  /// In zh, this message translates to:
-  /// **'浏览器已配对。重新打开可为新标签页配对。'**
-  String get panelPaired;
-
-  /// No description provided for @panelError.
-  ///
-  /// In zh, this message translates to:
-  /// **'未能打开经验证的面板，请检查本地安装后重试。'**
-  String get panelError;
-
   /// No description provided for @netSources.
   ///
   /// In zh, this message translates to:
@@ -427,12 +385,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'使用所选节点'**
   String get netUse;
-
-  /// No description provided for @netProbeHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'测速通过候选节点访问固定的 HTTPS 地址。'**
-  String get netProbeHint;
 
   /// No description provided for @netEmpty.
   ///
@@ -565,12 +517,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'原节点已移除，原分组没有可用替代。仍在使用原列表。'**
   String get netMissingGroup;
-
-  /// No description provided for @netAutoHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'自动更新经当前节点依次刷新启用的订阅，不会自行改走救援线路。'**
-  String get netAutoHint;
 
   /// No description provided for @netRoute.
   ///

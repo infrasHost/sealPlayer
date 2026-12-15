@@ -98,27 +98,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchCurrent => '搜索当前服务器';
 
   @override
-  String get panelEnable => '启用本机面板';
-
-  @override
-  String get panelHint => '在默认浏览器中打开，授权 30 分钟。停止面板不会停止播放。';
-
-  @override
-  String get panelOpen => '打开面板';
-
-  @override
-  String get panelStop => '停止面板';
-
-  @override
-  String get panelCode => '浏览器一次性配对码';
-
-  @override
-  String get panelPaired => '浏览器已配对。重新打开可为新标签页配对。';
-
-  @override
-  String get panelError => '未能打开经验证的面板，请检查本地安装后重试。';
-
-  @override
   String get netSources => '订阅管理';
 
   @override
@@ -176,9 +155,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get netUse => '使用所选节点';
-
-  @override
-  String get netProbeHint => '测速通过候选节点访问固定的 HTTPS 地址。';
 
   @override
   String get netEmpty => '尚未添加订阅。';
@@ -249,9 +225,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get netMissingGroup => '原节点已移除，原分组没有可用替代。仍在使用原列表。';
-
-  @override
-  String get netAutoHint => '自动更新经当前节点依次刷新启用的订阅，不会自行改走救援线路。';
 
   @override
   String get netRoute => '出口模式';

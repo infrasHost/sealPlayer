@@ -8,8 +8,6 @@ import 'package:hive_ce/hive.dart';
 import 'package:path/path.dart' as path;
 
 import 'core_process.dart';
-import 'local_panel.dart';
-import 'panel_assets.dart';
 import 'network_profile.dart';
 import 'network_monitor.dart';
 import 'network_geo.dart';
@@ -70,118 +68,6 @@ class NetworkBoot extends ChangeNotifier {
       return false;
     } on FormatException {
       return true;
-    }
-  }
-
-  LocalPanel? panel;
-  int _panelEpoch = 0;
-  bool get panelEnabled => box.get('mihomo.panel.enabled') == true;
-  bool panelOpening = false, panelFailed = false;
-  Future<void> enablePanel(bool enabled) async {
-    if (!enabled) await stopPanel();
-    await box.put('mihomo.panel.enabled', enabled);
-    _changed();
-  }
-
-  Future<void> stopPanel() async {
-    ++_panelEpoch;
-    final old = panel;
-    panel = null;
-    await old?.stop();
-    _changed();
-  }
-
-  Future<void> openPanel({
-    File? bundle,
-    Future<void> Function(Uri)? launchBrowser,
-  }) async {
-    if (!panelEnabled ||
-        panelOpening ||
-        phase != BootPhase.ready ||
-        _closing != null) {
-      return;
-    }
-    panelOpening = true;
-    panelFailed = false;
-    _changed();
-    await stopPanel();
-    final epoch = _panelEpoch, owner = _core, p = profile!;
-    bool valid() =>
-        epoch == _panelEpoch &&
-        panelEnabled &&
-        _closing == null &&
-        owner != null &&
-        owner.alive &&
-        identical(owner, _core) &&
-        phase == BootPhase.ready;
-    try {
-      final assets = await PanelAssets.load(
-        bundle ??
-            File(
-              path.join(
-                path.dirname(Platform.resolvedExecutable),
-                'metacubexd',
-                'ui.tgz',
-              ),
-            ),
-      );
-      if (!valid()) return;
-      final f = p.mode == NetworkMode.subscription
-          ? p.catalog.firstWhere((f) => f.url == p.address)
-          : null;
-      late LocalPanel session;
-      bool authorized() => valid() && session.active && identical(profile, p);
-      session = await LocalPanel.start(
-        assets: assets,
-        core: owner!,
-        nodes: [for (final n in f?.nodes ?? []) n['name'] as String],
-        selected: p.selected,
-        select: (name) async {
-          if (!authorized() || f == null) throw StateError('closed');
-          await choose(
-            f,
-            name,
-            (f.groups[p.group]?.contains(name) ?? false) ? p.group : '',
-            authorized: authorized,
-          );
-        },
-        measure: (name) async {
-          if (!authorized() || f == null) throw StateError('closed');
-          return latency(f, name);
-        },
-        onChange: () {
-          if (identical(panel, session) && !session.active) panel = null;
-          _changed();
-        },
-      );
-      if (!valid()) {
-        await session.stop();
-        return;
-      }
-      panel = session;
-      _changed();
-      final uri = Uri.parse('${session.origin}/');
-      if (launchBrowser != null) {
-        await launchBrowser(uri);
-      } else {
-        final result = await Process.run(
-          path.join(
-            Platform.environment['SystemRoot']!,
-            'System32',
-            'rundll32.exe',
-          ),
-          ['url.dll,FileProtocolHandler', uri.toString()],
-        );
-        if (result.exitCode != 0) throw StateError('browser unavailable');
-      }
-    } on Object {
-      if (epoch == _panelEpoch) {
-        panelFailed = true;
-        await stopPanel();
-      }
-    } finally {
-      panelOpening = false;
-      _changed();
     }
   }
 
@@ -293,7 +179,6 @@ class NetworkBoot extends ChangeNotifier {
     publishCore(null);
     monitor.attach(null);
     startedAt = null;
-    await stopPanel();
     final c = _core;
     _core = null;
     await c?.stop();
@@ -412,6 +297,7 @@ class NetworkBoot extends ChangeNotifier {
       if (epoch != _epoch) return;
       // Idempotent on restart if the previous process stopped just after the secure write.
       const legacy = [
+        'mihomo.panel.enabled',
         'proxy.mode',
         'proxy.address',
         'proxy.emby',

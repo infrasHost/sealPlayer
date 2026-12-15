@@ -120,8 +120,8 @@ class CoreProcess {
   final String _auth, _secret;
   final int _control;
   Future<({List<NetworkConnection> rows, int up, int down, int memory})>
-  panelConnections() async {
-    final data = await _panelControl();
+  connections() async {
+    final data = await _controlJson();
     int number(Object? n) => n is int && n >= 0 ? n : 0;
     final rows = <NetworkConnection>[];
     for (final row in (data['connections'] as List? ?? const []).take(4096)) {
@@ -168,9 +168,9 @@ class CoreProcess {
   static final _connectionId = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   );
-  Future<void> disconnectPanelConnection(String id) async {
+  Future<void> disconnectConnection(String id) async {
     if (!_connectionId.hasMatch(id)) throw const FormatException('connection');
-    await _panelControl(id: id);
+    await _controlJson(id: id);
   }
 
   Future<HttpClientResponse> _controlRequest(
@@ -264,11 +264,11 @@ class CoreProcess {
   }
 
   Future<void> select(String group, String member) async {
-    await _panelControl(segments: ['proxies', group], selection: member);
+    await _controlJson(segments: ['proxies', group], selection: member);
   }
 
   Future<int> delay(String name, String url, int timeout) async {
-    final response = await _panelControl(
+    final response = await _controlJson(
       segments: ['proxies', name, 'delay'],
       query: {'url': url, 'timeout': '$timeout'},
       timeout: timeout + 2000,
@@ -277,7 +277,7 @@ class CoreProcess {
   }
 
   Future<Map<String, String>> groupStatus() async {
-    final response = await _panelControl(segments: ['proxies']);
+    final response = await _controlJson(segments: ['proxies']);
     final proxies = response['proxies'] as Map;
     return {
       for (final entry in proxies.entries)
@@ -286,7 +286,7 @@ class CoreProcess {
     };
   }
 
-  Future<Map> _panelControl({
+  Future<Map> _controlJson({
     String? id,
     List<String>? segments,
     String? selection,
