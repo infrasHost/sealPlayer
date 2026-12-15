@@ -92,7 +92,7 @@ void main() {
       await boot.load();
       await tester.pumpAndSettle();
       expect(find.text('Use the saved manual upstream'), findsOneWidget);
-      expect(boot.initial.emby, isFalse);
+      expect(boot.initial.emby, NetworkRoute.direct);
       expect(container.read(traktProvider.exists), isFalse);
       expect(container.read(routerProvider.exists), isFalse);
       expect(boot.launches, isEmpty);
@@ -144,7 +144,7 @@ void main() {
       final saved = NetworkProfile.decode(stored!);
       expect(
         (saved.mode, saved.address, saved.others),
-        (NetworkMode.manual, 'proxy.test:8888', false),
+        (NetworkMode.manual, 'proxy.test:8888', NetworkRoute.direct),
       );
       expect(state.containsKey('proxy.address'), isFalse);
       expect(state.get('currentServer'), 'local');

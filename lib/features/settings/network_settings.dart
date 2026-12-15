@@ -139,8 +139,7 @@ class _ControlsState extends State<_Controls> {
     final f =
         all.where((f) => f.url == (source ?? p.address)).firstOrNull ??
         all.firstOrNull;
-    final active =
-        f != null && p.mode == NetworkMode.subscription && p.address == f.url;
+    final active = f != null && p.address == f.url;
     final currentGroup = group ?? (active ? p.group : '');
     final g = (f?.groups.containsKey(currentGroup) ?? false)
         ? currentGroup
@@ -166,77 +165,60 @@ class _ControlsState extends State<_Controls> {
         ),
       ),
     );
+    String effective(NetworkMode mode) => switch (mode) {
+      NetworkMode.system when b.systemUnavailable => l.netSystemError,
+      NetworkMode.system when b.systemOff => l.netSystemOff,
+      NetworkMode.subscription =>
+        p.selected.isEmpty ? l.netNeedNode : p.selected,
+      _ => modeName(mode),
+    };
+    final choices = {
+      for (final route in NetworkRoute.values)
+        route: route == NetworkRoute.inherit
+            ? l.netInherit
+            : modeName(p.resolve(route)),
+    };
     return SettingsColumn(
       children: [
         SettingsSection(
           title: l.netRoute,
           children: [
-            SettingsRow(
-              label: l.netActive,
-              hint: p.mode == NetworkMode.subscription
-                  ? '${modeName(p.mode)} · ${p.selected}'
-                  : modeName(p.mode),
-              controlWidth: 0,
-              child: const SizedBox.shrink(),
+            pick(
+              l.netDefaultExit,
+              p.mode,
+              {
+                NetworkMode.direct: l.netDirect,
+                NetworkMode.subscription: l.netSubscription,
+                NetworkMode.system: l.netSystem,
+                if (p.mode == NetworkMode.manual)
+                  NetworkMode.manual: l.netManual,
+              },
+              (mode) => run(
+                () => b.configure(
+                  p.withSettings(
+                    mode: mode,
+                    address: p.mode == NetworkMode.manual ? '' : null,
+                  ),
+                ),
+              ),
+              hint: effective(p.mode),
             ),
-            buttons([
-              if (p.mode == NetworkMode.manual)
-                Button(onPressed: idle ? b.edit : null, child: Text(l.netEdit)),
-              for (final m in [NetworkMode.direct, NetworkMode.system])
-                Button(
-                  onPressed: !idle || p.mode == m
-                      ? null
-                      : () => run(
-                          () =>
-                              b.configure(p.withSettings(mode: m, address: '')),
-                        ),
-                  child: Text(modeName(m)),
-                ),
-            ]),
-            if (p.mode != NetworkMode.direct) ...[
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: idle
-                    ? () =>
-                          run(() => b.configure(p.withSettings(emby: !p.emby)))
-                    : null,
-                child: SettingsRow(
-                  label: l.proxyEmby,
-                  hint: l.proxyEmbyHint,
-                  controlWidth: 56,
-                  keepInline: true,
-                  child: SettingsSwitch(
-                    checked: p.emby,
-                    semanticLabel: l.proxyEmby,
-                    onChanged: idle
-                        ? (v) => run(() => b.configure(p.withSettings(emby: v)))
-                        : null,
-                  ),
-                ),
-              ),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: idle
-                    ? () => run(
-                        () => b.configure(p.withSettings(others: !p.others)),
-                      )
-                    : null,
-                child: SettingsRow(
-                  label: l.proxyOthers,
-                  hint: l.proxyOthersHint,
-                  controlWidth: 56,
-                  keepInline: true,
-                  child: SettingsSwitch(
-                    checked: p.others,
-                    semanticLabel: l.proxyOthers,
-                    onChanged: idle
-                        ? (v) =>
-                              run(() => b.configure(p.withSettings(others: v)))
-                        : null,
-                  ),
-                ),
-              ),
-            ],
+            if (p.mode == NetworkMode.manual)
+              Button(onPressed: idle ? b.edit : null, child: Text(l.netEdit)),
+            pick(
+              l.proxyEmby,
+              p.emby,
+              choices,
+              (value) => run(() => b.configure(p.withSettings(emby: value))),
+              hint: '${l.proxyEmbyHint} · ${effective(p.resolve(p.emby))}',
+            ),
+            pick(
+              l.proxyOthers,
+              p.others,
+              choices,
+              (value) => run(() => b.configure(p.withSettings(others: value))),
+              hint: '${l.proxyOthersHint} · ${effective(p.resolve(p.others))}',
+            ),
             if (b.busy) const SettingsSub(ProgressBar()),
             if (b.notice.isNotEmpty)
               SettingsSub(

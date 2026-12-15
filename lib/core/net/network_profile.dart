@@ -7,6 +7,14 @@ const profileStorageKey = 'mihomo.profile.v1';
 
 enum NetworkMode { direct, system, manual, subscription }
 
+enum NetworkRoute { inherit, direct, subscription, system }
+
+NetworkRoute legacyRoute(bool enabled) =>
+    enabled ? NetworkRoute.inherit : NetworkRoute.direct;
+
+String embyUser(NetworkRoute route, bool private) =>
+    'emby${private ? '-up' : ''}${route == NetworkRoute.inherit ? '' : '-${route.name}'}';
+
 /// Only stored inside the encrypted network snapshot, never in user backups.
 class NetworkFeed {
   const NetworkFeed(
@@ -71,8 +79,8 @@ class NetworkProfile {
     this.address = '',
     this.nodes = const [],
     this.selected = '',
-    this.emby = true,
-    this.others = true,
+    this.emby = NetworkRoute.inherit,
+    this.others = NetworkRoute.inherit,
     this.feeds = const [],
     this.group = '',
     this.hours = 24,
@@ -81,14 +89,12 @@ class NetworkProfile {
   final String group;
   final int hours;
   List<NetworkFeed> get catalog =>
-      feeds.isEmpty && mode == NetworkMode.subscription
-      ? [NetworkFeed(address, nodes)]
-      : feeds;
+      feeds.isEmpty && nodes.isNotEmpty ? [NetworkFeed(address, nodes)] : feeds;
   NetworkProfile withSettings({
     List<NetworkFeed>? feeds,
     int? hours,
-    bool? emby,
-    bool? others,
+    NetworkRoute? emby,
+    NetworkRoute? others,
     NetworkMode? mode,
     String? address,
     String? selected,
@@ -97,9 +103,7 @@ class NetworkProfile {
     final all = feeds ?? catalog,
         m = mode ?? this.mode,
         url = address ?? this.address;
-    final feed = m == NetworkMode.subscription
-        ? all.firstWhere((f) => f.url == url)
-        : null;
+    final feed = all.where((item) => item.url == url).firstOrNull;
     return NetworkProfile(
       m,
       address: url,
@@ -116,24 +120,33 @@ class NetworkProfile {
   final NetworkMode mode;
   final String address, selected;
   final List<Map<String, Object?>> nodes;
-  final bool emby, others;
+  final NetworkRoute emby, others;
+  NetworkFeed? get active =>
+      catalog.where((feed) => feed.url == address).firstOrNull;
+  NetworkMode resolve(NetworkRoute route) => route == NetworkRoute.inherit
+      ? mode
+      : NetworkMode.values.byName(route.name);
+  bool uses(NetworkMode exit) =>
+      mode == exit || resolve(emby) == exit || resolve(others) == exit;
+  bool get missingNode => uses(NetworkMode.subscription) && active == null;
 
   String encode() => jsonEncode({
-    'version': 2,
+    'version': 3,
     'feeds': catalog.map((f) => f.toJson()).toList(),
     'group': group,
     'hours': hours,
     'mode': mode.name,
     'address': address,
     'selected': selected,
-    'emby': emby,
-    'others': others,
+    'emby': emby.name,
+    'others': others.name,
   });
   factory NetworkProfile.decode(String raw) {
     final j = jsonDecode(raw) as Map<String, dynamic>;
-    if (![1, 2].contains(j['version'])) throw const FormatException('profile');
+    if (![1, 2, 3].contains(j['version']))
+      throw const FormatException('profile');
     final mode = NetworkMode.values.byName(j['mode'] as String);
-    final feeds = j['version'] == 2
+    final feeds = j['version'] != 1
         ? [for (final f in j['feeds'] as List) NetworkFeed.decode(f as Map)]
         : <NetworkFeed>[];
     final hours = j['hours'] as int? ?? 24;
@@ -143,11 +156,13 @@ class NetworkProfile {
         hours > 720) {
       throw const FormatException('profile');
     }
-    final nodes = mode != NetworkMode.subscription
-        ? <Map<String, Object?>>[]
-        : j['version'] == 1
+    final nodes = j['version'] == 1 && mode == NetworkMode.subscription
         ? savedNodes(jsonEncode(j['nodes']))
-        : feeds.firstWhere((f) => f.url == j['address']).nodes;
+        : feeds.where((feed) => feed.url == j['address']).firstOrNull?.nodes ??
+              <Map<String, Object?>>[];
+    NetworkRoute route(String key) => j['version'] == 3
+        ? NetworkRoute.values.byName(j[key] as String)
+        : legacyRoute(j[key] as bool);
     final p = NetworkProfile(
       mode,
       address: j['address'] as String,
@@ -156,12 +171,13 @@ class NetworkProfile {
       feeds: feeds,
       hours: hours,
       group: j['group'] as String? ?? '',
-      emby: j['emby'] as bool,
-      others: j['others'] as bool,
+      emby: route('emby'),
+      others: route('others'),
     );
-    if (mode == NetworkMode.subscription &&
-        (!validSubscriptionUrl(p.address) ||
-            !nodes.any((n) => n['name'] == p.selected))) {
+    if (p.missingNode ||
+        (nodes.isNotEmpty &&
+            (!validSubscriptionUrl(p.address) ||
+                !nodes.any((n) => n['name'] == p.selected)))) {
       throw const FormatException('profile');
     }
     if (mode == NetworkMode.manual) upstream(p.address);
@@ -269,69 +285,87 @@ bool _loop(String host) =>
     host.toLowerCase() == 'localhost' ||
     (InternetAddress.tryParse(host)?.isLoopback ?? false);
 
+typedef WindowsProxy = ({String server, String bypass});
+
+({Map<String, Object?>? proxy, List<String> rules}) systemExit(
+  WindowsProxy? windows,
+) {
+  if (windows == null) throw const FormatException('system');
+  var address = windows.server.trim();
+  if (address.isEmpty) return (proxy: null, rules: ['MATCH,DIRECT']);
+  if (address.contains('=')) {
+    final protocols = <String, String>{};
+    for (final entry
+        in address.split(';').where((item) => item.trim().isNotEmpty)) {
+      final index = entry.indexOf('=');
+      if (index < 1) throw const FormatException('system');
+      final scheme = entry.substring(0, index).trim().toLowerCase();
+      if (protocols.containsKey(scheme)) throw const FormatException('system');
+      protocols[scheme] = entry.substring(index + 1).trim();
+    }
+    if (protocols['http'] == null || protocols['http'] != protocols['https'])
+      throw const FormatException('system');
+    address = protocols['http']!;
+  }
+  return (
+    proxy: {...upstream(address), 'name': 'Seal Windows'},
+    rules: [...bypassRules(windows.bypass), 'MATCH,Seal Windows'],
+  );
+}
+
 Map<String, Object?> coreConfig(
   NetworkProfile p, {
   required int dataPort,
   required int controlPort,
   required String password,
   required String secret,
-  ({String server, String bypass})? windows,
+  WindowsProxy? windows,
 }) {
-  Map<String, Object?>? node;
+  final proxies = <Map<String, Object?>>[];
+  final subRules = <String, List<String>>{};
+  void addProxy(Map<String, Object?> node) {
+    if (_loop(node['server'] as String) &&
+        [dataPort, controlPort].contains(node['port']))
+      throw const FormatException('self');
+    proxies.add(node);
+  }
+
+  try {
+    final system = systemExit(windows);
+    if (system.proxy case final proxy?) addProxy(proxy);
+    subRules['Seal system'] = system.rules;
+  } on FormatException {
+    subRules['Seal system'] = ['MATCH,REJECT'];
+  }
+  if (p.mode == NetworkMode.manual) addProxy(upstream(p.address));
+  if (p.active != null) {
+    addProxy({
+      ...p.nodes.firstWhere((node) => node['name'] == p.selected),
+      'name': 'Seal proxy',
+    });
+  }
+  String via(String user, NetworkMode mode) => switch (mode) {
+    NetworkMode.system => 'SUB-RULE,(IN-USER,$user),Seal system',
+    NetworkMode.subscription =>
+      'IN-USER,$user,${p.active == null ? 'REJECT' : 'Seal proxy'}',
+    NetworkMode.manual => 'IN-USER,$user,Seal upstream',
+    NetworkMode.direct => 'IN-USER,$user,DIRECT',
+  };
+  NetworkMode serverMode(NetworkRoute route) =>
+      p.resolve(route == NetworkRoute.inherit ? p.emby : route);
   final rules = <String>[
+    if (p.mode == NetworkMode.subscription || p.mode == NetworkMode.manual)
+      via('maintenance', p.mode),
     'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
     'IP-CIDR6,::1/128,DIRECT,no-resolve',
     'DOMAIN,localhost,DIRECT',
-  ];
-  if (p.mode == NetworkMode.manual) node = upstream(p.address);
-  if (p.mode == NetworkMode.system) {
-    if (windows == null || windows.server.trim().isEmpty) {
-      throw const FormatException('system');
-    }
-    final parts = windows.server.trim();
-    if (parts.contains('=')) {
-      final map = <String, String>{};
-      for (final entry in parts.split(';')) {
-        final i = entry.indexOf('=');
-        if (i < 1) throw const FormatException('system');
-        final scheme = entry.substring(0, i).trim().toLowerCase();
-        if (map.containsKey(scheme)) throw const FormatException('system');
-        map[scheme] = entry.substring(i + 1).trim();
-      }
-      if (map['http'] == null || map['http'] != map['https']) {
-        throw const FormatException('system');
-      }
-      node = upstream(map['http']!);
-    } else {
-      node = upstream(parts);
-    }
-    rules.addAll(bypassRules(windows.bypass));
-  }
-  if (p.mode == NetworkMode.subscription) {
-    node = Map.of(p.nodes.firstWhere((n) => n['name'] == p.selected));
-    node['name'] = 'Seal upstream';
-  }
-  if (node != null &&
-      _loop(node['server'] as String) &&
-      [dataPort, controlPort].contains(node['port'])) {
-    throw const FormatException('self');
-  }
-  final route = node == null ? 'DIRECT' : 'Seal upstream';
-  // The client chooses a proxy user per request from its configured origin,
-  // never from a list of hosts seen at startup. Other services on the same
-  // host therefore do not inherit the Emby rule or trigger its DNS checks.
-  // Subscription maintenance follows the selected exit even if the business
-  // category is disabled. Explicit system rescue retains its Windows bypass.
-  if (p.mode == NetworkMode.subscription || p.mode == NetworkMode.manual) {
-    rules.insert(0, 'IN-USER,maintenance,$route');
-  } else {
-    rules.add('IN-USER,maintenance,$route');
-  }
-  rules.addAll([
-    'IN-USER,seal,${p.others ? route : 'DIRECT'}',
-    // Resolve Emby names inside mihomo, never in the application.
-    'IP-CIDR,127.0.0.0/8,DIRECT', 'IP-CIDR6,::1/128,DIRECT',
-    'IN-USER,emby-up,${p.emby ? route : 'DIRECT'}',
+    if (p.mode == NetworkMode.system || p.mode == NetworkMode.direct)
+      via('maintenance', p.mode),
+    via('seal', p.resolve(p.others)),
+    'IP-CIDR,127.0.0.0/8,DIRECT',
+    'IP-CIDR6,::1/128,DIRECT',
+    for (final route in NetworkRoute.values)
+      via(embyUser(route, true), serverMode(route)),
     for (final cidr in [
       '10.0.0.0/8',
       '172.16.0.0/12',
@@ -339,17 +373,22 @@ Map<String, Object?> coreConfig(
       '169.254.0.0/16',
     ])
       'IP-CIDR,$cidr,DIRECT',
-    'IP-CIDR6,fc00::/7,DIRECT', 'IP-CIDR6,fe80::/10,DIRECT',
-    'IN-USER,emby,${p.emby ? route : 'DIRECT'}',
+    'IP-CIDR6,fc00::/7,DIRECT',
+    'IP-CIDR6,fe80::/10,DIRECT',
+    for (final route in NetworkRoute.values)
+      via(embyUser(route, false), serverMode(route)),
     'MATCH,REJECT',
-  ]);
+  ];
   return {
     'port': dataPort,
     'bind-address': '127.0.0.1',
     'allow-lan': false,
     'authentication': [
-      for (final user in ['seal', 'emby', 'emby-up', 'maintenance'])
-        '$user:$password',
+      'seal:$password',
+      'maintenance:$password',
+      for (final route in NetworkRoute.values)
+        for (final private in [true, false])
+          '${embyUser(route, private)}:$password',
     ],
     'skip-auth-prefixes': <String>[],
     'external-controller': '127.0.0.1:$controlPort',
@@ -360,7 +399,8 @@ Map<String, Object?> coreConfig(
     'profile': {'store-selected': false, 'store-fake-ip': false},
     'dns': {'enable': false},
     'tun': {'enable': false},
-    'proxies': [?node],
+    'proxies': proxies,
+    'sub-rules': subRules,
     'rules': rules,
   };
 }

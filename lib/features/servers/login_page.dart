@@ -7,9 +7,12 @@ import 'package:go_router/go_router.dart';
 import '../../core/emby/emby_client.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/log/app_log.dart';
+import '../../core/net/network_boot.dart';
+import '../../core/net/network_profile.dart';
 import '../../core/router/router.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/glass_menu.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/windows_ime.dart';
 import 'server_dialog.dart';
@@ -42,6 +45,71 @@ class LoginPage extends StatelessWidget {
   Widget build(BuildContext context) => const ServerLoginForm();
 }
 
+class ServerExitField extends ConsumerWidget {
+  const ServerExitField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final NetworkRoute value;
+  final ValueChanged<NetworkRoute>? onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final labels = AppLocalizations.of(context);
+    final boot = ref.watch(networkBootProvider);
+    final field = InfoLabel(
+      label: labels.netServerExit,
+      child: GlassCombo<NetworkRoute>(
+        key: const Key('serverExit'),
+        isExpanded: true,
+        value: value,
+        onChanged: onChanged == null ? null : (route) => onChanged!(route!),
+        items: [
+          for (final route in NetworkRoute.values)
+            ComboBoxItem(
+              value: route,
+              child: Text(switch (route) {
+                NetworkRoute.inherit => labels.netEmbyDefault,
+                NetworkRoute.direct => labels.netDirect,
+                NetworkRoute.subscription => labels.netSubscription,
+                NetworkRoute.system => labels.netSystem,
+              }),
+            ),
+        ],
+      ),
+    );
+    if (boot == null) return field;
+    return ListenableBuilder(
+      listenable: boot,
+      child: field,
+      builder: (context, child) {
+        final profile = boot.profile;
+        if (profile == null) return child!;
+        final mode = profile.resolve(
+          value == NetworkRoute.inherit ? profile.emby : value,
+        );
+        final hint = switch (mode) {
+          NetworkMode.subscription when profile.active == null => labels.netNeedNode,
+          NetworkMode.system when boot.systemUnavailable => labels.netSystemError,
+          NetworkMode.system when boot.systemOff => labels.netSystemOff,
+          _ => null,
+        };
+        if (hint == null) return child!;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: SealSpace.xs,
+          children: [
+            child!,
+            Text(hint, style: const TextStyle(color: SealColors.textSecondary)),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class ServerLoginForm extends ConsumerStatefulWidget {
   const ServerLoginForm({super.key, this.dialog = false});
   final bool dialog;
@@ -56,6 +124,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
   var _busy = false;
   Object? _error;
   String? _failedUrl;
+  NetworkRoute? _routeOverride;
 
   @override
   void dispose() {
@@ -80,6 +149,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
             _username.text.trim(),
             _password.text,
             ignoreCertificateErrors: ignoreCertificateErrors,
+            routeOverride: _routeOverride,
             makeCurrent: !widget.dialog,
           );
       if (!mounted) return;
@@ -116,6 +186,12 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
     final l10n = AppLocalizations.of(context);
     final typography = FluentTheme.of(context).typography;
     final hasServers = ref.watch(serversProvider).isNotEmpty;
+    final saved = hasServers && _routeOverride == null
+        ? ref.read(serversProvider.notifier).matchingLogin(
+            normalizeServerUrl(_url.text),
+            _username.text.trim(),
+          )
+        : null;
     final error = _error;
     final untrusted = error is EmbyApiException && error.badCertificate;
     final fields = Column(
@@ -141,7 +217,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
             controller: _url,
             enabled: !_busy,
             onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
+              if (_error != null || hasServers) setState(() => _error = null);
             },
             autofocus: true,
             placeholder: 'https://emby.example.com',
@@ -151,7 +227,13 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
         const SizedBox(height: SealSpace.md),
         InfoLabel(
           label: l10n.loginUsername,
-          child: TextBox(decoration: widget.dialog ? serverFieldDecoration : null, foregroundDecoration: widget.dialog ? serverFieldForegroundDecoration : null, controller: _username, onSubmitted: (_) => _submit()),
+          child: TextBox(
+            decoration: widget.dialog ? serverFieldDecoration : null,
+            foregroundDecoration: widget.dialog ? serverFieldForegroundDecoration : null,
+            controller: _username,
+            onChanged: hasServers ? (_) => setState(() {}) : null,
+            onSubmitted: (_) => _submit(),
+          ),
         ),
         const SizedBox(height: SealSpace.md),
         InfoLabel(
@@ -159,6 +241,11 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
           child: PasswordImeScope(
             child: PasswordBox(decoration: widget.dialog ? serverFieldDecoration : null, foregroundDecoration: widget.dialog ? serverFieldForegroundDecoration : null, controller: _password, onSubmitted: (_) => _submit()),
           ),
+        ),
+        const SizedBox(height: SealSpace.md),
+        ServerExitField(
+          value: _routeOverride ?? saved?.routeOverride ?? NetworkRoute.inherit,
+          onChanged: _busy ? null : (route) => setState(() => _routeOverride = route),
         ),
         if (error != null) ...[
           const SizedBox(height: SealSpace.lg),

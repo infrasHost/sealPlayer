@@ -105,6 +105,7 @@ class EmbyImage extends ConsumerWidget {
         headers: {
           ...client.imageHeaders,
           imageServerOrigin: client.serverUrl,
+          imageRouteOverride: client.routeOverride.name,
           if (client.ignoreCertificateErrors) imageAllowBadCert: '1',
           if (client.proxyPrivate) imageProxyPrivate: '1',
         },

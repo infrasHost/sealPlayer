@@ -153,7 +153,7 @@ void main() {
           selected: 'A',
           feeds: book,
           group: 'G',
-          others: false,
+          others: NetworkRoute.direct,
         ).encode(),
       );
       final box = await Hive.openBox<Object?>('sub-mgmt', bytes: Uint8List(0));

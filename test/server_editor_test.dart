@@ -8,9 +8,11 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
+import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/features/servers/login_page.dart';
 import 'package:sealplayer2/features/servers/server_editor.dart';
 import 'package:sealplayer2/features/servers/server_actions.dart';
 
@@ -94,6 +96,17 @@ void main() {
       await open();
       final trust = find.byKey(const Key('serverTrust'));
       final proxy = find.byKey(const Key('serverProxyPrivate'));
+      final exit = find.byKey(const Key('serverExit'));
+      final labels = AppLocalizations.of(t.element(exit));
+      Future<void> selectExit(String label) async {
+        await t.ensureVisible(exit);
+        await t.tap(exit);
+        await t.pumpAndSettle();
+        await t.tap(find.text(label).last);
+        await t.pumpAndSettle();
+      }
+
+      await selectExit(labels.netSystem);
       await t.ensureVisible(trust);
       await t.tap(trust);
       await t.pumpAndSettle();
@@ -105,7 +118,9 @@ void main() {
       await t.pumpAndSettle();
       expect(c.read(savedAccountProvider(b.id))!.ignoreCertificateErrors, isFalse);
       expect(c.read(savedAccountProvider(b.id))!.proxyPrivate, isFalse);
+      expect(c.read(savedAccountProvider(b.id))!.routeOverride, NetworkRoute.inherit);
       await open();
+      await selectExit(labels.netSubscription);
       await t.ensureVisible(proxy);
       await t.tap(proxy);
       await t.ensureVisible(fields.first);
@@ -116,12 +131,42 @@ void main() {
       final updated = c.read(savedAccountProvider(b.id))!;
       expect(updated.name, 'Beta');
       expect(updated.proxyPrivate, isTrue);
+      expect(updated.routeOverride, NetworkRoute.subscription);
+      expect(c.read(accountClientProvider(b.id))!.routeOverride, NetworkRoute.subscription);
+      expect(c.read(accountClientProvider(a.id))!.routeOverride, NetworkRoute.inherit);
       expect(c.read(savedAccountProvider(a.id))!.proxyPrivate, isFalse);
       expect(Server.fromJson(updated.toJson()).displayName, 'Archive');
       expect(c.read(currentServerProvider)?.id, a.id);
       expect(c.read(tokensProvider), isEmpty);
     },
   );
+
+  testWidgets('returning login shows its saved exit before sending credentials', (tester) async {
+    c.read(serversProvider.notifier).put(b.copyWith(routeOverride: NetworkRoute.system));
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: const FluentApp(
+          locale: Locale('en'),
+          localizationsDelegates: [
+            ...AppLocalizations.localizationsDelegates,
+            FluentLocalizations.delegate,
+          ],
+          home: ServerLoginForm(dialog: true),
+        ),
+      ),
+    );
+    final exit = find.byType(ServerExitField);
+    NetworkRoute selected() => tester.widget<ServerExitField>(exit).value;
+    expect(selected(), NetworkRoute.inherit);
+    await tester.enterText(find.byType(TextBox).first, '${b.url}/');
+    await tester.enterText(find.byType(TextBox).at(1), b.username);
+    await tester.pump();
+    expect(selected(), NetworkRoute.system);
+    await tester.enterText(find.byType(TextBox).at(1), 'other');
+    await tester.pump();
+    expect(selected(), NetworkRoute.inherit);
+  });
 
   testWidgets(
     'non-default account route options fit the dialog and stay scoped',
@@ -191,6 +236,7 @@ void main() {
         'test-only',
         editing: b,
         alias: 'Archive',
+        routeOverride: NetworkRoute.direct,
         makeCurrent: false,
       );
       await expectLater(verify(), throwsException);
@@ -202,6 +248,7 @@ void main() {
       final changed = await verify();
       expect(changed.id, 'C:user');
       expect(changed.routes.single.url, 'http://new.test');
+      expect(changed.routeOverride, NetworkRoute.direct);
       expect(c.read(savedAccountProvider(b.id)), isNull);
       expect(c.read(currentServerProvider)?.id, a.id);
       expect(c.read(tokensProvider).containsKey(b.id), isFalse);

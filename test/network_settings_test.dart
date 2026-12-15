@@ -140,9 +140,9 @@ void main() {
           greaterThanOrEqualTo(60),
           reason: 'a setting row keeps a roomy hit target',
         );
-        expect(find.byType(SettingsSwitch), findsNWidgets(4));
+        expect(find.byType(SettingsSwitch), findsNWidgets(2));
         final width = t.view.physicalSize.width / t.view.devicePixelRatio;
-        for (var i = 0; i < 4; i++) {
+        for (var i = 0; i < 2; i++) {
           expect(
             t.getRect(find.byType(SettingsSwitch).at(i)).right,
             closeTo(width - 44, 2),

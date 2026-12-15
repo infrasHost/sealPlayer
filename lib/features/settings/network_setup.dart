@@ -133,7 +133,7 @@ class _SetupFormState extends State<_SetupForm> {
   late final previous = widget.boot.initial;
   late NetworkMode mode = previous.mode;
   late final address = TextEditingController(
-    text: previous.mode == NetworkMode.subscription ? previous.address : '',
+    text: previous.active != null ? previous.address : '',
   );
   late final manual = TextEditingController(
     text: previous.mode == NetworkMode.manual ? previous.address : '',
@@ -146,7 +146,7 @@ class _SetupFormState extends State<_SetupForm> {
           .firstOrNull
           ?.groups ??
       {};
-  late bool emby = previous.emby, others = previous.others;
+  late NetworkRoute emby = previous.emby, others = previous.others;
   var via = NetworkMode.direct;
   bool fetching = false;
   String? fetchError;
@@ -187,9 +187,37 @@ class _SetupFormState extends State<_SetupForm> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context), b = widget.boot;
+    final needsNode =
+        mode == NetworkMode.subscription ||
+        emby == NetworkRoute.subscription ||
+        others == NetworkRoute.subscription;
+    Widget route(
+      String title,
+      NetworkRoute value,
+      ValueChanged<NetworkRoute> changed,
+    ) => InfoLabel(
+      label: title,
+      child: GlassCombo<NetworkRoute>(
+        value: value,
+        isExpanded: true,
+        items: [
+          for (final choice in NetworkRoute.values)
+            ComboBoxItem(
+              value: choice,
+              child: Text(switch (choice) {
+                NetworkRoute.inherit => l.netInherit,
+                NetworkRoute.direct => l.netDirect,
+                NetworkRoute.subscription => l.netSubscription,
+                NetworkRoute.system => l.netSystem,
+              }),
+            ),
+        ],
+        onChanged: fetching ? null : (next) => setState(() => changed(next!)),
+      ),
+    );
     final canConfirm =
         !fetching &&
-        (mode != NetworkMode.subscription || selected.isNotEmpty) &&
+        (!needsNode || selected.isNotEmpty && mode != NetworkMode.manual) &&
         (mode != NetworkMode.manual || manual.text.trim().isNotEmpty);
     return Container(
       padding: const EdgeInsets.all(SealSpace.xl),
@@ -228,12 +256,12 @@ class _SetupFormState extends State<_SetupForm> {
                   content: Text(l.netDirect),
                 ),
                 RadioButton(
-                  value: NetworkMode.system,
-                  content: Text(l.netSystem),
-                ),
-                RadioButton(
                   value: NetworkMode.subscription,
                   content: Text(l.netSubscription),
+                ),
+                RadioButton(
+                  value: NetworkMode.system,
+                  content: Text(l.netSystem),
                 ),
                 if (previous.mode == NetworkMode.manual)
                   RadioButton(
@@ -252,7 +280,9 @@ class _SetupFormState extends State<_SetupForm> {
                 onChanged: (_) => setState(() {}),
               ),
             ),
-          if (mode == NetworkMode.subscription) ...[
+          route(l.proxyEmby, emby, (value) => emby = value),
+          route(l.proxyOthers, others, (value) => others = value),
+          if (needsNode) ...[
             InfoLabel(
               label: l.netUrl,
               child: TextBox(
@@ -352,19 +382,6 @@ class _SetupFormState extends State<_SetupForm> {
                 ),
               ),
           ],
-          if (mode != NetworkMode.direct) ...[
-            Checkbox(
-              checked: emby,
-              onChanged: (v) => setState(() => emby = v!),
-              // Fluent 4.x places checkbox content in a non-flexing Row.
-              content: Flexible(child: Text(l.proxyEmby)),
-            ),
-            Checkbox(
-              checked: others,
-              onChanged: (v) => setState(() => others = v!),
-              content: Flexible(child: Text(l.proxyOthers)),
-            ),
-          ],
           Text(l.netScope),
           Wrap(
             spacing: SealSpace.sm,
@@ -374,35 +391,26 @@ class _SetupFormState extends State<_SetupForm> {
                 onPressed: !canConfirm
                     ? null
                     : () => b.apply(
-                        NetworkProfile(
-                          mode,
-                          address: mode == NetworkMode.subscription
+                        previous.withSettings(
+                          mode: mode,
+                          address: needsNode
                               ? address.text.trim()
                               : mode == NetworkMode.manual
                               ? manual.text.trim()
-                              : '',
+                              : previous.mode == NetworkMode.manual
+                              ? ''
+                              : null,
                           feeds: [
-                            for (final f in previous.catalog)
-                              if (mode != NetworkMode.subscription ||
-                                  f.url != address.text.trim())
-                                f,
-                            if (mode == NetworkMode.subscription)
+                            for (final feed in previous.catalog)
+                              if (!needsNode || feed.url != address.text.trim())
+                                feed,
+                            if (needsNode)
                               b.imported?.url == address.text.trim()
                                   ? b.imported!
-                                  : previous.catalog
-                                            .where(
-                                              (f) =>
-                                                  f.url == address.text.trim(),
-                                            )
-                                            .firstOrNull ??
-                                        NetworkFeed(address.text.trim(), nodes),
+                                  : previous.active!,
                           ],
-                          hours: previous.hours,
-                          group: mode == NetworkMode.subscription ? group : '',
-                          nodes: mode == NetworkMode.subscription ? nodes : [],
-                          selected: mode == NetworkMode.subscription
-                              ? selected
-                              : '',
+                          group: needsNode ? group : null,
+                          selected: needsNode ? selected : null,
                           emby: emby,
                           others: others,
                         ),

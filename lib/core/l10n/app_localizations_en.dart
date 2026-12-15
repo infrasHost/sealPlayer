@@ -297,13 +297,35 @@ class AppLocalizationsEn extends AppLocalizations {
       'Review your previous proxy settings before continuing. Your servers and sign-ins stay unchanged.';
 
   @override
-  String get netDirect => 'Connect directly through mihomo';
+  String get netDirect => 'Direct';
 
   @override
-  String get netSystem => 'Follow the Windows proxy';
+  String get netSystem => 'Follow system proxy';
 
   @override
-  String get netSubscription => 'Use a subscription and select a node';
+  String get netSubscription => 'Built-in proxy';
+
+  @override
+  String get netInherit => 'Follow default';
+
+  @override
+  String get netEmbyDefault => 'Follow Emby default';
+
+  @override
+  String get netServerExit => 'Server network route';
+
+  @override
+  String get netDefaultExit => 'Default network route';
+
+  @override
+  String get netSystemOff => 'System proxy off · direct';
+
+  @override
+  String get netNeedNode => 'Add a subscription and select a node first.';
+
+  @override
+  String get netPlaying =>
+      'This change restarts the network core. Try again after playback.';
 
   @override
   String get netManual => 'Use the saved manual upstream';
@@ -1124,13 +1146,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'This is not a proxy address. Write host:port, for example 127.0.0.1:7890.';
 
   @override
-  String get proxyEmby => 'Use the proxy for Emby servers';
+  String get proxyEmby => 'Emby servers';
 
   @override
   String get proxyEmbyHint => 'Covers the API, images and video.';
 
   @override
-  String get proxyOthers => 'Use the proxy for other services';
+  String get proxyOthers => 'Other services';
 
   @override
   String get proxyOthersHint =>
@@ -1148,7 +1170,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serverProxyPrivate =>
-      'Use the current upstream for this server (loopback excluded)';
+      'Use the selected route for private addresses too (except loopback)';
 
   @override
   String get certificatesHint =>

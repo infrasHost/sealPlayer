@@ -176,11 +176,11 @@ DateTime _cachedAt = DateTime(0);
     final found = config.ref;
     // A PAC or WPAD lookup can override the static fallback per destination.
     // Do not present that fallback to the core as the effective Windows policy.
-    _cached = found.proxy == nullptr || found.autoDetect != 0 ||
+    _cached = found.autoDetect != 0 ||
             (found.autoConfigUrl != nullptr && found.autoConfigUrl.toDartString().isNotEmpty)
         ? null
         : (
-            server: found.proxy.toDartString(),
+            server: found.proxy == nullptr ? '' : found.proxy.toDartString(),
             bypass: found.proxyBypass == nullptr ? '' : found.proxyBypass.toDartString(),
           );
     for (final text in [found.autoConfigUrl, found.proxy, found.proxyBypass]) {

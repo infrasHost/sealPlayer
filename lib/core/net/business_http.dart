@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 
 import 'core_process.dart';
+import 'network_profile.dart';
 import 'proxy.dart';
 import 'tls_endpoint.dart' show tlsExceptionOrigin;
 
@@ -16,13 +17,25 @@ Dio businessDio(
   BaseOptions options, {
   Uri? server,
   bool proxyPrivate = false,
+  NetworkRoute routeOverride = NetworkRoute.inherit,
   bool allowBadCert = false,
 }) => Dio(options)
-  ..httpClientAdapter = _BusinessAdapter(server, proxyPrivate, allowBadCert);
+  ..httpClientAdapter = _BusinessAdapter(
+    server,
+    proxyPrivate,
+    routeOverride,
+    allowBadCert,
+  );
 
 class _BusinessAdapter implements HttpClientAdapter {
-  _BusinessAdapter(this.server, this.proxyPrivate, this.allowBadCert);
+  _BusinessAdapter(
+    this.server,
+    this.proxyPrivate,
+    this.routeOverride,
+    this.allowBadCert,
+  );
   final Uri? server;
+  final NetworkRoute routeOverride;
   final bool proxyPrivate, allowBadCert;
   bool _closed = false;
   final _active = <HttpClient>{};
@@ -75,7 +88,12 @@ class _BusinessAdapter implements HttpClientAdapter {
         throw const HttpException('credential in redirect');
       }
       final http = fixedProxyClient(
-        scopedAuthority(authority, emby: own, proxyPrivate: proxyPrivate),
+        scopedAuthority(
+          authority,
+          emby: server != null,
+          proxyPrivate: own && proxyPrivate,
+          routeOverride: routeOverride,
+        ),
       );
       if (own && allowBadCert) tlsExceptionOrigin[http] = server;
       _active.add(http);

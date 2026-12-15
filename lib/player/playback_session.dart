@@ -439,6 +439,7 @@ class PlaybackSession extends ChangeNotifier {
         _client.credentials,
         allowBadCert: _client.ignoreCertificateErrors,
         proxyPrivate: _client.proxyPrivate,
+        routeOverride: _client.routeOverride,
       );
       if (load != _loadId) {
         await relay.close();

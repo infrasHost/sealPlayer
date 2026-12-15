@@ -206,7 +206,7 @@ extension SubscriptionManagement on NetworkBoot {
       throw const FormatException('selection');
     }
     return p.withSettings(
-      mode: NetworkMode.subscription,
+      mode: p.mode == NetworkMode.manual ? NetworkMode.subscription : p.mode,
       address: f.url,
       selected: node,
       group: group,
@@ -215,7 +215,15 @@ extension SubscriptionManagement on NetworkBoot {
 
   Future<int> latency(NetworkFeed f, String node) => _operation(() async {
     final epoch = _epoch,
-        c = await _trial(_select(profile!, f, node, ''), _epoch);
+        c = await _trial(
+          _select(
+            profile!,
+            f,
+            node,
+            '',
+          ).withSettings(mode: NetworkMode.subscription),
+          _epoch,
+        );
     try {
       final ms = await _probeNode(c);
       _check(epoch);
@@ -235,11 +243,14 @@ extension SubscriptionManagement on NetworkBoot {
   );
   Future<void> removeFeed(NetworkFeed f) => _operation(() async {
     final p = profile!;
-    if (p.mode == NetworkMode.subscription && p.address == f.url) {
+    if (p.address == f.url && p.uses(NetworkMode.subscription)) {
       throw StateError('active');
     }
     await _promote(
-      p.withSettings(feeds: p.catalog.where((e) => e.url != f.url).toList()),
+      p.withSettings(
+        feeds: p.catalog.where((e) => e.url != f.url).toList(),
+        address: p.address == f.url ? '' : null,
+      ),
     );
   });
   Future<void> saveFeed(
@@ -287,9 +298,7 @@ extension SubscriptionManagement on NetworkBoot {
         if (f.url == old?.url) data else f,
       if (old == null) data,
     ];
-    if (old == null ||
-        p.mode != NetworkMode.subscription ||
-        p.address != old.url) {
+    if (old == null || p.address != old.url) {
       await _promote(p.withSettings(feeds: feeds));
       return;
     }
@@ -324,28 +333,31 @@ extension SubscriptionManagement on NetworkBoot {
 
   String _runtime(NetworkProfile p) => jsonEncode([
     p.mode.name,
-    p.mode == NetworkMode.subscription
-        ? p.nodes.firstWhere((n) => n['name'] == p.selected)
+    p.active != null
+        ? p.nodes.firstWhere((node) => node['name'] == p.selected)
         : p.address,
-    p.emby,
-    p.others,
+    p.emby.name,
+    p.others.name,
   ]);
   Future<void> _promote(
     NetworkProfile next, {
     bool deferIfPlaying = false,
+    bool force = false,
     bool Function()? authorized,
   }) async {
     final epoch = _epoch, old = profile!, owner = _core!;
     CoreProcess? trial;
     try {
-      if (_runtime(old) != _runtime(next)) {
+      if (next.missingNode) throw const SubscriptionFailure._('selection');
+      if (force || _runtime(old) != _runtime(next)) {
         try {
           trial = await _trial(next, epoch);
         } on SubscriptionFailure catch (e) {
           _check(epoch);
           throw _ProbeFailed(e.code);
         }
-        if (next.mode == NetworkMode.subscription) await _probeNode(trial);
+        if (!force && next.mode == NetworkMode.subscription)
+          await _probeNode(trial);
       }
       _check(epoch);
       if (trial != null && deferIfPlaying && isPlaying()) {

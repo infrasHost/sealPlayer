@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/emby/emby_client.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../core/net/network_profile.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/windows_ime.dart';
@@ -59,6 +60,7 @@ class _EditorState extends ConsumerState<_Editor> {
       _password = TextEditingController();
   bool _busy = false;
   late bool _proxyPrivate = widget.server.proxyPrivate;
+  late NetworkRoute _routeOverride = widget.server.routeOverride;
   String? _trustedOrigin;
   String _lastHost = '';
   String? _error;
@@ -147,6 +149,7 @@ class _EditorState extends ConsumerState<_Editor> {
           old.copyWith(
             alias: _alias.text.trim(),
             proxyPrivate: _proxyPrivate,
+            routeOverride: _routeOverride,
             ignoreCertificateErrors: _trustAddress,
           ),
         );
@@ -160,6 +163,7 @@ class _EditorState extends ConsumerState<_Editor> {
           makeCurrent: false,
           additionalRouteName: widget.addRoute ? _alias.text.trim() : null,
           proxyPrivate: _proxyPrivate,
+          routeOverride: _routeOverride,
           ignoreCertificateErrors: _trustAddress,
         );
       }
@@ -280,6 +284,12 @@ class _EditorState extends ConsumerState<_Editor> {
               style: const TextStyle(color: SealColors.textSecondary),
             ),
             if (!widget.addRoute) ...[
+              ServerExitField(
+                value: _routeOverride,
+                onChanged: _busy
+                    ? null
+                    : (route) => setState(() => _routeOverride = route),
+              ),
               Checkbox(
                 key: const Key('serverTrust'),
                 checked: _trustAddress,

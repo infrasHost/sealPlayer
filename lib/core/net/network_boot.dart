@@ -32,7 +32,18 @@ class NetworkBoot extends ChangeNotifier {
   static bool _idle() => false;
   final bool Function() isPlaying;
   final _trials = <CoreProcess>{};
-  Timer? _timer;
+  Timer? _timer, _systemTimer;
+  WindowsProxy? _windows;
+  bool get systemOff => _windows?.server.isEmpty == true;
+  bool get systemUnavailable {
+    try {
+      systemExit(_windows);
+      return false;
+    } on FormatException {
+      return true;
+    }
+  }
+
   LocalPanel? panel;
   int _panelEpoch = 0;
   bool get panelEnabled => box.get('mihomo.panel.enabled') == true;
@@ -207,8 +218,8 @@ class NetworkBoot extends ChangeNotifier {
           String value => value,
           _ => '',
         },
-        emby: box.get('proxy.emby') != false,
-        others: box.get('proxy.others') != false,
+        emby: legacyRoute(box.get('proxy.emby') != false),
+        others: legacyRoute(box.get('proxy.others') != false),
       );
   void _state(BootPhase p, [String error = '']) {
     phase = p;
@@ -240,7 +251,7 @@ class NetworkBoot extends ChangeNotifier {
     return CoreProcess.start(
       p,
       Directory(path.join(directory.path, 'network')),
-      p.mode == NetworkMode.system ? systemProxy() : null,
+      systemProxy(),
     );
   }
 
@@ -266,6 +277,7 @@ class NetworkBoot extends ChangeNotifier {
   Future<void> _shutdown() async {
     ++_epoch;
     _timer?.cancel();
+    _systemTimer?.cancel();
     await Future.wait(_trials.toList().map((c) => c.stop()));
     final pending = _starting.toList();
     await _drop();
@@ -356,6 +368,22 @@ class NetworkBoot extends ChangeNotifier {
   }
 
   void _watch(CoreProcess c) {
+    _windows = systemProxy();
+    _systemTimer ??= Timer.periodic(const Duration(seconds: 5), (_) async {
+      if (busy ||
+          phase != BootPhase.ready ||
+          isPlaying() ||
+          _closing != null ||
+          _windows == systemProxy())
+        return;
+      try {
+        await _operation(
+          () => _promote(profile!, force: true, deferIfPlaying: true),
+        );
+      } on Object {
+        return;
+      }
+    });
     _timer ??= Timer.periodic(
       const Duration(minutes: 1),
       (_) => unawaited(refreshDue()),

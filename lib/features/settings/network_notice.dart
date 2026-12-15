@@ -10,6 +10,8 @@ String networkNotice(AppLocalizations l, String code, {String? fallback}) {
     'download' => l.netSubDownload,
     'route' => l.netSubRoute,
     'system' => l.netSystemError,
+    'selection' => l.netNeedNode,
+    'playing' => l.netPlaying,
     'redirect' => l.netSubRedirect,
     'size' => l.netSubSize,
     'encoding' => l.netSubEncoding,

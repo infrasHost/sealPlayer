@@ -13,7 +13,7 @@ import 'dart:io' show HandshakeException;
 
 import 'package:dio/dio.dart';
 import '../net/business_http.dart';
-
+import '../net/network_profile.dart';
 import '../net/proxy.dart';
 import 'emby_auth.dart';
 import 'models/authentication_result.dart';
@@ -47,16 +47,23 @@ class EmbyClient {
     required this._credentials,
     this.ignoreCertificateErrors = false,
     this.proxyPrivate = false,
+    this.routeOverride = NetworkRoute.inherit,
     Dio? dio,
   })  : _serverUrl = _normalizeBase(serverUrl) {
     _dio = dio ??
-        businessDio(BaseOptions(
-          baseUrl: _serverUrl,
-          connectTimeout: const Duration(seconds: 15),
-          receiveTimeout: const Duration(seconds: 30),
-          contentType: 'application/json',
-          responseType: ResponseType.json,
-        ), server: Uri.parse(_serverUrl), proxyPrivate: proxyPrivate, allowBadCert: ignoreCertificateErrors);
+        businessDio(
+          BaseOptions(
+            baseUrl: _serverUrl,
+            connectTimeout: const Duration(seconds: 15),
+            receiveTimeout: const Duration(seconds: 30),
+            contentType: 'application/json',
+            responseType: ResponseType.json,
+          ),
+          server: Uri.parse(_serverUrl),
+          proxyPrivate: proxyPrivate,
+          routeOverride: routeOverride,
+          allowBadCert: ignoreCertificateErrors,
+        );
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) {
         if (dio == null && !sameHttpOrigin(Uri.parse(_serverUrl), options.uri)) {
@@ -76,6 +83,7 @@ class EmbyClient {
   final String _serverUrl;
   final bool ignoreCertificateErrors;
   final bool proxyPrivate;
+  final NetworkRoute routeOverride;
   bool allowsUntrustedCertificate(String url) => ignoreCertificateErrors &&
       matchesTlsEndpoint(Uri.parse(serverUrl), Uri.parse(url));
   void close() => _dio.close();

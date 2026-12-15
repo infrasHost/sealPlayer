@@ -77,10 +77,11 @@ String scopedAuthority(
   String authority, {
   required bool emby,
   bool proxyPrivate = false,
+  NetworkRoute routeOverride = NetworkRoute.inherit,
 }) => emby
     ? authority.replaceFirst(
         RegExp('^seal:'),
-        proxyPrivate ? 'emby-up:' : 'emby:',
+        '${embyUser(routeOverride, proxyPrivate)}:',
       )
     : authority;
 
@@ -124,7 +125,7 @@ class CoreProcess {
     for (final row in (data['connections'] as List? ?? const []).take(4096)) {
       if (row is! Map || row['metadata'] is! Map) continue;
       final user = row['metadata']['inboundUser'];
-      if (!{'seal', 'emby', 'emby-up'}.contains(user)) continue;
+      if (user != 'seal' && !(user is String && user.startsWith('emby'))) continue;
       final id = row['id'];
       if (id is! String || !_connectionId.hasMatch(id)) continue;
       final start = DateTime.tryParse(

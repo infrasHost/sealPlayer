@@ -518,6 +518,7 @@ void main() {
         NetworkProfile(
           NetworkMode.manual,
           address: 'http://127.0.0.1:${upstream.port}',
+          others: NetworkRoute.direct,
         ),
         dir,
         null,
