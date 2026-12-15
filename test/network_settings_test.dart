@@ -16,10 +16,10 @@ import 'package:sealplayer2/features/settings/settings_widgets.dart';
 void main() {
   for (final lang in ['zh', 'en']) {
     testWidgets(
-      'network settings: $lang filter, masked edit, attached hint, right switch and narrow layout',
+      'network settings: $lang overview, editable routes and native tabs',
       (t) async {
         t.view.devicePixelRatio = 1;
-        t.view.physicalSize = Size(lang == 'zh' ? 760 : 420, 700);
+        t.view.physicalSize = Size(lang == 'zh' ? 1100 : 420, 900);
         addTearDown(t.view.reset);
         final box = await Hive.openBox<Object?>(
           'view-$lang',
@@ -91,64 +91,13 @@ void main() {
         expect(find.text(url), findsNothing);
         expect(t.takeException(), isNull);
 
-        // The group title owns a line, and the refresh hint stays on its field's line.
-        final interval = find.text(
-          lang == 'zh' ? '自动更新间隔' : 'Refresh interval',
-        );
-        final autoHint = find.text(
-          lang == 'zh'
-              ? '自动更新经当前节点依次刷新启用的订阅，不会自行改走救援线路。'
-              : 'Enabled subscriptions refresh in turn through the active node. '
-                    'Updates never switch to a rescue route on their own.',
-        );
-        expect(interval, findsOneWidget);
-        expect(autoHint, findsOneWidget);
-        final labelRect = t.getRect(interval);
-        final hintRect = t.getRect(autoHint);
         expect(
-          hintRect.left,
-          closeTo(labelRect.left, 0.5),
-          reason: 'the hint aligns with its setting label',
+          find.text(lang == 'zh' ? '默认网络出口' : 'Default network route'),
+          findsOneWidget,
         );
-        expect(
-          hintRect.top - labelRect.bottom,
-          lessThanOrEqualTo(24),
-          reason: 'the hint follows its setting line',
-        );
-        final sourceTitle = find
-            .text(lang == 'zh' ? '订阅管理' : 'Subscriptions')
-            .first;
-        final titleRect = t.getRect(sourceTitle);
-        expect(
-          titleRect.left,
-          closeTo(labelRect.left, 0.5),
-          reason: 'the group title shares the rows indent',
-        );
-        expect(
-          titleRect.bottom,
-          lessThan(labelRect.top),
-          reason: 'the group title keeps its own line',
-        );
-        expect(t.widget<Text>(autoHint).style?.fontSize, 14);
-        expect(t.widget<Text>(sourceTitle).style?.fontSize, 16);
-        expect(
-          t
-              .getRect(
-                find.ancestor(of: interval, matching: find.byType(SettingsRow)),
-              )
-              .height,
-          greaterThanOrEqualTo(60),
-          reason: 'a setting row keeps a roomy hit target',
-        );
-        expect(find.byType(SettingsSwitch), findsNWidgets(2));
-        final width = t.view.physicalSize.width / t.view.devicePixelRatio;
-        for (var i = 0; i < 2; i++) {
-          expect(
-            t.getRect(find.byType(SettingsSwitch).at(i)).right,
-            closeTo(width - 44, 2),
-            reason: 'switches stay in the right column at every width',
-          );
-        }
+        expect(find.byType(SettingsCombo<NetworkRoute>), findsNWidgets(2));
+        expect(find.text('Library'), findsOneWidget);
+        expect(find.text('MetaCubeXD'), findsNothing);
         if (Platform.environment['SEAL_RENDER_NETWORK'] == '1') {
           final boundary =
               key.currentContext!.findRenderObject() as RenderRepaintBoundary;
@@ -158,52 +107,21 @@ void main() {
               format: ui.ImageByteFormat.png,
             ))!;
             await File(
-              'build/phase4-network-$lang.png',
+              'docs/local/network-overview-$lang.png',
             ).writeAsBytes(data.buffer.asUint8List());
             image.dispose();
           });
         }
-        final edit = find.text(lang == 'zh' ? '编辑订阅' : 'Edit subscription');
-        await t.ensureVisible(edit);
-        await t.tap(edit);
-        await t.pumpAndSettle();
-        expect(
-          find.descendant(
-            of: find.byType(ContentDialog),
-            matching: find.byWidgetPredicate(
-              (w) => w is TextBox && w.obscureText,
-            ),
-          ),
-          findsOneWidget,
-        );
-        await t.tap(find.text(lang == 'zh' ? '取消' : 'Cancel'));
-        await t.pumpAndSettle();
-        final filter = find.byType(TextBox);
-        await t.ensureVisible(filter);
-        await t.enterText(filter, 'missing');
-        await t.pumpAndSettle();
-        expect(
-          find.text(lang == 'zh' ? '没有匹配的节点。' : 'No matching nodes.'),
-          findsOneWidget,
-        );
-        final enablePanel = find.text(
-          lang == 'zh' ? '启用本机面板' : 'Enable the local dashboard',
-        );
-        final openPanel = find.text(lang == 'zh' ? '打开面板' : 'Open dashboard');
-        expect(openPanel, findsNothing);
-        await t.ensureVisible(enablePanel);
-        await t.tap(enablePanel);
-        await t.pumpAndSettle();
-        expect(openPanel, findsOneWidget);
-        expect(
-          boot.panel,
-          isNull,
-          reason: 'Enabling the entry must not start the listener',
-        );
-        await t.tap(enablePanel);
-        await t.pumpAndSettle();
-        expect(openPanel, findsNothing);
-        expect(t.takeException(), isNull);
+        for (final tab in [1, 2, 0]) {
+          final target = find.byKey(ValueKey('network-$tab'));
+          await t.ensureVisible(target);
+          await t.tap(target);
+          await t.pumpAndSettle();
+          expect(t.takeException(), isNull);
+          if (tab == 1) expect(find.text('West'), findsWidgets);
+          if (tab == 2) expect(find.text('Library'), findsWidgets);
+          expect(find.text(url), findsNothing);
+        }
         await t.pumpWidget(const SizedBox());
       },
     );

@@ -11,6 +11,7 @@ import 'core_process.dart';
 import 'local_panel.dart';
 import 'panel_assets.dart';
 import 'network_profile.dart';
+import 'network_monitor.dart';
 import 'proxy.dart';
 import 'setup_nodes.dart';
 import 'subscription_policy.dart';
@@ -30,6 +31,8 @@ class NetworkBoot extends ChangeNotifier {
     this.directory, {
     this.isPlaying = _idle,
   });
+  final monitor = NetworkMonitor();
+  DateTime? startedAt;
   static bool _idle() => false;
   final bool Function() isPlaying;
   final _trials = <CoreProcess>{};
@@ -260,6 +263,8 @@ class NetworkBoot extends ChangeNotifier {
 
   Future<void> _drop() async {
     publishCore(null);
+    monitor.attach(null);
+    startedAt = null;
     await stopPanel();
     final c = _core;
     _core = null;
@@ -284,12 +289,51 @@ class NetworkBoot extends ChangeNotifier {
     await Future.wait(_trials.toList().map((c) => c.stop()));
     final pending = _starting.toList();
     await _drop();
+    monitor.dispose();
     for (final start in pending) {
       try {
         await (await start).stop();
       } on Object {
         /* Failed start owns its cleanup. */
       }
+    }
+  }
+
+  Future<String> checkNetwork(String service) async {
+    final owner = _core;
+    if (owner == null || !owner.alive) throw StateError('offline');
+    final url = switch (service) {
+      'IP' => 'https://api.ipify.org/',
+      'GitHub' => 'https://github.com/',
+      'Trakt' => 'https://trakt.tv/',
+      'Cloudflare' => defaultProbe,
+      _ => throw ArgumentError('Unknown service'),
+    };
+    final http = _maintenance(owner);
+    final watch = Stopwatch()..start();
+    Future<String> test() async {
+      final req = await http.getUrl(Uri.parse(url));
+      req.followRedirects = false;
+      final response = await req.close();
+      if (!identical(_core, owner)) throw StateError('offline');
+      if (service != 'IP') {
+        return response.statusCode < 400
+            ? '${watch.elapsedMilliseconds} ms'
+            : 'HTTP ${response.statusCode}';
+      }
+      if (response.statusCode != 200) throw const FormatException();
+      final bytes = <int>[];
+      await for (final block in response) {
+        if (bytes.length + block.length > 64) throw const FormatException();
+        bytes.addAll(block);
+      }
+      return InternetAddress(ascii.decode(bytes).trim()).address;
+    }
+
+    try {
+      return await test().timeout(const Duration(seconds: 8));
+    } finally {
+      http.close(force: true);
     }
   }
 
@@ -371,6 +415,10 @@ class NetworkBoot extends ChangeNotifier {
   }
 
   void _watch(CoreProcess c) {
+    startedAt = DateTime.now();
+    monitor.attach(c);
+    delays.clear();
+    measuring.clear();
     _windows = systemProxy();
     _systemTimer ??= Timer.periodic(const Duration(seconds: 5), (_) async {
       if (busy ||

@@ -1,0 +1,275 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:sealplayer2/core/l10n/app_localizations.dart';
+import 'package:sealplayer2/core/net/core_process.dart';
+import 'package:sealplayer2/core/net/network_boot.dart';
+import 'package:sealplayer2/core/net/network_profile.dart';
+import 'package:sealplayer2/core/net/subscription_policy.dart';
+import 'package:sealplayer2/core/theme/theme.dart';
+import 'package:sealplayer2/features/settings/network_proxies.dart';
+
+class _Core extends Fake implements CoreProcess {
+  final exit = Completer<int>();
+  final selections = {'Auto': 'East'};
+  final measured = <String>[];
+  bool fail = false;
+
+  @override
+  String get authority => '127.0.0.1:11000';
+  @override
+  bool get alive => !exit.isCompleted;
+  @override
+  Future<int> get exited => exit.future;
+  @override
+  Future<void> stop() async {
+    if (alive) exit.complete(0);
+  }
+
+  @override
+  Future<void> select(String group, String member) async =>
+      selections[group] = member;
+
+  @override
+  Future<Map<String, String>> groupStatus() async {
+    if (fail) throw StateError('offline');
+    return {...selections};
+  }
+
+  @override
+  Future<int> delay(String name, String url, int timeout) async {
+    measured.add(name);
+    return name == 'West' ? -1 : 27;
+  }
+}
+
+class _Boot extends NetworkBoot {
+  _Boot(Box<Object?> box)
+    : super(box, () async => null, (_) async {}, Directory('.'));
+  late _Core core;
+  @override
+  Future<CoreProcess> launch(NetworkProfile profile) async => core = _Core();
+}
+
+void main() {
+  late _Boot boot;
+  late NetworkProfile profile;
+  late bool opened;
+  setUp(() async {
+    opened = false;
+    boot = _Boot(
+      await Hive.openBox<Object?>('proxy-widgets', bytes: Uint8List(0)),
+    );
+    final policy = await readSubscriptionPolicy('''
+proxies:
+  - {name: West, type: http, server: west.example}
+  - {name: East, type: socks5, server: east.example, port: 1080, udp: true}
+  - {name: South, type: http, server: south.example}
+proxy-groups:
+  - {name: Main, type: select, proxies: [West, East, Auto, DIRECT]}
+  - {name: Auto, type: url-test, proxies: [West, East]}
+rules: ['MATCH,Main']
+''', fetch: (_) async => throw StateError('unexpected fetch'));
+    const source = 'https://example.test/feed';
+    profile = NetworkProfile(
+      NetworkMode.direct,
+      address: source,
+      selected: 'West',
+      nodes: policy.nodes,
+      feeds: [
+        NetworkFeed(
+          source,
+          policy.nodes,
+          label: 'Library',
+          policy: policy,
+          groups: policy.groups,
+        ),
+      ],
+    );
+    await boot.apply(profile, save: false);
+  });
+  tearDown(() async {
+    await boot.shutdown();
+    await boot.box.close();
+  });
+
+  Future<void> mount(
+    WidgetTester tester, {
+    String language = 'en',
+    double width = 920,
+  }) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = Size(width, 780);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      FluentApp(
+        theme: sealTheme,
+        locale: Locale(language),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          FluentLocalizations.delegate,
+        ],
+        home: ScaffoldPage(
+          content: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: NetworkProxies(boot: boot, onFeeds: () => opened = true),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, Finder target) async {
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'selects a member separately from a global group, then uses rules',
+    (tester) async {
+      await mount(tester);
+      expect(
+        tester.getTopLeft(find.text('West')).dy,
+        tester.getTopLeft(find.text('East')).dy,
+      );
+      expect(find.text('UDP'), findsOneWidget);
+      expect(find.text('SOCKS5'), findsOneWidget);
+      await tap(tester, find.text('Main'));
+      expect(find.text('South'), findsNothing);
+      await tap(tester, find.text('East'));
+      expect(boot.profile!.active!.selections['Main'], 'East');
+      expect(boot.profile!.selected, 'West');
+      await tap(tester, find.byTooltip('Set as global proxy').first);
+      expect(boot.profile!.selected, 'Main');
+      expect(boot.profile!.mode, NetworkMode.direct);
+      await tap(tester, find.text('Rule'));
+      expect(boot.profile!.ruleMode, isTrue);
+      expect(find.byTooltip('Set as global proxy'), findsNothing);
+      await tap(tester, find.text('West'));
+      expect(boot.profile!.active!.selections['Main'], 'West');
+      expect(boot.profile!.selected, 'Main');
+      await tap(tester, find.text('Global'));
+      expect(boot.profile!.ruleMode, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'measures one, nested leaves or all and retains status on errors',
+    (tester) async {
+      await mount(tester);
+      await tap(tester, find.byTooltip('Test latency · East'));
+      expect(boot.core.measured, ['East']);
+      expect(find.text('27 ms'), findsOneWidget);
+      boot.core.measured.clear();
+      await tap(tester, find.byTooltip('Test group · Main'));
+      expect(boot.core.measured, unorderedEquals(['West', 'East']));
+      expect(find.text('Failed'), findsOneWidget);
+      boot.core.measured.clear();
+      await tap(tester, find.text('Test all'));
+      expect(boot.core.measured, unorderedEquals(['West', 'East', 'South']));
+      expect(find.textContaining('Auto test  ·  2  ·  East'), findsOneWidget);
+      boot.core.fail = true;
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.textContaining('Auto test  ·  2  ·  East'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'narrow Chinese layout filters, sorts and accepts keyboard selection',
+    (tester) async {
+      await mount(tester, language: 'zh', width: 360);
+      expect(
+        tester.getTopLeft(find.text('West')).dy,
+        lessThan(tester.getTopLeft(find.text('East')).dy),
+      );
+      await tap(tester, find.text('订阅顺序'));
+      await tap(tester, find.text('按名称排序'));
+      expect(
+        tester.getTopLeft(find.text('East')).dy,
+        lessThan(tester.getTopLeft(find.text('West')).dy),
+      );
+      await tester.enterText(find.byType(TextBox), 'nothing');
+      await tester.pumpAndSettle();
+      expect(find.text('没有匹配的节点。'), findsOneWidget);
+      await tester.enterText(find.byType(TextBox), 'eAs');
+      await tester.pumpAndSettle();
+      expect(find.text('West'), findsNothing);
+      Focus.of(tester.element(find.text('East'))).requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(boot.profile!.selected, 'East');
+      await tap(tester, find.text('所有节点'));
+      expect(find.text('East'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('probe dialog validates HTTPS and bounds before saving', (
+    tester,
+  ) async {
+    await mount(tester, width: 380);
+    await tap(tester, find.byTooltip('Test settings'));
+    final fields = find.descendant(
+      of: find.byType(ContentDialog),
+      matching: find.byType(TextBox),
+    );
+    await tester.enterText(fields.first, 'http://probe.example');
+    await tester.pump();
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+    await tester.enterText(fields.first, 'https://probe.example');
+    await tester.enterText(fields.last, '900');
+    await tester.pump();
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+    await tester.enterText(fields.last, '5000');
+    await tester.pump();
+    await tap(tester, find.text('Save'));
+    expect(boot.profile!.probeUrl, 'https://probe.example');
+    expect(boot.profile!.timeout, 5000);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('no active feed links to subscriptions', (tester) async {
+    boot.profile = const NetworkProfile(NetworkMode.direct);
+    await mount(tester);
+    await tap(tester, find.text('Subscriptions'));
+    expect(opened, isTrue);
+  });
+
+  testWidgets('old groups filter nodes without becoming selectable proxies', (
+    tester,
+  ) async {
+    final feed = NetworkFeed(
+      profile.address,
+      profile.nodes,
+      groups: {
+        'Favorites': ['West', 'East'],
+      },
+    );
+    boot.profile = profile.withSettings(feeds: [feed]);
+    await mount(tester);
+    await tap(tester, find.text('Favorites'));
+    expect(find.text('South'), findsNothing);
+    expect(find.byTooltip('Set as global proxy'), findsNothing);
+    await tap(tester, find.text('East'));
+    expect(boot.profile!.selected, 'East');
+    expect(boot.profile!.active!.selections, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+}
