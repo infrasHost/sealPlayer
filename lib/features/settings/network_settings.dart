@@ -9,6 +9,8 @@ import 'network_notice.dart';
 import 'network_feeds.dart';
 import 'network_proxies.dart';
 import 'network_monitor_views.dart';
+import 'network_advanced.dart';
+import 'network_rules.dart';
 import 'settings_widgets.dart';
 
 class NetworkSettings extends ConsumerWidget {
@@ -307,6 +309,10 @@ class _ControlsState extends State<_Controls> {
       text('概览', 'Overview'),
       text('代理', 'Proxies'),
       text('订阅', 'Subscriptions'),
+      text('连接', 'Connections'),
+      text('规则', 'Rules'),
+      text('日志', 'Logs'),
+      text('高级', 'Advanced'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -373,6 +379,14 @@ class _ControlsState extends State<_Controls> {
         switch (tab) {
           1 => NetworkProxies(boot: b, onFeeds: () => select(2)),
           2 => NetworkFeeds(boot: b, onProxies: () => select(1)),
+          3 => NetworkConnections(monitor: b.monitor),
+          4 => NetworkRules(
+            boot: b,
+            onProxies: () => select(1),
+            onFeeds: () => select(2),
+          ),
+          5 => NetworkLogs(monitor: b.monitor),
+          6 => NetworkAdvanced(boot: b),
           _ => overview(profile),
         },
       ],

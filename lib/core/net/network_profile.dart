@@ -497,6 +497,7 @@ Map<String, Object?> coreConfig(
   NetworkMode serverMode(NetworkRoute route) =>
       p.resolve(route == NetworkRoute.inherit ? p.emby : route);
   final rules = <String>[
+    if (feed != null) 'IN-USER,probe,Seal proxy',
     if (p.mode == NetworkMode.subscription || p.mode == NetworkMode.manual)
       via('maintenance', p.mode),
     'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
@@ -529,6 +530,7 @@ Map<String, Object?> coreConfig(
     'authentication': [
       'seal:$password',
       'maintenance:$password',
+      if (feed != null) 'probe:$password',
       for (final route in NetworkRoute.values)
         for (final private in [true, false])
           '${embyUser(route, private)}:$password',

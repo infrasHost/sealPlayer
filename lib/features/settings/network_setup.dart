@@ -236,6 +236,15 @@ class _SetupFormState extends State<_SetupForm> {
             style: FluentTheme.of(context).typography.title,
           ),
           Text(l.netSetupIntro),
+          if (b.issue == 'geo')
+            InfoBar(
+              title: Text(
+                l.localeName.startsWith('zh')
+                    ? '地理数据缺失或损坏。确认后将暂时停用订阅规则，保留订阅与已选节点。'
+                    : 'GeoData is missing or damaged. Confirm to disable rules while keeping the subscription and selected node.',
+              ),
+              severity: InfoBarSeverity.warning,
+            ),
           if (b.issue == 'profile')
             InfoBar(
               title: Text(l.netInvalid),
@@ -367,6 +376,14 @@ class _SetupFormState extends State<_SetupForm> {
                       ? null
                       : (v) => setState(() => selected = v!),
                   items: [
+                    if (group.isEmpty &&
+                        selected.isNotEmpty &&
+                        !nodes.any((node) => node['name'] == selected) &&
+                        previous.active?.contains(selected) == true)
+                      ComboBoxItem(
+                        value: selected,
+                        child: Text(selected, overflow: TextOverflow.ellipsis),
+                      ),
                     for (final n in nodes.where(
                       (n) =>
                           group.isEmpty || groups[group]!.contains(n['name']),
@@ -393,6 +410,7 @@ class _SetupFormState extends State<_SetupForm> {
                     : () => b.apply(
                         previous.withSettings(
                           mode: mode,
+                          ruleMode: b.issue == 'geo' ? false : null,
                           address: needsNode
                               ? address.text.trim()
                               : mode == NetworkMode.manual

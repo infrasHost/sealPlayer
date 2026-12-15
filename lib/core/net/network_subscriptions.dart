@@ -214,21 +214,25 @@ extension SubscriptionManagement on NetworkBoot {
     }
   }
 
-  Future<int> _probeNode(CoreProcess c) async {
-    final http = _maintenance(c), clock = Stopwatch()..start();
+  Future<int> _probeNode(CoreProcess c, NetworkProfile candidate) async {
+    final http = fixedProxyClient(c.authority.replaceFirst('seal:', 'probe:')),
+        clock = Stopwatch()..start();
+    final target = candidate.probeUrl == defaultProbe
+        ? probeTarget
+        : Uri.parse(candidate.probeUrl);
     try {
       Future<void> check() async {
-        final req = await http.getUrl(probeTarget);
+        final req = await http.getUrl(target);
         req.followRedirects = false;
         final r = await req.close();
         if (r.statusCode != 204 &&
-            (probeTarget.toString() == defaultProbe || r.statusCode != 200)) {
+            (target.toString() == defaultProbe || r.statusCode != 200)) {
           throw StateError('probe failed');
         }
         await r.drain<void>();
       }
 
-      await check().timeout(const Duration(seconds: 6));
+      await check().timeout(Duration(milliseconds: candidate.timeout));
       return clock.elapsedMilliseconds;
     } on Object {
       throw const _ProbeFailed('probe');
@@ -267,7 +271,7 @@ extension SubscriptionManagement on NetworkBoot {
           _epoch,
         );
     try {
-      final ms = await _probeNode(c);
+      final ms = await _probeNode(c, profile!);
       _check(epoch);
       return ms;
     } finally {
@@ -441,6 +445,17 @@ extension SubscriptionManagement on NetworkBoot {
       if (old.useRules && (data.policy?.rules.isEmpty ?? true)) {
         throw const SubscriptionFailure._('document');
       }
+      for (final entry in old.selections.entries) {
+        final group = data.policy?.proxyGroups
+            .where(
+              (group) =>
+                  group['name'] == entry.key && group['type'] == 'select',
+            )
+            .firstOrNull;
+        if (group == null || !(group['proxies'] as List).contains(entry.value)) {
+          throw const SubscriptionFailure._('missing');
+        }
+      }
       data = data.edit(
         lastNode: old.lastNode,
         selections: old.selections,
@@ -523,8 +538,8 @@ extension SubscriptionManagement on NetworkBoot {
           _check(epoch);
           throw _ProbeFailed(e.code);
         }
-        if (!force && next.mode == NetworkMode.subscription) {
-          await _probeNode(trial);
+        if (!force && next.uses(NetworkMode.subscription)) {
+          await _probeNode(trial, next);
         }
       }
       _check(epoch);

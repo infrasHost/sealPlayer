@@ -309,6 +309,42 @@ void main() {
       final count = Map.of(hits);
       await boot.refreshDue();
       expect(hits, count);
+      final beforeProbe = bh[h]!;
+      await boot.configure(
+        boot.profile!.withSettings(
+          mode: NetworkMode.direct,
+          emby: NetworkRoute.subscription,
+        ),
+      );
+      expect(bh[h], greaterThan(beforeProbe));
+      expect(boot.profile!.selected, 'B');
+      await boot.configure(
+        boot.profile!.withSettings(
+          mode: NetworkMode.subscription,
+          emby: NetworkRoute.inherit,
+        ),
+      );
+      String grouped(List<String> choices) => jsonEncode({
+        'proxies': [first, second],
+        'proxy-groups': [
+          {'name': 'Manual', 'type': 'select', 'proxies': choices},
+        ],
+        'rules': ['DOMAIN,example.test,Manual', 'MATCH,Manual'],
+      });
+      body = grouped(['A', 'B']);
+      await boot.refreshFeed(boot.profile!.active!);
+      await boot.selectGroup('Manual', 'B');
+      await boot.configure(boot.profile!.withSettings(ruleMode: true));
+      expect((await boot.groupStatus())['Manual'], 'B');
+      final beforeMissing = currentCoreAuthority;
+      body = grouped(['DIRECT', 'A']);
+      await expectLater(
+        boot.refreshFeed(boot.profile!.active!),
+        throwsA(isA<SubscriptionFailure>()),
+      );
+      expect(boot.notice, 'missing');
+      expect(currentCoreAuthority == beforeMissing, isTrue);
+      expect((await boot.groupStatus())['Manual'], 'B');
       await boot.configure(
         boot.profile!.withSettings(mode: NetworkMode.direct, address: ''),
       );

@@ -10,6 +10,7 @@ import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/net/network_boot.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/theme/theme.dart';
+import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/features/settings/network_settings.dart';
 import 'package:sealplayer2/features/settings/settings_widgets.dart';
 
@@ -57,7 +58,10 @@ void main() {
         await font.load();
         await t.pumpWidget(
           ProviderScope(
-            overrides: [networkBootProvider.overrideWithValue(boot)],
+            overrides: [
+              networkBootProvider.overrideWithValue(boot),
+              stateBoxProvider.overrideWithValue(box),
+            ],
             child: RepaintBoundary(
               key: key,
               child: FluentApp(
@@ -112,7 +116,7 @@ void main() {
             image.dispose();
           });
         }
-        for (final tab in [1, 2, 0]) {
+        for (final tab in [1, 2, 3, 4, 5, 6, 0]) {
           final target = find.byKey(ValueKey('network-$tab'));
           await t.ensureVisible(target);
           await t.tap(target);

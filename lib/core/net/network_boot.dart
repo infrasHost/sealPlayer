@@ -12,6 +12,7 @@ import 'local_panel.dart';
 import 'panel_assets.dart';
 import 'network_profile.dart';
 import 'network_monitor.dart';
+import 'network_geo.dart';
 import 'proxy.dart';
 import 'setup_nodes.dart';
 import 'subscription_policy.dart';
@@ -30,14 +31,38 @@ class NetworkBoot extends ChangeNotifier {
     this.saveProfile,
     this.directory, {
     this.isPlaying = _idle,
-  });
+  }) {
+    if (box.get('mihomo.logLevel') case final String level) {
+      monitor.logLevel = level;
+    }
+    if (box.get('mihomo.logLimit') case final int limit) {
+      monitor.logLimit = limit;
+    }
+  }
   final monitor = NetworkMonitor();
   DateTime? startedAt;
   static bool _idle() => false;
   final bool Function() isPlaying;
   final _trials = <CoreProcess>{};
   Timer? _timer, _systemTimer;
+  final _appliedSystem = Expando<WindowsProxy>();
   WindowsProxy? _windows;
+  NetworkGeo get geo =>
+      NetworkGeo(Directory(path.join(directory.path, 'network')));
+  Future<void> restartCore() =>
+      _operation(() => _promote(profile!, force: true));
+  Future<void> updateGeo() => _operation(() async {
+    if (isPlaying()) throw const SubscriptionFailure._('playing');
+    final epoch = _epoch;
+    final http = _maintenance(_core!);
+    try {
+      await geo.update(http);
+    } finally {
+      http.close(force: true);
+    }
+    _check(epoch);
+    if (profile!.ruleMode) await _promote(profile!, force: true);
+  });
   bool get systemOff => _windows?.server.isEmpty == true;
   bool get systemUnavailable {
     try {
@@ -253,12 +278,15 @@ class NetworkBoot extends ChangeNotifier {
     await apply(saved, save: false);
   }
 
-  Future<CoreProcess> launch(NetworkProfile p) {
-    return CoreProcess.start(
+  Future<CoreProcess> launch(NetworkProfile p) async {
+    final windows = systemProxy();
+    final core = await CoreProcess.start(
       p,
       Directory(path.join(directory.path, 'network')),
-      systemProxy(),
+      windows,
     );
+    _appliedSystem[core] = windows;
+    return core;
   }
 
   Future<void> _drop() async {
@@ -340,9 +368,10 @@ class NetworkBoot extends ChangeNotifier {
   Future<void> edit() async {
     if (_closing != null) return;
     final epoch = ++_epoch;
+    final error = issue;
     _state(BootPhase.starting);
     await _drop();
-    if (epoch == _epoch) _state(BootPhase.setup);
+    if (epoch == _epoch) _state(BootPhase.setup, error == 'geo' ? error : '');
   }
 
   Future<void> apply(
@@ -368,8 +397,8 @@ class NetworkBoot extends ChangeNotifier {
       _core = c;
       if (!c.alive) throw StateError('core exited');
       if (save) {
-        if (candidate.mode == NetworkMode.subscription) {
-          await _probeNode(c);
+        if (candidate.uses(NetworkMode.subscription)) {
+          await _probeNode(c, candidate);
           if (epoch != _epoch) return;
         }
         try {
@@ -404,7 +433,9 @@ class NetworkBoot extends ChangeNotifier {
             e is SubscriptionFailure
                 ? e.code
                 : e is FormatException
-                ? 'system'
+                ? e.message == 'geo'
+                      ? 'geo'
+                      : 'system'
                 : 'core',
           );
         }
@@ -419,7 +450,7 @@ class NetworkBoot extends ChangeNotifier {
     monitor.attach(c);
     delays.clear();
     measuring.clear();
-    _windows = systemProxy();
+    _windows = _appliedSystem[c];
     _systemTimer ??= Timer.periodic(const Duration(seconds: 5), (_) async {
       if (busy ||
           phase != BootPhase.ready ||
