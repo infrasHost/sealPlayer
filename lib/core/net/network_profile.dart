@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'setup_nodes.dart';
+import 'subscription_policy.dart';
+
+const defaultProbe = 'https://cp.cloudflare.com/generate_204';
 
 const profileStorageKey = 'mihomo.profile.v1';
 
@@ -25,13 +28,40 @@ class NetworkFeed {
     this.enabled = true,
     this.updated = 0,
     this.skipped = 0,
+    this.policy,
+    this.lastNode = '',
+    this.selections = const {},
+    this.interval = -1,
+    this.via,
+    this.usedBytes,
+    this.totalBytes,
+    this.expires,
+    this.useRules = false,
   });
-  final String url, label;
+  final String url, label, lastNode;
+  final SubscriptionPolicy? policy;
+  final Map<String, String> selections;
+  final int interval;
+  final bool useRules;
+  final NetworkMode? via;
+  final int? usedBytes, totalBytes, expires;
+  bool get local => url.startsWith('local:');
+  bool contains(String name) =>
+      nodes.any((node) => node['name'] == name) ||
+      policy?.proxyGroups.any((group) => group['name'] == name) == true;
   final List<Map<String, Object?>> nodes;
   final Map<String, List<String>> groups;
   final bool enabled;
   final int updated, skipped;
-  NetworkFeed edit({String? label, bool? enabled}) => NetworkFeed(
+  NetworkFeed edit({
+    String? label,
+    bool? enabled,
+    String? lastNode,
+    Map<String, String>? selections,
+    int? interval,
+    Object? via = false,
+    bool? useRules,
+  }) => NetworkFeed(
     url,
     nodes,
     label: label ?? this.label,
@@ -39,25 +69,58 @@ class NetworkFeed {
     enabled: enabled ?? this.enabled,
     updated: updated,
     skipped: skipped,
+    policy: policy,
+    lastNode: lastNode ?? this.lastNode,
+    selections: selections ?? this.selections,
+    interval: interval ?? this.interval,
+    via: via == false ? this.via : via as NetworkMode?,
+    useRules: useRules ?? this.useRules,
+    usedBytes: usedBytes,
+    totalBytes: totalBytes,
+    expires: expires,
   );
   Map<String, Object?> toJson() => {
     'url': url,
     'label': label,
-    'nodes': nodes,
-    'groups': groups,
+    if (policy == null) ...{
+      'nodes': nodes,
+      'groups': groups,
+    } else
+      'policy': policy!.toJson(),
+    'lastNode': lastNode,
+    'selections': selections,
+    'interval': interval,
+    'via': via?.name,
+    'useRules': useRules,
+    'usedBytes': usedBytes,
+    'totalBytes': totalBytes,
+    'expires': expires,
     'enabled': enabled,
     'updated': updated,
     'skipped': skipped,
   };
   factory NetworkFeed.decode(Map j) {
     final url = j['url'] as String;
-    final nodes = savedNodes(jsonEncode(j['nodes']));
+    final policy = j['policy'] == null
+        ? null
+        : SubscriptionPolicy.decode(j['policy'] as Map);
+    final nodes = policy?.nodes ?? savedNodes(jsonEncode(j['nodes']));
     final names = nodes.map((n) => n['name']).toSet();
-    final groups = {
-      for (final e in (j['groups'] as Map).entries)
-        e.key as String: List<String>.from(e.value as List),
-    };
-    if (!validSubscriptionUrl(url) ||
+    final groups =
+        policy?.groups ??
+        {
+          for (final e in (j['groups'] as Map).entries)
+            e.key as String: List<String>.from(e.value as List),
+        };
+    final interval = j['interval'] as int? ?? -1;
+    final via = j['via'] == null
+        ? null
+        : NetworkMode.values.byName(j['via'] as String);
+    if ((!validSubscriptionUrl(url) &&
+            !RegExp(r'^local:[a-z0-9-]{1,64}$').hasMatch(url)) ||
+        interval < -1 ||
+        interval > 720 ||
+        via == NetworkMode.manual ||
         groups.values.any((g) => g.any((n) => !names.contains(n)))) {
       throw const FormatException('feed');
     }
@@ -69,6 +132,15 @@ class NetworkFeed {
       enabled: j['enabled'] as bool,
       updated: j['updated'] as int,
       skipped: j['skipped'] as int,
+      policy: policy,
+      lastNode: j['lastNode'] as String? ?? '',
+      selections: Map<String, String>.from(j['selections'] as Map? ?? {}),
+      interval: interval,
+      via: via,
+      useRules: j['useRules'] == true,
+      usedBytes: j['usedBytes'] as int?,
+      totalBytes: j['totalBytes'] as int?,
+      expires: j['expires'] as int?,
     );
   }
 }
@@ -84,15 +156,29 @@ class NetworkProfile {
     this.feeds = const [],
     this.group = '',
     this.hours = 24,
+    this.probeUrl = defaultProbe,
+    this.timeout = 6000,
+    this.parallelism = 4,
+    this.ipv6 = true,
+    this.dns = false,
   });
   final List<NetworkFeed> feeds;
   final String group;
-  final int hours;
+  final int hours, timeout, parallelism;
+  final String probeUrl;
+  final bool ipv6, dns;
+  bool get ruleMode => active?.useRules == true;
   List<NetworkFeed> get catalog =>
       feeds.isEmpty && nodes.isNotEmpty ? [NetworkFeed(address, nodes)] : feeds;
   NetworkProfile withSettings({
     List<NetworkFeed>? feeds,
     int? hours,
+    int? timeout,
+    int? parallelism,
+    String? probeUrl,
+    bool? ruleMode,
+    bool? ipv6,
+    bool? dns,
     NetworkRoute? emby,
     NetworkRoute? others,
     NetworkMode? mode,
@@ -110,7 +196,20 @@ class NetworkProfile {
       nodes: feed?.nodes ?? const [],
       selected: feed == null ? '' : selected ?? this.selected,
       group: feed == null ? '' : group ?? this.group,
-      feeds: all,
+      feeds: [
+        for (final item in all)
+          if (item.url == url)
+            item.edit(lastNode: selected ?? this.selected, useRules: ruleMode)
+          else if (item.url == this.address && url != this.address)
+            item.edit(lastNode: this.selected)
+          else
+            item,
+      ],
+      probeUrl: probeUrl ?? this.probeUrl,
+      timeout: timeout ?? this.timeout,
+      parallelism: parallelism ?? this.parallelism,
+      ipv6: ipv6 ?? this.ipv6,
+      dns: dns ?? this.dns,
       hours: hours ?? this.hours,
       emby: emby ?? this.emby,
       others: others ?? this.others,
@@ -132,6 +231,11 @@ class NetworkProfile {
 
   String encode() => jsonEncode({
     'version': 3,
+    'probeUrl': probeUrl,
+    'timeout': timeout,
+    'parallelism': parallelism,
+    'ipv6': ipv6,
+    'dns': dns,
     'feeds': catalog.map((f) => f.toJson()).toList(),
     'group': group,
     'hours': hours,
@@ -143,8 +247,9 @@ class NetworkProfile {
   });
   factory NetworkProfile.decode(String raw) {
     final j = jsonDecode(raw) as Map<String, dynamic>;
-    if (![1, 2, 3].contains(j['version']))
+    if (![1, 2, 3].contains(j['version'])) {
       throw const FormatException('profile');
+    }
     final mode = NetworkMode.values.byName(j['mode'] as String);
     final feeds = j['version'] != 1
         ? [for (final f in j['feeds'] as List) NetworkFeed.decode(f as Map)]
@@ -170,14 +275,23 @@ class NetworkProfile {
       nodes: nodes,
       feeds: feeds,
       hours: hours,
+      probeUrl: j['probeUrl'] as String? ?? defaultProbe,
+      timeout: j['timeout'] as int? ?? 6000,
+      parallelism: j['parallelism'] as int? ?? 4,
+      ipv6: j['ipv6'] != false,
+      dns: j['dns'] == true,
       group: j['group'] as String? ?? '',
       emby: route('emby'),
       others: route('others'),
     );
     if (p.missingNode ||
-        (nodes.isNotEmpty &&
-            (!validSubscriptionUrl(p.address) ||
-                !nodes.any((n) => n['name'] == p.selected)))) {
+        !validSubscriptionUrl(p.probeUrl) ||
+        p.timeout < 1000 ||
+        p.timeout > 30000 ||
+        p.parallelism < 1 ||
+        p.parallelism > 12 ||
+        (p.ruleMode && (p.active?.policy?.rules.isEmpty ?? true)) ||
+        (nodes.isNotEmpty && p.active?.contains(p.selected) != true)) {
       throw const FormatException('profile');
     }
     if (mode == NetworkMode.manual) upstream(p.address);
@@ -303,8 +417,9 @@ typedef WindowsProxy = ({String server, String bypass});
       if (protocols.containsKey(scheme)) throw const FormatException('system');
       protocols[scheme] = entry.substring(index + 1).trim();
     }
-    if (protocols['http'] == null || protocols['http'] != protocols['https'])
+    if (protocols['http'] == null || protocols['http'] != protocols['https']) {
       throw const FormatException('system');
+    }
     address = protocols['http']!;
   }
   return (
@@ -325,8 +440,9 @@ Map<String, Object?> coreConfig(
   final subRules = <String, List<String>>{};
   void addProxy(Map<String, Object?> node) {
     if (_loop(node['server'] as String) &&
-        [dataPort, controlPort].contains(node['port']))
+        [dataPort, controlPort].contains(node['port'])) {
       throw const FormatException('self');
+    }
     proxies.add(node);
   }
 
@@ -338,14 +454,41 @@ Map<String, Object?> coreConfig(
     subRules['Seal system'] = ['MATCH,REJECT'];
   }
   if (p.mode == NetworkMode.manual) addProxy(upstream(p.address));
-  if (p.active != null) {
-    addProxy({
-      ...p.nodes.firstWhere((node) => node['name'] == p.selected),
+  final feed = p.active, policy = feed?.policy;
+  final groups = <Map<String, Object?>>[];
+  if (feed != null) {
+    for (final node in feed.nodes) {
+      addProxy(node);
+    }
+    for (final group in policy?.proxyGroups ?? const <Map<String, Object?>>[]) {
+      final items = (group['proxies'] as List).cast<String>();
+      final choice = feed.selections[group['name']];
+      groups.add({
+        ...group,
+        if (group.containsKey('url')) 'url': p.probeUrl,
+        if (choice != null &&
+            group['type'] == 'select' &&
+            items.contains(choice))
+          'proxies': [choice, ...items.where((item) => item != choice)],
+      });
+    }
+    final names = [
+      ...feed.nodes,
+      ...groups,
+    ].map((node) => node['name'] as String);
+    groups.add({
       'name': 'Seal proxy',
+      'type': 'select',
+      'proxies': [p.selected, ...names.where((name) => name != p.selected)],
     });
+    if (p.ruleMode) {
+      subRules['Seal rules'] = [...policy!.rules, 'MATCH,Seal proxy'];
+    }
   }
   String via(String user, NetworkMode mode) => switch (mode) {
     NetworkMode.system => 'SUB-RULE,(IN-USER,$user),Seal system',
+    NetworkMode.subscription when p.ruleMode && user != 'maintenance' =>
+      'SUB-RULE,(IN-USER,$user),Seal rules',
     NetworkMode.subscription =>
       'IN-USER,$user,${p.active == null ? 'REJECT' : 'Seal proxy'}',
     NetworkMode.manual => 'IN-USER,$user,Seal upstream',
@@ -396,8 +539,20 @@ Map<String, Object?> coreConfig(
     'mode': 'rule',
     'log-level': 'silent',
     'geo-auto-update': false,
+    'geox-url': {'geoip': '', 'geosite': '', 'mmdb': '', 'asn': ''},
     'profile': {'store-selected': false, 'store-fake-ip': false},
-    'dns': {'enable': false},
+    'ipv6': p.ipv6,
+    'dns': {
+      'enable': p.dns,
+      if (p.dns) ...{
+        'listen': '',
+        'nameserver': ['system'],
+        'ipv6': p.ipv6,
+      },
+    },
+    'geodata-mode': true,
+    'proxy-groups': groups,
+    if (p.ruleMode) 'rule-providers': policy!.ruleProviders,
     'tun': {'enable': false},
     'proxies': proxies,
     'sub-rules': subRules,

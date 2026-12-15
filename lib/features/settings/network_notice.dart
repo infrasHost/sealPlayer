@@ -12,6 +12,10 @@ String networkNotice(AppLocalizations l, String code, {String? fallback}) {
     'system' => l.netSystemError,
     'selection' => l.netNeedNode,
     'playing' => l.netPlaying,
+    'geo' =>
+      l.localeName.startsWith('zh')
+          ? '此规则需要地理数据，请先在「高级」中更新 GeoIP 和 GeoSite。'
+          : 'Update GeoIP and GeoSite in Advanced before using this policy.',
     'redirect' => l.netSubRedirect,
     'size' => l.netSubSize,
     'encoding' => l.netSubEncoding,

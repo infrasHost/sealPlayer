@@ -13,6 +13,7 @@ import 'panel_assets.dart';
 import 'network_profile.dart';
 import 'proxy.dart';
 import 'setup_nodes.dart';
+import 'subscription_policy.dart';
 
 part 'network_subscriptions.dart';
 
@@ -157,6 +158,8 @@ class NetworkBoot extends ChangeNotifier {
   }
 
   bool busy = false;
+  final delays = <String, int>{};
+  final measuring = <String>{};
   String notice = '';
   String announcement = '';
   void dismissAnnouncement() {
@@ -168,7 +171,7 @@ class NetworkBoot extends ChangeNotifier {
   String? _deferred;
   NetworkFeed? imported;
   @visibleForTesting
-  Uri get probeTarget => Uri.parse('https://cp.cloudflare.com/generate_204');
+  Uri get probeTarget => Uri.parse(profile?.probeUrl ?? defaultProbe);
   final Box<Object?> box;
   final Future<String?> Function() readProfile;
   final Future<void> Function(String) saveProfile;
@@ -374,8 +377,9 @@ class NetworkBoot extends ChangeNotifier {
           phase != BootPhase.ready ||
           isPlaying() ||
           _closing != null ||
-          _windows == systemProxy())
+          _windows == systemProxy()) {
         return;
+      }
       try {
         await _operation(
           () => _promote(profile!, force: true, deferIfPlaying: true),

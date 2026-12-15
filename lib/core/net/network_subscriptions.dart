@@ -18,7 +18,8 @@ extension SubscriptionManagement on NetworkBoot {
     final CoreProcess c;
     try {
       c = await _start(candidate);
-    } on FormatException {
+    } on FormatException catch (error) {
+      if (error.message == 'geo') throw const SubscriptionFailure._('geo');
       throw SubscriptionFailure._(
         candidate.mode == NetworkMode.system ? 'system' : 'route',
       );
@@ -44,19 +45,32 @@ extension SubscriptionManagement on NetworkBoot {
   HttpClient _maintenance(CoreProcess c) =>
       fixedProxyClient(c.authority.replaceFirst('seal:', 'maintenance:'));
 
-  Future<NetworkFeed> _download(String address, NetworkMode? via) async {
-    if (!validSubscriptionUrl(address) ||
-        (via != null &&
-            via != NetworkMode.direct &&
-            via != NetworkMode.system)) {
+  Future<NetworkFeed> _download(
+    String address,
+    NetworkMode? via, {
+    String? localBody,
+  }) async {
+    if ((localBody == null && !validSubscriptionUrl(address)) ||
+        via == NetworkMode.manual) {
       throw const SubscriptionFailure._('address');
     }
     final epoch = _epoch;
-    final c = via == null ? _core! : await _trial(NetworkProfile(via), epoch);
+    if (via == NetworkMode.subscription && profile?.active == null) {
+      throw const SubscriptionFailure._('selection');
+    }
+    final c = via == null
+        ? _core!
+        : await _trial(
+            via == NetworkMode.subscription
+                ? profile!.withSettings(mode: via)
+                : NetworkProfile(via),
+            epoch,
+          );
     final http = _maintenance(c)..autoUncompress = false;
     try {
-      Future<NetworkFeed> fetch() async {
-        var u = Uri.parse(address);
+      String? usage;
+      Future<String> fetch(String source) async {
+        var u = Uri.parse(source);
         for (var hop = 0; hop <= 4; hop++) {
           _check(epoch);
           if (!validSubscriptionUrl(u.toString())) {
@@ -115,27 +129,52 @@ extension SubscriptionManagement on NetworkBoot {
             }
             bytes.addAll(chunk);
           }
-          final NodeImport data;
-          try {
-            data = importNodes(utf8.decode(bytes));
-          } on NoUsableNodes {
-            throw const SubscriptionFailure._('nodes');
-          } on FormatException {
-            throw const SubscriptionFailure._('document');
+          if (source == address) {
+            usage = r.headers['subscription-userinfo']?.firstOrNull;
           }
-          _check(epoch);
-          return NetworkFeed(
-            address,
-            data.nodes,
-            groups: data.groups,
-            skipped: data.skipped,
-            updated: DateTime.now().millisecondsSinceEpoch,
-          );
+          return utf8.decode(bytes);
         }
         throw const SubscriptionFailure._('redirect');
       }
 
-      return await fetch().timeout(const Duration(seconds: 25));
+      Future<NetworkFeed> parse() async {
+        final body = localBody ?? await fetch(address);
+        final SubscriptionPolicy data;
+        try {
+          data = await readSubscriptionPolicy(body, fetch: fetch);
+        } on NoUsableNodes {
+          throw const SubscriptionFailure._('nodes');
+        } on FormatException {
+          throw const SubscriptionFailure._('document');
+        }
+        _check(epoch);
+        final quota = <String, int>{};
+        for (final part in (usage ?? '').split(';')) {
+          final pair = part.trim().split('=');
+          if (pair.length != 2) continue;
+          final number = int.tryParse(pair.last.trim());
+          if (number != null && number >= 0 && number < 1 << 60) {
+            quota[pair.first.trim().toLowerCase()] = number;
+          }
+        }
+        final expire = quota['expire'] ?? 0;
+        return NetworkFeed(
+          address,
+          data.nodes,
+          policy: data,
+          groups: data.groups,
+          skipped: data.skipped,
+          usedBytes:
+              quota.containsKey('upload') || quota.containsKey('download')
+              ? (quota['upload'] ?? 0) + (quota['download'] ?? 0)
+              : null,
+          totalBytes: quota['total'],
+          expires: expire > 0 && expire < 253402300800 ? expire * 1000 : null,
+          updated: DateTime.now().millisecondsSinceEpoch,
+        );
+      }
+
+      return await parse().timeout(const Duration(seconds: 45));
     } on TimeoutException {
       throw const SubscriptionFailure._('timeout');
     } on TlsException {
@@ -182,7 +221,10 @@ extension SubscriptionManagement on NetworkBoot {
         final req = await http.getUrl(probeTarget);
         req.followRedirects = false;
         final r = await req.close();
-        if (r.statusCode != 204) throw StateError('probe failed');
+        if (r.statusCode != 204 &&
+            (probeTarget.toString() == defaultProbe || r.statusCode != 200)) {
+          throw StateError('probe failed');
+        }
         await r.drain<void>();
       }
 
@@ -201,7 +243,7 @@ extension SubscriptionManagement on NetworkBoot {
     String node,
     String group,
   ) {
-    if (!f.nodes.any((n) => n['name'] == node) ||
+    if (!f.contains(node) ||
         group.isNotEmpty && !(f.groups[group]?.contains(node) ?? false)) {
       throw const FormatException('selection');
     }
@@ -241,6 +283,96 @@ extension SubscriptionManagement on NetworkBoot {
   }) => _operation(
     () => _promote(_select(profile!, f, node, group), authorized: authorized),
   );
+  Future<void> activate(NetworkFeed feed) {
+    final selected = feed.contains(feed.lastNode)
+        ? feed.lastNode
+        : feed.nodes.first['name'] as String;
+    return choose(feed, selected, '');
+  }
+
+  Future<void> selectGroup(String group, String member) => _operation(() async {
+    final current = profile!, feed = current.active!;
+    final item = feed.policy!.proxyGroups.firstWhere(
+      (item) => item['name'] == group && item['type'] == 'select',
+    );
+    if (!(item['proxies'] as List).contains(member)) {
+      throw const SubscriptionFailure._('selection');
+    }
+    await _promote(
+      current.withSettings(
+        feeds: [
+          for (final source in current.catalog)
+            if (source.url == feed.url)
+              source.edit(selections: {...source.selections, group: member})
+            else
+              source,
+        ],
+      ),
+    );
+  });
+  Future<Map<String, String>> groupStatus() async =>
+      await _core?.groupStatus() ?? {};
+  Future<void> measure(Iterable<String> names) async {
+    final current = profile, owner = _core;
+    if (current == null ||
+        current.active == null ||
+        owner == null ||
+        measuring.isNotEmpty) {
+      return;
+    }
+    final queue = names.toSet().where(current.active!.contains).toList();
+    measuring.addAll(queue);
+    _changed();
+    Future<void> worker() async {
+      while (queue.isNotEmpty && identical(owner, _core) && owner.alive) {
+        final name = queue.removeLast();
+        var delay = -1;
+        try {
+          delay = await owner.delay(name, current.probeUrl, current.timeout);
+        } on Object {
+          delay = -1;
+        }
+        if (identical(owner, _core) && _closing == null) {
+          delays[name] = delay;
+          measuring.remove(name);
+          _changed();
+        }
+      }
+    }
+
+    await Future.wait(List.generate(current.parallelism, (_) => worker()));
+  }
+
+  Future<void> importLocal(String body, String label) => _operation(() async {
+    final current = profile!;
+    if (current.catalog.length >= 32) throw const SubscriptionFailure._('full');
+    final data = await _download(
+      'local:${DateTime.now().microsecondsSinceEpoch}',
+      null,
+      localBody: body,
+    );
+    await _replaceFeed(
+      current,
+      null,
+      data.edit(label: label.trim(), enabled: false),
+      automatic: false,
+    );
+  });
+  Future<void> refreshAll() async {
+    String? failure;
+    for (final feed in profile!.catalog.where((item) => !item.local)) {
+      try {
+        await refreshFeed(feed);
+      } on Object {
+        failure = notice;
+      }
+    }
+    if (failure != null) {
+      notice = failure;
+      _changed();
+    }
+  }
+
   Future<void> removeFeed(NetworkFeed f) => _operation(() async {
     final p = profile!;
     if (p.address == f.url && p.uses(NetworkMode.subscription)) {
@@ -258,6 +390,7 @@ extension SubscriptionManagement on NetworkBoot {
     String label, {
     NetworkFeed? previous,
     NetworkMode? via,
+    int interval = -1,
   }) => _operation(() async {
     final p = profile!;
     if (p.catalog.any((f) => f.url == url && f.url != previous?.url)) {
@@ -270,7 +403,12 @@ extension SubscriptionManagement on NetworkBoot {
     await _replaceFeed(
       p,
       previous,
-      data.edit(label: label.trim(), enabled: previous?.enabled),
+      data.edit(
+        label: label.trim(),
+        enabled: previous?.enabled,
+        via: via,
+        interval: interval,
+      ),
       automatic: false,
     );
   });
@@ -279,11 +417,17 @@ extension SubscriptionManagement on NetworkBoot {
     NetworkMode? rescue,
     bool automatic = false,
   }) => _operation(() async {
-    final p = profile!, data = await _download(f.url, rescue);
+    if (f.local) return;
+    final p = profile!, data = await _download(f.url, rescue ?? f.via);
     await _replaceFeed(
       p,
       f,
-      data.edit(label: f.label, enabled: f.enabled),
+      data.edit(
+        label: f.label,
+        enabled: f.enabled,
+        interval: f.interval,
+        via: f.via,
+      ),
       automatic: automatic,
     );
   });
@@ -293,6 +437,16 @@ extension SubscriptionManagement on NetworkBoot {
     NetworkFeed data, {
     required bool automatic,
   }) async {
+    if (old != null) {
+      if (old.useRules && (data.policy?.rules.isEmpty ?? true)) {
+        throw const SubscriptionFailure._('document');
+      }
+      data = data.edit(
+        lastNode: old.lastNode,
+        selections: old.selections,
+        useRules: old.useRules,
+      );
+    }
     final feeds = [
       for (final f in p.catalog)
         if (f.url == old?.url) data else f,
@@ -302,8 +456,7 @@ extension SubscriptionManagement on NetworkBoot {
       await _promote(p.withSettings(feeds: feeds));
       return;
     }
-    final group = data.groups[p.group],
-        exists = data.nodes.any((n) => n['name'] == p.selected);
+    final group = data.groups[p.group], exists = data.contains(p.selected);
     if (!exists && (p.group.isEmpty || group == null || group.isEmpty)) {
       throw const SubscriptionFailure._('missing');
     }
@@ -333,9 +486,12 @@ extension SubscriptionManagement on NetworkBoot {
 
   String _runtime(NetworkProfile p) => jsonEncode([
     p.mode.name,
-    p.active != null
-        ? p.nodes.firstWhere((node) => node['name'] == p.selected)
-        : p.address,
+    p.address,
+    p.active?.policy?.toJson() ?? p.nodes,
+    p.ruleMode,
+    p.ipv6,
+    p.dns,
+    if (p.active?.policy?.proxyGroups.isNotEmpty == true) p.probeUrl,
     p.emby.name,
     p.others.name,
   ]);
@@ -349,18 +505,31 @@ extension SubscriptionManagement on NetworkBoot {
     CoreProcess? trial;
     try {
       if (next.missingNode) throw const SubscriptionFailure._('selection');
+      if (next.ruleMode && (next.active?.policy?.rules.isEmpty ?? true)) {
+        throw const SubscriptionFailure._('document');
+      }
       if (force || _runtime(old) != _runtime(next)) {
+        if (deferIfPlaying && isPlaying()) {
+          _deferred = next.address;
+          announcement = notice = 'deferred';
+          return;
+        }
+        if (isPlaying() && !deferIfPlaying) {
+          throw const SubscriptionFailure._('playing');
+        }
         try {
           trial = await _trial(next, epoch);
         } on SubscriptionFailure catch (e) {
           _check(epoch);
           throw _ProbeFailed(e.code);
         }
-        if (!force && next.mode == NetworkMode.subscription)
+        if (!force && next.mode == NetworkMode.subscription) {
           await _probeNode(trial);
+        }
       }
       _check(epoch);
-      if (trial != null && deferIfPlaying && isPlaying()) {
+      if (trial != null && isPlaying()) {
+        if (!deferIfPlaying) throw const SubscriptionFailure._('playing');
         _deferred = next.address;
         announcement = notice = 'deferred';
         return;
@@ -379,7 +548,7 @@ extension SubscriptionManagement on NetworkBoot {
         } on Object {
           throw const SubscriptionFailure._('save');
         }
-        final playing = trial != null && deferIfPlaying && isPlaying();
+        final playing = trial != null && isPlaying();
         if (authorized?.call() == false ||
             playing ||
             epoch != _epoch ||
@@ -388,9 +557,26 @@ extension SubscriptionManagement on NetworkBoot {
           await saveProfile(old.encode());
           _check(epoch);
           if (!playing) throw StateError('core unavailable');
+          if (!deferIfPlaying) throw const SubscriptionFailure._('playing');
           _deferred = next.address;
           announcement = notice = 'deferred';
           return false;
+        }
+        if (trial == null && next.active != null) {
+          final changes = <String, String>{
+            if (old.selected != next.selected) 'Seal proxy': next.selected,
+            for (final entry in next.active!.selections.entries)
+              if (old.active?.selections[entry.key] != entry.value)
+                entry.key: entry.value,
+          };
+          try {
+            for (final change in changes.entries) {
+              await owner.select(change.key, change.value);
+            }
+          } on Object {
+            await saveProfile(old.encode());
+            rethrow;
+          }
         }
         return true;
       }
@@ -406,6 +592,10 @@ extension SubscriptionManagement on NetworkBoot {
         _saving = null;
       }
       _check(epoch);
+      if (trial != null) {
+        delays.clear();
+        measuring.clear();
+      }
       profile = next;
       _attempted = next;
       _attemptNeedsSave = false;
@@ -432,11 +622,7 @@ extension SubscriptionManagement on NetworkBoot {
 
   Future<void> refreshDue() async {
     final p = profile;
-    if (p == null ||
-        p.hours == 0 ||
-        busy ||
-        phase != BootPhase.ready ||
-        _closing != null) {
+    if (p == null || busy || phase != BootPhase.ready || _closing != null) {
       return;
     }
     if (p.catalog.isEmpty || !p.catalog.any((f) => f.enabled)) return;
@@ -454,16 +640,18 @@ extension SubscriptionManagement on NetworkBoot {
       if (busy ||
           phase != BootPhase.ready ||
           _closing != null ||
-          profile!.hours == 0) {
+          profile == null) {
         return;
       }
       final f = profile!.catalog.where((f) => f.url == url).firstOrNull;
-      if (f == null || !f.enabled) continue;
+      if (f == null || !f.enabled || f.local) continue;
+      final hours = f.interval < 0 ? p.hours : f.interval;
+      if (hours == 0) continue;
       final deferred = _deferred == f.url;
       if (deferred && isPlaying()) continue;
       final due = DateTime.fromMillisecondsSinceEpoch(
         f.updated,
-      ).add(Duration(hours: p.hours));
+      ).add(Duration(hours: hours));
       if (!deferred && now.isBefore(due)) continue;
       final last = _attemptTimes[f.url];
       if (!deferred &&

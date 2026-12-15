@@ -124,6 +124,10 @@ void main() {
           r.response.statusCode = probeOK ? 204 : 503;
         } else {
           r.response.headers.set('content-encoding', 'gzip');
+          r.response.headers.set(
+            'subscription-userinfo',
+            'upload=100; download=1000; total=5000; expire=1800000000',
+          );
           r.response.add(
             gzip.encode(utf8.encode(path == '/other' ? doc([second]) : body)),
           );
@@ -236,8 +240,11 @@ void main() {
         }
       }
 
+      final original = currentCoreAuthority;
       await dashboard('Node 2');
       expect(boot.profile!.selected, 'B');
+      expect((await boot.groupStatus())['Seal proxy'], 'B');
+      expect(currentCoreAuthority == original, isTrue);
       await dashboard('Node 1');
       expect(boot.profile!.selected, 'A');
       final old = currentCoreAuthority;
@@ -251,6 +258,9 @@ void main() {
       await boot.refreshDue();
       expect(boot.profile!.selected, 'B');
       expect(boot.notice, 'replaced');
+      expect(boot.profile!.active!.usedBytes, 1100);
+      expect(boot.profile!.active!.totalBytes, 5000);
+      expect(boot.profile!.active!.expires, 1800000000000);
       expect(bh[h], greaterThan(0));
       expect(ah[h], greaterThan(0));
       expect(hits['/204'], greaterThan(0));
