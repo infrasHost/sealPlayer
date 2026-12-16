@@ -11,7 +11,30 @@ import '../../core/net/network_profile.dart';
 import '../../core/storage/pref.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../servers/server_dialog.dart';
 import 'network_notice.dart';
+import 'network_settings.dart';
+
+String systemProxyWarning(AppLocalizations labels) =>
+    labels.localeName.startsWith('zh')
+    ? '无法读取或应用 Windows 代理设置。仅跟随系统代理的请求会被阻止。'
+    : 'Seal Player cannot read or apply the Windows proxy settings. Only requests that follow the system proxy are blocked.';
+
+Future<void> showNetworkSettingsDialog(BuildContext context) =>
+    showDialog<void>(
+      context: context,
+      builder: (dialog) {
+        final labels = AppLocalizations.of(dialog);
+        void back() => Navigator.pop(dialog);
+        return ServerDialog(
+          maxWidth: 1040,
+          title: labels.settingsNetwork,
+          onClose: back,
+          content: const NetworkSettings(),
+          actions: [Button(onPressed: back, child: Text(labels.back))],
+        );
+      },
+    );
 
 /// Do not construct the router, login or any queue until the network owner admits business traffic.
 class NetworkGate extends ConsumerWidget {
@@ -191,6 +214,12 @@ class _SetupFormState extends State<_SetupForm> {
         mode == NetworkMode.subscription ||
         emby == NetworkRoute.subscription ||
         others == NetworkRoute.subscription;
+    final usesSystem =
+        mode == NetworkMode.system ||
+        emby == NetworkRoute.system ||
+        others == NetworkRoute.system ||
+        (needsNode && via == NetworkMode.system) ||
+        b.serverOverrides(NetworkRoute.system).isNotEmpty;
     Widget route(
       String title,
       NetworkRoute value,
@@ -291,6 +320,10 @@ class _SetupFormState extends State<_SetupForm> {
             ),
           route(l.proxyEmby, emby, (value) => emby = value),
           route(l.proxyOthers, others, (value) => others = value),
+          if (usesSystem && b.systemUnavailable)
+            InfoBar.warning(title: Text(systemProxyWarning(l)))
+          else if (usesSystem && b.systemOff)
+            InfoBar.info(title: Text(l.netSystemOff)),
           if (!needsNode && previous.active != null)
             Checkbox(
               key: const Key('deactivateNetworkFeed'),

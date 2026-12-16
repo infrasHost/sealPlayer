@@ -571,7 +571,7 @@ class _ProxiesState extends State<_Proxies> {
                       : () => run(
                           () => manual
                               ? boot.selectGroup(group, name)
-                              : boot.choose(feed, name, ''),
+                              : boot.choose(feed, name, group),
                         ),
                 ),
               ),

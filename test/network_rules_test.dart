@@ -17,7 +17,7 @@ import 'package:sealplayer2/features/settings/network_rules.dart';
 void main() {
   late NetworkBoot boot;
   late SubscriptionPolicy policy;
-  late bool proxies, feeds;
+  late bool overview, proxies, feeds;
   setUpAll(() async {
     policy = await readSubscriptionPolicy(
       jsonEncode({
@@ -42,7 +42,7 @@ void main() {
     );
   });
   setUp(() async {
-    proxies = feeds = false;
+    overview = proxies = feeds = false;
     final box = await Hive.openBox<Object?>(
       'rules-widget',
       bytes: Uint8List(0),
@@ -68,6 +68,7 @@ void main() {
 
   Future<void> mount(
     WidgetTester tester, {
+    NetworkMode mode = NetworkMode.direct,
     bool local = false,
     bool enabled = true,
     bool empty = false,
@@ -77,7 +78,8 @@ void main() {
     boot.profile = empty
         ? const NetworkProfile(NetworkMode.direct)
         : NetworkProfile(
-            NetworkMode.direct,
+            mode,
+            emby: NetworkRoute.direct,
             others: NetworkRoute.system,
             address: source,
             selected: 'West',
@@ -111,6 +113,7 @@ void main() {
               padding: const EdgeInsets.all(24),
               child: NetworkRules(
                 boot: boot,
+                onOverview: () => overview = true,
                 onProxies: () => proxies = true,
                 onFeeds: () => feeds = true,
               ),
@@ -130,14 +133,15 @@ void main() {
   }
 
   testWidgets(
-    'actual overrides, capped rendering and original indexes after search',
+    'server override activates rules without duplicating app routing',
     (tester) async {
       await mount(tester);
-      expect(find.text('Private library'), findsOneWidget);
-      expect(find.textContaining('Includes private addresses'), findsOneWidget);
+      expect(find.text('App routing'), findsNothing);
+      expect(find.text('Private library'), findsNothing);
+      expect(find.text('Go to Overview'), findsOneWidget);
       expect(find.textContaining('Active · Applies only'), findsOneWidget);
       expect(find.textContaining('Unmatched requests'), findsOneWidget);
-      expect(find.textContaining('System proxy unavailable'), findsOneWidget);
+      expect(find.textContaining('System proxy unavailable'), findsNothing);
       expect(find.textContaining('server.example'), findsNothing);
       expect(find.textContaining('feed.example'), findsNothing);
       expect(find.byTooltip('Refresh now'), findsOneWidget);
@@ -160,10 +164,20 @@ void main() {
     },
   );
 
+  testWidgets('default proxy route alone can use the active rules', (
+    tester,
+  ) async {
+    await boot.box.delete('servers');
+    await mount(tester, mode: NetworkMode.subscription);
+    expect(find.textContaining('Active · Applies only'), findsOneWidget);
+  });
+
   testWidgets(
     'inactive local rules and inline sets remain readable on a narrow screen',
     (tester) async {
       await mount(tester, local: true, enabled: false);
+      await tap(tester, find.text('前往概览'));
+      expect(overview, isTrue);
       expect(find.textContaining('已停用'), findsOneWidget);
       expect(find.textContaining('首条命中'), findsNothing);
       expect(find.byTooltip('立即更新'), findsNothing);
@@ -181,7 +195,7 @@ void main() {
     tester,
   ) async {
     await mount(tester, active: false);
-    expect(find.text('Private library'), findsOneWidget);
+    expect(find.text('Private library'), findsNothing);
     expect(find.text('1–25 / 5001'), findsOneWidget);
     expect(find.text('→ West'), findsOneWidget);
     expect(find.text('Activate'), findsOneWidget);

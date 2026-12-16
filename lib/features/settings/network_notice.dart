@@ -24,6 +24,18 @@ String networkNotice(AppLocalizations l, String code, {String? fallback}) {
     'duplicate' => l.netSubDuplicate,
     'full' => l.netSubFull,
     'probe' => l.netSubProbe,
+    'ruleRejected' =>
+      l.localeName.startsWith('zh')
+          ? '当前规则拒绝访问测速地址。请更换测速地址或调整规则后重试。'
+          : 'The policy rejected the test URL. Change the URL or policy and retry.',
+    'ruleProbe' =>
+      l.localeName.startsWith('zh')
+          ? '按当前规则无法访问测速地址。请检查分流路径或更换测速地址。'
+          : 'The test URL is unreachable under this policy. Check the route or change the URL.',
+    'staleSelection' =>
+      l.localeName.startsWith('zh')
+          ? '正在使用的策略组选择已失效。请在「订阅」中手动更新并确认重置。'
+          : 'A selection in use is no longer available. Refresh in Subscriptions to review the reset.',
     'save' => l.netSubSave,
     'address' => l.netSubAddress,
     'deferred' => l.netDeferred,

@@ -5,9 +5,11 @@ import 'core/l10n/app_localizations.dart';
 import 'core/net/proxy.dart';
 import 'core/net/network_boot.dart';
 import 'core/router/router.dart';
+import 'core/servers/servers.dart';
 import 'core/storage/pref.dart';
 import 'core/theme/theme.dart';
 import 'features/settings/network_notice.dart';
+import 'features/settings/network_setup.dart';
 import 'features/trakt/trakt.dart';
 import 'features/tray/window_controller.dart';
 
@@ -17,6 +19,10 @@ class SealApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final locale = ref.watch(prefLocale.provider);
+    final router = ref.watch(routerProvider);
+    final signedIn = ref.watch(
+      serversProvider.select((servers) => servers.isNotEmpty),
+    );
     ref.watch(networkSettingsProvider);
     // Created at startup, so what Trakt has not received yet is sent again.
     ref.listen(traktProvider, (previous, next) {});
@@ -30,7 +36,7 @@ class SealApp extends ConsumerWidget {
         FluentLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
-      routerConfig: ref.watch(routerProvider),
+      routerConfig: router,
       builder: (context, child) {
         final owner = ref.watch(networkBootProvider);
         return WindowController(
@@ -43,10 +49,34 @@ class SealApp extends ConsumerWidget {
                     final l = AppLocalizations.of(context);
                     return Column(
                       children: [
+                        if (signedIn && owner.systemWarning)
+                          Overlay.wrap(
+                            clipBehavior: Clip.none,
+                            child: InfoBar.warning(
+                              key: const Key('systemProxyWarning'),
+                              title: Text(systemProxyWarning(l)),
+                              action: Button(
+                                onPressed: () {
+                                  final navigator = router
+                                      .routerDelegate
+                                      .navigatorKey
+                                      .currentContext;
+                                  if (navigator == null) return;
+                                  owner.dismissSystemWarning();
+                                  showNetworkSettingsDialog(navigator);
+                                },
+                                child: Text(l.netEdit),
+                              ),
+                              onClose: owner.dismissSystemWarning,
+                            ),
+                          ),
                         if (owner.announcement.isNotEmpty)
-                          InfoBar(
-                            title: Text(networkNotice(l, owner.announcement)),
-                            onClose: owner.dismissAnnouncement,
+                          Overlay.wrap(
+                            clipBehavior: Clip.none,
+                            child: InfoBar(
+                              title: Text(networkNotice(l, owner.announcement)),
+                              onClose: owner.dismissAnnouncement,
+                            ),
                           ),
                         Expanded(child: body!),
                       ],

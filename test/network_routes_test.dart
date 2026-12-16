@@ -1,11 +1,121 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sealplayer2/core/net/core_process.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
+import 'package:sealplayer2/core/net/subscription_policy.dart';
+
+class _ProbeCore extends Fake implements CoreProcess {
+  final events = StreamController<({String level, String message})>.broadcast();
+  bool unavailable = false;
+
+  @override
+  Stream<({String level, String message})> logs({String level = 'debug'}) {
+    if (unavailable) throw StateError('offline');
+    return events.stream;
+  }
+}
 
 void main() {
+  final rejected = throwsA(
+    isA<FormatException>().having(
+      (error) => error.message,
+      'reason',
+      'ruleRejected',
+    ),
+  );
+  final target = Uri.parse('https://192.0.2.81:8043/204');
+  test('only a matching probe rejection changes a failed check', () async {
+    final core = _ProbeCore();
+    addTearDown(core.events.close);
+    const prefix =
+        '[TCP] 127.0.0.1:64253 --> 192.0.2.81:8043 '
+        'match SubRules((IN-USER,probe)) using ';
+    final failure = StateError('failed');
+    Future<void> check(String message) => core.checkRuleProbe(target, () async {
+      core.events.add((level: 'info', message: message));
+      throw failure;
+    });
+    await expectLater(check('${prefix}REJECT'), rejected);
+    await expectLater(check('${prefix}REJECT-DROP'), rejected);
+    for (final line in [
+      '${prefix}REJECT backup',
+      '${prefix}Proxy[REJECT]',
+      '${prefix}REJECT'.replaceFirst('probe', 'maintenance'),
+      '${prefix}REJECT'.replaceFirst('8043', '8443'),
+      '${prefix}REJECT'.replaceFirst('192.0.2.81', '192.0.2.82'),
+    ]) {
+      await expectLater(check(line), throwsA(same(failure)));
+    }
+    await core.checkRuleProbe(target, () async {
+      core.events.add((level: 'info', message: '${prefix}REJECT'));
+    });
+    expect(core.events.hasListener, isFalse);
+    await expectLater(
+      core.checkRuleProbe(target, () async {
+        core.events.addError(StateError('offline'));
+        throw failure;
+      }),
+      throwsA(same(failure)),
+    );
+    core.unavailable = true;
+    await expectLater(check('${prefix}REJECT'), throwsA(same(failure)));
+    await core.checkRuleProbe(target, () async {});
+  });
+
+  test(
+    'pinned core reports probe rejection from subscription rules',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('seal-rule-probe-');
+      addTearDown(() => temp.delete(recursive: true));
+      final policy = await readSubscriptionPolicy('''
+proxies: [{name: Local, type: http, server: 127.0.0.1, port: 1}]
+proxy-groups: [{name: Manual, type: select, proxies: [REJECT, Local]}]
+rules:
+  - IP-CIDR,192.0.2.82/32,Manual,no-resolve
+  - MATCH,REJECT
+''', fetch: (_) => throw StateError('unexpected fetch'));
+      const address = 'local:test';
+      final profile = NetworkProfile(
+        NetworkMode.subscription,
+        address: address,
+        selected: 'Local',
+        nodes: policy.nodes,
+        feeds: [
+          NetworkFeed(address, policy.nodes, policy: policy, useRules: true),
+        ],
+      );
+      final core = await CoreProcess.start(
+        profile,
+        temp,
+        null,
+        executable: File('third_party/mihomo/mihomo.exe').absolute,
+      );
+      addTearDown(core.stop);
+      for (final url in [target, target.replace(host: '192.0.2.82')]) {
+        final client = fixedProxyClient(
+          core.authority.replaceFirst('seal:', 'probe:'),
+        );
+        try {
+          Future<void> check() async {
+            final request = await client.getUrl(url);
+            await (await request.close()).drain<void>();
+          }
+
+          await expectLater(
+            core.checkRuleProbe(url, check, profile: profile),
+            rejected,
+          );
+        } finally {
+          client.close(force: true);
+        }
+      }
+    },
+    skip: !Platform.isWindows,
+  );
+
   NetworkProfile sample(int port) => NetworkProfile(
     NetworkMode.subscription,
     address: 'https://feed.invalid/list',

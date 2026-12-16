@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
+import 'package:sealplayer2/core/net/subscription_policy.dart';
 
 const _address = 'https://feed.example/profile';
 
@@ -42,6 +43,88 @@ void main() {
       );
       expect(
         () => NetworkProfile.decode(jsonEncode({...source, 'address': ''})),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test(
+    'legacy aliases survive refresh and restart without changing DIRECT',
+    () async {
+      final nodes = [_node('DIRECT', 8101), _node('Node DIRECT', 8102)];
+      final saved = NetworkProfile.decode(
+        jsonEncode({..._legacy(1), 'nodes': nodes}),
+      );
+      var previous = NetworkProfile.decode(saved.encode()).active!;
+      final body = jsonEncode({
+        'proxies': [
+          {...nodes.first, 'udp': true},
+          nodes.last,
+        ],
+        'proxy-groups': [
+          {'name': 'all', 'type': 'select', 'include-all': true},
+          {
+            'name': 'choice',
+            'type': 'select',
+            'proxies': ['DIRECT', 'all'],
+          },
+        ],
+        'rules': ['DOMAIN,example.org,DIRECT', 'MATCH,choice'],
+      });
+      for (var iteration = 0; iteration < 2; iteration++) {
+        final policy = await readSubscriptionPolicy(
+          body,
+          fetch: (_) => throw StateError('unexpected fetch'),
+          previous: previous,
+        );
+        expect(policy.nodes.first['name'], 'Node DIRECT 2');
+        expect(policy.udpNodes, {'Node DIRECT 2'});
+        expect(policy.groups['all'], ['Node DIRECT 2', 'Node DIRECT']);
+        expect(policy.proxyGroups.last['proxies'], ['DIRECT', 'all']);
+        expect(policy.rules, ['DOMAIN,example.org,DIRECT', 'MATCH,choice']);
+        final refreshed = NetworkFeed(
+          _address,
+          policy.nodes,
+          policy: policy,
+          groups: policy.groups,
+          legacyAliases: policy.legacyAliases,
+        );
+        final updated = saved.withSettings(feeds: [refreshed]);
+        previous = NetworkProfile.decode(updated.encode()).active!;
+        expect(previous.lastNode, 'Node DIRECT 2');
+      }
+    },
+  );
+
+  test(
+    'legacy aliases do not admit unknown nodes or name collisions',
+    () async {
+      final node = _node('DIRECT', 8101);
+      final previous = NetworkProfile.decode(
+        jsonEncode({
+          ..._legacy(1),
+          'nodes': [node],
+        }),
+      ).active!;
+      for (final proxies in [
+        [_node('DIRECT', 8201)],
+        [node, _node('REJECT', 8101)],
+        [node, _node('Node DIRECT', 8102)],
+      ]) {
+        await expectLater(
+          readSubscriptionPolicy(
+            jsonEncode({'proxies': proxies}),
+            fetch: (_) => throw StateError('unexpected fetch'),
+            previous: previous,
+          ),
+          throwsFormatException,
+        );
+      }
+      expect(
+        () => NetworkFeed.decode({
+          ...previous.toJson(),
+          'legacyAliases': {'REJECT': 'Node DIRECT'},
+        }),
         throwsFormatException,
       );
     },
@@ -88,6 +171,76 @@ void main() {
     expect(profile.feeds.last.nodes.single['name'], 'Node DIRECT');
     expect(NetworkProfile.decode(profile.encode()).encode(), profile.encode());
   });
+
+  test('only recorded group members use their migrated alias', () async {
+    final saved = NetworkProfile.decode(jsonEncode(source));
+    final body = jsonEncode({
+      'proxies': [_node('DIRECT', 8102), _node('Seal proxy', 8101)],
+      'proxy-groups': [
+        {
+          'name': 'Favorites',
+          'type': 'select',
+          'proxies': ['DIRECT', 'Seal proxy'],
+        },
+        {
+          'name': 'new',
+          'type': 'select',
+          'proxies': ['DIRECT', 'Favorites'],
+        },
+      ],
+      'rules': ['DOMAIN,example.org,DIRECT', 'MATCH,Favorites'],
+    });
+    var previous = saved.active!;
+    for (var iteration = 0; iteration < 2; iteration++) {
+      final policy = await readSubscriptionPolicy(
+        body,
+        fetch: (_) => throw StateError('unexpected fetch'),
+        previous: previous,
+      );
+      expect(policy.proxyGroups.first['proxies'], [
+        'Node DIRECT 2',
+        'Node Seal proxy',
+      ]);
+      expect(policy.proxyGroups.last['proxies'], ['DIRECT', 'Favorites']);
+      expect(policy.rules.first, 'DOMAIN,example.org,DIRECT');
+      previous = NetworkFeed.decode(
+        NetworkFeed(
+          _address,
+          policy.nodes,
+          policy: policy,
+          legacyAliases: policy.legacyAliases,
+        ).toJson(),
+      );
+    }
+  });
+
+  test(
+    'old snapshots without alias metadata require one exact match',
+    () async {
+      final node = _node('DIRECT', 8101);
+      final body = jsonEncode({
+        'proxies': [node],
+      });
+      Future<SubscriptionPolicy> refresh(List<Map<String, Object?>> nodes) =>
+          readSubscriptionPolicy(
+            body,
+            fetch: (_) => throw StateError('unexpected fetch'),
+            previous: NetworkFeed(_address, nodes),
+          );
+      final alias = _node('Node DIRECT', 8101);
+      expect((await refresh([alias])).legacyAliases, {'DIRECT': 'Node DIRECT'});
+      await expectLater(
+        refresh([alias, _node('Node DIRECT 2', 8101)]),
+        throwsFormatException,
+      );
+      await expectLater(
+        refresh([
+          {...alias, 'tls': true},
+        ]),
+        throwsFormatException,
+      );
+    },
+  );
 
   test('v2 direct and system ignore a stale subscription address', () {
     for (final mode in ['direct', 'system']) {

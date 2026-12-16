@@ -19,6 +19,7 @@ class NetworkRules extends ConsumerWidget {
   const NetworkRules({
     super.key,
     required this.boot,
+    required this.onOverview,
     required this.onProxies,
     required this.onFeeds,
     this.preview,
@@ -26,13 +27,13 @@ class NetworkRules extends ConsumerWidget {
   });
 
   final NetworkBoot boot;
-  final VoidCallback onProxies, onFeeds;
+  final VoidCallback onOverview, onProxies, onFeeds;
   final NetworkFeed? preview;
   final ValueChanged<NetworkFeed>? onPreview;
 
-  Future<void> _refresh(NetworkFeed feed) async {
+  Future<void> _refresh(BuildContext context, NetworkFeed feed) async {
     try {
-      await boot.refreshFeed(feed);
+      await boot.refreshFeed(feed, confirmReset: context.confirmFeedReset);
     } on Object {
       return;
     }
@@ -46,52 +47,13 @@ class NetworkRules extends ConsumerWidget {
     final feed = active ?? preview ?? profile.catalog.firstOrNull;
     final policy = feed?.policy;
     final servers = ref.watch(serversProvider);
-    final overrides = servers.where(
-      (server) =>
-          server.routeOverride != NetworkRoute.inherit || server.proxyPrivate,
-    );
-    final emby = profile.resolve(profile.emby),
-        others = profile.resolve(profile.others);
     final inUse =
-        emby == NetworkMode.subscription ||
-        others == NetworkMode.subscription ||
+        profile.uses(NetworkMode.subscription) ||
         servers.any(
           (server) => server.routeOverride == NetworkRoute.subscription,
         );
     final count = policy?.rules.length ?? 0;
     final sets = policy?.ruleProviders.length ?? 0;
-    String route(NetworkMode mode) => switch (mode) {
-      NetworkMode.direct => labels.netDirect,
-      NetworkMode.system when boot.systemUnavailable => context.text(
-        '系统代理不可用，已拒绝此类请求',
-        'System proxy unavailable · requests blocked',
-      ),
-      NetworkMode.system when boot.systemOff => labels.netSystemOff,
-      NetworkMode.system => labels.netSystem,
-      NetworkMode.manual => labels.netManual,
-      NetworkMode.subscription when active == null => labels.netNeedNode,
-      NetworkMode.subscription when profile.ruleMode => context.text(
-        '内置代理 · 按订阅规则分流',
-        'Built-in proxy · subscription rules',
-      ),
-      NetworkMode.subscription =>
-        '${labels.netSubscription} · ${profile.selected}',
-    };
-    Widget row(
-      String title,
-      NetworkMode mode, {
-      String? source,
-      bool private = false,
-    }) => SettingsRow(
-      label: title,
-      controlWidth: 0,
-      hint: [
-        ?source,
-        route(mode),
-        if (private) context.text('内网地址也使用此出口', 'Includes private addresses'),
-      ].join(' → '),
-      child: const SizedBox.shrink(),
-    );
     final status = switch (policy) {
       null when feed == null => labels.netEmpty,
       SubscriptionPolicy(nodesOnly: true) => context.text(
@@ -118,46 +80,20 @@ class NetworkRules extends ConsumerWidget {
     };
     return SettingsColumn(
       children: [
-        SettingsSection(
-          title: context.text('应用分流', 'App routing'),
+        Wrap(
+          spacing: SealSpace.md,
+          runSpacing: SealSpace.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Hint(
               context.text(
-                '服务器单独设置优先，其次是 Emby 或第三方服务的设置，最后使用默认出口。',
-                'Server overrides take priority, followed by the Emby or other services setting, then the default route.',
+                '默认出口和应用分流可在概览中修改。',
+                'Change the default route and app routing in Overview.',
               ),
             ),
-            for (final server in overrides)
-              row(
-                server.displayName,
-                server.routeOverride == NetworkRoute.inherit
-                    ? emby
-                    : profile.resolve(server.routeOverride),
-                source: server.routeOverride == NetworkRoute.inherit
-                    ? labels.netEmbyDefault
-                    : labels.netServerExit,
-                private: server.proxyPrivate,
-              ),
-            row(
-              labels.proxyEmby,
-              emby,
-              source: profile.emby == NetworkRoute.inherit
-                  ? labels.netInherit
-                  : null,
-            ),
-            row(
-              labels.proxyOthers,
-              others,
-              source: profile.others == NetworkRoute.inherit
-                  ? labels.netInherit
-                  : null,
-            ),
-            row(labels.netDefaultExit, profile.mode),
-            Hint(
-              context.text(
-                '本机回环地址始终直连。Emby 内网地址默认直连，可在单个服务器中更改。',
-                'Loopback always goes direct. Private Emby addresses go direct unless changed for that server.',
-              ),
+            Button(
+              onPressed: onOverview,
+              child: Text(context.text('前往概览', 'Go to Overview')),
             ),
           ],
         ),
@@ -199,7 +135,9 @@ class NetworkRules extends ConsumerWidget {
                         message: labels.netRefresh,
                         child: IconButton(
                           icon: const Icon(FluentIcons.refresh, size: 16),
-                          onPressed: boot.busy ? null : () => _refresh(feed),
+                          onPressed: boot.busy
+                              ? null
+                              : () => _refresh(context, feed),
                         ),
                       ),
                   ],

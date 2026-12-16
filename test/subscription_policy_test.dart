@@ -169,6 +169,55 @@ rules:
     }
   });
 
+  const mixed = '''
+proxies:
+  - {name: first, type: http, server: one.example, port: 8443}
+  - {name: skipped, type: unsupported, server: two.example, port: 1080}
+''';
+  test('mixed protocols retain usable groups in the saved policy', () async {
+    final policy = await readSubscriptionPolicy('''
+$mixed
+proxy-providers:
+  extra:
+    type: inline
+    payload:
+      - {name: second, type: http, server: three.example, port: 1080}
+      - {name: omitted, type: unsupported, server: four.example, port: 8443}
+proxy-groups:
+  - {name: choice, type: select, proxies: [first, skipped]}
+  - {name: outer, type: select, proxies: [choice, omitted, DIRECT], use: [extra]}
+rules: ['MATCH,outer']
+''', fetch: _never);
+    expect(policy.nodesOnly, isFalse);
+    expect(policy.skipped, 2);
+    expect(policy.proxyGroups.first['proxies'], ['first']);
+    expect(policy.proxyGroups.last['proxies'], ['choice', 'DIRECT', 'second']);
+    expect(policy.groups['outer'], ['first', 'second']);
+    expect(policy.rules, ['MATCH,outer']);
+    final restored = SubscriptionPolicy.decode(
+      jsonDecode(jsonEncode(policy.toJson())),
+    );
+    expect(restored.toJson(), policy.toJson());
+    expect(restored.groups, policy.groups);
+  });
+
+  test('skipped nodes cannot hide invalid groups or rule targets', () async {
+    for (final (members, target) in [
+      ('first, skipped, unknown', 'choice'),
+      ('skipped', 'choice'),
+      ('first, skipped', 'skipped'),
+    ]) {
+      final policy = await readSubscriptionPolicy('''
+$mixed
+proxy-groups: [{name: choice, type: select, proxies: [$members]}]
+rules: ['MATCH,$target']
+''', fetch: _never);
+      expect(policy.nodesOnly, isTrue);
+      expect(policy.rules, isEmpty);
+      expect(policy.proxyGroups, isEmpty);
+    }
+  });
+
   test('invalid rules never leave an active subset', () async {
     for (final rule in [
       'IN-USER,emby,DIRECT',

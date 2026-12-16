@@ -32,6 +32,7 @@ class NetworkFeed {
     this.policy,
     this.lastNode = '',
     this.selections = const {},
+    this.legacyAliases = const {},
     this.interval = -1,
     this.via,
     this.usedBytes,
@@ -41,7 +42,7 @@ class NetworkFeed {
   });
   final String url, label, lastNode;
   final SubscriptionPolicy? policy;
-  final Map<String, String> selections;
+  final Map<String, String> selections, legacyAliases;
   final int interval;
   final bool useRules;
   final NetworkMode? via;
@@ -54,11 +55,34 @@ class NetworkFeed {
   final Map<String, List<String>> groups;
   final bool enabled;
   final int updated, skipped;
+
+  String? legacyAlias(Map<String, Object?> node) {
+    final name = node['name'] as String;
+    if (legacyAliases.containsValue(name)) throw const FormatException('alias');
+    if (!_legacyReserved.contains(name)) return null;
+    final known = legacyAliases[name];
+    if (known == null && (policy != null || legacyAliases.isNotEmpty)) {
+      return null;
+    }
+    final matches = nodes.where((old) {
+      if (known == null) {
+        return _isAlias(name, old['name'] as String) &&
+            jsonEncode({...old, 'name': name}) == jsonEncode(node);
+      }
+      return old['name'] == known &&
+          old['type'] == node['type'] &&
+          old['server'] == node['server'] &&
+          old['port'] == node['port'];
+    });
+    return matches.singleOrNull?['name'] as String?;
+  }
+
   NetworkFeed edit({
     String? label,
     bool? enabled,
     String? lastNode,
     Map<String, String>? selections,
+    Map<String, String>? legacyAliases,
     int? interval,
     Object? via = false,
     bool? useRules,
@@ -73,6 +97,7 @@ class NetworkFeed {
     policy: policy,
     lastNode: lastNode ?? this.lastNode,
     selections: selections ?? this.selections,
+    legacyAliases: legacyAliases ?? this.legacyAliases,
     interval: interval ?? this.interval,
     via: via == false ? this.via : via as NetworkMode?,
     useRules: useRules ?? this.useRules,
@@ -90,6 +115,7 @@ class NetworkFeed {
       'policy': policy!.toJson(),
     'lastNode': lastNode,
     'selections': selections,
+    if (legacyAliases.isNotEmpty) 'legacyAliases': legacyAliases,
     'interval': interval,
     'via': via?.name,
     'useRules': useRules,
@@ -107,6 +133,20 @@ class NetworkFeed {
         : SubscriptionPolicy.decode(j['policy'] as Map);
     final nodes = policy?.nodes ?? savedNodes(jsonEncode(j['nodes']));
     final names = nodes.map((n) => n['name']).toSet();
+    final aliases = j['legacyAliases'] ?? const {};
+    if (aliases is! Map) throw const FormatException('alias');
+    final legacyAliases = <String, String>{};
+    for (final entry in aliases.entries) {
+      final original = entry.key, alias = entry.value;
+      if (original is! String ||
+          !_legacyReserved.contains(original) ||
+          alias is! String ||
+          !names.contains(alias) ||
+          !_isAlias(original, alias)) {
+        throw const FormatException('alias');
+      }
+      legacyAliases[original] = alias;
+    }
     final groups =
         policy?.groups ??
         {
@@ -136,6 +176,7 @@ class NetworkFeed {
       policy: policy,
       lastNode: j['lastNode'] as String? ?? '',
       selections: Map<String, String>.from(j['selections'] as Map? ?? {}),
+      legacyAliases: legacyAliases,
       interval: interval,
       via: via,
       useRules: j['useRules'] == true,
@@ -226,6 +267,8 @@ class NetworkProfile {
   NetworkMode resolve(NetworkRoute route) => route == NetworkRoute.inherit
       ? mode
       : NetworkMode.values.byName(route.name);
+  NetworkMode serverMode(NetworkRoute route) =>
+      resolve(route == NetworkRoute.inherit ? emby : route);
   bool uses(NetworkMode exit) =>
       mode == exit || resolve(emby) == exit || resolve(others) == exit;
   bool get missingNode => uses(NetworkMode.subscription) && active == null;
@@ -306,7 +349,10 @@ class NetworkProfile {
       final last = feed.lastNode.isEmpty && feed.url == address
           ? selected
           : feed.lastNode;
-      feeds[index] = feed.edit(lastNode: renamed[last] ?? last);
+      feeds[index] = feed.edit(
+        lastNode: renamed[last] ?? last,
+        legacyAliases: renamed,
+      );
     }
     final nodes =
         feeds.where((feed) => feed.url == address).firstOrNull?.nodes ??
@@ -345,20 +391,28 @@ class NetworkProfile {
   }
 }
 
+const _legacyReserved = {
+  'DIRECT',
+  'REJECT',
+  'REJECT-DROP',
+  'GLOBAL',
+  'PASS',
+  'COMPATIBLE',
+  'Seal proxy',
+  'Seal system',
+  'Seal rules',
+  'Seal Windows',
+  'Seal upstream',
+};
+
+bool _isAlias(String original, String alias) =>
+    alias == 'Node $original' ||
+    RegExp(
+      '^Node $original '
+      r'(?:[2-9]|[1-9][0-9]+)$',
+    ).hasMatch(alias);
+
 Map<String, String> _renameLegacyNodes(NetworkFeed feed) {
-  const reserved = {
-    'DIRECT',
-    'REJECT',
-    'REJECT-DROP',
-    'GLOBAL',
-    'PASS',
-    'COMPATIBLE',
-    'Seal proxy',
-    'Seal system',
-    'Seal rules',
-    'Seal Windows',
-    'Seal upstream',
-  };
   final taken = {
     ...feed.groups.keys,
     for (final node in feed.nodes) node['name'],
@@ -366,7 +420,7 @@ Map<String, String> _renameLegacyNodes(NetworkFeed feed) {
   final renamed = <String, String>{};
   for (final node in feed.nodes) {
     final name = node['name'] as String;
-    if (!reserved.contains(name)) continue;
+    if (!_legacyReserved.contains(name)) continue;
     var alias = 'Node $name', suffix = 1;
     while (!taken.add(alias)) {
       alias = 'Node $name ${++suffix}';
@@ -578,10 +632,8 @@ Map<String, Object?> coreConfig(
     NetworkMode.manual => 'IN-USER,$user,Seal upstream',
     NetworkMode.direct => 'IN-USER,$user,DIRECT',
   };
-  NetworkMode serverMode(NetworkRoute route) =>
-      p.resolve(route == NetworkRoute.inherit ? p.emby : route);
   final rules = <String>[
-    if (feed != null) 'IN-USER,probe,Seal proxy',
+    if (feed != null) via('probe', NetworkMode.subscription),
     if (p.mode == NetworkMode.subscription || p.mode == NetworkMode.manual)
       via('maintenance', p.mode),
     'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
@@ -593,7 +645,7 @@ Map<String, Object?> coreConfig(
     'IP-CIDR,127.0.0.0/8,DIRECT',
     'IP-CIDR6,::1/128,DIRECT',
     for (final route in NetworkRoute.values)
-      via(embyUser(route, true), serverMode(route)),
+      via(embyUser(route, true), p.serverMode(route)),
     for (final cidr in [
       '10.0.0.0/8',
       '172.16.0.0/12',
@@ -604,7 +656,7 @@ Map<String, Object?> coreConfig(
     'IP-CIDR6,fc00::/7,DIRECT',
     'IP-CIDR6,fe80::/10,DIRECT',
     for (final route in NetworkRoute.values)
-      via(embyUser(route, false), serverMode(route)),
+      via(embyUser(route, false), p.serverMode(route)),
     'MATCH,REJECT',
   ];
   return {

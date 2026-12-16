@@ -101,6 +101,66 @@ typedef NetworkConnection = ({
   String start,
 });
 
+extension CoreRuleProbe on CoreProcess {
+  static final _route = RegExp(
+    r'^\[TCP\] 127\.0\.0\.1:\d+ --> (\S+) match SubRules\(\(IN-USER,probe\)\) using (.+)$',
+  );
+
+  Future<void> checkRuleProbe(
+    Uri target,
+    Future<void> Function() check, {
+    NetworkProfile? profile,
+  }) async {
+    final host = target.host.contains(':') ? '[${target.host}]' : target.host;
+    final destination = '$host:${target.port}';
+    final verdict = Completer<bool>();
+    void finish(bool rejected) {
+      if (!verdict.isCompleted) verdict.complete(rejected);
+    }
+
+    final StreamSubscription<({String level, String message})> subscription;
+    try {
+      subscription = logs(level: 'info').listen(
+        (event) {
+          if (event.level != 'info' || verdict.isCompleted) return;
+          final match = _route.firstMatch(event.message);
+          if (match == null || match[1] != destination) return;
+          final chain = match[2]!;
+          final feed = profile?.active;
+          final groups = feed?.policy?.proxyGroups ?? const [];
+          finish(
+            !(feed?.contains(chain) ?? false) &&
+                const ['REJECT', 'REJECT-DROP'].any(
+                  (action) =>
+                      chain == action ||
+                      groups.any(
+                        (group) => chain == '${group['name']}[$action]',
+                      ),
+                ),
+          );
+        },
+        onError: (Object _) => finish(false),
+        onDone: () => finish(false),
+      );
+    } on Object {
+      return check();
+    }
+    try {
+      await check();
+    } on Object {
+      if (await verdict.future.timeout(
+        const Duration(milliseconds: 50),
+        onTimeout: () => false,
+      )) {
+        throw const FormatException('ruleRejected');
+      }
+      rethrow;
+    } finally {
+      subscription.cancel().ignore();
+    }
+  }
+}
+
 class CoreProcess {
   CoreProcess._(
     this._process,
@@ -346,6 +406,7 @@ class CoreProcess {
     Directory parent,
     ({String server, String bypass})? windows, {
     File? executable,
+    Map<String, String>? geoHashes,
   }) async {
     final file =
         executable ??
@@ -407,6 +468,7 @@ class CoreProcess {
           home,
           ip: policy?.needsGeoIp == true,
           site: policy?.needsGeoSite == true,
+          hashes: geoHashes,
         );
         final config = coreConfig(
           profile,

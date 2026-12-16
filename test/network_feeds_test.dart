@@ -37,6 +37,8 @@ class _Boot extends NetworkBoot {
 
 void main() {
   const source = 'https://provider.invalid/private-feed-key';
+  const proxiedServer =
+      '[{"id":"library","alias":"Cinema","routeOverride":"subscription"}]';
   const nodes = [
     {'name': 'North', 'type': 'http', 'server': 'localhost', 'port': 8080},
   ];
@@ -119,7 +121,7 @@ void main() {
   }
 
   testWidgets(
-    'two-column cards show usage, protect the current source and reorder without switching',
+    'two-column cards show usage and reorder without changing the active feed',
     (tester) async {
       final labels = await show(tester);
       expect(find.text('1.0 GB / 4.0 GB'), findsOneWidget);
@@ -127,8 +129,7 @@ void main() {
       expect(find.textContaining('到期'), findsOneWidget);
       expect(find.textContaining('private-feed-key'), findsNothing);
       expect(find.textContaining(local.url), findsNothing);
-      expect(find.byTooltip(labels.netDeleteHint), findsOneWidget);
-      expect(find.byTooltip(labels.netDelete), findsOneWidget);
+      expect(find.byTooltip(labels.netDelete), findsNWidgets(2));
       expect(find.byTooltip(labels.netRefresh), findsOneWidget);
       expect(find.byType(SettingsSwitch), findsOneWidget);
       expect(find.textContaining('自动更新 6 小时'), findsOneWidget);
@@ -154,7 +155,7 @@ void main() {
       expect(boot.profile!.active!.url, local.url);
       expect(boot.profile!.selected, 'West');
       expect(boot.profile!.mode, NetworkMode.direct);
-      await tester.tap(find.byTooltip(labels.netDelete));
+      await tester.tap(find.byTooltip(labels.netDelete).last);
       await tester.pumpAndSettle();
       await tester.tap(find.text(labels.netDelete).last);
       await tester.pumpAndSettle();
@@ -162,6 +163,73 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('direct routing allows deleting the sole active feed', (
+    tester,
+  ) async {
+    await boot.removeFeed(local);
+    final labels = await show(tester);
+    expect(boot.profile!.active!.url, source);
+    await tester.tap(find.byTooltip(labels.netDelete));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(labels.netDelete).last);
+    await tester.pumpAndSettle();
+    expect(boot.profile!.catalog, isEmpty);
+    expect(boot.profile!.active, isNull);
+    expect(boot.profile!.selected, isEmpty);
+    expect(boot.profile!.mode, NetworkMode.direct);
+  });
+
+  testWidgets('one server override protects only the active feed', (
+    tester,
+  ) async {
+    await box.put('servers', proxiedServer);
+    await show(tester);
+    final buttons = find.widgetWithIcon(IconButton, FluentIcons.delete);
+    expect(tester.widget<IconButton>(buttons.first).onPressed, isNull);
+    expect(tester.widget<IconButton>(buttons.last).onPressed, isNotNull);
+    expect(find.byTooltip('Cinema 正在使用此订阅，请先切换出口。'), findsOneWidget);
+  });
+
+  testWidgets('deletion rechecks server overrides after confirmation', (
+    tester,
+  ) async {
+    final labels = await show(tester);
+    await tester.tap(find.byTooltip(labels.netDelete).first);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(ContentDialog),
+        matching: find.text('Studio'),
+      ),
+      findsOneWidget,
+    );
+    await box.put('servers', proxiedServer);
+    await tester.tap(find.text(labels.netDelete).last);
+    await tester.pumpAndSettle();
+    expect(find.byType(ContentDialog), findsNothing);
+    expect(boot.profile!.active!.url, source);
+    expect(boot.profile!.catalog, hasLength(2));
+    expect(find.byTooltip('Cinema 正在使用此订阅，请先切换出口。'), findsOneWidget);
+  });
+
+  testWidgets('group reset lists invalid choices and requires consent', (
+    tester,
+  ) async {
+    final labels = await show(tester, narrow: true);
+    final context = tester.element(find.byType(NetworkFeeds));
+    for (final accept in [false, true]) {
+      final result = context.confirmFeedReset(['Main group', 'Backup group']);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Main group'), findsOneWidget);
+      expect(find.textContaining('Backup group'), findsOneWidget);
+      expect(find.textContaining('private-feed-key'), findsNothing);
+      await tester.tap(find.text(accept ? 'Reset and update' : labels.cancel));
+      await tester.pumpAndSettle();
+      expect(await result, accept);
+      expect(find.byType(ContentDialog), findsNothing);
+    }
+  });
 
   testWidgets(
     'inactive subscriptions can choose another node before activation',

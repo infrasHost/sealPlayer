@@ -17,14 +17,15 @@ Future<void> prepareGeo(
   Directory home, {
   required bool ip,
   required bool site,
+  Map<String, String>? hashes,
 }) async {
   if (!ip && !site) return;
   final geo = NetworkGeo(parent);
-  final hashes = await geo._hashes();
+  hashes ??= await geo._hashes();
   try {
     for (final name in [if (ip) _files.first, if (site) _files.last]) {
       final hash = hashes[name];
-      if (hash == null) throw _invalid;
+      if (hash == null || !_digest.hasMatch(hash)) throw _invalid;
       final source = geo._file(hash);
       if (await source.length() > _maxBytes) throw _invalid;
       final copy = await source.copy(path.join(home.path, name));
@@ -75,9 +76,14 @@ class NetworkGeo {
     }
   }
 
-  Future<void> update(HttpClient client) async {
+  Future<void> update(
+    HttpClient client, {
+    Future<void> Function(Map<String, String> hashes, void Function() publish)?
+    validate,
+  }) async {
     final previous = await _hashes();
     final next = <String, String>{};
+    var published = false;
     await _cache.create(recursive: true);
     final stage = await _cache.createTemp('update-');
     try {
@@ -130,15 +136,26 @@ class NetworkGeo {
           path.join(stage.path, entry.key),
         ).rename(_file(entry.value).path);
       }
-      await manifest.rename(_manifest.path);
+      void publish() {
+        manifest.renameSync(_manifest.path);
+        published = true;
+      }
+
+      if (validate == null) {
+        publish();
+      } else {
+        await validate(Map.unmodifiable(next), publish);
+        if (!published) throw StateError('Geo update not published');
+      }
     } finally {
       await stage.delete(recursive: true).catchError((_) => stage);
-    }
-    for (final hash in previous.values.where(
-      (value) => !next.containsValue(value),
-    )) {
-      final stale = _file(hash);
-      await stale.delete().catchError((_) => stale);
+      final retained = published ? next : previous;
+      final discarded = published ? previous : next;
+      for (final hash in discarded.values) {
+        if (retained.containsValue(hash)) continue;
+        final stale = _file(hash);
+        await stale.delete().catchError((_) => stale);
+      }
     }
   }
 

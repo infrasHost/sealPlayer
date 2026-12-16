@@ -54,21 +54,53 @@ class NetworkBoot extends ChangeNotifier {
     final epoch = _epoch;
     final http = _maintenance(_core!);
     try {
-      await geo.update(http);
+      await geo.update(
+        http,
+        validate: (hashes, publish) async {
+          _check(epoch);
+          if (isPlaying()) throw const SubscriptionFailure._('playing');
+          if (profile!.ruleMode) {
+            await _promote(
+              profile!,
+              force: true,
+              geoHashes: hashes,
+              publishGeo: publish,
+            );
+          } else {
+            publish();
+          }
+        },
+      );
     } finally {
       http.close(force: true);
     }
-    _check(epoch);
-    if (profile!.ruleMode) await _promote(profile!, force: true);
   });
-  bool get systemOff => _windows?.server.isEmpty == true;
+  WindowsProxy? readSystem() => systemProxy(refresh: true);
+  WindowsProxy? get _observed =>
+      phase == BootPhase.setup ? readSystem() : _windows;
+  bool get systemOff => _observed?.server.isEmpty == true;
   bool get systemUnavailable {
     try {
-      systemExit(_windows);
+      systemExit(_observed);
       return false;
     } on FormatException {
       return true;
     }
+  }
+
+  bool _warningDismissed = false;
+  bool get _usesSystem =>
+      profile!.uses(NetworkMode.system) ||
+      serverOverrides(NetworkRoute.system).isNotEmpty;
+  bool get systemWarning =>
+      phase == BootPhase.ready &&
+      !_warningDismissed &&
+      systemUnavailable &&
+      _usesSystem;
+
+  void dismissSystemWarning() {
+    _warningDismissed = true;
+    _changed();
   }
 
   bool busy = false;
@@ -85,7 +117,7 @@ class NetworkBoot extends ChangeNotifier {
   String? _deferred;
   NetworkFeed? imported;
   @visibleForTesting
-  Uri get probeTarget => Uri.parse(profile?.probeUrl ?? defaultProbe);
+  Uri get probeTarget => Uri.parse(defaultProbe);
   final Box<Object?> box;
   final Future<String?> Function() readProfile;
   final Future<void> Function(String) saveProfile;
@@ -100,9 +132,14 @@ class NetworkBoot extends ChangeNotifier {
   Future<void>? _saving;
   final _starting = <Future<CoreProcess>>{};
   Future<void>? _closing;
-  Future<CoreProcess> _start(NetworkProfile candidate) async {
-    final windows = systemProxy();
-    final start = launch(candidate);
+  Future<CoreProcess> _start(
+    NetworkProfile candidate, {
+    Map<String, String>? geoHashes,
+  }) async {
+    final windows = _windows = readSystem();
+    final start = geoHashes == null
+        ? launch(candidate)
+        : launchWithGeo(candidate, geoHashes);
     _starting.add(start);
     try {
       final core = await start;
@@ -142,15 +179,31 @@ class NetworkBoot extends ChangeNotifier {
         others: legacyRoute(box.get('proxy.others') != false),
       );
 
-  bool _needsProbe(NetworkProfile candidate) {
-    if (candidate.active == null) return false;
-    if (candidate.uses(NetworkMode.subscription)) return true;
+  List<String> serverOverrides(NetworkRoute route) {
     final raw = box.get('servers');
-    return raw is String &&
-        (jsonDecode(raw) as List).whereType<Map>().any(
-          (server) => server['routeOverride'] == NetworkRoute.subscription.name,
-        );
+    if (raw == null) return const [];
+    if (raw is! String) return const ['…'];
+    try {
+      final servers = jsonDecode(raw);
+      if (servers is! List) return const ['…'];
+      return [
+        for (final server in servers.whereType<Map>())
+          if (server['routeOverride'] == route.name)
+            [server['alias'], server['name']]
+                    .whereType<String>()
+                    .where((value) => value.trim().isNotEmpty)
+                    .firstOrNull ??
+                'Emby',
+      ];
+    } on FormatException {
+      return const ['…'];
+    }
   }
+
+  bool _needsProbe(NetworkProfile candidate) =>
+      candidate.active != null &&
+      (candidate.uses(NetworkMode.subscription) ||
+          serverOverrides(NetworkRoute.subscription).isNotEmpty);
 
   void _state(BootPhase p, [String error = '']) {
     phase = p;
@@ -178,11 +231,17 @@ class NetworkBoot extends ChangeNotifier {
     await apply(saved, save: false);
   }
 
-  Future<CoreProcess> launch(NetworkProfile p) async {
+  Future<CoreProcess> launch(NetworkProfile p) => launchWithGeo(p, null);
+
+  Future<CoreProcess> launchWithGeo(
+    NetworkProfile p,
+    Map<String, String>? hashes,
+  ) {
     return CoreProcess.start(
       p,
       Directory(path.join(directory.path, 'network')),
-      systemProxy(),
+      _windows,
+      geoHashes: hashes,
     );
   }
 
@@ -325,8 +384,8 @@ class NetworkBoot extends ChangeNotifier {
       if (!c.alive) throw StateError('core exited');
       profile = candidate;
       publishCore(c.authority);
-      _state(BootPhase.ready);
       _watch(c);
+      _state(BootPhase.ready);
     } on Object catch (e) {
       if (epoch == _epoch) {
         await _drop();
@@ -348,24 +407,30 @@ class NetworkBoot extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshSystem({bool forServer = false}) async {
+    final owner = _core;
+    if (owner == null || phase != BootPhase.ready || _closing != null) return;
+    final latest = readSystem();
+    if (_windows != latest) {
+      _windows = latest;
+      _warningDismissed = false;
+      _changed();
+    }
+    if (_appliedSystem[owner] == latest || (!forServer && !_usesSystem)) return;
+    if (!forServer && (busy || isPlaying())) return;
+    await _operation(() => _promote(profile!, force: true));
+  }
+
   void _watch(CoreProcess c) {
     startedAt = DateTime.now();
     monitor.attach(c);
     delays.clear();
     measuring.clear();
     _windows = _appliedSystem[c];
+    if (!systemUnavailable || !_usesSystem) _warningDismissed = false;
     _systemTimer ??= Timer.periodic(const Duration(seconds: 5), (_) async {
-      if (busy ||
-          phase != BootPhase.ready ||
-          isPlaying() ||
-          _closing != null ||
-          _windows == systemProxy()) {
-        return;
-      }
       try {
-        await _operation(
-          () => _promote(profile!, force: true, deferIfPlaying: true),
-        );
+        await refreshSystem();
       } on Object {
         return;
       }
@@ -398,7 +463,13 @@ class NetworkBoot extends ChangeNotifier {
     }
     busy = true;
     try {
-      imported = await _download(address, via);
+      imported = await _download(
+        address,
+        via,
+        previous: profile?.catalog
+            .where((feed) => feed.url == address)
+            .firstOrNull,
+      );
       return imported!.nodes;
     } finally {
       busy = false;

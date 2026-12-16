@@ -13,11 +13,15 @@ extension SubscriptionManagement on NetworkBoot {
     if (_closing != null || epoch != _epoch) throw StateError('cancelled');
   }
 
-  Future<CoreProcess> _trial(NetworkProfile candidate, int epoch) async {
+  Future<CoreProcess> _trial(
+    NetworkProfile candidate,
+    int epoch, {
+    Map<String, String>? geoHashes,
+  }) async {
     _check(epoch);
     final CoreProcess c;
     try {
-      c = await _start(candidate);
+      c = await _start(candidate, geoHashes: geoHashes);
     } on FormatException catch (error) {
       if (error.message == 'geo') throw const SubscriptionFailure._('geo');
       throw SubscriptionFailure._(
@@ -49,6 +53,7 @@ extension SubscriptionManagement on NetworkBoot {
     String address,
     NetworkMode? via, {
     String? localBody,
+    NetworkFeed? previous,
   }) async {
     if ((localBody == null && !validSubscriptionUrl(address)) ||
         via == NetworkMode.manual) {
@@ -141,7 +146,11 @@ extension SubscriptionManagement on NetworkBoot {
         final body = localBody ?? await fetch(address);
         final SubscriptionPolicy data;
         try {
-          data = await readSubscriptionPolicy(body, fetch: fetch);
+          data = await readSubscriptionPolicy(
+            body,
+            fetch: fetch,
+            previous: previous,
+          );
         } on NoUsableNodes {
           throw const SubscriptionFailure._('nodes');
         } on FormatException {
@@ -162,6 +171,7 @@ extension SubscriptionManagement on NetworkBoot {
           address,
           data.nodes,
           policy: data,
+          legacyAliases: data.legacyAliases,
           groups: data.groups,
           skipped: data.skipped,
           usedBytes:
@@ -214,9 +224,8 @@ extension SubscriptionManagement on NetworkBoot {
     }
   }
 
-  Future<int> _probeNode(CoreProcess c, NetworkProfile candidate) async {
-    final http = fixedProxyClient(c.authority.replaceFirst('seal:', 'probe:')),
-        clock = Stopwatch()..start();
+  Future<void> _probeNode(CoreProcess c, NetworkProfile candidate) async {
+    final http = fixedProxyClient(c.authority.replaceFirst('seal:', 'probe:'));
     final target = candidate.probeUrl == defaultProbe
         ? probeTarget
         : Uri.parse(candidate.probeUrl);
@@ -232,10 +241,18 @@ extension SubscriptionManagement on NetworkBoot {
         await r.drain<void>();
       }
 
-      await check().timeout(Duration(milliseconds: candidate.timeout));
-      return clock.elapsedMilliseconds;
-    } on Object {
-      throw const _ProbeFailed('probe');
+      Future<void> run() =>
+          check().timeout(Duration(milliseconds: candidate.timeout));
+      if (candidate.ruleMode) {
+        await c.checkRuleProbe(target, run, profile: candidate);
+      } else {
+        await run();
+      }
+    } on Object catch (error) {
+      if (error is FormatException && error.message == 'ruleRejected') {
+        throw const _ProbeFailed('ruleRejected');
+      }
+      throw _ProbeFailed(candidate.ruleMode ? 'ruleProbe' : 'probe');
     } finally {
       http.close(force: true);
     }
@@ -332,11 +349,13 @@ extension SubscriptionManagement on NetworkBoot {
       automatic: false,
     );
   });
-  Future<void> refreshAll() async {
+  Future<void> refreshAll({
+    Future<bool> Function(List<String>)? confirmReset,
+  }) async {
     String? failure;
     for (final feed in profile!.catalog.where((item) => !item.local)) {
       try {
-        await refreshFeed(feed);
+        await refreshFeed(feed, confirmReset: confirmReset);
       } on Object {
         failure = notice;
       }
@@ -347,9 +366,12 @@ extension SubscriptionManagement on NetworkBoot {
     }
   }
 
+  bool canRemoveFeed(NetworkFeed feed) =>
+      profile!.address != feed.url || !_needsProbe(profile!);
+
   Future<void> removeFeed(NetworkFeed f) => _operation(() async {
     final p = profile!;
-    if (p.address == f.url && _needsProbe(p)) {
+    if (!canRemoveFeed(f)) {
       throw StateError('active');
     }
     await _promote(
@@ -365,6 +387,7 @@ extension SubscriptionManagement on NetworkBoot {
     NetworkFeed? previous,
     NetworkMode? via,
     int interval = -1,
+    Future<bool> Function(List<String>)? confirmReset,
   }) => _operation(() async {
     final p = profile!;
     if (p.catalog.any((f) => f.url == url && f.url != previous?.url)) {
@@ -373,7 +396,11 @@ extension SubscriptionManagement on NetworkBoot {
     if (p.catalog.length >= 32 && previous == null) {
       throw const SubscriptionFailure._('full');
     }
-    final data = await _download(url, via);
+    final data = await _download(
+      url,
+      via,
+      previous: previous?.url == url ? previous : null,
+    );
     await _replaceFeed(
       p,
       previous,
@@ -384,15 +411,18 @@ extension SubscriptionManagement on NetworkBoot {
         interval: interval,
       ),
       automatic: false,
+      confirmReset: confirmReset,
     );
   });
   Future<void> refreshFeed(
     NetworkFeed f, {
     NetworkMode? rescue,
     bool automatic = false,
+    Future<bool> Function(List<String>)? confirmReset,
   }) => _operation(() async {
     if (f.local) return;
-    final p = profile!, data = await _download(f.url, rescue ?? f.via);
+    final p = profile!,
+        data = await _download(f.url, rescue ?? f.via, previous: f);
     await _replaceFeed(
       p,
       f,
@@ -403,18 +433,54 @@ extension SubscriptionManagement on NetworkBoot {
         via: f.via,
       ),
       automatic: automatic,
+      confirmReset: confirmReset,
     );
   });
+
+  Set<String> _activeGroups(NetworkProfile current) {
+    final feed = current.active!, policy = feed.policy;
+    if (policy == null) return {};
+    final groups = {
+      for (final group in policy.proxyGroups) group['name']: group,
+    };
+    final used = <String>{};
+    void visit(String name) {
+      final group = groups[name];
+      if (group == null || !used.add(name)) return;
+      final members = (group['proxies'] as List).cast<String>();
+      if (group['type'] == 'select') {
+        visit(feed.selections[name] ?? members.first);
+      } else {
+        members.forEach(visit);
+      }
+    }
+
+    if (current.ruleMode) {
+      for (final rule in policy.rules) {
+        final fields = rule.split(',');
+        if (fields.first == 'MATCH') {
+          visit(fields[1]);
+          return used;
+        }
+        visit(fields[2]);
+      }
+    }
+    visit(current.selected);
+    return used;
+  }
+
   Future<void> _replaceFeed(
     NetworkProfile p,
     NetworkFeed? old,
     NetworkFeed data, {
     required bool automatic,
+    Future<bool> Function(List<String>)? confirmReset,
   }) async {
     if (old != null) {
       if (old.useRules && (data.policy?.rules.isEmpty ?? true)) {
         throw const SubscriptionFailure._('document');
       }
+      final selections = {...old.selections};
       for (final entry in old.selections.entries) {
         final group = data.policy?.proxyGroups
             .where(
@@ -424,12 +490,28 @@ extension SubscriptionManagement on NetworkBoot {
             .firstOrNull;
         if (group == null ||
             !(group['proxies'] as List).contains(entry.value)) {
-          throw const SubscriptionFailure._('missing');
+          selections.remove(entry.key);
+        }
+      }
+      if (selections.length != old.selections.length && p.address == old.url) {
+        final stale = _activeGroups(p)
+            .where(
+              (name) =>
+                  old.selections.containsKey(name) &&
+                  !selections.containsKey(name),
+            )
+            .toList();
+        if (stale.isNotEmpty) {
+          final epoch = _epoch;
+          if (automatic || confirmReset == null || !await confirmReset(stale)) {
+            throw const SubscriptionFailure._('staleSelection');
+          }
+          _check(epoch);
         }
       }
       data = data.edit(
         lastNode: old.lastNode,
-        selections: old.selections,
+        selections: selections,
         useRules: old.useRules,
       );
     }
@@ -457,8 +539,8 @@ extension SubscriptionManagement on NetworkBoot {
 
       try {
         await _promote(next, deferIfPlaying: automatic);
-      } on _ProbeFailed {
-        if (!exists) continue;
+      } on _ProbeFailed catch (error) {
+        if (!exists && error.code != 'ruleRejected') continue;
         rethrow;
       }
       if (notice != 'deferred') {
@@ -471,20 +553,41 @@ extension SubscriptionManagement on NetworkBoot {
   }
 
   String _runtime(NetworkProfile p) => jsonEncode([
-    p.mode.name,
     p.address,
     p.active?.policy?.toJson() ?? p.nodes,
     p.ruleMode,
     p.ipv6,
     p.dns,
     if (p.active?.policy?.proxyGroups.isNotEmpty == true) p.probeUrl,
-    p.emby.name,
-    p.others.name,
   ]);
+
+  bool _onlyDropsProxy(NetworkProfile old, NetworkProfile next) {
+    if (old.selected != next.selected ||
+        old.group != next.group ||
+        old.probeUrl != next.probeUrl ||
+        old.timeout != next.timeout ||
+        !mapEquals(old.active?.selections, next.active?.selections)) {
+      return false;
+    }
+    var removed = false;
+    for (final (before, after) in [
+      (old.mode, next.mode),
+      (old.resolve(old.emby), next.resolve(next.emby)),
+      (old.resolve(old.others), next.resolve(next.others)),
+    ]) {
+      if (before == after) continue;
+      if (after == NetworkMode.subscription) return false;
+      if (before == NetworkMode.subscription) removed = true;
+    }
+    return removed;
+  }
+
   Future<void> _promote(
     NetworkProfile next, {
     bool deferIfPlaying = false,
     bool force = false,
+    Map<String, String>? geoHashes,
+    void Function()? publishGeo,
   }) async {
     final epoch = _epoch, old = profile!, owner = _core!;
     CoreProcess? trial;
@@ -493,7 +596,12 @@ extension SubscriptionManagement on NetworkBoot {
       if (next.ruleMode && (next.active?.policy?.rules.isEmpty ?? true)) {
         throw const SubscriptionFailure._('document');
       }
-      if (force || _runtime(old) != _runtime(next)) {
+      final routeChanged =
+          old.mode != next.mode ||
+          old.emby != next.emby ||
+          old.others != next.others;
+      final runtimeChanged = _runtime(old) != _runtime(next);
+      if (force || routeChanged || runtimeChanged) {
         if (deferIfPlaying && isPlaying()) {
           _deferred = next.address;
           announcement = notice = 'deferred';
@@ -503,12 +611,14 @@ extension SubscriptionManagement on NetworkBoot {
           throw const SubscriptionFailure._('playing');
         }
         try {
-          trial = await _trial(next, epoch);
+          trial = await _trial(next, epoch, geoHashes: geoHashes);
         } on SubscriptionFailure catch (e) {
           _check(epoch);
           throw _ProbeFailed(e.code);
         }
-        if (!force && _needsProbe(next)) {
+        if (!force &&
+            _needsProbe(next) &&
+            (runtimeChanged || !_onlyDropsProxy(old, next))) {
           await _probeNode(trial, next);
         }
       }
@@ -575,10 +685,7 @@ extension SubscriptionManagement on NetworkBoot {
         _saving = null;
       }
       _check(epoch);
-      if (trial != null) {
-        delays.clear();
-        measuring.clear();
-      }
+      publishGeo?.call();
       profile = next;
       _attempted = next;
       _attemptNeedsSave = false;

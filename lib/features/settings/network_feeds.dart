@@ -20,6 +20,39 @@ extension on BuildContext {
   AppLocalizations get labels => AppLocalizations.of(this);
 }
 
+extension FeedResetDialog on BuildContext {
+  Future<bool> confirmFeedReset(List<String> groups) async {
+    if (!mounted) return false;
+    final confirmed = await showDialog<bool>(
+      context: this,
+      builder: (dialog) => ServerDialog(
+        title: dialog.text('重置失效的分组选择？', 'Reset unavailable selections?'),
+        onClose: () => Navigator.pop(dialog),
+        content: Text(
+          [
+            dialog.text(
+              '以下策略组的手动选择已失效。继续更新会重置这些选择，可能改变当前出口。',
+              'Saved choices for these groups are unavailable. Updating will reset those choices and may change your route.',
+            ),
+            ...groups,
+          ].join('\n'),
+        ),
+        actions: [
+          Button(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(dialog.labels.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(dialog.text('重置并更新', 'Reset and update')),
+          ),
+        ],
+      ),
+    );
+    return mounted && confirmed == true;
+  }
+}
+
 String _route(BuildContext context, NetworkMode? via) => switch (via) {
   NetworkMode.direct => context.labels.netDirect,
   NetworkMode.system => context.labels.netSystem,
@@ -261,9 +294,23 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
     if (boot.busy) return;
     if (!validSubscriptionUrl(url)) return editor();
     await run(() async {
-      await boot.saveFeed(url, '');
+      await boot.saveFeed(url, '', confirmReset: context.confirmFeedReset);
       if (mounted && input.text.trim() == url) input.clear();
     });
+  }
+
+  String deleteHint(NetworkProfile profile) {
+    final labels = context.labels;
+    final uses = [
+      if (profile.mode == NetworkMode.subscription) labels.netDefaultExit,
+      if (profile.emby == NetworkRoute.subscription) labels.proxyEmby,
+      if (profile.others == NetworkRoute.subscription) labels.proxyOthers,
+      ...boot.serverOverrides(NetworkRoute.subscription),
+    ].join(context.text('、', ', '));
+    return context.text(
+      '$uses 正在使用此订阅，请先切换出口。',
+      'In use by $uses. Change the route before deleting this subscription.',
+    );
   }
 
   Future<void> remove(NetworkFeed feed, String name) async {
@@ -285,9 +332,12 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
         ],
       ),
     );
-    if (mounted && confirmed == true && boot.profile?.active?.url != feed.url) {
-      await run(() => boot.removeFeed(feed));
+    if (!mounted || confirmed != true) return;
+    if (!boot.canRemoveFeed(feed)) {
+      setState(() {});
+      return;
     }
+    await run(() => boot.removeFeed(feed));
   }
 
   void move(NetworkFeed feed, int target) {
@@ -431,7 +481,13 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
               ),
               if (remote)
                 Button(
-                  onPressed: idle ? () => run(boot.refreshAll) : null,
+                  onPressed: idle
+                      ? () => run(
+                          () => boot.refreshAll(
+                            confirmReset: context.confirmFeedReset,
+                          ),
+                        )
+                      : null,
                   child: Text(context.text('全部更新', 'Refresh all')),
                 ),
             ],
@@ -491,6 +547,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
     final labels = context.labels;
     final title = _feedTitle(context, feed, index);
     final active = feed.url == profile.active?.url;
+    final canRemove = boot.canRemoveFeed(feed);
     final idle = !boot.busy;
     final sortable = profile.catalog.length > 1 && idle;
     final interval = feed.interval < 0 ? profile.hours : feed.interval;
@@ -697,7 +754,12 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
                         action(
                           labels.netRefresh,
                           FluentIcons.refresh,
-                          () => run(() => boot.refreshFeed(feed)),
+                          () => run(
+                            () => boot.refreshFeed(
+                              feed,
+                              confirmReset: context.confirmFeedReset,
+                            ),
+                          ),
                         ),
                       action(
                         labels.netEditSource,
@@ -705,9 +767,9 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
                         () => editor(feed: feed),
                       ),
                       action(
-                        active ? labels.netDeleteHint : labels.netDelete,
+                        canRemove ? labels.netDelete : deleteHint(profile),
                         FluentIcons.delete,
-                        active ? null : () => remove(feed, title),
+                        canRemove ? () => remove(feed, title) : null,
                       ),
                     ],
                   ),
@@ -830,6 +892,7 @@ class _FeedDialogState extends State<_FeedDialog> {
           previous: current,
           via: via,
           interval: interval,
+          confirmReset: context.confirmFeedReset,
         );
       }
       if (mounted) Navigator.pop(context, true);

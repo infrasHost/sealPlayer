@@ -121,6 +121,8 @@ void main() {
           r.response.write('not for display');
         } else if (path == '/204') {
           r.response.statusCode = probeOK ? 204 : 503;
+        } else if (path == '/custom') {
+          r.response.statusCode = 204;
         } else {
           r.response.headers.set('content-encoding', 'gzip');
           r.response.headers.set(
@@ -226,11 +228,6 @@ void main() {
       await refused('size');
       body = doc([first]);
       probeOK = false;
-      await expectLater(
-        boot.configure(boot.profile!.withSettings(emby: NetworkRoute.direct)),
-        throwsA(isA<SubscriptionFailure>()),
-      );
-      expect(boot.notice, 'probe');
       await refused('missing');
       probeOK = true;
       failSave = true;
@@ -244,18 +241,47 @@ void main() {
       final count = Map.of(hits);
       await boot.refreshDue();
       expect(hits, count);
-      final beforeProbe = bh[h]!;
-      await boot.configure(
-        boot.profile!.withSettings(
-          mode: NetworkMode.direct,
-          emby: NetworkRoute.subscription,
-        ),
-      );
-      expect(bh[h], greaterThan(beforeProbe));
-      expect(boot.profile!.selected, 'B');
-      await boot.configure(
-        boot.profile!.withSettings(emby: NetworkRoute.direct),
-      );
+      for (final embyFirst in [true, false]) {
+        await boot.configure(
+          boot.profile!.withSettings(
+            mode: NetworkMode.subscription,
+            emby: NetworkRoute.subscription,
+            others: NetworkRoute.subscription,
+          ),
+        );
+        probeOK = false;
+        final beforeProbe = hits['/204'];
+        await boot.configure(
+          boot.profile!.withSettings(
+            mode: embyFirst ? null : NetworkMode.direct,
+            emby: embyFirst ? NetworkRoute.direct : null,
+          ),
+        );
+        await boot.configure(
+          boot.profile!.withSettings(
+            mode: NetworkMode.direct,
+            emby: NetworkRoute.direct,
+          ),
+        );
+        expect(boot.profile!.others, NetworkRoute.subscription);
+        await box.put('servers', '[{"routeOverride":"subscription"}]');
+        await boot.configure(
+          boot.profile!.withSettings(others: NetworkRoute.direct),
+        );
+        expect(hits['/204'], beforeProbe);
+        expect(boot.profile!.selected, 'B');
+        final beforeAdding = await snap.read();
+        await expectLater(
+          boot.configure(
+            boot.profile!.withSettings(emby: NetworkRoute.subscription),
+          ),
+          throwsA(isA<SubscriptionFailure>()),
+        );
+        expect(boot.notice, 'probe');
+        expect(await snap.read(), beforeAdding);
+        await box.delete('servers');
+        probeOK = true;
+      }
       await box.put('servers', '[{"routeOverride":"subscription"}]');
       final beforeRefresh = currentCoreAuthority, previous = await snap.read();
       body = doc([first, second]);
@@ -279,17 +305,25 @@ void main() {
           emby: NetworkRoute.inherit,
         ),
       );
-      String grouped(List<String> choices) => jsonEncode({
-        'proxies': [first, second],
-        'proxy-groups': [
-          {'name': 'Manual', 'type': 'select', 'proxies': choices},
-        ],
-        'rules': ['DOMAIN,example.test,Manual', 'MATCH,Manual'],
-      });
+      String grouped(List<String> choices, {bool reject = false}) =>
+          jsonEncode({
+            'proxies': [first, second],
+            'proxy-groups': [
+              {'name': 'Manual', 'type': 'select', 'proxies': choices},
+            ],
+            'rules': [
+              'DOMAIN,example.test,Manual',
+              reject ? 'MATCH,REJECT' : 'MATCH,Manual',
+            ],
+          });
       body = grouped(['A', 'B']);
       await boot.refreshFeed(boot.profile!.active!);
       await boot.selectGroup('Manual', 'B');
+      await boot.choose(boot.profile!.active!, 'A', '');
+      final beforeA = ah[h], beforeB = bh[h]!;
       await boot.configure(boot.profile!.withSettings(ruleMode: true));
+      expect(ah[h], beforeA);
+      expect(bh[h], greaterThan(beforeB));
       expect((await boot.groupStatus())['Manual'], 'B');
       final config = coreConfig(
         boot.profile!,
@@ -302,16 +336,49 @@ void main() {
         config['rules'],
         contains('SUB-RULE,(IN-USER,maintenance),Seal rules'),
       );
-      expect(config['rules'], contains('IN-USER,probe,Seal proxy'));
+      expect(config['rules'], contains('SUB-RULE,(IN-USER,probe),Seal rules'));
+      await boot.configure(
+        boot.profile!.withSettings(probeUrl: 'https://$h/custom'),
+      );
+      final oldUrlCount = hits['/custom'];
+      expect(oldUrlCount, greaterThan(0));
+      await boot.configure(boot.profile!.withSettings(probeUrl: defaultProbe));
+      expect(hits['/custom'], oldUrlCount);
       final beforeMissing = currentCoreAuthority;
-      body = grouped(['DIRECT', 'A']);
+      body = grouped(['A', 'B'], reject: true);
       await expectLater(
         boot.refreshFeed(boot.profile!.active!),
         throwsA(isA<SubscriptionFailure>()),
       );
-      expect(boot.notice, 'missing');
+      expect(boot.notice, 'ruleRejected');
+      expect(currentCoreAuthority, beforeMissing);
+      body = grouped(['A']);
+      await expectLater(
+        boot.refreshFeed(boot.profile!.active!, automatic: true),
+        throwsA(isA<SubscriptionFailure>()),
+      );
+      expect(boot.notice, 'staleSelection');
       expect(currentCoreAuthority == beforeMissing, isTrue);
       expect((await boot.groupStatus())['Manual'], 'B');
+      final prompts = <List<String>>[];
+      await boot.refreshFeed(
+        boot.profile!.active!,
+        confirmReset: (groups) async {
+          prompts.add(groups);
+          return true;
+        },
+      );
+      expect(prompts, [
+        ['Manual'],
+      ]);
+      expect(boot.profile!.active!.selections, isEmpty);
+      expect((await boot.groupStatus())['Manual'], 'A');
+      await boot.configure(boot.profile!.withSettings(ruleMode: false));
+      await boot.selectGroup('Manual', 'A');
+      body = doc([first, second], group: false);
+      await boot.refreshFeed(boot.profile!.active!, automatic: true);
+      expect(boot.profile!.active!.selections, isEmpty);
+      expect(boot.profile!.selected, 'A');
       await boot.configure(
         boot.profile!.withSettings(mode: NetworkMode.direct, address: ''),
       );

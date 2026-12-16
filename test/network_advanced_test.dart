@@ -8,12 +8,18 @@ import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/net/core_process.dart';
 import 'package:sealplayer2/core/net/network_boot.dart';
+import 'package:sealplayer2/core/net/network_geo.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
+import 'package:sealplayer2/core/net/proxy.dart';
+import 'package:sealplayer2/core/net/subscription_policy.dart';
 import 'package:sealplayer2/core/theme/theme.dart';
 import 'package:sealplayer2/features/settings/network_advanced.dart';
 import 'package:sealplayer2/features/settings/settings_widgets.dart';
 
 class _Core extends Fake implements CoreProcess {
+  _Core(this.authority);
+  @override
+  final String authority;
   final _exit = Completer<int>();
   @override
   bool get alive => !_exit.isCompleted;
@@ -23,36 +29,62 @@ class _Core extends Fake implements CoreProcess {
   Future<void> stop() async {
     if (alive) _exit.complete(0);
   }
+}
+
+class _Geo extends Fake implements NetworkGeo {
+  final hashes = {'GeoIP.dat': 'next-ip', 'GeoSite.dat': 'next-site'};
+  int published = 0;
 
   @override
-  String get authority => '127.0.0.1:10001';
+  Future<DateTime?> updated() async => null;
+
+  @override
+  Future<void> update(
+    HttpClient client, {
+    Future<void> Function(Map<String, String>, void Function())? validate,
+  }) => validate!(hashes, () => published++);
 }
 
 class _Boot extends NetworkBoot {
-  _Boot(Box<Object?> box, bool Function() playing)
+  _Boot(Box<Object?> box, bool Function() playing, VoidCallback save)
     : super(
         box,
         () async => null,
-        (_) async {},
+        (_) async => save(),
         Directory('.'),
         isPlaying: playing,
       );
-  int launches = 0;
+  final cores = <_Core>[];
+  int get launches => cores.length;
+  bool failLaunch = false;
   @override
-  Future<CoreProcess> launch(NetworkProfile profile) async {
-    launches++;
-    return _Core();
+  final _Geo geo = _Geo();
+  @override
+  Future<CoreProcess> launchWithGeo(
+    NetworkProfile profile,
+    Map<String, String>? hashes,
+  ) async {
+    if (hashes != null) {
+      expect(hashes, geo.hashes);
+      if (failLaunch) throw const FormatException('geo');
+    }
+    final core = _Core('127.0.0.1:${10001 + launches}');
+    cores.add(core);
+    return core;
   }
 }
 
 void main() {
   late _Boot boot;
   bool playing = false;
+  VoidCallback? onSave;
   setUp(() async {
     playing = false;
+    onSave = null;
     boot = _Boot(
       await Hive.openBox<Object?>('advanced', bytes: Uint8List(0)),
       () => playing,
+      () => onSave?.call(),
     );
     await boot.apply(const NetworkProfile(NetworkMode.direct), save: false);
   });
@@ -92,6 +124,52 @@ void main() {
     await tester.tap(control);
     await tester.pumpAndSettle();
   }
+
+  test('Geo update publishes only after a successful core switch', () async {
+    final policy = await readSubscriptionPolicy('''
+proxies: [{name: West, type: http, server: west.example}]
+rules: ['GEOIP,CN,DIRECT', 'GEOSITE,CN,DIRECT', 'MATCH,West']
+''', fetch: (_) async => throw StateError('unexpected request'));
+    final feed = NetworkFeed(
+      'local:rules',
+      policy.nodes,
+      policy: policy,
+      useRules: true,
+    );
+    await boot.apply(
+      NetworkProfile(
+        NetworkMode.subscription,
+        address: feed.url,
+        selected: 'West',
+        nodes: feed.nodes,
+        feeds: [feed],
+      ),
+      save: false,
+    );
+    final original = boot.cores.last;
+    Future<void> rejected(String reason) async {
+      await expectLater(boot.updateGeo(), throwsA(isA<SubscriptionFailure>()));
+      expect(boot.notice, reason);
+      expect(boot.geo.published, 0);
+      expect(currentCoreAuthority, original.authority);
+      expect(boot.cores.where((core) => core.alive), [original]);
+    }
+
+    boot.failLaunch = true;
+    await rejected('geo');
+    boot.failLaunch = false;
+    onSave = () => playing = true;
+    await rejected('playing');
+    playing = false;
+    onSave = () => throw StateError('save');
+    await rejected('save');
+    onSave = null;
+    await boot.updateGeo();
+    expect(boot.geo.published, 1);
+    expect(original.alive, isFalse);
+    expect(boot.cores.last.alive, isTrue);
+    expect(currentCoreAuthority, boot.cores.last.authority);
+  });
 
   testWidgets('advanced blocks restarts and geo downloads during playback', (
     tester,

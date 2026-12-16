@@ -36,8 +36,12 @@ class _Boot extends NetworkBoot {
   _Boot(
     Box<Object?> box,
     Future<String?> Function() read,
-    Future<void> Function(String) save,
-  ) : super(box, read, save, Directory('.'));
+    Future<void> Function(String) save, {
+    super.isPlaying,
+  }) : super(box, read, save, Directory('.'));
+  WindowsProxy? windows = (server: '', bypass: '');
+  @override
+  WindowsProxy? readSystem() => windows;
   final launches = <_Core>[];
   bool refuse = false;
   @override
@@ -65,6 +69,80 @@ void main() {
     await boot.shutdown();
     await state.close();
   });
+
+  test(
+    'unreferenced Windows changes leave the direct core and requests alone',
+    () async {
+      await boot.apply(const NetworkProfile(NetworkMode.direct));
+      final owner = boot.launches.single;
+      expect(boot.systemOff, isTrue);
+      boot.windows = (server: 'proxy.test:8888', bypass: '');
+      await boot.refreshSystem();
+      expect(boot.systemOff, isFalse);
+      boot.windows = null;
+      await boot.refreshSystem();
+      expect(boot.systemUnavailable, isTrue);
+      expect(boot.systemWarning, isFalse);
+      expect(boot.launches.single, same(owner));
+      expect(owner.alive, isTrue);
+      await boot.configure(
+        boot.profile!.withSettings(others: NetworkRoute.system),
+      );
+      expect(boot.systemWarning, isTrue);
+      boot.dismissSystemWarning();
+      await boot.refreshSystem();
+      expect(boot.systemWarning, isFalse);
+      expect(boot.launches, hasLength(2));
+    },
+  );
+
+  test(
+    'server-only system routes synchronize on first use and defer changes during playback',
+    () async {
+      var playing = false;
+      boot = _Boot(
+        state,
+        () async => null,
+        (_) async {},
+        isPlaying: () => playing,
+      );
+      await boot.apply(const NetworkProfile(NetworkMode.direct));
+      boot.windows = (server: 'proxy.test:8888', bypass: '');
+      await boot.refreshSystem();
+      await boot.refreshSystem(forServer: true);
+      expect(boot.launches, hasLength(2));
+      await state.put('servers', '[{"routeOverride":"system"}]');
+      await boot.refreshSystem();
+      expect(boot.launches, hasLength(2));
+      playing = true;
+      boot.windows = (server: '', bypass: '');
+      await boot.refreshSystem();
+      expect(boot.launches, hasLength(2));
+      expect(boot.announcement, isEmpty);
+      playing = false;
+      await boot.refreshSystem();
+      await boot.refreshSystem();
+      expect(boot.launches, hasLength(3));
+      expect(boot.systemOff, isTrue);
+      boot.windows = null;
+      await boot.refreshSystem();
+      expect(boot.systemWarning, isTrue);
+      expect(boot.launches, hasLength(4));
+    },
+  );
+
+  test(
+    'resetting the probe uses the default independent of the saved URL',
+    () async {
+      await boot.apply(
+        const NetworkProfile(
+          NetworkMode.direct,
+          probeUrl: 'https://old.test/probe',
+        ),
+      );
+      expect(boot.probeTarget.toString(), defaultProbe);
+    },
+  );
 
   testWidgets(
     'logged-in upgrade and queued history do not construct the business tree before confirmation',
@@ -262,4 +340,45 @@ void main() {
       expect(boot.launches.single.alive, isFalse);
     },
   );
+
+  testWidgets('setup distinguishes disabled and unavailable system proxy', (
+    tester,
+  ) async {
+    await state.put('locale', 'en');
+    await boot.load();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [stateBoxProvider.overrideWithValue(state)],
+        child: NetworkGate(boot: boot, child: const SizedBox()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(InfoBar), findsNothing);
+    await tester.tap(find.text('Follow system proxy'));
+    await tester.pumpAndSettle();
+    expect(find.text('System proxy off · direct'), findsOneWidget);
+    expect(
+      tester.widget<InfoBar>(find.byType(InfoBar)).severity,
+      InfoBarSeverity.info,
+    );
+    boot.windows = null;
+    await tester.tap(find.text('Direct'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InfoBar), findsNothing);
+    await tester.tap(find.text('Follow default').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Follow system proxy').last);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Only requests that follow the system proxy'),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<InfoBar>(find.byType(InfoBar)).severity,
+      InfoBarSeverity.warning,
+    );
+    expect(find.text('System proxy off · direct'), findsNothing);
+    final confirm = find.byKey(const Key('confirmNetwork'));
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+  });
 }

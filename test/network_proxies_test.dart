@@ -148,6 +148,7 @@ rules: ['MATCH,Main']
       expect(find.text('South'), findsOneWidget);
       await tap(tester, find.byKey(const ValueKey(('Main', 'East'))));
       expect(boot.profile!.active!.selections['Main'], 'East');
+      expect(boot.profile!.group, isEmpty);
       expect(boot.profile!.selected, 'West');
       await tap(tester, find.byTooltip('Set as global proxy').first);
       expect(boot.profile!.selected, 'Main');
@@ -342,7 +343,12 @@ rules: ['MATCH,Main']
     expect(find.byTooltip('Set as global proxy'), findsNothing);
     await tap(tester, find.text('East'));
     expect(boot.profile!.selected, 'East');
+    expect(boot.profile!.group, 'Favorites');
     expect(boot.profile!.active!.selections, isEmpty);
+    await tap(tester, find.text('All nodes'));
+    await tap(tester, find.byKey(const ValueKey(('', 'West'))));
+    expect(boot.profile!.selected, 'West');
+    expect(boot.profile!.group, isEmpty);
     expect(tester.takeException(), isNull);
   });
 }

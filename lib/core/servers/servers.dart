@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../emby/emby_auth.dart';
 import '../emby/emby_client.dart';
+import '../net/network_boot.dart';
 import '../net/network_profile.dart';
 import '../storage/app_storage.dart';
 import '../storage/pref.dart';
@@ -233,15 +234,17 @@ class ServersNotifier extends Notifier<List<Server>> {
     // use that before there is an entry to look at. Only the hint is used; the
     // saved token is not sent.
     final known = matchingLogin(url, username);
+    final route = routeOverride ?? editing?.routeOverride ?? known?.routeOverride ?? NetworkRoute.inherit;
+    final boot = ref.read(networkBootProvider);
+    if (boot != null && boot.profile?.serverMode(route) == NetworkMode.system) {
+      await boot.refreshSystem(forServer: true);
+    }
     final client = EmbyClient(
       serverUrl: url,
       credentials: ref.read(_blankCredentialsProvider),
       ignoreCertificateErrors: ignoreCertificateErrors,
       proxyPrivate: proxyPrivate ?? editing?.proxyPrivate ?? known?.proxyPrivate ?? false,
-      routeOverride: routeOverride ??
-          editing?.routeOverride ??
-          known?.routeOverride ??
-          NetworkRoute.inherit,
+      routeOverride: route,
     );
     try {
       final auth = await client.authenticateByName(username, password);

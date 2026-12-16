@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:yaml/yaml.dart';
 
-import 'network_profile.dart' show validSubscriptionUrl;
+import 'network_profile.dart' show NetworkFeed, validSubscriptionUrl;
 import 'setup_nodes.dart';
 import 'subscription_groups.dart';
 
@@ -22,6 +22,7 @@ class SubscriptionPolicy {
     this.skipped, {
     this.nodesOnly = false,
     this.udpNodes = const {},
+    this.legacyAliases = const {},
     this.proxyGroups = const [],
     this.groups = const {},
     this.rules = const [],
@@ -35,6 +36,7 @@ class SubscriptionPolicy {
   final int skipped;
   final bool nodesOnly;
   final Set<String> udpNodes;
+  final Map<String, String> legacyAliases;
 
   bool get needsGeoIp => _uses('GEOIP,');
   bool get needsGeoSite => _uses('GEOSITE,');
@@ -189,6 +191,7 @@ String _nodeText(List rows) {
 Future<SubscriptionPolicy> readSubscriptionPolicy(
   String body, {
   required Future<String> Function(String url) fetch,
+  NetworkFeed? previous,
 }) async {
   final document = _document(body);
   final root = document is Map ? document : const {};
@@ -229,6 +232,8 @@ Future<SubscriptionPolicy> readSubscriptionPolicy(
 
   final nodes = <_Entry>[];
   final udpNodes = <String>{};
+  final skippedNames = <String>{};
+  final legacyAliases = <String, String>{};
   var skipped = 0;
   List<String> addNodes(Object? data) {
     if (data is! String && data is! List) _invalid();
@@ -236,16 +241,24 @@ Future<SubscriptionPolicy> readSubscriptionPolicy(
     final parsed = importNodes(text);
     if (nodes.length + parsed.nodes.length > _maxNodes) _invalid();
     skipped += parsed.skipped;
+    skippedNames.addAll(parsed.skippedNames);
     nodes.addAll(parsed.nodes);
     final names = [for (final node in parsed.nodes) node['name'] as String];
+    for (final node in parsed.nodes) {
+      final alias = previous?.legacyAlias(node);
+      if (alias != null) {
+        legacyAliases[node['name'] as String] = alias;
+        node['name'] = alias;
+      }
+    }
     if (data is List) {
       for (final row in data) {
         if (row is Map && row['udp'] == true && names.contains(row['name'])) {
-          udpNodes.add(row['name'] as String);
+          udpNodes.add(legacyAliases[row['name']] ?? row['name'] as String);
         }
       }
     }
-    return names;
+    return [for (final name in names) legacyAliases[name] ?? name];
   }
 
   final local = root.isEmpty
@@ -273,8 +286,13 @@ Future<SubscriptionPolicy> readSubscriptionPolicy(
   }
   if (nodes.isEmpty) throw const NoUsableNodes();
   final names = _nodeNames(nodes);
-  SubscriptionPolicy fallback() =>
-      SubscriptionPolicy._(nodes, skipped, nodesOnly: true, udpNodes: udpNodes);
+  SubscriptionPolicy fallback() => SubscriptionPolicy._(
+    nodes,
+    skipped,
+    nodesOnly: true,
+    udpNodes: udpNodes,
+    legacyAliases: legacyAliases,
+  );
   if (unsupported) return fallback();
   final providers = <String, _Entry>{};
   for (final entry in sets.entries) {
@@ -310,6 +328,9 @@ Future<SubscriptionPolicy> readSubscriptionPolicy(
       _list(root['rules'] ?? const [], _maxRules),
       providers,
       udpNodes,
+      skippedNames: skippedNames,
+      legacyAliases: legacyAliases,
+      previous: previous,
     );
   } on FormatException {
     return fallback();
@@ -324,23 +345,44 @@ SubscriptionPolicy _assemble(
   Map<String, List<String>> sources,
   List rawRules,
   Map rawProviders,
-  Set<String> udpNodes,
-) {
+  Set<String> udpNodes, {
+  Set<String> skippedNames = const {},
+  Map<String, String> legacyAliases = const {},
+  NetworkFeed? previous,
+}) {
   final groups = <_Entry>[];
   final sourceNames = sources.values.expand((source) => source).toSet();
   final local = names.difference(sourceNames);
+  final omitted = skippedNames.difference(_builtins);
+  if (names.any(omitted.contains)) _invalid();
+  final oldGroups = previous?.policy?.proxyGroups;
+  final legacyGroups = oldGroups == null
+      ? previous?.groups
+      : {
+          if (legacyAliases.isNotEmpty)
+            for (final group in oldGroups)
+              group['name'] as String: group['proxies'] as List<String>,
+        };
   var references = 0;
   for (final raw in rawGroups) {
-    final group = _group(raw, sources, local);
-    references += (group['proxies'] as List).length;
-    if (references > 10000) _invalid();
+    final group = _group(raw, sources, local, legacyAliases, legacyGroups);
+    final members = group['proxies'] as List<String>;
+    references += members.length;
+    if (references > 10000 ||
+        omitted.contains(group['name']) ||
+        previous?.legacyAliases.containsValue(group['name']) == true) {
+      _invalid();
+    }
+    members.removeWhere(omitted.contains);
+    if (members.isEmpty) _invalid();
     groups.add(group);
   }
   final leaves = subscriptionGroups([
     for (final group in groups)
       {'name': group['name'], 'type': 'select', 'proxies': group['proxies']},
   ], names);
-  final targets = {...names, ...leaves.keys, ..._builtins};
+  final targets = {...names, ...leaves.keys, ..._builtins}
+    ..removeAll(legacyAliases.values);
   final providers = <String, _Entry>{};
   var remaining = _maxRules - rawRules.length;
   for (final entry in rawProviders.entries) {
@@ -378,6 +420,7 @@ SubscriptionPolicy _assemble(
     rules: rules,
     ruleProviders: providers,
     udpNodes: udpNodes,
+    legacyAliases: legacyAliases,
   );
 }
 
@@ -385,6 +428,8 @@ _Entry _group(
   Object? raw,
   Map<String, List<String>> sources,
   Set<String> nodes,
+  Map<String, String> legacyAliases,
+  Map<String, List<String>>? legacyGroups,
 ) {
   const allowed = {
     'name',
@@ -425,11 +470,23 @@ _Entry _group(
   ]) {
     if (raw.containsKey(field) && raw[field] is! bool) _invalid();
   }
-  final members = <String>{
-    for (final value in _list(raw['proxies'] ?? const [], 10000)) _name(value),
-    if (raw['include-all'] == true || raw['include-all-proxies'] == true)
-      ...nodes,
-  };
+  final members = <String>{};
+  final oldMembers = legacyGroups?[name] ?? const [];
+  for (final value in _list(raw['proxies'] ?? const [], 10000)) {
+    final original = value is String ? value.trim() : null;
+    final alias = legacyAliases[original];
+    if (legacyAliases.containsValue(original)) _invalid();
+    if (alias != null &&
+        oldMembers.contains(alias) &&
+        !oldMembers.contains(original)) {
+      members.add(alias);
+    } else {
+      members.add(_name(value));
+    }
+  }
+  if (raw['include-all'] == true || raw['include-all-proxies'] == true) {
+    members.addAll(nodes);
+  }
   for (final key in _list(raw['use'] ?? const [], _maxProviders)) {
     final source = sources[_name(key)];
     if (source == null) _invalid();
@@ -438,7 +495,6 @@ _Entry _group(
   if (raw['include-all'] == true || raw['include-all-providers'] == true) {
     members.addAll(sources.values.expand((source) => source));
   }
-  if (members.isEmpty) _invalid();
   final group = <String, Object?>{
     'name': name,
     'type': type,

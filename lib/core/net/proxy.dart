@@ -157,14 +157,14 @@ final class _IeProxyConfig extends Struct {
 ({String server, String bypass})? _cached;
 DateTime _cachedAt = DateTime(0);
 
-/// The manual proxy from Windows' settings, or null when none is switched on. Programs such
+/// The manual proxy from Windows' settings, or null for an unsupported policy. Programs such
 /// as Clash toggle this while the app runs, so it is read again after two seconds.
 // ponytail: automatic configuration scripts (PAC) and auto-detect are not followed; that
 // needs WinHttpGetProxyForUrl per request.
-({String server, String bypass})? systemProxy() {
+({String server, String bypass})? systemProxy({bool refresh = false}) {
   if (!Platform.isWindows) return null;
   final now = DateTime.now();
-  if (now.difference(_cachedAt) < const Duration(seconds: 2)) return _cached;
+  if (!refresh && now.difference(_cachedAt) < const Duration(seconds: 2)) return _cached;
   _cachedAt = now;
   final read = DynamicLibrary.open('winhttp.dll').lookupFunction<Int32 Function(Pointer<_IeProxyConfig>),
       int Function(Pointer<_IeProxyConfig>)>('WinHttpGetIEProxyConfigForCurrentUser');

@@ -1,13 +1,16 @@
 @TestOn('windows')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:sealplayer2/core/net/setup_nodes.dart';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:path/path.dart' as path;
+import 'package:sealplayer2/core/net/business_http.dart';
 import 'package:sealplayer2/core/net/network_boot.dart';
 import 'support/fixture_tunnels.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
@@ -19,18 +22,61 @@ import 'package:sealplayer2/core/net/network_profile.dart';
 class _Boot extends NetworkBoot {
   _Boot(super.box, super.readProfile, super.saveProfile, super.directory);
   late Uri target;
+  WindowsProxy? windows = (server: '', bypass: '');
+  @override
+  WindowsProxy? readSystem() => windows;
   @override
   Uri get probeTarget => target;
   @override
   Future<CoreProcess> launch(NetworkProfile profile) => CoreProcess.start(
     profile,
     Directory(path.join(directory.path, 'sessions')),
-    null,
+    windows,
     executable: File('third_party/mihomo/mihomo.exe').absolute,
   );
 }
 
 void main() {
+  test('a direct business download survives a Windows proxy change', () async {
+    final directory = await Directory.systemTemp.createTemp('seal-direct-');
+    addTearDown(() => directory.delete(recursive: true));
+    final box = await Hive.openBox<Object?>('direct', bytes: Uint8List(0));
+    addTearDown(box.close);
+    final boot = _Boot(box, () async => null, (_) async {}, directory);
+    addTearDown(boot.shutdown);
+    await boot.apply(const NetworkProfile(NetworkMode.direct));
+    final authority = currentCoreAuthority;
+    final origin = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => origin.close(force: true));
+    final release = Completer<void>();
+    final first = 'A' * (128 * 1024);
+    origin.listen((request) async {
+      request.response.contentLength = first.length + 6;
+      request.response.write(first);
+      await request.response.flush();
+      await release.future;
+      request.response.write('second');
+      await request.response.close();
+    });
+    final client = businessDio(BaseOptions(responseType: ResponseType.stream));
+    addTearDown(() => client.close(force: true));
+    final response = await client.get<ResponseBody>(
+      'http://127.0.0.1:${origin.port}/cover',
+    );
+    final chunks = StreamIterator(response.data!.stream);
+    addTearDown(chunks.cancel);
+    expect(await chunks.moveNext().timeout(const Duration(seconds: 5)), isTrue);
+    final bytes = BytesBuilder()..add(chunks.current);
+    boot.windows = (server: '127.0.0.1:8888', bypass: '');
+    await boot.refreshSystem();
+    release.complete();
+    while (await chunks.moveNext()) {
+      bytes.add(chunks.current);
+    }
+    expect(utf8.decode(bytes.takeBytes()) == '${first}second', isTrue);
+    expect(currentCoreAuthority, authority);
+  });
+
   test(
     'pinned core accepts expanded subscription formats without dialing nodes',
     () async {

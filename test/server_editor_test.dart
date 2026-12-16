@@ -142,7 +142,7 @@ void main() {
   );
 
   testWidgets('returning login shows its saved exit before sending credentials', (tester) async {
-    c.read(serversProvider.notifier).put(b.copyWith(routeOverride: NetworkRoute.system));
+    c.read(serversProvider.notifier).put(b.copyWith(routeOverride: NetworkRoute.system, proxyPrivate: true));
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: c,
@@ -157,15 +157,31 @@ void main() {
       ),
     );
     final exit = find.byType(ServerExitField);
+    final proxy = find.byKey(const Key('serverProxyPrivate'));
     NetworkRoute selected() => tester.widget<ServerExitField>(exit).value;
+    bool? checked() => tester.widget<Checkbox>(proxy).checked;
     expect(selected(), NetworkRoute.inherit);
+    expect(checked(), isFalse);
     await tester.enterText(find.byType(TextBox).first, '${b.url}/');
     await tester.enterText(find.byType(TextBox).at(1), b.username);
     await tester.pump();
     expect(selected(), NetworkRoute.system);
+    expect(checked(), isTrue);
+    await tester.ensureVisible(proxy);
+    await tester.tap(proxy);
+    await tester.pumpAndSettle();
+    expect(checked(), isFalse);
     await tester.enterText(find.byType(TextBox).at(1), 'other');
     await tester.pump();
     expect(selected(), NetworkRoute.inherit);
+    expect(checked(), isFalse);
+    await tester.enterText(find.byType(TextBox).at(1), b.username);
+    await tester.pump();
+    expect(checked(), isTrue);
+    await tester.enterText(find.byType(TextBox).first, a.url);
+    await tester.pump();
+    expect(checked(), isFalse);
+    expect(c.read(savedAccountProvider(b.id))!.proxyPrivate, isTrue);
   });
 
   testWidgets(

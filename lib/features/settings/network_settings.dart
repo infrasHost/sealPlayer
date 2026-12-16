@@ -81,7 +81,8 @@ class _ControlsState extends State<_Controls> {
   String? previewUrl;
   void previewFeed(NetworkFeed feed) => setState(() => previewUrl = feed.url);
 
-  final checks = <String, String>{};
+  Record? checkRoute;
+  var checks = <String, String>{};
   String text(String zh, String en) => l.localeName.startsWith('zh') ? zh : en;
   void select(int index) {
     setState(() => tab = index);
@@ -90,16 +91,16 @@ class _ControlsState extends State<_Controls> {
   }
 
   Future<void> check(String site) async {
-    final owner = b.startedAt;
+    final owner = checks;
     setState(() => checks[site] = '…');
-    String result;
+    String? result;
     try {
       result = await b.checkNetwork(site);
     } on Object {
-      result = text('检测失败', 'Failed');
+      result = null;
     }
-    if (mounted) {
-      setState(() => checks[site] = owner == b.startedAt ? result : '—');
+    if (mounted && identical(owner, checks)) {
+      setState(() => checks[site] = result ?? text('检测失败', 'Failed'));
     }
   }
 
@@ -218,7 +219,12 @@ class _ControlsState extends State<_Controls> {
                       icon: const Icon(FluentIcons.refresh),
                       onPressed: b.busy
                           ? null
-                          : () => run(() => b.refreshFeed(feed)),
+                          : () => run(
+                              () => b.refreshFeed(
+                                feed,
+                                confirmReset: context.confirmFeedReset,
+                              ),
+                            ),
                     ),
                   ),
                 Button(
@@ -296,6 +302,19 @@ class _ControlsState extends State<_Controls> {
   @override
   Widget build(BuildContext context) {
     final profile = b.profile;
+    final route = (
+      b,
+      b.startedAt,
+      profile?.mode,
+      profile?.address,
+      profile?.selected,
+      profile?.ruleMode,
+      profile?.active?.selections,
+    );
+    if (checkRoute != route) {
+      checkRoute = route;
+      checks = {};
+    }
     if (profile == null) return Hint(l.netError);
     final preview = profile.catalog
         .where((feed) => feed.url == previewUrl)
@@ -367,7 +386,7 @@ class _ControlsState extends State<_Controls> {
             severity: ['deferred', 'replaced'].contains(b.notice)
                 ? InfoBarSeverity.info
                 : InfoBarSeverity.warning,
-            action: b.notice == 'selection'
+            action: ['selection', 'staleSelection'].contains(b.notice)
                 ? Button(onPressed: () => select(2), child: Text(l.netSources))
                 : null,
           ),
@@ -382,6 +401,7 @@ class _ControlsState extends State<_Controls> {
           3 => NetworkConnections(monitor: b.monitor),
           4 => NetworkRules(
             boot: b,
+            onOverview: () => select(0),
             onProxies: () => select(1),
             onFeeds: () => select(2),
             preview: preview,
