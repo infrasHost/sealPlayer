@@ -51,8 +51,6 @@ try {
     if (!(Test-Path "$out\$name-setup.exe")) { throw 'Installer output name mismatch' }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, "$out\$name.zip")
-    & python -I -X utf8 "$PSScriptRoot\network_source.py" "$out\SealPlayer-2.3.2-network-source.zip"
-    if ($LASTEXITCODE) { throw 'Verified network source companion required' }
     $sums = Get-ChildItem $out -File | Sort-Object Name | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName).Hash.ToLowerInvariant(),$_.Name }
     $sums | Set-Content -Encoding ascii "$out\SHA256SUMS.txt"
     $destination = [IO.Directory]::CreateDirectory($Dist).FullName

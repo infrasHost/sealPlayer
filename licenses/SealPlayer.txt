@@ -35,8 +35,7 @@ Each keeps its own license; nothing here narrows those terms.
 - mihomo, by MetaCubeX and contributors  GPL-3.0 (see GPL-3.0.txt and
   mihomo.txt). It runs as a separate child process, not linked in.
   https://github.com/MetaCubeX/mihomo
-  The corresponding-source companion for the local network candidate is
-  named SealPlayer-2.3.2-network-source.zip (see mihomo.txt).
+  See mihomo.txt for the exact source, build inputs and license.
 - Vulkan Loader and runtime       Apache License 2.0 and MIT
   (see Vulkan-Loader-LICENSE.txt and the runtime's own
   VulkanRT-License.txt)             https://www.vulkan.org

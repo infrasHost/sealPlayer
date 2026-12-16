@@ -1,6 +1,14 @@
-# Seal Player 2.3.2 — network component source companion
+# mihomo source and build inputs
 
-Keep `SealPlayer-2.3.2-network-source.zip` beside the Windows setup and portable ZIP, with the same release checksums. Third-party components remain subject to their respective licenses.
+Publish the Windows installer, portable ZIP and `SHA256SUMS.txt`. Include the following links next to the downloads in the GitHub release notes and verify that recipients can obtain the complete corresponding source. Keep the links available for as long as the binary is distributed. The packaged `licenses/mihomo.txt` also lists them.
+
+- [mihomo v1.19.35 source and build scripts](https://github.com/MetaCubeX/mihomo/archive/af0c8cd6fe314e01cad8bb6bfbe3df717262a1a0.tar.gz)
+- [Dependencies](https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/vendor.tar.gz) and [patched Go toolchain](https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/toolchain.tar.gz)
+- [Upstream release](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35) and [GPL-3.0](https://github.com/MetaCubeX/mihomo/blob/af0c8cd6fe314e01cad8bb6bfbe3df717262a1a0/LICENSE)
+
+## Optional offline copy
+
+For local verification, run `python -I -X utf8 tool/network_source.py docs/local/mihomo-source.zip` with Python 3.11 or newer after fetching the pinned dependencies. This archive stays out of the release and its checksums.
 
 - `mihomo.tar.gz` contains the [v1.19.35 source](https://github.com/MetaCubeX/mihomo/tree/af0c8cd6fe314e01cad8bb6bfbe3df717262a1a0), including the license, Makefile and `.github/workflows/build.yml`. The reconstructed Git tree is `cd07c052af3b35000a509623f58dc7ff2247f098`.
 - `mihomo-build.commit`: exact signed commit object (without Git's storage header) for offline VCS stamping. It is not a private key. The original build used a modified checkout.

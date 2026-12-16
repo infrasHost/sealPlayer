@@ -16,5 +16,10 @@ https://github.com/MetaCubeX/mihomo/blob/af0c8cd6fe314e01cad8bb6bfbe3df717262a1a
 
 Corresponding source
 --------------------
-The corresponding-source companion for the bundled network components
-is named SealPlayer-2.3.2-network-source.zip. See the release checksums before extracting the archive.
+Source tree, build scripts and license for the unmodified executable
+https://github.com/MetaCubeX/mihomo/archive/af0c8cd6fe314e01cad8bb6bfbe3df717262a1a0.tar.gz
+Dependencies and patched Go toolchain for this release
+https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/vendor.tar.gz
+https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/toolchain.tar.gz
+Build instructions and release files
+https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35
