@@ -1,38 +1,31 @@
-tree f58d843c0a84ced0a91be6287a7c235be7fe93b3
-parent 5807ee08fd27a35b73eb38957953fd83ed75abcd
-author semanym <133956547+semanym@users.noreply.github.com> 1796035328 +0800
-committer GitHub <noreply@github.com> 1796035328 +0800
+tree cd07c052af3b35000a509623f58dc7ff2247f098
+parent 39a03b84f98efb5e3ea22698eb0226ac391b5866
+author ayanami-desu <105108444+ayanami-desu@users.noreply.github.com> 1797006900 +0800
+committer GitHub <noreply@github.com> 1797006900 +0800
 gpgsig -----BEGIN PGP SIGNATURE-----
  
- wsFcBAABCAAQBQJrDVMACRC1aQ7uu5UhlAAAoeQQAC2h6JPKcJHT/eMMs6cAOa3h
- 6tjrHHsN1TK25n7kCWeOQcmJEUW4HQVSwGKoGZBPL/3Il14NXe/pbCNb3A8owdYp
- L96UlrIE3rRTTXSJbn7YxkSRpdIZ06RXNpkCyRQiG+iTBfoUA/42ZOCffKkRsgbe
- nMyvlAu1ca02LPIxqyy5uOBR+jEZ7eXlJLbB8NwV+PwUso0uUU0UWbygzgA70w4Y
- aQuZDg0Zj7GZ2W1gcA24V0hMeca8eXxR3a9Pnsv5zP6WxDSkG1mytnx8R/N8O0DL
- nbbCgyEiiJSNZWyup+sn3pB7Tt7WjGMKy81irC5ayYFioF1O5ri8rki5uUkgkWnZ
- lRx4RXJf1WWNw8fCgAP7XuRqeKxshyX/s+3RtONulWFBxKjz/zpXmYHa1vhmvxCK
- ocgRxx0i+Tsb6OD+rsTwztEU9rkIrr93/yTBOKLqjyaxbWWgKvSmVzg1SqjkyWbO
- IolilSrXSlExh/CCI2z53EgcWqxbZEH9mlfUH8tyzqH34snYIqxRWj4+9+vrzpkP
- k08896zv+KIlvXoH97H7i0G53JozMT73M+ChdbviSihii4T6qy1P8iyO8ANXKbuH
- XG9ZpgNcDvwOonbPQy8WVJecA5kYAVAHOsh2cHJgl6TnKf0nZjTUerv8smtx04tn
- cqfjSsQcbrXuT4EE1rKd
- =UT+c
+ wsFcBAABCAAQBQJrHCY0CRC1aQ7uu5UhlAAA8uwQABtAHXZdg/QgIAVlVC0BYGzy
+ d2AQu2ysII3/ZSRkCp1nRkQNgum/LAH4bYdBcZWVwzxaIyk7o5s1pm1XjQBwSmKG
+ Ey/FeKfvnEO7vlU0te2B0aVMdGOiFl4chuVet8ZHlgvdPDxpA2/BlMRlwQaIAyFU
+ RC6lYl8hyHq+uZICrI+bx6yCxAGPzMXfP/2vFxdn9+HWOnRe8cdawvcz1B1jCtxw
+ s3BSfsh1pjCBazHls00c0E6luDgIJ9lnG0UEU4Q/hYPQmdCFkRTRbSNYOJrwitOG
+ Qchzh6vR+tFHPTcPOECKnYMobC9U7HagFr5gdu8qpzQex6W5FhXNEFA4BRM2eRaB
+ Q5lgs8WnyfJSLH0XUpWHXUTOyyoRk3mkZzWnjQJWs5SS3NIJXzKwFcxfAP7VAcz5
+ w9/yTH2wJpmR/IYXs7iTJSiGQBT1qUteY8oacYkUvtTNegSo4M4jKQE3PCc+KdYf
+ ZHYSNNSlCluwgM1L8bzw7WnS5LLEJTBRWqV2fBGUWpQa6O63akskmNyaJRC7PnKo
+ A/8huOZetRFPHK6br6C5HEyM8mrX7j9B7n5/6p834sJYvHiodfZ1FCDSphWbXqUb
+ 6Fd7NLFtdCasb7HuuAGkOrURNfE8PwkppZ3boTY4VpYUeNOvMYmHJKbM3zg/pijK
+ Y3Wq2/2rXYmIDsEHEZ5H
+ =EMaU
  -----END PGP SIGNATURE-----
  
 
-fix: do not cache zero-byte closed connections in sniffer skipList (#3550)
+fix: avoid DIRECT UDP self-loop on source port collision (#3616)
 
-In Dispatcher.TCPSniff, any error returned by sniffDomain incremented
-skipList[dstIP:port], including connections that closed or were canceled
-before sending a single application byte (such as speculative browser
-pre-connects or Happy Eyeballs races). Six such zero-byte closures
-disabled SNI sniffing for all domains sharing that IP:port for the full
-600 s TTL.
+When Direct.ListenPacketContext allocates a wildcard outbound UDP socket
+whose local port equals metadata.SrcPort on darwin, hold the colliding
+socket open and re-listen once so the kernel assigns a different port.
 
-Skip caching the failure when conn.Buffered() == 0 and the error is a
-connection-closed or cancellation error (io.EOF, io.ErrUnexpectedEOF,
-net.ErrClosed, syscall.ECONNRESET, context.Canceled, etc.), while still
-counting server-first read timeouts (os.ErrDeadlineExceeded) and
-unrecognized or truncated payloads.
-
-Fixes #3527
+This prevents local TUN write-back packets for the closed client session
+from being delivered back to Mihomo's own wildcard socket in a
+self-loop (#3302, #3349).

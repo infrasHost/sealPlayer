@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../emby/emby_auth.dart';
 import '../emby/emby_client.dart';
+import '../net/network_boot.dart';
+import '../net/network_profile.dart';
 import '../storage/app_storage.dart';
 import '../storage/pref.dart';
 
@@ -36,6 +38,7 @@ class Server {
     this.route = 0,
     this.ignoreCertificateErrors = false,
     this.proxyPrivate = false,
+    this.routeOverride = NetworkRoute.inherit,
   });
 
   final String id;
@@ -49,6 +52,7 @@ class Server {
   final List<ServerRoute> routes;
   final int route;
   final bool ignoreCertificateErrors;
+  final NetworkRoute routeOverride;
 
   /// Send this server through the current upstream. Loopback stays direct.
   final bool proxyPrivate;
@@ -62,6 +66,7 @@ class Server {
     int? route,
     bool? ignoreCertificateErrors,
     bool? proxyPrivate,
+    NetworkRoute? routeOverride,
   }) => Server(
     id: id,
     name: name ?? this.name,
@@ -73,6 +78,7 @@ class Server {
     ignoreCertificateErrors:
         ignoreCertificateErrors ?? this.ignoreCertificateErrors,
     proxyPrivate: proxyPrivate ?? this.proxyPrivate,
+    routeOverride: routeOverride ?? this.routeOverride,
   );
 
   Map<String, Object?> toJson() => {
@@ -85,6 +91,7 @@ class Server {
     'route': route,
     'ignoreCertificateErrors': ignoreCertificateErrors,
     'proxyPrivate': proxyPrivate,
+    'routeOverride': routeOverride.name,
   };
 
   factory Server.fromJson(Map<String, dynamic> json) => Server(
@@ -100,6 +107,9 @@ class Server {
     route: json['route'] as int? ?? 0,
     ignoreCertificateErrors: json['ignoreCertificateErrors'] == true,
     proxyPrivate: json['proxyPrivate'] == true,
+    routeOverride: NetworkRoute.values.byName(
+      json['routeOverride'] as String? ?? NetworkRoute.inherit.name,
+    ),
   );
 }
 
@@ -195,6 +205,17 @@ class ServersNotifier extends Notifier<List<Server>> {
     await ref.read(tokensProvider.notifier).remove(id);
   }
 
+  Server? matchingLogin(String url, String username) {
+    final key = _routeKey(url);
+    return state
+        .where(
+          (server) =>
+              server.username.toLowerCase() == username.toLowerCase() &&
+              server.routes.any((route) => _routeKey(route.url) == key),
+        )
+        .firstOrNull;
+  }
+
   /// Signs in and saves the server. Signing in again to the same server and user
   /// replaces the saved entry but keeps its extra routes.
   Future<Server> login(
@@ -207,23 +228,23 @@ class ServersNotifier extends Notifier<List<Server>> {
     String? alias,
     String? additionalRouteName,
     bool? proxyPrivate,
+    NetworkRoute? routeOverride,
   }) async {
     // A known route and account already decided how this server goes out, so
     // use that before there is an entry to look at. Only the hint is used; the
     // saved token is not sent.
-    final key = _routeKey(url);
-    final known = state
-        .where(
-          (s) =>
-              s.username.toLowerCase() == username.toLowerCase() &&
-              s.routes.any((r) => _routeKey(r.url) == key),
-        )
-        .firstOrNull;
+    final known = matchingLogin(url, username);
+    final route = routeOverride ?? editing?.routeOverride ?? known?.routeOverride ?? NetworkRoute.inherit;
+    final boot = ref.read(networkBootProvider);
+    if (boot != null && boot.profile?.serverMode(route) == NetworkMode.system) {
+      await boot.refreshSystem(forServer: true);
+    }
     final client = EmbyClient(
       serverUrl: url,
       credentials: ref.read(_blankCredentialsProvider),
       ignoreCertificateErrors: ignoreCertificateErrors,
       proxyPrivate: proxyPrivate ?? editing?.proxyPrivate ?? known?.proxyPrivate ?? false,
+      routeOverride: route,
     );
     try {
       final auth = await client.authenticateByName(username, password);
@@ -254,6 +275,7 @@ class ServersNotifier extends Notifier<List<Server>> {
             ? ignoreCertificateErrors
             : ignoreCertificateErrors || (existing?.ignoreCertificateErrors ?? false),
         proxyPrivate: proxyPrivate ?? existing?.proxyPrivate ?? known?.proxyPrivate ?? false,
+        routeOverride: routeOverride ?? existing?.routeOverride ?? client.routeOverride,
       );
       await ref.read(tokensProvider.notifier).put(id, auth.accessToken);
       if (editing != null && editing.id != id) {
@@ -311,6 +333,7 @@ final accountClientProvider = Provider.autoDispose.family<EmbyClient?, String>((
     serverUrl: server.url,
     ignoreCertificateErrors: server.ignoreCertificateErrors,
     proxyPrivate: server.proxyPrivate,
+    routeOverride: server.routeOverride,
     credentials: ref
         .watch(_blankCredentialsProvider)
         .copyWith(userId: server.userId, token: token),

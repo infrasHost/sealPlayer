@@ -119,6 +119,7 @@ void main() {
           imageAllowBadCert,
           imageServerOrigin,
           imageProxyPrivate,
+          imageRouteOverride,
         ]) {
           if (header(k) != null) leaks++;
         }
@@ -320,13 +321,10 @@ void main() {
         r.response.close();
       }, onError: (Object _) {});
       clear.listen((r) => answer(r, false));
-      Future<CoreProcess> start({bool emby = true, bool others = true}) =>
-          CoreProcess.start(
+      Future<CoreProcess> start() => CoreProcess.start(
             NetworkProfile(
               NetworkMode.manual,
               address: '127.0.0.1:${up.port}',
-              emby: emby,
-              others: others,
             ),
             tmp,
             null,
@@ -658,7 +656,7 @@ $sockets | ForEach-Object { $_.Dispose() }
       s.destroy();
     }
   });
-  Future<CoreProcess> start(bool others) async {
+  Future<CoreProcess> start(NetworkRoute others) async {
     final core = await CoreProcess.start(
       NetworkProfile(
         NetworkMode.manual,
@@ -675,11 +673,16 @@ $sockets | ForEach-Object { $_.Dispose() }
   }
 
   addTearDown(() => publishCore(null));
-  Future<String?> read(Uri u, {bool optIn = false}) async {
+  Future<String?> read(
+    Uri u, {
+    bool optIn = false,
+    NetworkRoute routeOverride = NetworkRoute.inherit,
+  }) async {
     final c = EmbyClient(
       serverUrl: u.toString(),
       credentials: const EmbyCredentials(deviceId: 'routing', version: 'test'),
       proxyPrivate: optIn,
+      routeOverride: routeOverride,
     );
     try {
       return (await c.getPublicSystemInfo())['route'] as String?;
@@ -688,7 +691,7 @@ $sockets | ForEach-Object { $_.Dispose() }
     }
   }
 
-  final core = await start(true);
+  final core = await start(NetworkRoute.inherit);
   final localUri = Uri(scheme: 'http', host: '127.0.0.1', port: loop.port);
   expect(await read(localUri, optIn: true), 'loopback');
   expect((local, node), (1, 0));
@@ -700,6 +703,12 @@ $sockets | ForEach-Object { $_.Dispose() }
   expect(node, 0);
   expect(await read(a, optIn: true), 'node');
   expect(await read(b, optIn: true), 'node');
+  await expectLater(
+    read(a, optIn: true, routeOverride: NetworkRoute.direct)
+        .timeout(const Duration(seconds: 12)),
+    throwsA(isA<EmbyApiException>()),
+  );
+  expect(node, 2);
   expect(
     utf8.decode(await webdavDownload(a.resolve('/other'), '', '')),
     contains('node'),
@@ -711,7 +720,7 @@ $sockets | ForEach-Object { $_.Dispose() }
     throwsA(isA<EmbyApiException>()),
   );
   expect(local, 1);
-  await start(false);
+  await start(NetworkRoute.direct);
   printOnFailure(
     'Private opt-in and same-host other service reached upstream; checking other-service DIRECT',
   );

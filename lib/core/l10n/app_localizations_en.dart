@@ -104,29 +104,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchCurrent => 'Search this server';
 
   @override
-  String get panelEnable => 'Enable the local dashboard';
-
-  @override
-  String get panelHint =>
-      'Opens in your browser for 30 minutes. Stopping the panel does not stop playback.';
-
-  @override
-  String get panelOpen => 'Open dashboard';
-
-  @override
-  String get panelStop => 'Stop dashboard';
-
-  @override
-  String get panelCode => 'One-time browser pairing code';
-
-  @override
-  String get panelPaired => 'Browser paired. Reopen to pair a new tab.';
-
-  @override
-  String get panelError =>
-      'Could not open the verified dashboard. Check the local installation and try again.';
-
-  @override
   String get netSources => 'Subscriptions';
 
   @override
@@ -185,10 +162,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netUse => 'Use selected node';
-
-  @override
-  String get netProbeHint =>
-      'Latency checks use a fixed HTTPS endpoint through the candidate node.';
 
   @override
   String get netEmpty => 'No subscriptions yet.';
@@ -279,10 +252,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'The selected node is gone and no replacement is available in its group. The previous list is still in use.';
 
   @override
-  String get netAutoHint =>
-      'Enabled subscriptions refresh in turn through the active node. Updates never switch to a rescue route on their own.';
-
-  @override
   String get netRoute => 'Connection';
 
   @override
@@ -297,13 +266,42 @@ class AppLocalizationsEn extends AppLocalizations {
       'Review your previous proxy settings before continuing. Your servers and sign-ins stay unchanged.';
 
   @override
-  String get netDirect => 'Connect directly through mihomo';
+  String get netDirect => 'Direct';
 
   @override
-  String get netSystem => 'Follow the Windows proxy';
+  String get netSystem => 'Follow system proxy';
 
   @override
-  String get netSubscription => 'Use a subscription and select a node';
+  String get netSubscription => 'Built-in proxy';
+
+  @override
+  String get netInherit => 'Follow default';
+
+  @override
+  String get netEmbyDefault => 'Follow Emby default';
+
+  @override
+  String get netServerExit => 'Server network route';
+
+  @override
+  String get netDefaultExit => 'Default network route';
+
+  @override
+  String get netSystemOff => 'System proxy off · direct';
+
+  @override
+  String get netNeedNode =>
+      'Activate a subscription and select a node in Subscriptions first.';
+
+  @override
+  String get netInactive => 'Subscription saved but not active.';
+
+  @override
+  String get netActivate => 'Activate';
+
+  @override
+  String get netPlaying =>
+      'This change restarts the network core. Try again after playback.';
 
   @override
   String get netManual => 'Use the saved manual upstream';
@@ -1124,13 +1122,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'This is not a proxy address. Write host:port, for example 127.0.0.1:7890.';
 
   @override
-  String get proxyEmby => 'Use the proxy for Emby servers';
+  String get proxyEmby => 'Emby servers';
 
   @override
   String get proxyEmbyHint => 'Covers the API, images and video.';
 
   @override
-  String get proxyOthers => 'Use the proxy for other services';
+  String get proxyOthers => 'Other services';
 
   @override
   String get proxyOthersHint =>
@@ -1148,7 +1146,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serverProxyPrivate =>
-      'Use the current upstream for this server (loopback excluded)';
+      'Use the selected route for private addresses too (except loopback)';
 
   @override
   String get certificatesHint =>

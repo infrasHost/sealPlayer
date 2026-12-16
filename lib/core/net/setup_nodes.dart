@@ -85,6 +85,7 @@ final _uuidPattern = RegExp(
 typedef NodeImport = ({
   List<Map<String, Object?>> nodes,
   Map<String, List<String>> groups,
+  Set<String> skippedNames,
   int skipped,
 });
 
@@ -150,6 +151,7 @@ NodeImport importNodes(String body) {
   return (
     nodes: nodes,
     groups: subscriptionGroups(rawGroups, names, skippedNodes: skippedNames),
+    skippedNames: skippedNames,
     skipped: total - nodes.length,
   );
 }

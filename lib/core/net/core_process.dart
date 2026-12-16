@@ -10,10 +10,12 @@ import 'package:path/path.dart' as p;
 
 import 'core_http.dart';
 import 'core_job.dart';
+import 'network_geo.dart';
 import 'network_profile.dart';
 
+const coreVersion = 'v1.19.35';
 const coreDigest =
-    '5494cbf262129911f44f66ce43aea144036a4076fd2eb15d4f7eec5afe673ef8';
+    '91252a65f22b21fe9185872f38b58e793c994bd2a3749df2327612c827eef292';
 String _nonce() {
   final rng = Random.secure();
   return List.generate(
@@ -77,16 +79,88 @@ String scopedAuthority(
   String authority, {
   required bool emby,
   bool proxyPrivate = false,
+  NetworkRoute routeOverride = NetworkRoute.inherit,
 }) => emby
     ? authority.replaceFirst(
         RegExp('^seal:'),
-        proxyPrivate ? 'emby-up:' : 'emby:',
+        '${embyUser(routeOverride, proxyPrivate)}:',
       )
     : authority;
 
 HttpClient fixedProxyClient(String authority) =>
     routeCoreHttp(_LocalHttp().client(), () => authority, null)
       ..connectionTimeout = const Duration(seconds: 6);
+
+typedef NetworkConnection = ({
+  String id,
+  String category,
+  String host,
+  String rule,
+  String chain,
+  int up,
+  int down,
+  String start,
+});
+
+extension CoreRuleProbe on CoreProcess {
+  static final _route = RegExp(
+    r'^\[TCP\] 127\.0\.0\.1:\d+ --> (\S+) match SubRules\(\(IN-USER,probe\)\) using (.+)$',
+  );
+
+  Future<void> checkRuleProbe(
+    Uri target,
+    Future<void> Function() check, {
+    NetworkProfile? profile,
+  }) async {
+    final host = target.host.contains(':') ? '[${target.host}]' : target.host;
+    final destination = '$host:${target.port}';
+    final verdict = Completer<bool>();
+    void finish(bool rejected) {
+      if (!verdict.isCompleted) verdict.complete(rejected);
+    }
+
+    final StreamSubscription<({String level, String message})> subscription;
+    try {
+      subscription = logs(level: 'info').listen(
+        (event) {
+          if (event.level != 'info' || verdict.isCompleted) return;
+          final match = _route.firstMatch(event.message);
+          if (match == null || match[1] != destination) return;
+          final chain = match[2]!;
+          final feed = profile?.active;
+          final groups = feed?.policy?.proxyGroups ?? const [];
+          finish(
+            !(feed?.contains(chain) ?? false) &&
+                const ['REJECT', 'REJECT-DROP'].any(
+                  (action) =>
+                      chain == action ||
+                      groups.any(
+                        (group) => chain == '${group['name']}[$action]',
+                      ),
+                ),
+          );
+        },
+        onError: (Object _) => finish(false),
+        onDone: () => finish(false),
+      );
+    } on Object {
+      return check();
+    }
+    try {
+      await check();
+    } on Object {
+      if (await verdict.future.timeout(
+        const Duration(milliseconds: 50),
+        onTimeout: () => false,
+      )) {
+        throw const FormatException('ruleRejected');
+      }
+      rethrow;
+    } finally {
+      subscription.cancel().ignore();
+    }
+  }
+}
 
 class CoreProcess {
   CoreProcess._(
@@ -106,34 +180,39 @@ class CoreProcess {
   final int port;
   final String _auth, _secret;
   final int _control;
-  // Only these two controller operations are available to the dashboard.
-  // Never return raw metadata or a controller address/bearer to the caller.
-  Future<
-    ({
-      List<({String id, String category, int up, int down, String start})> rows,
-      int up,
-      int down,
-      int memory,
-    })
-  >
-  panelConnections() async {
-    final data = await _panelControl();
+  Future<({List<NetworkConnection> rows, int up, int down, int memory})>
+  connections() async {
+    final data = await _controlJson();
     int number(Object? n) => n is int && n >= 0 ? n : 0;
-    final rows =
-        <({String id, String category, int up, int down, String start})>[];
+    final rows = <NetworkConnection>[];
     for (final row in (data['connections'] as List? ?? const []).take(4096)) {
       if (row is! Map || row['metadata'] is! Map) continue;
       final user = row['metadata']['inboundUser'];
-      if (!{'seal', 'emby', 'emby-up'}.contains(user)) continue;
+      if (user != 'seal' && !(user is String && user.startsWith('emby'))) {
+        continue;
+      }
       final id = row['id'];
       if (id is! String || !_connectionId.hasMatch(id)) continue;
       final start = DateTime.tryParse(
         row['start'] is String ? row['start'] : '',
       );
       if (start == null) continue;
+      final metadata = row['metadata'] as Map;
+      final host = metadata['host'];
+      final destination = metadata['destinationIP'];
+      final chains = row['chains'];
       rows.add((
         id: id,
         category: user == 'seal' ? 'Other' : 'Emby',
+        host: host is String && host.isNotEmpty
+            ? host
+            : destination is String
+            ? destination
+            : '',
+        rule: row['rule'] is String ? row['rule'] as String : '',
+        chain: chains is List
+            ? chains.reversed.whereType<String>().join(' → ')
+            : '',
         up: number(row['upload']),
         down: number(row['download']),
         start: start.toUtc().toIso8601String(),
@@ -150,36 +229,144 @@ class CoreProcess {
   static final _connectionId = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   );
-  Future<void> disconnectPanelConnection(String id) async {
+  Future<void> disconnectConnection(String id) async {
     if (!_connectionId.hasMatch(id)) throw const FormatException('connection');
-    await _panelControl(id: id);
+    await _controlJson(id: id);
   }
 
-  Future<Map> _panelControl({String? id}) async {
+  Future<HttpClientResponse> _controlRequest(
+    HttpClient client,
+    String path, {
+    bool delete = false,
+    String? selection,
+    List<String>? segments,
+    Map<String, String>? query,
+  }) async {
     if (!alive || !_ownsPorts(_job.pid, port, _control)) {
       throw StateError('offline');
     }
+    final request = await client.openUrl(
+      delete
+          ? 'DELETE'
+          : selection != null
+          ? 'PUT'
+          : 'GET',
+      Uri(
+        scheme: 'http',
+        host: '127.0.0.1',
+        port: _control,
+        path: segments == null ? path : null,
+        pathSegments: segments,
+        queryParameters: query,
+      ),
+    );
+    if (!alive || !_ownsPorts(_job.pid, port, _control)) {
+      throw StateError('offline');
+    }
+    request.followRedirects = false;
+    request.headers.set('Authorization', 'Bearer $_secret');
+    if (selection != null) {
+      request.headers.contentType = ContentType.json;
+      request.add(utf8.encode(jsonEncode({'name': selection})));
+    }
+    final response = await request.close();
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError('controller unavailable');
+    }
+    return response;
+  }
+
+  Stream<({String level, String message})> logs({String level = 'debug'}) {
+    late final StreamController<({String level, String message})> stream;
+    final client = _LocalHttp().client()
+      ..connectionTimeout = const Duration(seconds: 2)
+      ..findProxy = (_) => 'DIRECT';
+    Future<void> read() async {
+      try {
+        final response = await _controlRequest(
+          client,
+          '/logs',
+          query: {'level': level},
+        );
+        final bytes = <int>[];
+        await for (final chunk in response) {
+          if (!stream.hasListener || !alive) break;
+          for (final byte in chunk) {
+            if (byte != 10) {
+              if (bytes.length < 16384) bytes.add(byte);
+              continue;
+            }
+            if (bytes.isNotEmpty && bytes.length < 16384) {
+              final event = jsonDecode(utf8.decode(bytes));
+              if (event case {'type': String type, 'payload': String message}) {
+                if (!message.contains(_auth) && !message.contains(_secret)) {
+                  stream.add((level: type, message: message));
+                }
+              }
+            }
+            bytes.clear();
+          }
+        }
+      } on Object {
+        if (stream.hasListener) {
+          stream.addError(StateError('log stream failed'));
+        }
+      } finally {
+        client.close(force: true);
+        unawaited(stream.close());
+      }
+    }
+
+    stream = StreamController(
+      onListen: read,
+      onCancel: () => client.close(force: true),
+    );
+    return stream.stream;
+  }
+
+  Future<void> select(String group, String member) async {
+    await _controlJson(segments: ['proxies', group], selection: member);
+  }
+
+  Future<int> delay(String name, String url, int timeout) async {
+    final response = await _controlJson(
+      segments: ['proxies', name, 'delay'],
+      query: {'url': url, 'timeout': '$timeout'},
+      timeout: timeout + 2000,
+    );
+    return response['delay'] as int;
+  }
+
+  Future<Map<String, String>> groupStatus() async {
+    final response = await _controlJson(segments: ['proxies']);
+    final proxies = response['proxies'] as Map;
+    return {
+      for (final entry in proxies.entries)
+        if (entry.value['now'] is String)
+          entry.key as String: entry.value['now'] as String,
+    };
+  }
+
+  Future<Map> _controlJson({
+    String? id,
+    List<String>? segments,
+    String? selection,
+    Map<String, String>? query,
+    int timeout = 3000,
+  }) async {
     final client = _LocalHttp().client()
       ..connectionTimeout = const Duration(seconds: 2)
       ..findProxy = (_) => 'DIRECT';
     try {
       Future<Map> request() async {
-        final req = await client.openUrl(
-          id == null ? 'GET' : 'DELETE',
-          Uri.http(
-            '127.0.0.1:$_control',
-            id == null ? '/connections' : '/connections/$id',
-          ),
+        final r = await _controlRequest(
+          client,
+          id == null ? '/connections' : '/connections/$id',
+          delete: id != null,
+          segments: segments,
+          selection: selection,
+          query: query,
         );
-        if (!alive || !_ownsPorts(_job.pid, port, _control)) {
-          throw StateError('offline');
-        }
-        req.followRedirects = false;
-        req.headers.set('Authorization', 'Bearer $_secret');
-        final r = await req.close();
-        if (r.statusCode < 200 || r.statusCode >= 300) {
-          throw StateError('controller unavailable');
-        }
         final bytes = <int>[];
         await for (final chunk in r) {
           if (bytes.length + chunk.length > 4 * 1024 * 1024) {
@@ -187,10 +374,12 @@ class CoreProcess {
           }
           bytes.addAll(chunk);
         }
-        return id == null ? jsonDecode(utf8.decode(bytes)) as Map : const {};
+        return id == null && selection == null
+            ? jsonDecode(utf8.decode(bytes)) as Map
+            : const {};
       }
 
-      return await request().timeout(const Duration(seconds: 3));
+      return await request().timeout(Duration(milliseconds: timeout));
     } finally {
       client.close(force: true);
     }
@@ -218,6 +407,7 @@ class CoreProcess {
     Directory parent,
     ({String server, String bypass})? windows, {
     File? executable,
+    Map<String, String>? geoHashes,
   }) async {
     final file =
         executable ??
@@ -273,6 +463,14 @@ class CoreProcess {
           await s1.close();
         }
         final pw = _nonce(), secret = _nonce();
+        final policy = profile.ruleMode ? profile.active?.policy : null;
+        await prepareGeo(
+          parent,
+          home,
+          ip: policy?.needsGeoIp == true,
+          site: policy?.needsGeoSite == true,
+          hashes: geoHashes,
+        );
         final config = coreConfig(
           profile,
           dataPort: port,

@@ -1,4 +1,5 @@
 # Called after analysis and tests. A fresh project avoids stale debug or native assets.
+param([string]$Dist = "$PSScriptRoot\..\build\dist\2.3.2-candidate")
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..").Path
 $work = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))).FullName
@@ -13,8 +14,6 @@ try {
     Copy-Item "$root\third_party\mpv\libmpv-2.dll" "$src\third_party\mpv"
     New-Item -ItemType Directory -Path "$src\third_party\mihomo" -Force | Out-Null
     Copy-Item -LiteralPath "$root\third_party\mihomo\mihomo.exe" -Destination "$src\third_party\mihomo"
-    New-Item -ItemType Directory -Path "$src\third_party\metacubexd" -Force | Out-Null
-    Copy-Item -LiteralPath "$root\third_party\metacubexd\ui.tgz" -Destination "$src\third_party\metacubexd"
     Push-Location $src
     try {
         flutter pub get --enforce-lockfile
@@ -52,14 +51,15 @@ try {
     if (!(Test-Path "$out\$name-setup.exe")) { throw 'Installer output name mismatch' }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, "$out\$name.zip")
-    & python -I -X utf8 "$PSScriptRoot\network_source.py" "$out\SealPlayer-2.3.2-network-source.zip"
-    if ($LASTEXITCODE) { throw 'Verified network source companion required' }
     $sums = Get-ChildItem $out -File | Sort-Object Name | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName).Hash.ToLowerInvariant(),$_.Name }
     $sums | Set-Content -Encoding ascii "$out\SHA256SUMS.txt"
-    $dist = [IO.Directory]::CreateDirectory("$root\build\dist\2.3.2-candidate").FullName
-    Copy-Item "$out\*" $dist -Force
-    Write-Host "Packages: $dist"
+    $destination = [IO.Directory]::CreateDirectory($Dist).FullName
+    Copy-Item "$out\*" $destination -Force
+    Write-Host "Packages: $destination"
 } finally {
-    # Flutter creates plugin junctions into the pub cache. RD removes junctions without following them.
-    & "$env:SystemRoot\System32\cmd.exe" /d /c "rd /s /q `"$work`""
+    $resolved = (Resolve-Path -LiteralPath $work).Path
+    if ($resolved -ne $work -or (Split-Path -Parent $resolved) -ne (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path.TrimEnd('\')) {
+        throw 'Unexpected packaging workspace'
+    }
+    [IO.Directory]::Delete($resolved, $true)
 }

@@ -1,7 +1,6 @@
 @TestOn('windows')
 library;
 
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -122,8 +121,14 @@ void main() {
           r.response.write('not for display');
         } else if (path == '/204') {
           r.response.statusCode = probeOK ? 204 : 503;
+        } else if (path == '/custom') {
+          r.response.statusCode = 204;
         } else {
           r.response.headers.set('content-encoding', 'gzip');
+          r.response.headers.set(
+            'subscription-userinfo',
+            'upload=100; download=1000; total=5000; expire=1800000000',
+          );
           r.response.add(
             gzip.encode(utf8.encode(path == '/other' ? doc([second]) : body)),
           );
@@ -153,7 +158,7 @@ void main() {
           selected: 'A',
           feeds: book,
           group: 'G',
-          others: false,
+          others: NetworkRoute.direct,
         ).encode(),
       );
       final box = await Hive.openBox<Object?>('sub-mgmt', bytes: Uint8List(0));
@@ -172,73 +177,12 @@ void main() {
       );
       addTearDown(boot.shutdown);
       await boot.load();
-      // Browser operations call the same tested native selection and probe paths.
-      await boot.enablePanel(true);
-      final browser = HttpClient()..findProxy = (_) => 'DIRECT';
-      addTearDown(() => browser.close(force: true));
-      Future<void> dashboard(String target) async {
-        await boot.openPanel(
-          bundle: File('third_party/metacubexd/ui.tgz'),
-          launchBrowser: (_) async {},
-        );
-        final session = boot.panel!, base = Uri.parse(session.origin);
-        final pair = await browser.postUrl(base.resolve('/pair'));
-        pair.headers.set('origin', session.origin);
-        pair.write(session.pairingCode);
-        final key = await utf8.decoder.bind(await pair.close()).join();
-        Future<HttpClientResponse> operation(
-          String method,
-          String path, {
-          String? body,
-        }) async {
-          final r = await browser.openUrl(method, base.resolve(path));
-          r.headers.set('authorization', 'Bearer $key');
-          r.headers.set('origin', session.origin);
-          if (body != null) r.write(body);
-          return r.close();
-        }
-
-        final probe = await operation(
-          'GET',
-          '/api/proxies/Node%201/delay?url=https%3A%2F%2Fcp.cloudflare.com%2Fgenerate_204&timeout=5000',
-        );
-        expect(probe.statusCode, 200);
-        expect(
-          jsonDecode(await utf8.decoder.bind(probe).join())['delay'],
-          isA<int>(),
-        );
-        final other = await operation(
-          'GET',
-          '/api/proxies/Node%201/delay?url=https%3A%2F%2Fother.invalid',
-        );
-        expect(other.statusCode, 403);
-        await other.drain<void>();
-        final use = await operation(
-          'PUT',
-          '/api/proxies/Seal',
-          body: jsonEncode({'name': target}),
-        );
-        expect(use.statusCode, 204);
-        await use.drain<void>();
-        // The receipt acknowledges promotion, not the old job's asynchronous
-        // cleanup. The periodic updater intentionally skips a busy owner.
-        final idle = Completer<void>();
-        void check() {
-          if (!boot.busy && !idle.isCompleted) idle.complete();
-        }
-
-        boot.addListener(check);
-        try {
-          check();
-          await idle.future.timeout(const Duration(seconds: 5));
-        } finally {
-          boot.removeListener(check);
-        }
-      }
-
-      await dashboard('Node 2');
+      final original = currentCoreAuthority;
+      await boot.choose(boot.profile!.active!, 'B', 'G');
       expect(boot.profile!.selected, 'B');
-      await dashboard('Node 1');
+      expect((await boot.groupStatus())['Seal proxy'], 'B');
+      expect(currentCoreAuthority == original, isTrue);
+      await boot.choose(boot.profile!.active!, 'A', 'G');
       expect(boot.profile!.selected, 'A');
       final old = currentCoreAuthority;
       await boot.refreshDue();
@@ -251,6 +195,9 @@ void main() {
       await boot.refreshDue();
       expect(boot.profile!.selected, 'B');
       expect(boot.notice, 'replaced');
+      expect(boot.profile!.active!.usedBytes, 1100);
+      expect(boot.profile!.active!.totalBytes, 5000);
+      expect(boot.profile!.active!.expires, 1800000000000);
       expect(bh[h], greaterThan(0));
       expect(ah[h], greaterThan(0));
       expect(hits['/204'], greaterThan(0));
@@ -281,11 +228,6 @@ void main() {
       await refused('size');
       body = doc([first]);
       probeOK = false;
-      await expectLater(
-        boot.latency(boot.profile!.catalog.first, 'B'),
-        throwsA(anything),
-      );
-      expect(boot.notice, 'probe');
       await refused('missing');
       probeOK = true;
       failSave = true;
@@ -299,6 +241,144 @@ void main() {
       final count = Map.of(hits);
       await boot.refreshDue();
       expect(hits, count);
+      for (final embyFirst in [true, false]) {
+        await boot.configure(
+          boot.profile!.withSettings(
+            mode: NetworkMode.subscription,
+            emby: NetworkRoute.subscription,
+            others: NetworkRoute.subscription,
+          ),
+        );
+        probeOK = false;
+        final beforeProbe = hits['/204'];
+        await boot.configure(
+          boot.profile!.withSettings(
+            mode: embyFirst ? null : NetworkMode.direct,
+            emby: embyFirst ? NetworkRoute.direct : null,
+          ),
+        );
+        await boot.configure(
+          boot.profile!.withSettings(
+            mode: NetworkMode.direct,
+            emby: NetworkRoute.direct,
+          ),
+        );
+        expect(boot.profile!.others, NetworkRoute.subscription);
+        await box.put('servers', '[{"routeOverride":"subscription"}]');
+        await boot.configure(
+          boot.profile!.withSettings(others: NetworkRoute.direct),
+        );
+        expect(hits['/204'], beforeProbe);
+        expect(boot.profile!.selected, 'B');
+        final beforeAdding = await snap.read();
+        await expectLater(
+          boot.configure(
+            boot.profile!.withSettings(emby: NetworkRoute.subscription),
+          ),
+          throwsA(isA<SubscriptionFailure>()),
+        );
+        expect(boot.notice, 'probe');
+        expect(await snap.read(), beforeAdding);
+        await box.delete('servers');
+        probeOK = true;
+      }
+      await box.put('servers', '[{"routeOverride":"subscription"}]');
+      final beforeRefresh = currentCoreAuthority, previous = await snap.read();
+      body = doc([first, second]);
+      probeOK = false;
+      await expectLater(
+        boot.refreshFeed(
+          boot.profile!.active!,
+          rescue: NetworkMode.subscription,
+          automatic: true,
+        ),
+        throwsA(isA<SubscriptionFailure>()),
+      );
+      expect(boot.notice, 'probe');
+      expect(currentCoreAuthority == beforeRefresh, isTrue);
+      expect(await snap.read() == previous, isTrue);
+      await box.delete('servers');
+      probeOK = true;
+      await boot.configure(
+        boot.profile!.withSettings(
+          mode: NetworkMode.subscription,
+          emby: NetworkRoute.inherit,
+        ),
+      );
+      String grouped(List<String> choices, {bool reject = false}) =>
+          jsonEncode({
+            'proxies': [first, second],
+            'proxy-groups': [
+              {'name': 'Manual', 'type': 'select', 'proxies': choices},
+            ],
+            'rules': [
+              'DOMAIN,example.test,Manual',
+              reject ? 'MATCH,REJECT' : 'MATCH,Manual',
+            ],
+          });
+      body = grouped(['A', 'B']);
+      await boot.refreshFeed(boot.profile!.active!);
+      await boot.selectGroup('Manual', 'B');
+      await boot.choose(boot.profile!.active!, 'A', '');
+      final beforeA = ah[h], beforeB = bh[h]!;
+      await boot.configure(boot.profile!.withSettings(ruleMode: true));
+      expect(ah[h], beforeA);
+      expect(bh[h], greaterThan(beforeB));
+      expect((await boot.groupStatus())['Manual'], 'B');
+      final config = coreConfig(
+        boot.profile!,
+        dataPort: 1,
+        controlPort: 2,
+        password: 'test',
+        secret: 'test',
+      );
+      expect(
+        config['rules'],
+        contains('SUB-RULE,(IN-USER,maintenance),Seal rules'),
+      );
+      expect(config['rules'], contains('SUB-RULE,(IN-USER,probe),Seal rules'));
+      await boot.configure(
+        boot.profile!.withSettings(probeUrl: 'https://$h/custom'),
+      );
+      final oldUrlCount = hits['/custom'];
+      expect(oldUrlCount, greaterThan(0));
+      await boot.configure(boot.profile!.withSettings(probeUrl: defaultProbe));
+      expect(hits['/custom'], oldUrlCount);
+      final beforeMissing = currentCoreAuthority;
+      body = grouped(['A', 'B'], reject: true);
+      await expectLater(
+        boot.refreshFeed(boot.profile!.active!),
+        throwsA(isA<SubscriptionFailure>()),
+      );
+      expect(boot.notice, 'ruleRejected');
+      expect(currentCoreAuthority, beforeMissing);
+      body = grouped(['A']);
+      await expectLater(
+        boot.refreshFeed(boot.profile!.active!, automatic: true),
+        throwsA(isA<SubscriptionFailure>()),
+      );
+      expect(boot.notice, 'staleSelection');
+      expect(currentCoreAuthority == beforeMissing, isTrue);
+      expect((await boot.groupStatus())['Manual'], 'B');
+      final prompts = <List<String>>[];
+      await boot.refreshFeed(
+        boot.profile!.active!,
+        confirmReset: (groups) async {
+          prompts.add(groups);
+          return true;
+        },
+      );
+      expect(prompts, [
+        ['Manual'],
+      ]);
+      expect(boot.profile!.active!.selections, isEmpty);
+      expect((await boot.groupStatus())['Manual'], 'A');
+      await boot.configure(boot.profile!.withSettings(ruleMode: false));
+      await boot.selectGroup('Manual', 'A');
+      body = doc([first, second], group: false);
+      await boot.refreshFeed(boot.profile!.active!, automatic: true);
+      expect(boot.profile!.active!.selections, isEmpty);
+      expect(boot.profile!.selected, 'A');
       await boot.configure(
         boot.profile!.withSettings(mode: NetworkMode.direct, address: ''),
       );

@@ -272,48 +272,6 @@ abstract class AppLocalizations {
   /// **'搜索当前服务器'**
   String get searchCurrent;
 
-  /// No description provided for @panelEnable.
-  ///
-  /// In zh, this message translates to:
-  /// **'启用本机面板'**
-  String get panelEnable;
-
-  /// No description provided for @panelHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'在默认浏览器中打开，授权 30 分钟。停止面板不会停止播放。'**
-  String get panelHint;
-
-  /// No description provided for @panelOpen.
-  ///
-  /// In zh, this message translates to:
-  /// **'打开面板'**
-  String get panelOpen;
-
-  /// No description provided for @panelStop.
-  ///
-  /// In zh, this message translates to:
-  /// **'停止面板'**
-  String get panelStop;
-
-  /// No description provided for @panelCode.
-  ///
-  /// In zh, this message translates to:
-  /// **'浏览器一次性配对码'**
-  String get panelCode;
-
-  /// No description provided for @panelPaired.
-  ///
-  /// In zh, this message translates to:
-  /// **'浏览器已配对。重新打开可为新标签页配对。'**
-  String get panelPaired;
-
-  /// No description provided for @panelError.
-  ///
-  /// In zh, this message translates to:
-  /// **'未能打开经验证的面板，请检查本地安装后重试。'**
-  String get panelError;
-
   /// No description provided for @netSources.
   ///
   /// In zh, this message translates to:
@@ -427,12 +385,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'使用所选节点'**
   String get netUse;
-
-  /// No description provided for @netProbeHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'测速通过候选节点访问固定的 HTTPS 地址。'**
-  String get netProbeHint;
 
   /// No description provided for @netEmpty.
   ///
@@ -566,12 +518,6 @@ abstract class AppLocalizations {
   /// **'原节点已移除，原分组没有可用替代。仍在使用原列表。'**
   String get netMissingGroup;
 
-  /// No description provided for @netAutoHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'自动更新经当前节点依次刷新启用的订阅，不会自行改走救援线路。'**
-  String get netAutoHint;
-
   /// No description provided for @netRoute.
   ///
   /// In zh, this message translates to:
@@ -599,20 +545,74 @@ abstract class AppLocalizations {
   /// No description provided for @netDirect.
   ///
   /// In zh, this message translates to:
-  /// **'通过 mihomo 直连'**
+  /// **'直连'**
   String get netDirect;
 
   /// No description provided for @netSystem.
   ///
   /// In zh, this message translates to:
-  /// **'跟随 Windows 代理'**
+  /// **'跟随系统代理'**
   String get netSystem;
 
   /// No description provided for @netSubscription.
   ///
   /// In zh, this message translates to:
-  /// **'使用订阅并选择节点'**
+  /// **'通过内置代理'**
   String get netSubscription;
+
+  /// No description provided for @netInherit.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随主开关'**
+  String get netInherit;
+
+  /// No description provided for @netEmbyDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随 Emby 默认出口'**
+  String get netEmbyDefault;
+
+  /// No description provided for @netServerExit.
+  ///
+  /// In zh, this message translates to:
+  /// **'此服务器的网络出口'**
+  String get netServerExit;
+
+  /// No description provided for @netDefaultExit.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认网络出口'**
+  String get netDefaultExit;
+
+  /// No description provided for @netSystemOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统代理已关闭，当前直连'**
+  String get netSystemOff;
+
+  /// No description provided for @netNeedNode.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先在订阅管理中启用订阅并选择节点。'**
+  String get netNeedNode;
+
+  /// No description provided for @netInactive.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅已保存，尚未启用。'**
+  String get netInactive;
+
+  /// No description provided for @netActivate.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用此订阅'**
+  String get netActivate;
+
+  /// No description provided for @netPlaying.
+  ///
+  /// In zh, this message translates to:
+  /// **'此更改需要重启网络内核，请在停止播放后重试。'**
+  String get netPlaying;
 
   /// No description provided for @netManual.
   ///
@@ -2129,7 +2129,7 @@ abstract class AppLocalizations {
   /// No description provided for @proxyEmby.
   ///
   /// In zh, this message translates to:
-  /// **'Emby 服务器走代理'**
+  /// **'Emby 服务器'**
   String get proxyEmby;
 
   /// No description provided for @proxyEmbyHint.
@@ -2141,7 +2141,7 @@ abstract class AppLocalizations {
   /// No description provided for @proxyOthers.
   ///
   /// In zh, this message translates to:
-  /// **'第三方服务走代理'**
+  /// **'第三方服务'**
   String get proxyOthers;
 
   /// No description provided for @proxyOthersHint.
@@ -2171,7 +2171,7 @@ abstract class AppLocalizations {
   /// No description provided for @serverProxyPrivate.
   ///
   /// In zh, this message translates to:
-  /// **'此服务器使用当前上游（不含回环地址）'**
+  /// **'内网地址也使用所选出口（本机回环除外）'**
   String get serverProxyPrivate;
 
   /// No description provided for @certificatesHint.

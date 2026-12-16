@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/emby/emby_client.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../core/net/network_boot.dart';
+import '../../core/net/network_profile.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/windows_ime.dart';
@@ -59,6 +61,7 @@ class _EditorState extends ConsumerState<_Editor> {
       _password = TextEditingController();
   bool _busy = false;
   late bool _proxyPrivate = widget.server.proxyPrivate;
+  late NetworkRoute _routeOverride = widget.server.routeOverride;
   String? _trustedOrigin;
   String _lastHost = '';
   String? _error;
@@ -134,19 +137,24 @@ class _EditorState extends ConsumerState<_Editor> {
       _error = null;
     });
     try {
-      if (!identical(ref.read(savedAccountProvider(old.id)), old)) {
-        throw const ServerEditConflict();
-      }
       final localOnly =
           !widget.addRoute &&
           address == parseServerAddress(old.url) &&
           username == old.username &&
           _password.text.isEmpty;
+      if (localOnly && _routeOverride == NetworkRoute.system && _routeOverride != old.routeOverride) {
+        await ref.read(networkBootProvider)?.refreshSystem(forServer: true);
+        if (!mounted) return;
+      }
+      if (!identical(ref.read(savedAccountProvider(old.id)), old)) {
+        throw const ServerEditConflict();
+      }
       if (localOnly) {
         store.put(
           old.copyWith(
             alias: _alias.text.trim(),
             proxyPrivate: _proxyPrivate,
+            routeOverride: _routeOverride,
             ignoreCertificateErrors: _trustAddress,
           ),
         );
@@ -160,6 +168,7 @@ class _EditorState extends ConsumerState<_Editor> {
           makeCurrent: false,
           additionalRouteName: widget.addRoute ? _alias.text.trim() : null,
           proxyPrivate: _proxyPrivate,
+          routeOverride: _routeOverride,
           ignoreCertificateErrors: _trustAddress,
         );
       }
@@ -280,19 +289,23 @@ class _EditorState extends ConsumerState<_Editor> {
               style: const TextStyle(color: SealColors.textSecondary),
             ),
             if (!widget.addRoute) ...[
+              ServerExitField(
+                value: _routeOverride,
+                onChanged: _busy
+                    ? null
+                    : (route) => setState(() => _routeOverride = route),
+              ),
               Checkbox(
                 key: const Key('serverTrust'),
                 checked: _trustAddress,
                 content: Flexible(child: Text(l.certificatesIgnore)),
                 onChanged: _busy || _address() == null ? null : _trust,
               ),
-              Checkbox(
-                key: const Key('serverProxyPrivate'),
-                checked: _proxyPrivate,
-                content: Flexible(child: Text(l.serverProxyPrivate)),
+              ServerPrivateProxyField(
+                value: _proxyPrivate,
                 onChanged: _busy
                     ? null
-                    : (value) => setState(() => _proxyPrivate = value == true),
+                    : (value) => setState(() => _proxyPrivate = value),
               ),
             ],
             if (_error != null)

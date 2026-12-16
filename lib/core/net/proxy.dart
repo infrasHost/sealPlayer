@@ -157,14 +157,14 @@ final class _IeProxyConfig extends Struct {
 ({String server, String bypass})? _cached;
 DateTime _cachedAt = DateTime(0);
 
-/// The manual proxy from Windows' settings, or null when none is switched on. Programs such
+/// The manual proxy from Windows' settings, or null for an unsupported policy. Programs such
 /// as Clash toggle this while the app runs, so it is read again after two seconds.
 // ponytail: automatic configuration scripts (PAC) and auto-detect are not followed; that
 // needs WinHttpGetProxyForUrl per request.
-({String server, String bypass})? systemProxy() {
+({String server, String bypass})? systemProxy({bool refresh = false}) {
   if (!Platform.isWindows) return null;
   final now = DateTime.now();
-  if (now.difference(_cachedAt) < const Duration(seconds: 2)) return _cached;
+  if (!refresh && now.difference(_cachedAt) < const Duration(seconds: 2)) return _cached;
   _cachedAt = now;
   final read = DynamicLibrary.open('winhttp.dll').lookupFunction<Int32 Function(Pointer<_IeProxyConfig>),
       int Function(Pointer<_IeProxyConfig>)>('WinHttpGetIEProxyConfigForCurrentUser');
@@ -176,11 +176,11 @@ DateTime _cachedAt = DateTime(0);
     final found = config.ref;
     // A PAC or WPAD lookup can override the static fallback per destination.
     // Do not present that fallback to the core as the effective Windows policy.
-    _cached = found.proxy == nullptr || found.autoDetect != 0 ||
+    _cached = found.autoDetect != 0 ||
             (found.autoConfigUrl != nullptr && found.autoConfigUrl.toDartString().isNotEmpty)
         ? null
         : (
-            server: found.proxy.toDartString(),
+            server: found.proxy == nullptr ? '' : found.proxy.toDartString(),
             bypass: found.proxyBypass == nullptr ? '' : found.proxyBypass.toDartString(),
           );
     for (final text in [found.autoConfigUrl, found.proxy, found.proxyBypass]) {

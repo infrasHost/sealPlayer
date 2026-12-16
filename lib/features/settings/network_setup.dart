@@ -11,7 +11,30 @@ import '../../core/net/network_profile.dart';
 import '../../core/storage/pref.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../servers/server_dialog.dart';
 import 'network_notice.dart';
+import 'network_settings.dart';
+
+String systemProxyWarning(AppLocalizations labels) =>
+    labels.localeName.startsWith('zh')
+    ? '无法读取或应用 Windows 代理设置。仅跟随系统代理的请求会被阻止。'
+    : 'Seal Player cannot read or apply the Windows proxy settings. Only requests that follow the system proxy are blocked.';
+
+Future<void> showNetworkSettingsDialog(BuildContext context) =>
+    showDialog<void>(
+      context: context,
+      builder: (dialog) {
+        final labels = AppLocalizations.of(dialog);
+        void back() => Navigator.pop(dialog);
+        return ServerDialog(
+          maxWidth: 1040,
+          title: labels.settingsNetwork,
+          onClose: back,
+          content: const NetworkSettings(),
+          actions: [Button(onPressed: back, child: Text(labels.back))],
+        );
+      },
+    );
 
 /// Do not construct the router, login or any queue until the network owner admits business traffic.
 class NetworkGate extends ConsumerWidget {
@@ -133,7 +156,7 @@ class _SetupFormState extends State<_SetupForm> {
   late final previous = widget.boot.initial;
   late NetworkMode mode = previous.mode;
   late final address = TextEditingController(
-    text: previous.mode == NetworkMode.subscription ? previous.address : '',
+    text: previous.active != null ? previous.address : '',
   );
   late final manual = TextEditingController(
     text: previous.mode == NetworkMode.manual ? previous.address : '',
@@ -146,9 +169,9 @@ class _SetupFormState extends State<_SetupForm> {
           .firstOrNull
           ?.groups ??
       {};
-  late bool emby = previous.emby, others = previous.others;
+  late NetworkRoute emby = previous.emby, others = previous.others;
   var via = NetworkMode.direct;
-  bool fetching = false;
+  bool fetching = false, deactivateFeed = false;
   String? fetchError;
   @override
   void dispose() {
@@ -187,9 +210,43 @@ class _SetupFormState extends State<_SetupForm> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context), b = widget.boot;
+    final needsNode =
+        mode == NetworkMode.subscription ||
+        emby == NetworkRoute.subscription ||
+        others == NetworkRoute.subscription;
+    final usesSystem =
+        mode == NetworkMode.system ||
+        emby == NetworkRoute.system ||
+        others == NetworkRoute.system ||
+        (needsNode && via == NetworkMode.system) ||
+        b.serverOverrides(NetworkRoute.system).isNotEmpty;
+    Widget route(
+      String title,
+      NetworkRoute value,
+      ValueChanged<NetworkRoute> changed,
+    ) => InfoLabel(
+      label: title,
+      child: GlassCombo<NetworkRoute>(
+        value: value,
+        isExpanded: true,
+        items: [
+          for (final choice in NetworkRoute.values)
+            ComboBoxItem(
+              value: choice,
+              child: Text(switch (choice) {
+                NetworkRoute.inherit => l.netInherit,
+                NetworkRoute.direct => l.netDirect,
+                NetworkRoute.subscription => l.netSubscription,
+                NetworkRoute.system => l.netSystem,
+              }),
+            ),
+        ],
+        onChanged: fetching ? null : (next) => setState(() => changed(next!)),
+      ),
+    );
     final canConfirm =
         !fetching &&
-        (mode != NetworkMode.subscription || selected.isNotEmpty) &&
+        (!needsNode || selected.isNotEmpty && mode != NetworkMode.manual) &&
         (mode != NetworkMode.manual || manual.text.trim().isNotEmpty);
     return Container(
       padding: const EdgeInsets.all(SealSpace.xl),
@@ -208,6 +265,15 @@ class _SetupFormState extends State<_SetupForm> {
             style: FluentTheme.of(context).typography.title,
           ),
           Text(l.netSetupIntro),
+          if (b.issue == 'geo')
+            InfoBar(
+              title: Text(
+                l.localeName.startsWith('zh')
+                    ? '地理数据缺失或损坏。确认后将暂时停用订阅规则，保留订阅与已选节点。'
+                    : 'GeoData is missing or damaged. Confirm to disable rules while keeping the subscription and selected node.',
+              ),
+              severity: InfoBarSeverity.warning,
+            ),
           if (b.issue == 'profile')
             InfoBar(
               title: Text(l.netInvalid),
@@ -228,12 +294,12 @@ class _SetupFormState extends State<_SetupForm> {
                   content: Text(l.netDirect),
                 ),
                 RadioButton(
-                  value: NetworkMode.system,
-                  content: Text(l.netSystem),
-                ),
-                RadioButton(
                   value: NetworkMode.subscription,
                   content: Text(l.netSubscription),
+                ),
+                RadioButton(
+                  value: NetworkMode.system,
+                  content: Text(l.netSystem),
                 ),
                 if (previous.mode == NetworkMode.manual)
                   RadioButton(
@@ -252,7 +318,26 @@ class _SetupFormState extends State<_SetupForm> {
                 onChanged: (_) => setState(() {}),
               ),
             ),
-          if (mode == NetworkMode.subscription) ...[
+          route(l.proxyEmby, emby, (value) => emby = value),
+          route(l.proxyOthers, others, (value) => others = value),
+          if (usesSystem && b.systemUnavailable)
+            InfoBar.warning(title: Text(systemProxyWarning(l)))
+          else if (usesSystem && b.systemOff)
+            InfoBar.info(title: Text(l.netSystemOff)),
+          if (!needsNode && previous.active != null)
+            Checkbox(
+              key: const Key('deactivateNetworkFeed'),
+              checked: deactivateFeed,
+              onChanged: (value) => setState(() => deactivateFeed = value!),
+              content: Flexible(
+                child: Text(
+                  l.localeName.startsWith('zh')
+                      ? '停用当前订阅并保留列表。单独使用内置代理的服务器将在重新激活前暂停连接。'
+                      : 'Deactivate the subscription and keep the list. Servers using the built-in proxy will wait for reactivation.',
+                ),
+              ),
+            ),
+          if (needsNode) ...[
             InfoLabel(
               label: l.netUrl,
               child: TextBox(
@@ -337,6 +422,14 @@ class _SetupFormState extends State<_SetupForm> {
                       ? null
                       : (v) => setState(() => selected = v!),
                   items: [
+                    if (group.isEmpty &&
+                        selected.isNotEmpty &&
+                        !nodes.any((node) => node['name'] == selected) &&
+                        previous.active?.contains(selected) == true)
+                      ComboBoxItem(
+                        value: selected,
+                        child: Text(selected, overflow: TextOverflow.ellipsis),
+                      ),
                     for (final n in nodes.where(
                       (n) =>
                           group.isEmpty || groups[group]!.contains(n['name']),
@@ -352,19 +445,6 @@ class _SetupFormState extends State<_SetupForm> {
                 ),
               ),
           ],
-          if (mode != NetworkMode.direct) ...[
-            Checkbox(
-              checked: emby,
-              onChanged: (v) => setState(() => emby = v!),
-              // Fluent 4.x places checkbox content in a non-flexing Row.
-              content: Flexible(child: Text(l.proxyEmby)),
-            ),
-            Checkbox(
-              checked: others,
-              onChanged: (v) => setState(() => others = v!),
-              content: Flexible(child: Text(l.proxyOthers)),
-            ),
-          ],
           Text(l.netScope),
           Wrap(
             spacing: SealSpace.sm,
@@ -374,35 +454,28 @@ class _SetupFormState extends State<_SetupForm> {
                 onPressed: !canConfirm
                     ? null
                     : () => b.apply(
-                        NetworkProfile(
-                          mode,
-                          address: mode == NetworkMode.subscription
+                        previous.withSettings(
+                          mode: mode,
+                          ruleMode: b.issue == 'geo' ? false : null,
+                          address: needsNode
                               ? address.text.trim()
                               : mode == NetworkMode.manual
                               ? manual.text.trim()
-                              : '',
+                              : previous.mode == NetworkMode.manual ||
+                                    deactivateFeed
+                              ? ''
+                              : null,
                           feeds: [
-                            for (final f in previous.catalog)
-                              if (mode != NetworkMode.subscription ||
-                                  f.url != address.text.trim())
-                                f,
-                            if (mode == NetworkMode.subscription)
+                            for (final feed in previous.catalog)
+                              if (!needsNode || feed.url != address.text.trim())
+                                feed,
+                            if (needsNode)
                               b.imported?.url == address.text.trim()
                                   ? b.imported!
-                                  : previous.catalog
-                                            .where(
-                                              (f) =>
-                                                  f.url == address.text.trim(),
-                                            )
-                                            .firstOrNull ??
-                                        NetworkFeed(address.text.trim(), nodes),
+                                  : previous.active!,
                           ],
-                          hours: previous.hours,
-                          group: mode == NetworkMode.subscription ? group : '',
-                          nodes: mode == NetworkMode.subscription ? nodes : [],
-                          selected: mode == NetworkMode.subscription
-                              ? selected
-                              : '',
+                          group: needsNode ? group : null,
+                          selected: needsNode ? selected : null,
                           emby: emby,
                           others: others,
                         ),

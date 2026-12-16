@@ -98,27 +98,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchCurrent => '搜索当前服务器';
 
   @override
-  String get panelEnable => '启用本机面板';
-
-  @override
-  String get panelHint => '在默认浏览器中打开，授权 30 分钟。停止面板不会停止播放。';
-
-  @override
-  String get panelOpen => '打开面板';
-
-  @override
-  String get panelStop => '停止面板';
-
-  @override
-  String get panelCode => '浏览器一次性配对码';
-
-  @override
-  String get panelPaired => '浏览器已配对。重新打开可为新标签页配对。';
-
-  @override
-  String get panelError => '未能打开经验证的面板，请检查本地安装后重试。';
-
-  @override
   String get netSources => '订阅管理';
 
   @override
@@ -176,9 +155,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get netUse => '使用所选节点';
-
-  @override
-  String get netProbeHint => '测速通过候选节点访问固定的 HTTPS 地址。';
 
   @override
   String get netEmpty => '尚未添加订阅。';
@@ -251,9 +227,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netMissingGroup => '原节点已移除，原分组没有可用替代。仍在使用原列表。';
 
   @override
-  String get netAutoHint => '自动更新经当前节点依次刷新启用的订阅，不会自行改走救援线路。';
-
-  @override
   String get netRoute => '出口模式';
 
   @override
@@ -266,13 +239,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netMigrate => '请确认旧版代理设置。保存的服务器与登录状态不会改变。';
 
   @override
-  String get netDirect => '通过 mihomo 直连';
+  String get netDirect => '直连';
 
   @override
-  String get netSystem => '跟随 Windows 代理';
+  String get netSystem => '跟随系统代理';
 
   @override
-  String get netSubscription => '使用订阅并选择节点';
+  String get netSubscription => '通过内置代理';
+
+  @override
+  String get netInherit => '跟随主开关';
+
+  @override
+  String get netEmbyDefault => '跟随 Emby 默认出口';
+
+  @override
+  String get netServerExit => '此服务器的网络出口';
+
+  @override
+  String get netDefaultExit => '默认网络出口';
+
+  @override
+  String get netSystemOff => '系统代理已关闭，当前直连';
+
+  @override
+  String get netNeedNode => '请先在订阅管理中启用订阅并选择节点。';
+
+  @override
+  String get netInactive => '订阅已保存，尚未启用。';
+
+  @override
+  String get netActivate => '使用此订阅';
+
+  @override
+  String get netPlaying => '此更改需要重启网络内核，请在停止播放后重试。';
 
   @override
   String get netManual => '使用手动上游代理';
@@ -1071,13 +1071,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get proxyAddressInvalid => '地址格式不对。请写成 主机:端口，例如 127.0.0.1:7890。';
 
   @override
-  String get proxyEmby => 'Emby 服务器走代理';
+  String get proxyEmby => 'Emby 服务器';
 
   @override
   String get proxyEmbyHint => '包括接口、图片和视频流。';
 
   @override
-  String get proxyOthers => '第三方服务走代理';
+  String get proxyOthers => '第三方服务';
 
   @override
   String get proxyOthersHint => 'Trakt、OpenSubtitles、ASSRT、弹弹play 和 WebDAV。';
@@ -1092,7 +1092,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get certificatesIgnore => '忽略此服务器的证书错误';
 
   @override
-  String get serverProxyPrivate => '此服务器使用当前上游（不含回环地址）';
+  String get serverProxyPrivate => '内网地址也使用所选出口（本机回环除外）';
 
   @override
   String get certificatesHint => '只在服务器使用自签名证书时开启。';

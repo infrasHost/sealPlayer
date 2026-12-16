@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import '../core/emby/emby_auth.dart';
 import '../core/net/core_process.dart';
+import '../core/net/network_profile.dart';
 import '../core/net/tls_endpoint.dart';
 import 'hls_manifest.dart';
 
@@ -63,12 +64,14 @@ class MediaRelay {
     this._auth,
     this._allowBadCert,
     this._proxyPrivate,
+    this._routeOverride,
   );
   final HttpServer _listener;
   final String _core;
   final Uri _server;
   final EmbyCredentials _auth;
   final bool _allowBadCert, _proxyPrivate;
+  final NetworkRoute _routeOverride;
   final _rng = Random.secure();
   final _paths = <String, _Resource>{};
   final _handles = <_Resource, String>{};
@@ -96,9 +99,18 @@ class MediaRelay {
     EmbyCredentials auth, {
     required bool allowBadCert,
     bool proxyPrivate = false,
+    NetworkRoute routeOverride = NetworkRoute.inherit,
   }) async {
     final local = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final relay = MediaRelay._(local, core, server, auth, allowBadCert, proxyPrivate);
+    final relay = MediaRelay._(
+      local,
+      core,
+      server,
+      auth,
+      allowBadCert,
+      proxyPrivate,
+      routeOverride,
+    );
     local.listen(relay._serve);
     return relay;
   }
@@ -134,7 +146,15 @@ class MediaRelay {
   Future<_Read> _open(Uri target, String? range) async {
     for (var hop = 0; hop <= 5; hop++) {
       final u = _target(target);
-      final http = fixedProxyClient(scopedAuthority(_core, emby: sameHttpOrigin(_server,u), proxyPrivate:_proxyPrivate))..autoUncompress = false;
+      final own = sameHttpOrigin(_server, u);
+      final http = fixedProxyClient(
+        scopedAuthority(
+          _core,
+          emby: true,
+          proxyPrivate: own && _proxyPrivate,
+          routeOverride: _routeOverride,
+        ),
+      )..autoUncompress = false;
       _clients.add(http);
       if (_allowBadCert && matchesTlsEndpoint(_server, u)) {
         tlsExceptionOrigin[http] = _server;
@@ -144,7 +164,7 @@ class MediaRelay {
         req.followRedirects = false;
         req.headers.set('Accept-Encoding', 'identity');
         if (range != null) req.headers.set('Range', range);
-        if (sameHttpOrigin(_server, u)) {
+        if (own) {
           req.headers.set('X-Emby-Authorization', _auth.authorizationHeader);
           if (_auth.isAuthenticated) {
             req.headers.set('X-Emby-Token', _auth.token);

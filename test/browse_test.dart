@@ -13,11 +13,14 @@ import 'package:sealplayer2/core/emby/cached.dart';
 import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
+import 'package:sealplayer2/core/net/network_boot.dart';
+import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/widgets/windows_ime.dart';
 import 'package:sealplayer2/features/servers/login_page.dart';
+import 'package:sealplayer2/features/settings/network_settings.dart';
 
 import 'support/fake_emby.dart';
 
@@ -97,13 +100,13 @@ void main() {
     expect(container().read(embyProvider)!.ignoreCertificateErrors, isTrue);
   });
 
-  test('adding another server preserves the current server even when sorted first', () async {
+  Future<List<String?>> serveLogin() async {
     FlutterSecureStorage.setMockInitialValues({});
-    final c = container();
-    c.read(serversProvider.notifier).put(_server);
+    final routes = <String?>[];
     final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => http.close(force: true));
     http.listen((request) async {
+      routes.add(request.headers.value(HttpHeaders.proxyAuthorizationHeader));
       await request.drain<void>();
       request.response.headers.contentType = ContentType.json;
       request.response.write(jsonEncode(request.uri.path.endsWith('/AuthenticateByName')
@@ -114,6 +117,13 @@ void main() {
     // This unit fixture answers absolute HTTP requests as the published listener.
     publishCore('seal:fixture@127.0.0.1:${http.port}');
     addTearDown(() => publishCore(null));
+    return routes;
+  }
+
+  test('adding another server preserves the current server even when sorted first', () async {
+    await serveLogin();
+    final c = container();
+    c.read(serversProvider.notifier).put(_server);
     await c.read(serversProvider.notifier).login('http://library.test', 'Local', '', makeCurrent: false);
     expect(c.read(serversProvider).first.name, 'A first');
     expect(container().read(currentServerProvider)?.id, _server.id);
@@ -168,7 +178,7 @@ void main() {
   });
 
   group('browsing', () {
-    Future<void> pumpApp(WidgetTester tester, {bool signedIn = true, StubResponse? respond}) async {
+    Future<void> pumpApp(WidgetTester tester, {bool signedIn = true, StubResponse? respond, NetworkBoot? boot}) async {
       tester.view.physicalSize = const Size(1400, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -179,6 +189,7 @@ void main() {
         overrides: [
           stateBoxProvider.overrideWithValue(state),
           cacheBoxProvider.overrideWithValue(cache),
+          if (boot != null) networkBootProvider.overrideWithValue(boot),
           deviceIdProvider.overrideWithValue('test-device'),
           accountClientProvider.overrideWith((ref, id) => stubClient(StubHttpAdapter(respond ?? (r) => _fakeServer(r.path)))),
         ],
@@ -196,6 +207,128 @@ void main() {
       expect(find.byType(LoginPage), findsOneWidget);
       expect(find.byType(PasswordBox), findsOneWidget);
     });
+
+    for (final openSettings in [true, false]) {
+      testWidgets('signed-in system warning can ${openSettings ? 'open settings' : 'be dismissed'}', (tester) async {
+        final boot = NetworkBoot(state, () async => null, (_) async {}, Directory('.'))
+          ..phase = BootPhase.ready
+          ..announcement = openSettings ? '' : 'replaced'
+          ..profile = const NetworkProfile(NetworkMode.direct, others: NetworkRoute.system);
+        addTearDown(boot.shutdown);
+        await pumpApp(tester, boot: boot);
+        final warning = find.byKey(const Key('systemProxyWarning'));
+        expect(warning, findsOneWidget);
+        expect(find.textContaining('Windows 代理设置'), findsOneWidget);
+        final control = openSettings ? find.byType(Button) : find.byType(IconButton);
+        await tester.tap(find.descendant(of: warning, matching: control));
+        await tester.pumpAndSettle();
+        expect(warning, findsNothing);
+        expect(boot.systemWarning, isFalse);
+        if (openSettings) {
+          expect(find.byType(NetworkSettings), findsOneWidget);
+          expect(find.byKey(const ValueKey('network-0')), findsOneWidget);
+          await tester.tap(find.text('返回'));
+          await tester.pumpAndSettle();
+        } else {
+          expect(find.textContaining('原节点已移除'), findsOneWidget);
+          await tester.tap(find.descendant(of: find.byType(InfoBar), matching: find.byType(IconButton)));
+          await tester.pumpAndSettle();
+          expect(boot.announcement, isEmpty);
+        }
+        expect(find.byType(NetworkSettings), findsNothing);
+        expect(find.byKey(const Key('serverPicker')), findsOneWidget);
+      });
+    }
+
+    testWidgets('first sign-in shows the system warning next to the selected route', (tester) async {
+      final boot = NetworkBoot(state, () async => null, (_) async {}, Directory('.'))
+        ..phase = BootPhase.ready
+        ..profile = const NetworkProfile(NetworkMode.system);
+      addTearDown(boot.shutdown);
+      await pumpApp(tester, signedIn: false, boot: boot);
+      expect(find.byKey(const Key('systemProxyWarning')), findsNothing);
+      expect(find.textContaining('Windows 代理设置'), findsOneWidget);
+      expect(find.byKey(const Key('loginNetworkSettings')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('serverExit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('直连'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Windows 代理设置'), findsNothing);
+    });
+
+    testWidgets('private Emby uses the selected route from first sign-in through reload', (tester) async {
+      await pumpApp(tester, signedIn: false);
+      final scope = ProviderScope.containerOf(tester.element(find.byType(LoginPage)), listen: false);
+      final proxy = find.byKey(const Key('serverProxyPrivate'));
+      expect(tester.widget<Checkbox>(proxy).checked, isFalse);
+      await tester.enterText(find.byType(TextBox).first, '192.168.1.100:8096');
+      await tester.enterText(find.byType(TextBox).at(1), 'Local');
+      await tester.tap(find.byKey(const Key('serverExit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('通过内置代理'));
+      await tester.pumpAndSettle();
+      await tester.tap(proxy);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Checkbox>(proxy).checked, isTrue);
+      await tester.runAsync(() async {
+        final routes = await serveLogin();
+        final saved = Completer<void>();
+        final listener = scope.listen(serversProvider, (_, servers) => saved.complete());
+        addTearDown(listener.close);
+        await tester.tap(find.text('登录'));
+        await saved.future.timeout(const Duration(seconds: 5));
+        final client = container().read(embyProvider)!;
+        expect(client.proxyPrivate, isTrue);
+        expect(client.routeOverride, NetworkRoute.subscription);
+        await client.getPublicSystemInfo();
+        final expected = 'Basic ${base64Encode(utf8.encode('emby-up-subscription:fixture'))}';
+        expect(routes, [expected, expected, expected]);
+      });
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginPage), findsNothing);
+    });
+
+    testWidgets(
+      'first login can manage subscriptions and return to the same form',
+      (tester) async {
+        final boot =
+            NetworkBoot(state, () async => null, (_) async {}, Directory('.'))
+              ..phase = BootPhase.ready
+              ..profile = const NetworkProfile(NetworkMode.direct);
+        addTearDown(boot.shutdown);
+        await pumpApp(tester, signedIn: false, boot: boot);
+        final fields = find.byType(TextBox);
+        await tester.enterText(fields.first, 'https://library.test');
+        await tester.enterText(fields.at(1), 'tester');
+        await tester.enterText(find.byType(PasswordBox), 'fixture-password');
+        await tester.tap(find.byKey(const Key('serverExit')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('通过内置代理'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('loginNetworkSettings')));
+        await tester.pumpAndSettle();
+        expect(find.byType(NetworkSettings), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('network-2')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('feedFile')), findsOneWidget);
+        await tester.tap(find.text('返回'));
+        await tester.pumpAndSettle();
+        expect(find.byType(NetworkSettings), findsNothing);
+        expect(
+          tester.widget<TextBox>(fields.first).controller!.text,
+          'https://library.test',
+        );
+        expect(tester.widget<TextBox>(fields.at(1)).controller!.text, 'tester');
+        expect(
+          tester.widget<PasswordBox>(find.byType(PasswordBox)).controller!.text,
+          'fixture-password',
+        );
+        expect(
+          tester.widget<ServerExitField>(find.byType(ServerExitField)).value,
+          NetworkRoute.subscription,
+        );
+      },
+    );
 
     testWidgets('native drag band follows the toolbar and excludes each actual control', (t) async {
       const channel = MethodChannel('sealplayer/window');

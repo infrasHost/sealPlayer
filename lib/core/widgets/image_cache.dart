@@ -10,12 +10,14 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../net/business_http.dart';
+import '../net/network_profile.dart';
 import '../net/tls_endpoint.dart';
 
 // Local metadata passed through the cache API, never included on the wire.
 const imageServerOrigin = 'seal-image-origin';
 const imageAllowBadCert = 'seal-image-tls';
 const imageProxyPrivate = 'seal-image-private';
+const imageRouteOverride = 'seal-image-route';
 
 class EmbyImageService extends FileService {
   @override
@@ -23,8 +25,11 @@ class EmbyImageService extends FileService {
     String url, {
     Map<String, String>? headers,
   }) async {
-    final uri = Uri.parse(url),
-        origin = Uri.tryParse(headers?[imageServerOrigin] ?? '');
+    final uri = Uri.parse(url);
+    final origin = switch (headers?[imageServerOrigin]) {
+      final String value => Uri.tryParse(value),
+      null => null,
+    };
     final own = origin != null && sameHttpOrigin(origin, uri);
     final dio = businessDio(
       BaseOptions(
@@ -33,6 +38,9 @@ class EmbyImageService extends FileService {
       ),
       server: origin,
       proxyPrivate: headers?[imageProxyPrivate] == '1',
+      routeOverride: NetworkRoute.values.byName(
+        headers?[imageRouteOverride] ?? NetworkRoute.inherit.name,
+      ),
       allowBadCert: headers?[imageAllowBadCert] == '1',
     );
     final response = await dio.getUri<ResponseBody>(

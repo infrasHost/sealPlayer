@@ -34,23 +34,6 @@ $lock = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'mihomo-phase1.lo
 $core = $lock.mihomo
 Install-Archive $core.url $core.archiveSha256 @{$core.member='third_party/mihomo/mihomo.exe'}
 if ((Get-FileHash -LiteralPath (Join-Path $Root 'third_party/mihomo/mihomo.exe')).Hash -ne $core.binarySha256) { throw 'Unexpected mihomo binary' }
-# Cache the locked panel bundle as a single file; it is verified again on open.
-$panel = $lock.metacubexd
-$panelDir = Join-Path $Root "build\downloads\$($panel.archiveSha256)"
-$panelArchive = Join-Path $panelDir 'ui.tgz'
-if (!(Test-Path -LiteralPath $panelArchive)) {
-    [IO.Directory]::CreateDirectory($panelDir) | Out-Null
-    $part = "$panelArchive.part"
-    & curl.exe --fail --location --silent --show-error --connect-timeout 20 --max-time 600 --retry 3 --output $part $panel.url
-    if ($LASTEXITCODE -ne 0) { throw "Download failed: $($panel.url)" }
-    if ((Get-FileHash -LiteralPath $part).Hash -ne $panel.archiveSha256) { throw "SHA256 mismatch: $panel.url" }
-    [IO.File]::Move($part, $panelArchive)
-}
-if ((Get-FileHash -LiteralPath $panelArchive).Hash -ne $panel.archiveSha256) { throw "SHA256 mismatch: $panelArchive" }
-$panelOut = Join-Path $Root 'third_party/metacubexd/ui.tgz'
-[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($panelOut)) | Out-Null
-[IO.File]::Copy($panelArchive, $panelOut, $true)
-Write-Host 'Verified: ui.tgz'
 $fonts = @{}
 foreach ($weight in 'Regular','Medium','Semibold') { $fonts["MiSans/ttf/MiSans-$weight.ttf"] = "assets/fonts/MiSans-$weight.ttf" }
 Install-Archive 'https://hyperos.mi.com/font-download/MiSans.zip' 'b6aa1fc827035922612df8edf36e5609bca1c5441e25cd57572204569b7b81d9' $fonts

@@ -8,11 +8,12 @@ import 'package:hive_ce/hive.dart';
 import 'package:path/path.dart' as path;
 
 import 'core_process.dart';
-import 'local_panel.dart';
-import 'panel_assets.dart';
 import 'network_profile.dart';
+import 'network_monitor.dart';
+import 'network_geo.dart';
 import 'proxy.dart';
 import 'setup_nodes.dart';
+import 'subscription_policy.dart';
 
 part 'network_subscriptions.dart';
 
@@ -28,124 +29,83 @@ class NetworkBoot extends ChangeNotifier {
     this.saveProfile,
     this.directory, {
     this.isPlaying = _idle,
-  });
+  }) {
+    if (box.get('mihomo.logLevel') case final String level) {
+      monitor.logLevel = level;
+    }
+    if (box.get('mihomo.logLimit') case final int limit) {
+      monitor.logLimit = limit;
+    }
+  }
+  final monitor = NetworkMonitor();
+  DateTime? startedAt;
   static bool _idle() => false;
   final bool Function() isPlaying;
   final _trials = <CoreProcess>{};
-  Timer? _timer;
-  LocalPanel? panel;
-  int _panelEpoch = 0;
-  bool get panelEnabled => box.get('mihomo.panel.enabled') == true;
-  bool panelOpening = false, panelFailed = false;
-  Future<void> enablePanel(bool enabled) async {
-    if (!enabled) await stopPanel();
-    await box.put('mihomo.panel.enabled', enabled);
-    _changed();
-  }
-
-  Future<void> stopPanel() async {
-    ++_panelEpoch;
-    final old = panel;
-    panel = null;
-    await old?.stop();
-    _changed();
-  }
-
-  Future<void> openPanel({
-    File? bundle,
-    Future<void> Function(Uri)? launchBrowser,
-  }) async {
-    if (!panelEnabled ||
-        panelOpening ||
-        phase != BootPhase.ready ||
-        _closing != null) {
-      return;
-    }
-    panelOpening = true;
-    panelFailed = false;
-    _changed();
-    await stopPanel();
-    final epoch = _panelEpoch, owner = _core, p = profile!;
-    bool valid() =>
-        epoch == _panelEpoch &&
-        panelEnabled &&
-        _closing == null &&
-        owner != null &&
-        owner.alive &&
-        identical(owner, _core) &&
-        phase == BootPhase.ready;
+  Timer? _timer, _systemTimer;
+  final _appliedSystem = Expando<WindowsProxy>();
+  WindowsProxy? _windows;
+  NetworkGeo get geo =>
+      NetworkGeo(Directory(path.join(directory.path, 'network')));
+  Future<void> restartCore() =>
+      _operation(() => _promote(profile!, force: true));
+  Future<void> updateGeo() => _operation(() async {
+    if (isPlaying()) throw const SubscriptionFailure._('playing');
+    final epoch = _epoch;
+    final http = _maintenance(_core!);
     try {
-      final assets = await PanelAssets.load(
-        bundle ??
-            File(
-              path.join(
-                path.dirname(Platform.resolvedExecutable),
-                'metacubexd',
-                'ui.tgz',
-              ),
-            ),
-      );
-      if (!valid()) return;
-      final f = p.mode == NetworkMode.subscription
-          ? p.catalog.firstWhere((f) => f.url == p.address)
-          : null;
-      late LocalPanel session;
-      bool authorized() => valid() && session.active && identical(profile, p);
-      session = await LocalPanel.start(
-        assets: assets,
-        core: owner!,
-        nodes: [for (final n in f?.nodes ?? []) n['name'] as String],
-        selected: p.selected,
-        select: (name) async {
-          if (!authorized() || f == null) throw StateError('closed');
-          await choose(
-            f,
-            name,
-            (f.groups[p.group]?.contains(name) ?? false) ? p.group : '',
-            authorized: authorized,
-          );
-        },
-        measure: (name) async {
-          if (!authorized() || f == null) throw StateError('closed');
-          return latency(f, name);
-        },
-        onChange: () {
-          if (identical(panel, session) && !session.active) panel = null;
-          _changed();
+      await geo.update(
+        http,
+        validate: (hashes, publish) async {
+          _check(epoch);
+          if (isPlaying()) throw const SubscriptionFailure._('playing');
+          if (profile!.ruleMode) {
+            await _promote(
+              profile!,
+              force: true,
+              geoHashes: hashes,
+              publishGeo: publish,
+            );
+          } else {
+            publish();
+          }
         },
       );
-      if (!valid()) {
-        await session.stop();
-        return;
-      }
-      panel = session;
-      _changed();
-      final uri = Uri.parse('${session.origin}/');
-      if (launchBrowser != null) {
-        await launchBrowser(uri);
-      } else {
-        final result = await Process.run(
-          path.join(
-            Platform.environment['SystemRoot']!,
-            'System32',
-            'rundll32.exe',
-          ),
-          ['url.dll,FileProtocolHandler', uri.toString()],
-        );
-        if (result.exitCode != 0) throw StateError('browser unavailable');
-      }
-    } on Object {
-      if (epoch == _panelEpoch) {
-        panelFailed = true;
-        await stopPanel();
-      }
     } finally {
-      panelOpening = false;
-      _changed();
+      http.close(force: true);
     }
+  });
+  WindowsProxy? readSystem() => systemProxy(refresh: true);
+  WindowsProxy? get _observed =>
+      phase == BootPhase.setup ? readSystem() : _windows;
+  bool get systemOff => _observed?.server.isEmpty == true;
+  bool get systemUnavailable {
+    try {
+      systemExit(_observed);
+      return false;
+    } on FormatException {
+      return true;
+    }
+  }
+
+  bool _warningDismissed = false;
+  bool get _usesSystem =>
+      profile!.uses(NetworkMode.system) ||
+      serverOverrides(NetworkRoute.system).isNotEmpty;
+  bool get systemWarning =>
+      phase == BootPhase.ready &&
+      !_warningDismissed &&
+      systemUnavailable &&
+      _usesSystem;
+
+  void dismissSystemWarning() {
+    _warningDismissed = true;
+    _changed();
   }
 
   bool busy = false;
+  final delays = <String, int>{};
+  final measuring = <String>{};
   String notice = '';
   String announcement = '';
   void dismissAnnouncement() {
@@ -157,7 +117,7 @@ class NetworkBoot extends ChangeNotifier {
   String? _deferred;
   NetworkFeed? imported;
   @visibleForTesting
-  Uri get probeTarget => Uri.parse('https://cp.cloudflare.com/generate_204');
+  Uri get probeTarget => Uri.parse(defaultProbe);
   final Box<Object?> box;
   final Future<String?> Function() readProfile;
   final Future<void> Function(String) saveProfile;
@@ -172,11 +132,19 @@ class NetworkBoot extends ChangeNotifier {
   Future<void>? _saving;
   final _starting = <Future<CoreProcess>>{};
   Future<void>? _closing;
-  Future<CoreProcess> _start(NetworkProfile candidate) async {
-    final start = launch(candidate);
+  Future<CoreProcess> _start(
+    NetworkProfile candidate, {
+    Map<String, String>? geoHashes,
+  }) async {
+    final windows = _windows = readSystem();
+    final start = geoHashes == null
+        ? launch(candidate)
+        : launchWithGeo(candidate, geoHashes);
     _starting.add(start);
     try {
-      return await start;
+      final core = await start;
+      _appliedSystem[core] = windows;
+      return core;
     } finally {
       _starting.remove(start);
     }
@@ -207,9 +175,36 @@ class NetworkBoot extends ChangeNotifier {
           String value => value,
           _ => '',
         },
-        emby: box.get('proxy.emby') != false,
-        others: box.get('proxy.others') != false,
+        emby: legacyRoute(box.get('proxy.emby') != false),
+        others: legacyRoute(box.get('proxy.others') != false),
       );
+
+  List<String> serverOverrides(NetworkRoute route) {
+    final raw = box.get('servers');
+    if (raw == null) return const [];
+    if (raw is! String) return const ['…'];
+    try {
+      final servers = jsonDecode(raw);
+      if (servers is! List) return const ['…'];
+      return [
+        for (final server in servers.whereType<Map>())
+          if (server['routeOverride'] == route.name)
+            [server['alias'], server['name']]
+                    .whereType<String>()
+                    .where((value) => value.trim().isNotEmpty)
+                    .firstOrNull ??
+                'Emby',
+      ];
+    } on FormatException {
+      return const ['…'];
+    }
+  }
+
+  bool _needsProbe(NetworkProfile candidate) =>
+      candidate.active != null &&
+      (candidate.uses(NetworkMode.subscription) ||
+          serverOverrides(NetworkRoute.subscription).isNotEmpty);
+
   void _state(BootPhase p, [String error = '']) {
     phase = p;
     issue = error;
@@ -236,17 +231,24 @@ class NetworkBoot extends ChangeNotifier {
     await apply(saved, save: false);
   }
 
-  Future<CoreProcess> launch(NetworkProfile p) {
+  Future<CoreProcess> launch(NetworkProfile p) => launchWithGeo(p, null);
+
+  Future<CoreProcess> launchWithGeo(
+    NetworkProfile p,
+    Map<String, String>? hashes,
+  ) {
     return CoreProcess.start(
       p,
       Directory(path.join(directory.path, 'network')),
-      p.mode == NetworkMode.system ? systemProxy() : null,
+      _windows,
+      geoHashes: hashes,
     );
   }
 
   Future<void> _drop() async {
     publishCore(null);
-    await stopPanel();
+    monitor.attach(null);
+    startedAt = null;
     final c = _core;
     _core = null;
     await c?.stop();
@@ -266,9 +268,11 @@ class NetworkBoot extends ChangeNotifier {
   Future<void> _shutdown() async {
     ++_epoch;
     _timer?.cancel();
+    _systemTimer?.cancel();
     await Future.wait(_trials.toList().map((c) => c.stop()));
     final pending = _starting.toList();
     await _drop();
+    monitor.dispose();
     for (final start in pending) {
       try {
         await (await start).stop();
@@ -278,12 +282,52 @@ class NetworkBoot extends ChangeNotifier {
     }
   }
 
+  Future<String> checkNetwork(String service) async {
+    final owner = _core;
+    if (owner == null || !owner.alive) throw StateError('offline');
+    final url = switch (service) {
+      'IP' => 'https://api.ipify.org/',
+      'GitHub' => 'https://github.com/',
+      'Trakt' => 'https://trakt.tv/',
+      'Cloudflare' => defaultProbe,
+      _ => throw ArgumentError('Unknown service'),
+    };
+    final http = _maintenance(owner);
+    final watch = Stopwatch()..start();
+    Future<String> test() async {
+      final req = await http.getUrl(Uri.parse(url));
+      req.followRedirects = false;
+      final response = await req.close();
+      if (!identical(_core, owner)) throw StateError('offline');
+      if (service != 'IP') {
+        return response.statusCode < 400
+            ? '${watch.elapsedMilliseconds} ms'
+            : 'HTTP ${response.statusCode}';
+      }
+      if (response.statusCode != 200) throw const FormatException();
+      final bytes = <int>[];
+      await for (final block in response) {
+        if (bytes.length + block.length > 64) throw const FormatException();
+        bytes.addAll(block);
+      }
+      return InternetAddress(ascii.decode(bytes).trim()).address;
+    }
+
+    try {
+      return await test().timeout(const Duration(seconds: 8));
+    } finally {
+      http.close(force: true);
+    }
+  }
+
   Future<void> edit() async {
     if (_closing != null) return;
     final epoch = ++_epoch;
+    final error = issue;
+    imported = null;
     _state(BootPhase.starting);
     await _drop();
-    if (epoch == _epoch) _state(BootPhase.setup);
+    if (epoch == _epoch) _state(BootPhase.setup, error == 'geo' ? error : '');
   }
 
   Future<void> apply(
@@ -301,6 +345,11 @@ class NetworkBoot extends ChangeNotifier {
     if (epoch != _epoch) return;
     CoreProcess? c;
     try {
+      final manual = candidate.mode == NetworkMode.manual;
+      candidate = candidate.migrateManual();
+      if (candidate.missingNode) throw const SubscriptionFailure._('selection');
+      final encoded = save ? candidate.encode() : null;
+      if (encoded != null) NetworkProfile.decode(encoded);
       c = await _start(candidate);
       if (epoch != _epoch) {
         await c.stop();
@@ -308,13 +357,13 @@ class NetworkBoot extends ChangeNotifier {
       }
       _core = c;
       if (!c.alive) throw StateError('core exited');
-      if (save) {
-        if (candidate.mode == NetworkMode.subscription) {
-          await _probeNode(c);
+      if (encoded != null) {
+        if (!manual && _needsProbe(candidate)) {
+          await _probeNode(c, candidate);
           if (epoch != _epoch) return;
         }
         try {
-          await (_saving = saveProfile(candidate.encode()));
+          await (_saving = saveProfile(encoded));
         } on Object {
           throw const SubscriptionFailure._('save');
         } finally {
@@ -324,6 +373,7 @@ class NetworkBoot extends ChangeNotifier {
       if (epoch != _epoch) return;
       // Idempotent on restart if the previous process stopped just after the secure write.
       const legacy = [
+        'mihomo.panel.enabled',
         'proxy.mode',
         'proxy.address',
         'proxy.emby',
@@ -334,8 +384,8 @@ class NetworkBoot extends ChangeNotifier {
       if (!c.alive) throw StateError('core exited');
       profile = candidate;
       publishCore(c.authority);
-      _state(BootPhase.ready);
       _watch(c);
+      _state(BootPhase.ready);
     } on Object catch (e) {
       if (epoch == _epoch) {
         await _drop();
@@ -345,7 +395,9 @@ class NetworkBoot extends ChangeNotifier {
             e is SubscriptionFailure
                 ? e.code
                 : e is FormatException
-                ? 'system'
+                ? e.message == 'geo'
+                      ? 'geo'
+                      : 'system'
                 : 'core',
           );
         }
@@ -355,7 +407,34 @@ class NetworkBoot extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshSystem({bool forServer = false}) async {
+    final owner = _core;
+    if (owner == null || phase != BootPhase.ready || _closing != null) return;
+    final latest = readSystem();
+    if (_windows != latest) {
+      _windows = latest;
+      _warningDismissed = false;
+      _changed();
+    }
+    if (_appliedSystem[owner] == latest || (!forServer && !_usesSystem)) return;
+    if (!forServer && (busy || isPlaying())) return;
+    await _operation(() => _promote(profile!, force: true));
+  }
+
   void _watch(CoreProcess c) {
+    startedAt = DateTime.now();
+    monitor.attach(c);
+    delays.clear();
+    measuring.clear();
+    _windows = _appliedSystem[c];
+    if (!systemUnavailable || !_usesSystem) _warningDismissed = false;
+    _systemTimer ??= Timer.periodic(const Duration(seconds: 5), (_) async {
+      try {
+        await refreshSystem();
+      } on Object {
+        return;
+      }
+    });
     _timer ??= Timer.periodic(
       const Duration(minutes: 1),
       (_) => unawaited(refreshDue()),
@@ -384,7 +463,13 @@ class NetworkBoot extends ChangeNotifier {
     }
     busy = true;
     try {
-      imported = await _download(address, via);
+      imported = await _download(
+        address,
+        via,
+        previous: profile?.catalog
+            .where((feed) => feed.url == address)
+            .firstOrNull,
+      );
       return imported!.nodes;
     } finally {
       busy = false;

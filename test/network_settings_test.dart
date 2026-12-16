@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:fluent_ui/fluent_ui.dart';
@@ -10,16 +11,34 @@ import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/net/network_boot.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/theme/theme.dart';
+import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/features/settings/network_feeds.dart';
 import 'package:sealplayer2/features/settings/network_settings.dart';
 import 'package:sealplayer2/features/settings/settings_widgets.dart';
+
+class _Boot extends NetworkBoot {
+  _Boot(Box<Object?> box)
+    : super(box, () async => null, (_) async {}, Directory('.'));
+
+  Completer<String>? pending;
+
+  @override
+  Future<String> checkNetwork(String service) =>
+      pending?.future ?? Future.value(service == 'IP' ? '192.0.2.41' : '17 ms');
+
+  void update(NetworkProfile next) {
+    profile = next;
+    notifyListeners();
+  }
+}
 
 void main() {
   for (final lang in ['zh', 'en']) {
     testWidgets(
-      'network settings: $lang filter, masked edit, attached hint, right switch and narrow layout',
+      'network settings: $lang overview, editable routes and native tabs',
       (t) async {
         t.view.devicePixelRatio = 1;
-        t.view.physicalSize = Size(lang == 'zh' ? 760 : 420, 700);
+        t.view.physicalSize = Size(lang == 'zh' ? 1100 : 420, 900);
         addTearDown(t.view.reset);
         final box = await Hive.openBox<Object?>(
           'view-$lang',
@@ -31,33 +50,35 @@ void main() {
             {'name': name, 'type': 'http', 'server': 'localhost', 'port': 443},
         ];
         const url = 'https://source.invalid/list';
-        final boot =
-            NetworkBoot(box, () async => null, (_) async {}, Directory('.'))
-              ..notice = 'http:403'
-              ..phase = BootPhase.ready
-              ..profile = NetworkProfile(
-                NetworkMode.subscription,
-                address: url,
-                nodes: nodes,
-                selected: 'North',
-                feeds: [
-                  NetworkFeed(
-                    url,
-                    nodes,
-                    label: 'Library',
-                    groups: {
-                      'Main': ['North', 'West'],
-                    },
-                  ),
-                ],
-              );
+        final boot = _Boot(box)
+          ..notice = 'http:403'
+          ..phase = BootPhase.ready
+          ..profile = NetworkProfile(
+            NetworkMode.subscription,
+            address: url,
+            nodes: nodes,
+            selected: 'North',
+            feeds: [
+              NetworkFeed(
+                url,
+                nodes,
+                label: 'Library',
+                groups: {
+                  'Main': ['North', 'West'],
+                },
+              ),
+            ],
+          );
         final key = GlobalKey();
         final font = FontLoader('MiSans')
           ..addFont(rootBundle.load('assets/fonts/MiSans-Regular.ttf'));
         await font.load();
         await t.pumpWidget(
           ProviderScope(
-            overrides: [networkBootProvider.overrideWithValue(boot)],
+            overrides: [
+              networkBootProvider.overrideWithValue(boot),
+              stateBoxProvider.overrideWithValue(box),
+            ],
             child: RepaintBoundary(
               key: key,
               child: FluentApp(
@@ -91,64 +112,13 @@ void main() {
         expect(find.text(url), findsNothing);
         expect(t.takeException(), isNull);
 
-        // The group title owns a line, and the refresh hint stays on its field's line.
-        final interval = find.text(
-          lang == 'zh' ? '自动更新间隔' : 'Refresh interval',
-        );
-        final autoHint = find.text(
-          lang == 'zh'
-              ? '自动更新经当前节点依次刷新启用的订阅，不会自行改走救援线路。'
-              : 'Enabled subscriptions refresh in turn through the active node. '
-                    'Updates never switch to a rescue route on their own.',
-        );
-        expect(interval, findsOneWidget);
-        expect(autoHint, findsOneWidget);
-        final labelRect = t.getRect(interval);
-        final hintRect = t.getRect(autoHint);
         expect(
-          hintRect.left,
-          closeTo(labelRect.left, 0.5),
-          reason: 'the hint aligns with its setting label',
+          find.text(lang == 'zh' ? '默认网络出口' : 'Default network route'),
+          findsOneWidget,
         );
-        expect(
-          hintRect.top - labelRect.bottom,
-          lessThanOrEqualTo(24),
-          reason: 'the hint follows its setting line',
-        );
-        final sourceTitle = find
-            .text(lang == 'zh' ? '订阅管理' : 'Subscriptions')
-            .first;
-        final titleRect = t.getRect(sourceTitle);
-        expect(
-          titleRect.left,
-          closeTo(labelRect.left, 0.5),
-          reason: 'the group title shares the rows indent',
-        );
-        expect(
-          titleRect.bottom,
-          lessThan(labelRect.top),
-          reason: 'the group title keeps its own line',
-        );
-        expect(t.widget<Text>(autoHint).style?.fontSize, 14);
-        expect(t.widget<Text>(sourceTitle).style?.fontSize, 16);
-        expect(
-          t
-              .getRect(
-                find.ancestor(of: interval, matching: find.byType(SettingsRow)),
-              )
-              .height,
-          greaterThanOrEqualTo(60),
-          reason: 'a setting row keeps a roomy hit target',
-        );
-        expect(find.byType(SettingsSwitch), findsNWidgets(4));
-        final width = t.view.physicalSize.width / t.view.devicePixelRatio;
-        for (var i = 0; i < 4; i++) {
-          expect(
-            t.getRect(find.byType(SettingsSwitch).at(i)).right,
-            closeTo(width - 44, 2),
-            reason: 'switches stay in the right column at every width',
-          );
-        }
+        expect(find.byType(SettingsCombo<NetworkRoute>), findsNWidgets(2));
+        expect(find.text('Library'), findsOneWidget);
+        expect(find.text('MetaCubeXD'), findsNothing);
         if (Platform.environment['SEAL_RENDER_NETWORK'] == '1') {
           final boundary =
               key.currentContext!.findRenderObject() as RenderRepaintBoundary;
@@ -158,52 +128,104 @@ void main() {
               format: ui.ImageByteFormat.png,
             ))!;
             await File(
-              'build/phase4-network-$lang.png',
+              'docs/local/network-overview-$lang.png',
             ).writeAsBytes(data.buffer.asUint8List());
             image.dispose();
           });
         }
-        final edit = find.text(lang == 'zh' ? '编辑订阅' : 'Edit subscription');
-        await t.ensureVisible(edit);
-        await t.tap(edit);
-        await t.pumpAndSettle();
-        expect(
-          find.descendant(
-            of: find.byType(ContentDialog),
-            matching: find.byWidgetPredicate(
-              (w) => w is TextBox && w.obscureText,
-            ),
+        Future<void> tap(Finder target) async {
+          await t.ensureVisible(target);
+          await t.tap(target);
+          await t.pumpAndSettle();
+          expect(t.takeException(), isNull);
+        }
+
+        Future<void> open(int tab) => tap(find.byKey(ValueKey('network-$tab')));
+        final original = boot.profile!;
+        await tap(find.text('IP'));
+        await tap(find.text('Cloudflare'));
+        await open(4);
+        await tap(find.text(lang == 'zh' ? '前往概览' : 'Go to Overview'));
+        expect(find.text('IP · 192.0.2.41'), findsOneWidget);
+        expect(find.text('Cloudflare · 17 ms'), findsOneWidget);
+        await open(1);
+        boot.update(original.withSettings(selected: 'West'));
+        await open(0);
+        expect(find.text('IP'), findsOneWidget);
+        expect(find.text('Cloudflare'), findsOneWidget);
+
+        final pending = boot.pending = Completer<String>();
+        await tap(find.text('IP'));
+        expect(find.text('IP · …'), findsOneWidget);
+        boot.update(
+          boot.profile!.withSettings(
+            feeds: [
+              original.active!.edit(selections: {'Main': 'West'}),
+            ],
           ),
+        );
+        await t.pumpAndSettle();
+        boot.pending = null;
+        await tap(find.text('IP'));
+        pending.complete('192.0.2.42');
+        await t.pumpAndSettle();
+        expect(find.text('IP · 192.0.2.41'), findsOneWidget);
+        boot.update(boot.profile!.withSettings(mode: NetworkMode.direct));
+        await t.pumpAndSettle();
+        await tap(find.text('IP'));
+        boot.startedAt = DateTime(2026);
+        boot.update(boot.profile!);
+        await t.pumpAndSettle();
+        expect(find.text('IP'), findsOneWidget);
+        boot.update(original);
+        for (final tab in [1, 2, 3, 4, 5, 6, 0]) {
+          await open(tab);
+          if (tab == 1) expect(find.text('West'), findsWidgets);
+          if (tab == 2) expect(find.text('Library'), findsWidgets);
+          expect(find.text(url), findsNothing);
+        }
+        final labels = AppLocalizations.of(
+          t.element(find.byType(NetworkSettings)),
+        );
+        boot.notice = 'staleSelection';
+        boot.update(original);
+        await t.pumpAndSettle();
+        await tap(
+          find.descendant(
+            of: find.byType(InfoBar),
+            matching: find.text(labels.netSources),
+          ),
+        );
+        expect(find.byType(NetworkFeeds), findsOneWidget);
+        boot.notice = '';
+        boot.profile = NetworkProfile(
+          NetworkMode.direct,
+          feeds: [
+            NetworkFeed(url, nodes, label: 'Library'),
+            NetworkFeed('local:archive', [
+              for (var index = 1; index <= 46; index++)
+                {...nodes.first, 'name': 'Archive $index'},
+            ], label: 'Archive'),
+          ],
+        );
+        await open(0);
+        expect(find.text(labels.netInactive), findsOneWidget);
+        await open(1);
+        await tap(find.text('Library'));
+        await tap(find.text('Archive').last);
+        expect(find.text('Archive 46'), findsOneWidget);
+        expect(find.text('West'), findsNothing);
+        await open(4);
+        expect(find.text('Archive'), findsOneWidget);
+        expect(find.textContaining('46'), findsOneWidget);
+        expect(
+          find.textContaining(lang == 'zh' ? '不含可用规则' : 'no usable rules'),
           findsOneWidget,
         );
-        await t.tap(find.text(lang == 'zh' ? '取消' : 'Cancel'));
-        await t.pumpAndSettle();
-        final filter = find.byType(TextBox);
-        await t.ensureVisible(filter);
-        await t.enterText(filter, 'missing');
-        await t.pumpAndSettle();
-        expect(
-          find.text(lang == 'zh' ? '没有匹配的节点。' : 'No matching nodes.'),
-          findsOneWidget,
-        );
-        final enablePanel = find.text(
-          lang == 'zh' ? '启用本机面板' : 'Enable the local dashboard',
-        );
-        final openPanel = find.text(lang == 'zh' ? '打开面板' : 'Open dashboard');
-        expect(openPanel, findsNothing);
-        await t.ensureVisible(enablePanel);
-        await t.tap(enablePanel);
-        await t.pumpAndSettle();
-        expect(openPanel, findsOneWidget);
-        expect(
-          boot.panel,
-          isNull,
-          reason: 'Enabling the entry must not start the listener',
-        );
-        await t.tap(enablePanel);
-        await t.pumpAndSettle();
-        expect(openPanel, findsNothing);
-        expect(t.takeException(), isNull);
+        expect(find.text(labels.netEmpty), findsNothing);
+        expect(find.text(labels.netActivate), findsOneWidget);
+        expect(boot.profile!.active, isNull);
+        expect(boot.profile!.mode, NetworkMode.direct);
         await t.pumpWidget(const SizedBox());
       },
     );
