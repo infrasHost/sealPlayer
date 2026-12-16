@@ -290,7 +290,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get netSystemOff => 'System proxy off · direct';
 
   @override
-  String get netNeedNode => 'Add a subscription and select a node first.';
+  String get netNeedNode =>
+      'Activate a subscription and select a node in Subscriptions first.';
+
+  @override
+  String get netInactive => 'Subscription saved but not active.';
+
+  @override
+  String get netActivate => 'Activate';
 
   @override
   String get netPlaying =>

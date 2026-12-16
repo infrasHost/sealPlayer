@@ -17,6 +17,7 @@ class _Core extends Fake implements CoreProcess {
   final exit = Completer<int>();
   final selections = {'Auto': 'East'};
   final measured = <String>[];
+  int statusReads = 0;
   bool fail = false;
 
   @override
@@ -36,6 +37,7 @@ class _Core extends Fake implements CoreProcess {
 
   @override
   Future<Map<String, String>> groupStatus() async {
+    statusReads++;
     if (fail) throw StateError('offline');
     return {...selections};
   }
@@ -293,7 +295,29 @@ rules: ['MATCH,Main']
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('no active feed links to subscriptions', (tester) async {
+  testWidgets('saved feed previews nodes until explicit activation', (
+    tester,
+  ) async {
+    await boot.configure(profile.withSettings(address: ''));
+    await mount(tester, width: 360);
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.text('West'), findsOneWidget);
+    expect(find.textContaining('Add a subscription'), findsNothing);
+    expect(find.textContaining('Global proxy ·'), findsNothing);
+    expect(find.byIcon(FluentIcons.check_mark), findsNothing);
+    expect(boot.profile!.active, isNull);
+    expect(boot.core.statusReads, 0);
+    expect(boot.core.measured, isEmpty);
+
+    await tap(tester, find.text('Activate'));
+    expect(boot.profile!.active!.url, profile.address);
+    expect(boot.profile!.mode, NetworkMode.direct);
+    expect(find.text('Global proxy · West'), findsOneWidget);
+    expect(boot.core.statusReads, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('empty catalog links to subscriptions', (tester) async {
     boot.profile = const NetworkProfile(NetworkMode.direct);
     await mount(tester);
     await tap(tester, find.text('Subscriptions'));

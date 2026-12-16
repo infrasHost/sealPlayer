@@ -7,6 +7,7 @@ import '../../core/net/network_profile.dart';
 import '../../core/net/subscription_policy.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
+import 'network_feeds.dart';
 import 'settings_widgets.dart';
 
 extension on BuildContext {
@@ -20,10 +21,14 @@ class NetworkRules extends ConsumerWidget {
     required this.boot,
     required this.onProxies,
     required this.onFeeds,
+    this.preview,
+    this.onPreview,
   });
 
   final NetworkBoot boot;
   final VoidCallback onProxies, onFeeds;
+  final NetworkFeed? preview;
+  final ValueChanged<NetworkFeed>? onPreview;
 
   Future<void> _refresh(NetworkFeed feed) async {
     try {
@@ -37,7 +42,9 @@ class NetworkRules extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final labels = AppLocalizations.of(context), profile = boot.profile;
     if (profile == null) return Hint(labels.netError);
-    final feed = profile.active, policy = feed?.policy;
+    final active = profile.active;
+    final feed = active ?? preview ?? profile.catalog.firstOrNull;
+    final policy = feed?.policy;
     final servers = ref.watch(serversProvider);
     final overrides = servers.where(
       (server) =>
@@ -62,7 +69,7 @@ class NetworkRules extends ConsumerWidget {
       NetworkMode.system when boot.systemOff => labels.netSystemOff,
       NetworkMode.system => labels.netSystem,
       NetworkMode.manual => labels.netManual,
-      NetworkMode.subscription when feed == null => labels.netNeedNode,
+      NetworkMode.subscription when active == null => labels.netNeedNode,
       NetworkMode.subscription when profile.ruleMode => context.text(
         '内置代理 · 按订阅规则分流',
         'Built-in proxy · subscription rules',
@@ -86,15 +93,16 @@ class NetworkRules extends ConsumerWidget {
       child: const SizedBox.shrink(),
     );
     final status = switch (policy) {
-      null when feed == null => labels.netNeedNode,
+      null when feed == null => labels.netEmpty,
       SubscriptionPolicy(nodesOnly: true) => context.text(
         '订阅包含不支持的策略，仅导入了节点。',
         'Unsupported policy. Only nodes were imported.',
       ),
       _ when count == 0 => context.text(
-        '当前订阅不含可用规则。',
-        'The active subscription has no usable rules.',
+        '此订阅不含可用规则。',
+        'This subscription has no usable rules.',
       ),
+      _ when active == null => null,
       _ when !profile.ruleMode => context.text(
         '已停用 · 当前为全局模式',
         'Inactive · Global mode',
@@ -156,39 +164,48 @@ class NetworkRules extends ConsumerWidget {
         SettingsSection(
           title: context.text('订阅规则', 'Subscription rules'),
           children: [
-            SettingsRow(
-              label: status,
-              hint: feed == null
-                  ? null
-                  : [
-                      if (feed.label.isNotEmpty) feed.label,
-                      context.text(
-                        '$count 条规则 · $sets 个规则集',
-                        'Rules: $count · Rule sets: $sets',
-                      ),
-                    ].join(' · '),
-              child: Wrap(
-                spacing: SealSpace.sm,
-                runSpacing: SealSpace.sm,
-                children: [
-                  if (feed != null)
-                    Button(
-                      onPressed: onProxies,
-                      child: Text(context.text('代理模式', 'Proxy mode')),
-                    ),
-                  Button(onPressed: onFeeds, child: Text(labels.netSources)),
-                  if (feed != null && !feed.local)
-                    Tooltip(
-                      message: labels.netRefresh,
-                      child: IconButton(
-                        icon: const Icon(FluentIcons.refresh, size: 16),
-                        onPressed: boot.busy ? null : () => _refresh(feed),
-                      ),
-                    ),
-                ],
+            if (active == null && feed != null) ...[
+              FeedPreview(
+                boot: boot,
+                feed: feed,
+                onFeeds: onFeeds,
+                onPreview: onPreview,
               ),
-            ),
-            if (count > 0)
+              if (status != null) Hint(status),
+            ] else
+              SettingsRow(
+                label: status!,
+                hint: feed == null
+                    ? null
+                    : [
+                        if (feed.label.isNotEmpty) feed.label,
+                        context.text(
+                          '$count 条规则 · $sets 个规则集',
+                          'Rules: $count · Rule sets: $sets',
+                        ),
+                      ].join(' · '),
+                child: Wrap(
+                  spacing: SealSpace.sm,
+                  runSpacing: SealSpace.sm,
+                  children: [
+                    if (feed != null)
+                      Button(
+                        onPressed: onProxies,
+                        child: Text(context.text('代理模式', 'Proxy mode')),
+                      ),
+                    Button(onPressed: onFeeds, child: Text(labels.netSources)),
+                    if (feed != null && !feed.local)
+                      Tooltip(
+                        message: labels.netRefresh,
+                        child: IconButton(
+                          icon: const Icon(FluentIcons.refresh, size: 16),
+                          onPressed: boot.busy ? null : () => _refresh(feed),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            if (profile.ruleMode && inUse && count > 0)
               Hint(
                 context.text(
                   '按订阅顺序匹配，首条命中的规则生效。未命中时使用全局出口 ${profile.selected}。',

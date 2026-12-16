@@ -71,6 +71,7 @@ void main() {
     bool local = false,
     bool enabled = true,
     bool empty = false,
+    bool active = true,
   }) async {
     final source = local ? 'local:example' : 'https://feed.example/sub';
     boot.profile = empty
@@ -90,6 +91,7 @@ void main() {
               ),
             ],
           );
+    if (!active) boot.profile = boot.profile!.withSettings(address: '');
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(local ? 360 : 850, 850);
     addTearDown(tester.view.reset);
@@ -134,6 +136,7 @@ void main() {
       expect(find.text('Private library'), findsOneWidget);
       expect(find.textContaining('Includes private addresses'), findsOneWidget);
       expect(find.textContaining('Active · Applies only'), findsOneWidget);
+      expect(find.textContaining('Unmatched requests'), findsOneWidget);
       expect(find.textContaining('System proxy unavailable'), findsOneWidget);
       expect(find.textContaining('server.example'), findsNothing);
       expect(find.textContaining('feed.example'), findsNothing);
@@ -162,6 +165,7 @@ void main() {
     (tester) async {
       await mount(tester, local: true, enabled: false);
       expect(find.textContaining('已停用'), findsOneWidget);
+      expect(find.textContaining('首条命中'), findsNothing);
       expect(find.byTooltip('立即更新'), findsNothing);
       await tap(tester, find.text('订阅规则').last);
       await tap(tester, find.text('Games').last);
@@ -172,6 +176,22 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('saved feed previews rules even with a server override', (
+    tester,
+  ) async {
+    await mount(tester, active: false);
+    expect(find.text('Private library'), findsOneWidget);
+    expect(find.text('1–25 / 5001'), findsOneWidget);
+    expect(find.text('→ West'), findsOneWidget);
+    expect(find.text('Activate'), findsOneWidget);
+    expect(find.textContaining('Add a subscription'), findsNothing);
+    expect(find.textContaining('Active · Applies only'), findsNothing);
+    expect(find.textContaining('Unmatched requests'), findsNothing);
+    expect(find.textContaining('feed.example'), findsNothing);
+    expect(boot.profile!.active, isNull);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('empty subscription opens the feeds page', (tester) async {
     await mount(tester, empty: true);

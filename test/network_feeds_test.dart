@@ -131,12 +131,14 @@ void main() {
       expect(find.byTooltip(labels.netDelete), findsOneWidget);
       expect(find.byTooltip(labels.netRefresh), findsOneWidget);
       expect(find.byType(SettingsSwitch), findsOneWidget);
+      expect(find.textContaining('自动更新 6 小时'), findsOneWidget);
       await tester.tap(find.text('管理节点'));
       await tester.pumpAndSettle();
       expect(visits, 1);
       await tester.tap(find.byType(SettingsSwitch));
       await tester.pumpAndSettle();
       expect(boot.profile!.active!.enabled, isFalse);
+      expect(find.textContaining('自动更新 关闭'), findsOneWidget);
       final first = tester.getCenter(find.text('Studio'));
       final second = tester.getCenter(find.text('Offline'));
       expect(first.dy, second.dy);

@@ -263,7 +263,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netSystemOff => '系统代理已关闭，当前直连';
 
   @override
-  String get netNeedNode => '请先添加订阅并选择节点。';
+  String get netNeedNode => '请先在订阅管理中启用订阅并选择节点。';
+
+  @override
+  String get netInactive => '订阅已保存，尚未启用。';
+
+  @override
+  String get netActivate => '使用此订阅';
 
   @override
   String get netPlaying => '此更改需要重启网络内核，请在停止播放后重试。';

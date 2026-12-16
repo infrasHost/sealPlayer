@@ -116,16 +116,52 @@ void main() {
             image.dispose();
           });
         }
-        for (final tab in [1, 2, 3, 4, 5, 6, 0]) {
-          final target = find.byKey(ValueKey('network-$tab'));
+        Future<void> tap(Finder target) async {
           await t.ensureVisible(target);
           await t.tap(target);
           await t.pumpAndSettle();
           expect(t.takeException(), isNull);
+        }
+
+        Future<void> open(int tab) => tap(find.byKey(ValueKey('network-$tab')));
+        for (final tab in [1, 2, 3, 4, 5, 6, 0]) {
+          await open(tab);
           if (tab == 1) expect(find.text('West'), findsWidgets);
           if (tab == 2) expect(find.text('Library'), findsWidgets);
           expect(find.text(url), findsNothing);
         }
+        final labels = AppLocalizations.of(
+          t.element(find.byType(NetworkSettings)),
+        );
+        boot.notice = '';
+        boot.profile = NetworkProfile(
+          NetworkMode.direct,
+          feeds: [
+            NetworkFeed(url, nodes, label: 'Library'),
+            NetworkFeed('local:archive', [
+              for (var index = 1; index <= 46; index++)
+                {...nodes.first, 'name': 'Archive $index'},
+            ], label: 'Archive'),
+          ],
+        );
+        await open(0);
+        expect(find.text(labels.netInactive), findsOneWidget);
+        await open(1);
+        await tap(find.text('Library'));
+        await tap(find.text('Archive').last);
+        expect(find.text('Archive 46'), findsOneWidget);
+        expect(find.text('West'), findsNothing);
+        await open(4);
+        expect(find.text('Archive'), findsOneWidget);
+        expect(find.textContaining('46'), findsOneWidget);
+        expect(
+          find.textContaining(lang == 'zh' ? '不含可用规则' : 'no usable rules'),
+          findsOneWidget,
+        );
+        expect(find.text(labels.netEmpty), findsNothing);
+        expect(find.text(labels.netActivate), findsOneWidget);
+        expect(boot.profile!.active, isNull);
+        expect(boot.profile!.mode, NetworkMode.direct);
         await t.pumpWidget(const SizedBox());
       },
     );

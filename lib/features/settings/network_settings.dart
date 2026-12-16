@@ -78,6 +78,9 @@ class _ControlsState extends State<_Controls> {
   );
 
   int tab = 0;
+  String? previewUrl;
+  void previewFeed(NetworkFeed feed) => setState(() => previewUrl = feed.url);
+
   final checks = <String, String>{};
   String text(String zh, String en) => l.localeName.startsWith('zh') ? zh : en;
   void select(int index) {
@@ -162,7 +165,7 @@ class _ControlsState extends State<_Controls> {
       children: [
         SettingsRow(
           label: feed == null
-              ? l.netEmpty
+              ? (profile.catalog.isEmpty ? l.netEmpty : l.netInactive)
               : feed.label.isNotEmpty
               ? feed.label
               : feed.local
@@ -294,6 +297,9 @@ class _ControlsState extends State<_Controls> {
   Widget build(BuildContext context) {
     final profile = b.profile;
     if (profile == null) return Hint(l.netError);
+    final preview = profile.catalog
+        .where((feed) => feed.url == previewUrl)
+        .firstOrNull;
     final labels = [
       text('概览', 'Overview'),
       text('代理', 'Proxies'),
@@ -366,13 +372,20 @@ class _ControlsState extends State<_Controls> {
                 : null,
           ),
         switch (tab) {
-          1 => NetworkProxies(boot: b, onFeeds: () => select(2)),
+          1 => NetworkProxies(
+            boot: b,
+            onFeeds: () => select(2),
+            preview: preview,
+            onPreview: previewFeed,
+          ),
           2 => NetworkFeeds(boot: b, onProxies: () => select(1)),
           3 => NetworkConnections(monitor: b.monitor),
           4 => NetworkRules(
             boot: b,
             onProxies: () => select(1),
             onFeeds: () => select(2),
+            preview: preview,
+            onPreview: previewFeed,
           ),
           5 => NetworkLogs(monitor: b.monitor),
           6 => NetworkAdvanced(boot: b),

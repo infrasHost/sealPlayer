@@ -33,6 +33,11 @@ String _hours(BuildContext context, int hours) => switch (hours) {
   _ => context.labels.netHours(hours),
 };
 
+String _feedTitle(BuildContext context, NetworkFeed feed, int index) =>
+    feed.label.isNotEmpty
+    ? feed.label
+    : '${context.text(feed.local ? '本地配置' : '订阅', feed.local ? 'Local profile' : 'Subscription')} ${index + 1}';
+
 String _size(int bytes) {
   for (final unit in const {
     'TB': 1 << 40,
@@ -104,6 +109,78 @@ Widget _masked(
   ),
   onSubmitted: submit,
 );
+
+class FeedPreview extends StatelessWidget {
+  const FeedPreview({
+    super.key,
+    required this.boot,
+    required this.feed,
+    required this.onFeeds,
+    required this.onPreview,
+  });
+
+  final NetworkBoot boot;
+  final NetworkFeed feed;
+  final VoidCallback onFeeds;
+  final ValueChanged<NetworkFeed>? onPreview;
+
+  Future<void> activate() async {
+    try {
+      await boot.activate(feed);
+    } on Object {
+      return;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = context.labels, feeds = boot.profile!.catalog;
+    final count = feed.nodes.length, rules = feed.policy?.rules.length ?? 0;
+    return SettingsRow(
+      label: labels.netInactive,
+      hint: [
+        if (feeds.length == 1) _feedTitle(context, feed, 0),
+        context.text(
+          '$count 个节点 · $rules 条规则',
+          'Nodes: $count · Rules: $rules',
+        ),
+      ].join(' · '),
+      controlWidth: feeds.length > 1 ? 474 : 260,
+      child: Wrap(
+        spacing: SealSpace.sm,
+        runSpacing: SealSpace.sm,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (feeds.length > 1)
+            SettingsCombo<NetworkFeed>(
+              value: feed,
+              items: [
+                for (final (index, item) in feeds.indexed)
+                  ComboBoxItem(
+                    value: item,
+                    child: Text(
+                      _feedTitle(context, item, index),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: boot.busy || onPreview == null
+                  ? null
+                  : (item) {
+                      if (item != null) onPreview!(item);
+                    },
+            ),
+          FilledButton(
+            onPressed: boot.busy ? null : activate,
+            child: Text(labels.netActivate),
+          ),
+          Button(onPressed: onFeeds, child: Text(labels.netSources)),
+        ],
+      ),
+    );
+  }
+}
 
 class NetworkFeeds extends StatefulWidget {
   const NetworkFeeds({super.key, required this.boot, required this.onProxies});
@@ -412,9 +489,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
 
   Widget card(NetworkFeed feed, int index, NetworkProfile profile) {
     final labels = context.labels;
-    final title = feed.label.isNotEmpty
-        ? feed.label
-        : '${context.text(feed.local ? '本地配置' : '订阅', feed.local ? 'Local profile' : 'Subscription')} ${index + 1}';
+    final title = _feedTitle(context, feed, index);
     final active = feed.url == profile.active?.url;
     final idle = !boot.busy;
     final sortable = profile.catalog.length > 1 && idle;
@@ -573,7 +648,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
                   children: [
                     Expanded(
                       child: Text(
-                        '${_route(context, feed.via)} · ${enabled ? _hours(context, interval) : labels.netNever}',
+                        '${_route(context, feed.via)} · ${context.text('自动更新', 'Auto-refresh')} ${enabled ? _hours(context, interval) : labels.netNever}',
                         style: const TextStyle(color: SealColors.textSecondary),
                       ),
                     ),
@@ -605,7 +680,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
                     child: Text(
                       active
                           ? context.text('管理节点', 'Manage nodes')
-                          : context.text('使用此订阅', 'Activate'),
+                          : labels.netActivate,
                     ),
                   ),
                   Wrap(

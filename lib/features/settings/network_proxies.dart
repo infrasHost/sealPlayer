@@ -7,6 +7,7 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/net/network_boot.dart';
 import '../../core/net/network_profile.dart';
 import '../../core/theme/tokens.dart';
+import 'network_feeds.dart';
 import 'settings_widgets.dart';
 
 extension on BuildContext {
@@ -15,30 +16,48 @@ extension on BuildContext {
 }
 
 class NetworkProxies extends StatelessWidget {
-  const NetworkProxies({super.key, required this.boot, required this.onFeeds});
+  const NetworkProxies({
+    super.key,
+    required this.boot,
+    required this.onFeeds,
+    this.preview,
+    this.onPreview,
+  });
   final NetworkBoot boot;
   final VoidCallback onFeeds;
+  final NetworkFeed? preview;
+  final ValueChanged<NetworkFeed>? onPreview;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: boot,
     builder: (context, _) {
-      final profile = boot.profile, feed = profile?.active;
-      if (profile == null || feed == null) {
-        final labels = AppLocalizations.of(context);
+      final labels = AppLocalizations.of(context), profile = boot.profile;
+      if (profile == null) return Hint(labels.netError);
+      final active = profile.active;
+      final feed = active ?? preview ?? profile.catalog.firstOrNull;
+      if (feed == null) {
         return SettingsSection(
           children: [
-            Hint(labels.netNeedNode),
+            Hint(labels.netEmpty),
             Button(onPressed: onFeeds, child: Text(labels.netSources)),
           ],
         );
       }
       return _Proxies(
-        key: ObjectKey(feed.policy ?? feed.nodes),
+        key: ObjectKey(active == null ? feed : feed.policy ?? feed.nodes),
         boot: boot,
         profile: profile,
         feed: feed,
         onFeeds: onFeeds,
+        preview: active == null
+            ? FeedPreview(
+                boot: boot,
+                feed: feed,
+                onFeeds: onFeeds,
+                onPreview: onPreview,
+              )
+            : null,
       );
     },
   );
@@ -53,11 +72,13 @@ class _Proxies extends StatefulWidget {
     required this.profile,
     required this.feed,
     required this.onFeeds,
+    required this.preview,
   });
   final NetworkBoot boot;
   final NetworkProfile profile;
   final NetworkFeed feed;
   final VoidCallback onFeeds;
+  final FeedPreview? preview;
 
   @override
   State<_Proxies> createState() => _ProxiesState();
@@ -94,12 +115,13 @@ class _ProxiesState extends State<_Proxies> {
   Map<String, String> current = {};
   Timer? timer;
   bool reading = false;
-  bool get idle => !boot.busy && boot.measuring.isEmpty;
+  bool get live => widget.preview == null;
+  bool get idle => live && !boot.busy && boot.measuring.isEmpty;
 
   @override
   void initState() {
     super.initState();
-    if (groups.isNotEmpty) {
+    if (live && groups.isNotEmpty) {
       unawaited(refresh());
       timer = Timer.periodic(const Duration(seconds: 5), (_) => refresh());
     }
@@ -166,6 +188,7 @@ class _ProxiesState extends State<_Proxies> {
   };
 
   String? active(String group) {
+    if (!live) return null;
     if (!groups.containsKey(group)) {
       return profile.ruleMode ? null : profile.selected;
     }
@@ -250,30 +273,35 @@ class _ProxiesState extends State<_Proxies> {
       children: [
         SettingsSection(
           children: [
-            SettingsRow(
-              label: feed.label.isNotEmpty
-                  ? feed.label
-                  : labels.netSubscription,
-              hint: profile.ruleMode
-                  ? context.text(
-                      '已启用 $rules 条订阅规则',
-                      '$rules subscription rules enabled',
-                    )
-                  : context.text(
-                      '全局出口 · ${profile.selected}',
-                      'Global proxy · ${profile.selected}',
-                    ),
-              child: Wrap(
-                spacing: SealSpace.sm,
-                runSpacing: SealSpace.sm,
-                children: [
-                  mode(true, context.text('规则', 'Rule')),
-                  mode(false, context.text('全局', 'Global')),
-                  _action(labels.netSources, FluentIcons.link, widget.onFeeds),
-                ],
-              ),
-            ),
-            if (rules == 0)
+            widget.preview ??
+                SettingsRow(
+                  label: feed.label.isNotEmpty
+                      ? feed.label
+                      : labels.netSubscription,
+                  hint: profile.ruleMode
+                      ? context.text(
+                          '已启用 $rules 条订阅规则',
+                          '$rules subscription rules enabled',
+                        )
+                      : context.text(
+                          '全局出口 · ${profile.selected}',
+                          'Global proxy · ${profile.selected}',
+                        ),
+                  child: Wrap(
+                    spacing: SealSpace.sm,
+                    runSpacing: SealSpace.sm,
+                    children: [
+                      mode(true, context.text('规则', 'Rule')),
+                      mode(false, context.text('全局', 'Global')),
+                      _action(
+                        labels.netSources,
+                        FluentIcons.link,
+                        widget.onFeeds,
+                      ),
+                    ],
+                  ),
+                ),
+            if (live && rules == 0)
               Hint(
                 context.text(
                   '当前订阅没有可用的规则，仅支持全局模式。',
@@ -289,7 +317,9 @@ class _ProxiesState extends State<_Proxies> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     SizedBox(
-                      width: wide ? box.maxWidth - 426 : box.maxWidth,
+                      width: wide
+                          ? box.maxWidth - (live ? 426 : 300)
+                          : box.maxWidth,
                       child: TextBox(
                         controller: search,
                         placeholder: context.text(
@@ -324,23 +354,28 @@ class _ProxiesState extends State<_Proxies> {
                           value: _Sort.name,
                           child: Text(context.text('按名称排序', 'Sort by name')),
                         ),
-                        ComboBoxItem(
-                          value: _Sort.delay,
-                          child: Text(context.text('按延迟排序', 'Sort by latency')),
-                        ),
+                        if (live)
+                          ComboBoxItem(
+                            value: _Sort.delay,
+                            child: Text(
+                              context.text('按延迟排序', 'Sort by latency'),
+                            ),
+                          ),
                       ],
                     ),
-                    Button(
-                      onPressed: idle
-                          ? () => run(() => boot.measure(nodes.keys))
-                          : null,
-                      child: Text(context.text('全部测速', 'Test all')),
-                    ),
-                    _action(
-                      context.text('测速设置', 'Test settings'),
-                      FluentIcons.settings,
-                      idle ? editTest : null,
-                    ),
+                    if (live)
+                      Button(
+                        onPressed: idle
+                            ? () => run(() => boot.measure(nodes.keys))
+                            : null,
+                        child: Text(context.text('全部测速', 'Test all')),
+                      ),
+                    if (live)
+                      _action(
+                        context.text('测速设置', 'Test settings'),
+                        FluentIcons.settings,
+                        idle ? editTest : null,
+                      ),
                     _action(
                       context.text('全部展开', 'Expand all'),
                       FluentIcons.expand_all,
@@ -363,7 +398,7 @@ class _ProxiesState extends State<_Proxies> {
                 );
               },
             ),
-            if (boot.measuring.isNotEmpty)
+            if (live && boot.measuring.isNotEmpty)
               Hint(
                 context.text(
                   '正在测速，还剩 ${boot.measuring.length} 个',
@@ -459,7 +494,7 @@ class _ProxiesState extends State<_Proxies> {
                 ),
               ),
             ),
-            if (group != null && !profile.ruleMode)
+            if (live && group != null && !profile.ruleMode)
               _action(
                 global
                     ? context.text('当前全局出口', 'Current global proxy')
@@ -469,7 +504,7 @@ class _ProxiesState extends State<_Proxies> {
                     ? () => run(() => boot.choose(feed, name, ''))
                     : null,
               ),
-            if (leaves.isNotEmpty)
+            if (live && leaves.isNotEmpty)
               _action(
                 context.text('分组测速 · $title', 'Test group · $title'),
                 FluentIcons.speed_high,
@@ -548,8 +583,8 @@ class _ProxiesState extends State<_Proxies> {
 
   Widget nodeTile(String name, bool selected, VoidCallback? choose) {
     final type = nodes[name]?['type'] ?? groups[name]?['type'];
-    final measuring = boot.measuring.contains(name);
-    final delay = boot.delays[name];
+    final measuring = live && boot.measuring.contains(name);
+    final delay = live ? boot.delays[name] : null;
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: SealSpace.xs,
@@ -628,7 +663,7 @@ class _ProxiesState extends State<_Proxies> {
               ),
             ),
           ),
-          if (type != null)
+          if (live && type != null)
             _action(
               '${AppLocalizations.of(context).netLatency} · $name',
               FluentIcons.lightning_bolt,

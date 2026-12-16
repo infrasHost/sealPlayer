@@ -593,8 +593,20 @@ abstract class AppLocalizations {
   /// No description provided for @netNeedNode.
   ///
   /// In zh, this message translates to:
-  /// **'请先添加订阅并选择节点。'**
+  /// **'请先在订阅管理中启用订阅并选择节点。'**
   String get netNeedNode;
+
+  /// No description provided for @netInactive.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅已保存，尚未启用。'**
+  String get netInactive;
+
+  /// No description provided for @netActivate.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用此订阅'**
+  String get netActivate;
 
   /// No description provided for @netPlaying.
   ///
