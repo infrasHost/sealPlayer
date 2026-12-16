@@ -2,6 +2,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/l10n/app_localizations.dart';
+import '../../core/net/core_process.dart' show coreVersion;
 import '../../core/net/network_boot.dart';
 import '../../core/net/network_profile.dart';
 import 'network_proxies.dart';
@@ -158,7 +159,7 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
           title: text('内核管理', 'Network core'),
           children: [
             SettingsRow(
-              label: 'mihomo Alpha · faf5a5e',
+              label: 'mihomo · $coreVersion',
               hint: started == null
                   ? text('未运行', 'Stopped')
                   : '${text('运行中 · 启动于', 'Running since')} ${stamp(started)}',

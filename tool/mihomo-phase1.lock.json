@@ -1,20 +1,20 @@
 {
   "mihomo": {
     "repo": "MetaCubeX/mihomo",
-    "branch": "Alpha",
-    "commit": "faf5a5e0a2d72a31bac4de4f50e4f2250312fd23",
-    "buildRun": "46402466362",
-    "sourceArchiveSha256": "c864de0e56e1bd7cd71e14528873f39b15877bd361c5798071599d65c00b62dd",
-    "buildCA": {"size":180744,"sha256":"185d96cba669be5e215d2b73c15e289930779717163f9d5c6ea3c0a55f2183cc"},
-    "toolchain": "go1.26.11 windows/amd64 GOAMD64=v1 (upstream patched Go)",
-    "assetId": 812344976,
-    "url": "https://github.com/MetaCubeX/mihomo/releases/download/Prerelease-Alpha/mihomo-windows-amd64-v1-alpha-faf5a5e.zip",
-    "archiveSha256": "83c1d2d80644d2a21ce180891c602b7a2eb95a007a0a5967d693d60766ddf5dd",
+    "tag": "v1.19.35",
+    "commit": "af0c8cd6fe314e01cad8bb6bfbe3df717262a1a0",
+    "buildRun": "48958070082",
+    "sourceArchiveSha256": "d30a404516000f336457e2e06af3b810b9296795e8ec5ff108da38fbb18b5715",
+    "buildCA": {"size":167431,"sha256":"27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698"},
+    "toolchain": "go1.26.12 windows/amd64 GOAMD64=v1 (upstream patched Go)",
+    "assetId": 869492336,
+    "url": "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-windows-amd64-v1-v1.19.35.zip",
+    "archiveSha256": "41c6bb95874d4975a4438e7afbebbb148cfc3167bf81d421a7243ceb9a338962",
     "member": "mihomo-windows-amd64-v1.exe",
-    "binarySha256": "5494cbf262129911f44f66ce43aea144036a4076fd2eb15d4f7eec5afe673ef8",
+    "binarySha256": "91252a65f22b21fe9185872f38b58e793c994bd2a3749df2327612c827eef292",
     "buildInputsFromReleaseMetadata": {
-      "toolchain": {"assetId": 812344970, "sha256": "f9a5a67abd2588ec62e79ecc7538f1e316910b2ef351af60eacb0f1b87674644"},
-      "vendor": {"assetId": 812344988, "sha256": "43d8af7e3923bf148dddbe091ba91a12ed84451b2e8791b1320be2745c36d762"}
+      "toolchain": {"assetId": 869492320, "sha256": "86e9a012af863f1c51f1fcff23582809427126f829dc2bd1ec0529534ce026e7"},
+      "vendor": {"assetId": 869492329, "sha256": "656ef72051b6a7580e260c72574843489ee8fcb454bacfefdd32f92609916da6"}
     },
     "license": "GPL-3.0"
   },

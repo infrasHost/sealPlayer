@@ -1,6 +1,6 @@
 mihomo
 ------
-mihomo is a separate program (core/mihomo.exe) that Seal Player starts as a
+mihomo is a separate program (mihomo/mihomo.exe) that Seal Player starts as a
 child process. It is not linked into Seal Player.
 
 Copyright (C) MetaCubeX and mihomo contributors.
@@ -8,11 +8,11 @@ License: GNU General Public License version 3 (GPL-3.0).
 The full license text is GPL-3.0.txt in this folder.
 Upstream: https://github.com/MetaCubeX/mihomo
 
-The bundled executable is the upstream Alpha build at commit
-faf5a5e0a2d72a31bac4de4f50e4f2250312fd23
-(release asset mihomo-windows-amd64-v1-alpha-faf5a5e.zip).
+The bundled executable is the upstream v1.19.35 build at commit
+af0c8cd6fe314e01cad8bb6bfbe3df717262a1a0
+(release asset mihomo-windows-amd64-v1-v1.19.35.zip).
 The upstream license file for that commit is
-https://github.com/MetaCubeX/mihomo/blob/faf5a5e0a2d72a31bac4de4f50e4f2250312fd23/LICENSE
+https://github.com/MetaCubeX/mihomo/blob/af0c8cd6fe314e01cad8bb6bfbe3df717262a1a0/LICENSE
 
 Corresponding source
 --------------------

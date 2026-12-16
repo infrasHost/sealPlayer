@@ -13,8 +13,9 @@ import 'core_job.dart';
 import 'network_geo.dart';
 import 'network_profile.dart';
 
+const coreVersion = 'v1.19.35';
 const coreDigest =
-    '5494cbf262129911f44f66ce43aea144036a4076fd2eb15d4f7eec5afe673ef8';
+    '91252a65f22b21fe9185872f38b58e793c994bd2a3749df2327612c827eef292';
 String _nonce() {
   final rng = Random.secure();
   return List.generate(

@@ -2,6 +2,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_localizations.dart';
+import '../../core/net/core_process.dart' show coreVersion;
 import '../../core/net/network_boot.dart';
 import '../../core/net/network_profile.dart';
 import '../../core/theme/tokens.dart';
@@ -267,7 +268,7 @@ class _ControlsState extends State<_Controls> {
       children: [
         SettingsRow(
           icon: FluentIcons.globe,
-          label: 'mihomo  ·  Alpha faf5a5e',
+          label: 'mihomo · $coreVersion',
           hint: l.netScope,
           controlWidth: 0,
           child: const SizedBox.shrink(),

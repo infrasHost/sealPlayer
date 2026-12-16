@@ -37,6 +37,14 @@ class _Boot extends NetworkBoot {
 }
 
 void main() {
+  test('the displayed mihomo release and runtime digest match the lock', () {
+    final lock = jsonDecode(
+      File('tool/mihomo-phase1.lock.json').readAsStringSync(),
+    );
+    expect(coreVersion, lock['mihomo']['tag']);
+    expect(coreDigest, lock['mihomo']['binarySha256']);
+  });
+
   test('a direct business download survives a Windows proxy change', () async {
     final directory = await Directory.systemTemp.createTemp('seal-direct-');
     addTearDown(() => directory.delete(recursive: true));
