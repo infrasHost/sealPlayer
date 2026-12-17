@@ -10,6 +10,7 @@ import '../../features/home/home_page.dart';
 import '../../features/library/library_page.dart';
 import '../../features/search/search_page.dart';
 import '../../features/servers/server_picker.dart';
+import '../../features/servers/server_avatar.dart';
 import '../../features/servers/server_editor.dart';
 import '../../features/servers/server_actions.dart';
 import '../../features/servers/login_page.dart';
@@ -18,6 +19,7 @@ import '../servers/servers.dart';
 import '../servers/account_scope.dart';
 import '../theme/tokens.dart';
 import '../widgets/content_motion.dart';
+import '../widgets/glass_menu.dart';
 import 'router.dart';
 import 'window_chrome.dart';
 
@@ -141,7 +143,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       child: WindowGlass(
         child: ServerPicker(
           key: const Key('serverPicker'),
-          buttonBuilder: (context, open) => _Press(
+          buttonBuilder: (context, open, controller) => _Press(
             label: l.navServers,
             semanticLabel: current == null
                 ? l.navServers
@@ -153,7 +155,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 9,
                 children: [
-                  const Icon(FluentIcons.server, size: 16),
+                  if (current == null)
+                    const Icon(FluentIcons.server, size: 16)
+                  else
+                    ServerAvatar(server: current, size: 22),
                   Flexible(
                     child: Text(
                       current?.displayName ?? l.navServers,
@@ -161,7 +166,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const Icon(FluentIcons.chevron_down, size: 10),
+                  FlyoutChevron(controller),
                 ],
               ),
             ),
