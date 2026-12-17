@@ -74,8 +74,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(GlassCombo<String>), findsWidgets);
 
-    await tester.tap(find.byType(GlassCombo<String>).first);
+    final language = find.byType(GlassCombo<String>).first;
+    final trigger = tester.getRect(language);
+    final page = ModalRoute.of(tester.element(language))!;
+    await tester.tap(language);
     await tester.pumpAndSettle();
+    expect(page.secondaryAnimation!.value, 0);
+    final menu = tester.getRect(find.byType(GlassMenu));
+    expect(menu.left, trigger.left);
+    expect(menu.width, trigger.width);
+    for (final row in find.byType(GlassMenuRow).evaluate()) {
+      expect(row.size!.width, menu.width - 14);
+    }
     await tester.tap(find.text('English').last);
     await tester.pumpAndSettle();
 

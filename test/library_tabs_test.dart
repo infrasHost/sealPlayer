@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
+import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/widgets/media.dart';
 import 'package:flutter/services.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
@@ -60,6 +61,47 @@ Map<String, Object?> _movieItem() => {
 };
 
 void main() {
+  testWidgets('library tabs slide and reverse on rapid taps', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 800);
+    addTearDown(tester.view.reset);
+    final box = await Hive.openBox<Object?>('tabMotion', bytes: Uint8List(0));
+    addTearDown(Hive.close);
+    await pumpLibrary(tester, StubHttpAdapter((_) => _movieItem()), box);
+    final all = find.byKey(const ValueKey('library-tab-all'));
+    final favorites = find.byKey(const ValueKey('library-tab-favorites'));
+    final tabs = tester.getRect(all);
+    final indicator = find.byKey(const Key('libraryIndicator'));
+    expect(tester.getRect(indicator), tabs.deflate(4));
+    final sort = find.byKey(const Key('librarySort'));
+    final origin = tester.getTopLeft(sort);
+
+    await tester.tap(favorites);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.getTopLeft(sort).dx, greaterThan(origin.dx));
+    expect(tester.getRect(indicator).left, inExclusiveRange(
+      tabs.left + 4, tester.getRect(favorites).left + 4,
+    ));
+    expect(tester.getRect(all), tabs);
+    await tester.tap(all);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.getTopLeft(sort).dx, lessThan(origin.dx));
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(tester.getTopLeft(sort), origin);
+
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    await tester.tap(favorites);
+    await tester.pump();
+    expect(tester.getTopLeft(sort), origin);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(indicator), tester.getRect(favorites).deflate(4));
+  });
+
   testWidgets(
     'all seven tabs and facet drilldowns stay in the selected library',
     (t) async {
@@ -158,15 +200,27 @@ void main() {
       expect(find.text('40 items'), findsOneWidget);
       final sort = find.byKey(const Key('librarySort'));
       final filter = find.byKey(const Key('libraryFilterToggle'));
+      void checkHeights() {
+        final tab = find.byKey(const ValueKey('library-tab-all'));
+        expect(t.getSize(tab).height, browseChromeHeight);
+        expect(t.getSize(sort).height, browseChromeHeight);
+        expect(t.getSize(filter).height, browseChromeHeight);
+      }
+
       Future<void> choose(Finder control, Object value) async {
         await t.tap(control);
         await t.pumpAndSettle();
+        expect(
+          t.getSize(find.byType(GlassMenu)).width,
+          t.getSize(control).width,
+        );
         final choice = find.byKey(ValueKey('choice-$value'));
         await t.ensureVisible(choice);
         await t.tap(choice);
         await t.pumpAndSettle();
       }
 
+      checkHeights();
       expect(find.byKey(const ValueKey('filterOff')), findsOneWidget);
       await choose(sort, 'CriticRating');
       expect(adapter.requests.last.queryParameters['SortBy'], 'CriticRating');
@@ -246,6 +300,7 @@ void main() {
       await tab('all');
       await t.tap(filter);
       await t.pumpAndSettle();
+      checkHeights();
       expect(t.getCenter(filter).dy, closeTo(t.getCenter(sort).dy, 1));
       await t.pumpWidget(const SizedBox.shrink());
       await t.pump(const Duration(seconds: 11));

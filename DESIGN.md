@@ -44,8 +44,8 @@ components:
   button-primary-pressed: {backgroundColor: "{colors.accent-muted}"}
   button-secondary: {backgroundColor: "{colors.glass-tint}", padding: "8px 16px"}
   search-field: {backgroundColor: "{colors.glass-tint}", height: 40px}
-  library-tab: {padding: "5px 12px"}
-  filter-chip: {backgroundColor: "{colors.glass-tint}", height: 38px}
+  library-tab: {height: 40px, padding: "0px 12px"}
+  filter-chip: {backgroundColor: "{colors.glass-tint}", height: 40px}
   menu-row-selected: {backgroundColor: "{colors.glass-selected}", rounded: "{rounded.menu-row}", padding: "7px 13px"}
   poster-card: {rounded: "{rounded.md}", typography: "{typography.poster-title}"}
   poster-badge: {backgroundColor: "{colors.glass-tint}", textColor: "{colors.text-primary}", size: 24px, typography: "{typography.badge-label}"}
@@ -105,7 +105,7 @@ components:
 
 尺寸以 Flutter 逻辑像素计。常用间距为 4、8、12、16、24、32。浏览区标题与海报墙共用 24 的页边距；横栏标题上方留 32，下方留 12。不要让同一列的标题、海报和加载占位各自找一条对齐线。
 
-- **首页与单库：** 首页「最新 · 库名 ›」的文字和箭头构成同一入口。单库七项导航切换内容；排序、筛选和数量留在工具区。筛选项同时占位，不先显示一项再把其余项挤进来。
+- **首页与单库：** 首页「最新 · 库名 ›」的文字和箭头构成同一入口。单库七项导航与排序、筛选控件默认等高 40，大字号可增高。选中胶囊相对命中范围四边各内缩 4，随标签宽度变化，160 ms 滑向目标。筛选项同时占位，不先显示一项再把其余项挤进来。
 - **详情：** 内容宽度达到 720 后，左边放影片身份和播放操作，右边放片源、轨道与简介；不足 720 则上下排列。选择器另看**右栏可用宽度**：默认字号下达到 730 才横排；文字放大时阈值同比提高。中窗因此可以保留双栏，而右边的选择器纵排。
 - **轨道：** 先分版本，再分视频、音频、字幕。每类一排，可独立横向浏览。卡片同宽同高，宽度不超过 288；长参数在卡内查看，不撑高单张卡。只给当前版本的实际选择打标。
 - **设置：** 一组用一块底，同行标签与控件对齐；子项比同级行再缩进 28。行的可用宽度低于 520、**或低于控件宽加 200** 时，普通控件移到名称下；开关仍靠名称右侧，说明仍跟随名称。
@@ -143,7 +143,7 @@ components:
 | --- | --- | --- |
 | 顶栏圆形按钮、选服器、搜索框、底部导航、库标签、筛选器、详情图标按钮 | 28（`WindowGlass` 默认） | `window_chrome.dart` |
 | 搜索框焦点内框、原生窗口按钮 | 24 | `app_shell.dart`、`window_chrome.dart` |
-| 底部导航与设置目录选中行 | 22 | `app_shell.dart`、`settings_page.dart` |
+| 底部导航、库标签与设置目录选中行 | 22 | `window_chrome.dart`、`settings_page.dart` |
 | 选服器弹层 | 18 | `server_picker.dart` |
 | 轨道卡 | 16 | `detail_playback.dart` |
 | 类型与标签网格 | 10 | `facet_grid.dart` |
@@ -153,7 +153,7 @@ components:
 | 组件 | 如何判断做对了 |
 | --- | --- |
 | 主按钮 / 次按钮 | 主操作白底深字；次操作用磨砂底和描边。次按钮的悬停、按下反馈覆盖整个命中面。不可用不等于隐藏，也不因视觉统一而改变启用条件。 |
-| 下拉与菜单 | 一个触发器，一个弹层。普通菜单整行至少高 40，支持上下键；选中有整行底色和标记，焦点另有白边。只读选择器显示实际值，不开空菜单；无值才显示 `—`。级联菜单保留 Fluent 的导航和关闭行为。 |
+| 下拉与菜单 | 展开时保持原页面清晰，磨砂仅限菜单内。文字选择框按触发器实际宽度展开，图标命令菜单按内容定宽。下拉箭头在 160 ms 内随开合旋转半圈，排序方向图标保持原意。选项至少高 40，左右各留 7，悬停、选中与点击区域占满整行。支持上下键，选中有标记，焦点另有白边。只读选择器显示实际值，无值才显示 `—`。 |
 | 搜索与导航 | 搜索框和范围切换同在一个胶囊内，仍是两个操作目标。顶栏空白可以拖窗；输入框、导航和原生窗口按钮不能被拖动命中区吞掉。 |
 | 筛选 | 无生效条件时显示斜线漏斗，有条件时显示普通漏斗。它表达筛选状态，不表示按钮不可点；展开面板不等于条件已生效。 |
 | 海报与角标 | 右上角先判已看，再判未看数量；超过 999 仍显示 `999`。部分观看进度沿封面底边绘制。类型与标签封面直接使用 Emby 返回的单张图，客户端不拼四宫格。 |

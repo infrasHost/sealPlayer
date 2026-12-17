@@ -33,6 +33,79 @@ Future<void> pumpMenu(WidgetTester t, List<MenuFlyoutItemBase> items, Size size)
 }
 
 void main() {
+  testWidgets('a settled dialog menu matches both painted edges inside a scaled window', (tester) async {
+    await tester.pumpWidget(Transform.scale(
+      scale: .9,
+      child: FluentApp(
+        home: Builder(builder: (context) => Button(
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) => Center(
+              child: SizedBox(
+                width: 320,
+                child: GlassCombo<String>(
+                  value: 'PNG',
+                  isExpanded: true,
+                  items: const [
+                    ComboBoxItem(value: 'PNG', child: Text('PNG')),
+                    ComboBoxItem(value: 'JPG', child: Text('JPG')),
+                  ],
+                  onChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+          child: const Text('Open'),
+        )),
+      ),
+    ));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final combo = find.byType(GlassCombo<String>);
+    final trigger = tester.getRect(combo);
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.getRect(combo), trigger);
+    await tester.tap(combo);
+    await tester.pumpAndSettle();
+    final menu = tester.getRect(find.byType(GlassMenu));
+    expect(menu.left, closeTo(trigger.left, .01));
+    expect(menu.right, closeTo(trigger.right, .01));
+  });
+
+  testWidgets('short selections keep room for longer options', (tester) async {
+    await tester.pumpWidget(FluentApp(
+      home: Center(
+        child: GlassCombo<String>(
+          value: 'ASSRT',
+          items: const [
+            ComboBoxItem(value: 'ASSRT', child: Text('ASSRT')),
+            ComboBoxItem(value: 'OpenSubtitles', child: Text('OpenSubtitles')),
+          ],
+          onChanged: (_) {},
+        ),
+      ),
+    ));
+    final trigger = tester.getRect(find.byType(GlassCombo<String>));
+    final arrow = find.descendant(of: find.byType(FlyoutChevron), matching: find.byType(RotationTransition));
+    double turns() => tester.widget<RotationTransition>(arrow).turns.value;
+    expect(turns(), 0);
+    await tester.tap(find.text('ASSRT'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(turns(), inExclusiveRange(0, .5));
+    await tester.pumpAndSettle();
+    expect(turns(), .5);
+    final menu = tester.getRect(find.byType(GlassMenu));
+    expect(menu.width, trigger.width);
+    expect(menu.left, trigger.left);
+    final option = find.text('OpenSubtitles').hitTestable();
+    expect(tester.getSize(option).height, tester.getSize(find.text('ASSRT').last).height);
+    await tester.tapAt(menu.bottomRight - const Offset(12, 24));
+    await tester.pumpAndSettle();
+    expect(turns(), 0);
+    expect(find.byType(GlassMenu), findsNothing);
+  });
+
   testWidgets('narrow tool entries split 3/2, wider entries stay in one column', (tester) async {
     final tools = [for (final name in ['Speed', 'Audio', 'Episodes', 'Version', 'Route']) group(name, 25)];
     await pumpMenu(tester, tools, const Size(400, 600));
