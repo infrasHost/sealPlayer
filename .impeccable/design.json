@@ -200,6 +200,20 @@
           "oklch(95% 0.0021 259.8)"
         ]
       },
+      "rating-star": {
+        "displayName": "社区评分星标",
+        "role": "semantic",
+        "tonalRamp": [
+          "oklch(15% 0.0620 91.7)",
+          "oklch(26% 0.1075 91.7)",
+          "oklch(38% 0.1570 91.7)",
+          "oklch(49% 0.1570 91.7)",
+          "oklch(61% 0.1570 91.7)",
+          "oklch(72% 0.1157 91.7)",
+          "oklch(84% 0.0661 91.7)",
+          "oklch(95% 0.0207 91.7)"
+        ]
+      },
       "success": {
         "displayName": "成功",
         "role": "semantic",

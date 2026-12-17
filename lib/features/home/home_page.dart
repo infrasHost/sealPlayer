@@ -43,7 +43,7 @@ final _heroProvider = StreamProvider<_HeroPicks>((ref) {
   final now = DateTime.now();
   return cachedItems(
     ref,
-    'hero|${now.year}-${now.month}-${now.day}',
+    'hero|v2|${now.year}-${now.month}-${now.day}',
     refresh: ref.watch(_homeRefresh) > 0,
     (client) async {
       final result = await client.getItems(
@@ -55,6 +55,7 @@ final _heroProvider = StreamProvider<_HeroPicks>((ref) {
         fields: const [
           'Overview',
           'Genres',
+          'CommunityRating',
           'ProductionYear',
           'OfficialRating',
           'ParentLogoItemId',
@@ -458,8 +459,6 @@ class _HeroState extends State<_Hero> {
     final typography = FluentTheme.of(context).typography;
     final item = widget.items[_index % widget.items.length];
     final meta = [
-      if (item.communityRating != null)
-        '★ ${item.communityRating!.toStringAsFixed(1)}',
       if (item.productionYear != null) '${item.productionYear}',
       if (item.officialRating?.isNotEmpty ?? false) item.officialRating!,
       ...item.genres.take(3),

@@ -461,14 +461,16 @@ class _DetailState extends ConsumerState<_Detail> {
   }) {
     final l10n = AppLocalizations.of(context);
     final episode = item.type == 'Episode';
-    final meta = [
-      if (episode) episodeCode(item),
-      if (item.productionYear != null) '${item.productionYear}',
-      if (item.runTimeTicks != null) formatRuntime(l10n, item.runTimeTicks!),
-      if (item.officialRating?.isNotEmpty ?? false) item.officialRating!,
-      if (item.communityRating != null)
-        '★ ${item.communityRating!.toStringAsFixed(1)}',
-    ].where((s) => s.isNotEmpty).toList();
+    final meta = mediaMetadata(
+      beforeRating: [
+        if (episode) episodeCode(item),
+        if (item.productionYear != null) '${item.productionYear}',
+        if (item.runTimeTicks != null) formatRuntime(l10n, item.runTimeTicks!),
+        ?item.officialRating,
+      ],
+      rating: item.communityRating,
+      style: const TextStyle(fontWeight: FontWeight.w600),
+    );
     final tagline =
         item.taglines.isNotEmpty && item.taglines.first.trim().isNotEmpty
         ? item.taglines.first
@@ -502,7 +504,6 @@ class _DetailState extends ConsumerState<_Detail> {
           ),
         MediaTitle(
           item: item,
-          meta: const [],
           style: FluentTheme.of(context).typography.titleLarge,
           tagline: tagline,
           fillWidth: true,
@@ -574,17 +575,13 @@ class _DetailState extends ConsumerState<_Detail> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: SealSpace.sm,
       children: [
-        if (meta.isNotEmpty || item.genres.isNotEmpty)
+        if (meta != null || item.genres.isNotEmpty)
           Wrap(
             spacing: 10,
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (meta.isNotEmpty)
-                Text(
-                  meta.join('  ·  '),
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
+              ?meta,
               for (final genre in item.genres)
                 HyperlinkButton(
                   onPressed: () =>

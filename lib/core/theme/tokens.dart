@@ -24,6 +24,7 @@ abstract final class SealColors {
   /// 4.5:1 or better on [surfaceHigh], the lightest surface faint text sits on.
   static const textFaint = Color(0xFF989EAA);
   static const star = Color(0xFFE73D57);
+  static const ratingStar = Color(0xFFFFD54A);
   static const success = Color(0xFF68C68B);
   static const divider = Color(0x1FFFFFFF);
 

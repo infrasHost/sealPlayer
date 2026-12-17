@@ -15,6 +15,7 @@ import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/widgets/media.dart';
 import 'package:sealplayer2/core/widgets/media_title.dart';
 import 'package:sealplayer2/features/home/home_page.dart';
@@ -259,6 +260,7 @@ void main() {
                 ..._movieN(1),
                 'Name': title,
                 'Overview': title * 3,
+                'CommunityRating': 8.36,
                 'Genres': ['Drama', 'Adventure', 'Mystery'],
               },
               _movieN(2),
@@ -409,6 +411,32 @@ void main() {
             .dy,
         720,
       );
+    },
+  );
+
+  testWidgets(
+    'the hero requests the community rating and shows a gold star before the year',
+    (tester) async {
+      final adapter = StubHttpAdapter((request) {
+        if (request.path.endsWith('/Items')) {
+          return _items([
+            {..._movie, 'CommunityRating': 8.36},
+          ]);
+        }
+        return emptyItems();
+      });
+      await pumpHome(tester, [], stub: adapter);
+      final request = adapter.requests.singleWhere(
+        (request) => request.path.endsWith('/Items'),
+      );
+      expect(request.queryParameters['Fields'], contains('CommunityRating'));
+
+      const meta = 'Hero Movie  ·  ★ 8.4  ·  2008';
+      final span = tester.widget<Text>(find.text(meta)).textSpan!;
+      final star = span.getSpanForPosition(
+        TextPosition(offset: meta.indexOf('★')),
+      );
+      expect(star?.style?.color, SealColors.ratingStar);
     },
   );
 

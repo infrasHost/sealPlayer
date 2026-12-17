@@ -6,7 +6,37 @@ import '../emby/models/base_item.dart';
 import '../theme/tokens.dart';
 import 'media.dart';
 
-const _metaSeparator = '  ·  ';
+Text? mediaMetadata({
+  required double? rating,
+  required TextStyle style,
+  List<String> beforeRating = const [],
+  List<String> afterRating = const [],
+}) {
+  const separator = TextSpan(text: '  ·  ');
+  final spans = <TextSpan>[];
+  void addFields(List<String> fields) {
+    for (final field in fields) {
+      if (field.isEmpty) continue;
+      if (spans.isNotEmpty) spans.add(separator);
+      spans.add(TextSpan(text: field));
+    }
+  }
+
+  addFields(beforeRating);
+  if (rating != null) {
+    if (spans.isNotEmpty) spans.add(separator);
+    spans.add(
+      const TextSpan(
+        text: '★',
+        style: TextStyle(color: SealColors.ratingStar),
+      ),
+    );
+    spans.add(TextSpan(text: ' ${rating.toStringAsFixed(1)}'));
+  }
+  addFields(afterRating);
+  if (spans.isEmpty) return null;
+  return Text.rich(TextSpan(children: spans), style: style);
+}
 
 /// An item title as its server Logo, or as text when there is none.
 ///
@@ -17,7 +47,7 @@ class MediaTitle extends StatefulWidget {
   const MediaTitle({
     super.key,
     required this.item,
-    required this.meta,
+    this.meta,
     this.style,
     this.metaStyle = const TextStyle(color: SealColors.textSecondary),
     this.tagline,
@@ -29,8 +59,7 @@ class MediaTitle extends StatefulWidget {
 
   final BaseItem item;
 
-  /// Metadata after the title, e.g. year, runtime, rating.
-  final List<String> meta;
+  final List<String>? meta;
   final TextStyle? style;
   final TextStyle metaStyle;
 
@@ -82,10 +111,6 @@ class _MediaTitleState extends State<MediaTitle> {
   Widget build(BuildContext context) {
     final logo = _logoFailed ? null : widget.item.logo;
     final itemId = widget.item.id;
-    final meta = [
-      if (logo != null && !widget.fillWidth) widget.item.name,
-      ...widget.meta,
-    ].where((part) => part.isNotEmpty);
     final tagline = widget.tagline?.trim() ?? '';
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -133,8 +158,15 @@ class _MediaTitleState extends State<MediaTitle> {
               fontStyle: FontStyle.italic,
             ),
           ),
-        if (meta.isNotEmpty)
-          Text(meta.join(_metaSeparator), style: widget.metaStyle),
+        if (widget.meta case final fields?)
+          ?mediaMetadata(
+            beforeRating: [
+              if (logo != null && !widget.fillWidth) widget.item.name,
+            ],
+            rating: widget.item.communityRating,
+            afterRating: fields,
+            style: widget.metaStyle,
+          ),
       ],
     );
   }
