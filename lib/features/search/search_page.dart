@@ -200,7 +200,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             _GroupedRows(items: items, empty: l10n.searchEmpty(term)),
       );
     }
-    final servers = ref.watch(serversProvider);
+    final servers = ref.watch(visibleServersProvider);
     if (servers.isEmpty) {
       return EmptyView(
         message: l10n.searchEmpty(term),

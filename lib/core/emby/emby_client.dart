@@ -637,6 +637,11 @@ class EmbyClient {
     return _appendQuery('$_serverUrl/Items/$itemId/Images/$type', query);
   }
 
+  String userImageUrl({String? tag, int maxWidth = 96}) => _appendQuery(
+    '$_serverUrl/Users/${Uri.encodeComponent(_credentials.userId)}/Images/Primary',
+    {'tag': ?tag, 'maxWidth': maxWidth.toString()},
+  );
+
   String chapterImageUrl(
     String itemId,
     int chapterIndex, {

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive_ce/hive.dart';
@@ -17,6 +18,7 @@ import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/features/detail/detail_page.dart';
 import 'package:sealplayer2/features/detail/detail_playback.dart';
 import 'package:sealplayer2/features/search/search_page.dart';
+import 'package:sealplayer2/features/servers/server_picker.dart';
 import 'package:sealplayer2/player/playback_reporter.dart';
 import 'package:sealplayer2/player/playback_session.dart';
 import 'package:sealplayer2/player/ui/player_page.dart';
@@ -117,6 +119,152 @@ void main() {
     );
     await t.pumpAndSettle();
   }
+
+  testWidgets('switching accounts drops old favorites on the first frame', (
+    tester,
+  ) async {
+    final pending = Completer<Object?>();
+    adapters['a'] = StubHttpAdapter(
+      (request) => request.path.endsWith('/Items')
+          ? page([
+              {'Id': 'fav', 'Type': 'Movie', 'Name': 'Only on A'},
+            ])
+          : request.path.endsWith('/Latest')
+          ? []
+          : emptyItems(),
+    );
+    adapters['b'] = StubHttpAdapter((_) => pending.future);
+    await pump(tester);
+    await tester.tap(find.text('Favorites').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Only on A'), findsOneWidget);
+    final picker = tester.widget<ServerPicker>(find.byType(ServerPicker));
+    picker.onSelect(root.read(savedAccountProvider('b'))!);
+    await tester.pump();
+    expect(root.read(currentServerProvider)?.id, 'b');
+    expect(find.text('Only on A'), findsNothing);
+    pending.complete(emptyItems());
+    await tester.pumpAndSettle();
+  });
+
+  for (final change in ['hide', 'replace', 'remove']) {
+    testWidgets('$change does not forward search text to the next account', (
+      tester,
+    ) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      await pump(tester);
+      final field = find.byKey(const Key('browseSearch'));
+      await tester.enterText(field, 'first');
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      expect(find.text('a result'), findsOneWidget);
+      await tester.enterText(field, 'pending');
+      final store = root.read(serversProvider.notifier);
+      switch (change) {
+        case 'hide':
+          store.put(
+            root.read(currentServerProvider)!.copyWith(isPrivate: true),
+          );
+        case 'replace':
+          final replacement = root.read(savedAccountProvider('b'))!;
+          await root
+              .read(stateBoxProvider)
+              .put('servers', jsonEncode([replacement.toJson()]));
+          root.invalidate(serversProvider);
+        case 'remove':
+          await store.remove('a');
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      expect(root.read(currentServerProvider)?.id, 'b');
+      expect(root.read(searchTermProvider), isEmpty);
+      expect(tester.widget<TextBox>(field).controller!.text, isEmpty);
+      expect(find.byKey(const Key('serverPicker')), findsOneWidget);
+      expect(
+        adapters['b']!.requests.any(
+          (request) => request.queryParameters.containsKey('SearchTerm'),
+        ),
+        isFalse,
+      );
+      await tester.enterText(field, 'fresh');
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      expect(find.text('b result'), findsOneWidget);
+    });
+  }
+
+  testWidgets('all hidden accounts can be shown again from the home page', (
+    tester,
+  ) async {
+    final store = root.read(serversProvider.notifier);
+    for (final server in root.read(serversProvider)) {
+      store.put(server.copyWith(isPrivate: true));
+    }
+    await pump(tester);
+    expect(root.read(currentServerProvider), isNull);
+    expect(adapters.values.expand((adapter) => adapter.requests), isEmpty);
+    await tester.tap(find.byKey(const Key('revealPrivateServers')));
+    await tester.pumpAndSettle();
+    expect(root.read(visibleServersProvider), hasLength(2));
+    expect(find.byKey(const Key('revealPrivateServers')), findsNothing);
+  });
+
+  testWidgets(
+    'a covered search drops its scope and term when its account hides',
+    (tester) async {
+      await pump(tester);
+      final field = find.byKey(const Key('browseSearch'));
+      await tester.tap(find.byKey(const Key('searchScope')));
+      await tester.enterText(field, 'both');
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('b result'));
+      await tester.pumpAndSettle();
+      expect(find.text('source b'), findsOneWidget);
+      final account = root.read(currentServerProvider)!;
+      adapters['b']!.requests.clear();
+      root
+          .read(serversProvider.notifier)
+          .put(account.copyWith(isPrivate: true));
+      await tester.pumpAndSettle();
+      expect(find.text('source b'), findsOneWidget);
+      root.read(routerProvider).pop();
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextBox>(field).controller!.text, isEmpty);
+      expect(root.read(searchAllProvider), isFalse);
+      expect(
+        adapters['b']!.requests.any(
+          (request) => request.queryParameters.containsKey('SearchTerm'),
+        ),
+        isFalse,
+      );
+    },
+  );
+
+  testWidgets(
+    'manual server switch cancels a pending search before navigation',
+    (tester) async {
+      await pump(tester);
+      final field = find.byKey(const Key('browseSearch'));
+      await tester.enterText(field, 'pending');
+      final picker = tester.widget<ServerPicker>(find.byType(ServerPicker));
+      picker.onSelect(root.read(savedAccountProvider('b'))!);
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      expect(root.read(currentServerProvider)?.id, 'b');
+      expect(tester.widget<TextBox>(field).controller!.text, isEmpty);
+      expect(find.byType(SearchPage), findsNothing);
+      expect(
+        adapters.values
+            .expand((adapter) => adapter.requests)
+            .any(
+              (request) => request.queryParameters.containsKey('SearchTerm'),
+            ),
+        isFalse,
+      );
+    },
+  );
 
   testWidgets(
     'only explicit all-search queries B; stale replies lose; details and favorite stay on B',

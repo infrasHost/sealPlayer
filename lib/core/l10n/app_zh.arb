@@ -214,7 +214,7 @@
       }
     }
   },
-  "serverRemoveBody": "会删除本机保存的登录信息和线路。服务器上的观看记录不受影响。",
+  "serverRemoveBody": "会删除此账号在本机的登录信息、线路和观看历史。服务器上的观看记录不受影响。",
   "serverCurrent": "当前使用",
   "serverUse": "切换到此服务器",
   "serverRoutes": "线路",
@@ -522,7 +522,7 @@
   "traktExpired": "验证码已过期。请重试。",
   "traktBrowserTimeout": "Trakt 长时间没有响应。请重试。",
   "traktFailed": "无法向 Trakt 申请验证码。请检查 Client ID 和网络后重试。",
-  "backupHint": "备份包含服务器和登录信息、应用设置，以及各项服务的密钥。不包含观看记录，观看记录保存在 Emby 服务器上。",
+  "backupHint": "备份包含所有服务器（含私密服务器）、登录信息、应用设置和服务密钥，不包含本机观看历史。",
   "backupPassword": "备份密码（选填）",
   "backupPasswordHint": "填了密码，备份文件会被加密；还原它时在这里填同一个密码。不填密码时，文件里的登录令牌和密钥没有加密，请妥善保管。",
   "backupLocal": "本地文件",
@@ -560,7 +560,7 @@
       }
     }
   },
-  "restoreConfirmBody": "还原会覆盖现有的服务器、设置和密钥，然后回到首页。",
+  "restoreConfirmBody": "还原会覆盖现有的服务器、设置和密钥，并删除被移除账号的本机观看历史。完成后回到首页。",
   "restoreAction": "还原",
   "backupErrorPasswordNeeded": "这个备份设了密码。请先填写备份密码，再还原一次。",
   "backupErrorWrongPassword": "备份密码不对。请重新填写后再试。",

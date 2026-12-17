@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:sealplayer2/core/storage/watch_history.dart';
 import 'package:sealplayer2/features/backup/backup.dart';
 
 void main() {
@@ -17,9 +18,11 @@ void main() {
 
   test('failed backup commit rolls back restored settings and secrets', () async {
     const oldServers = '[{"id":"old"}]';
+    final history = '${watchHistoryPrefix('old')}movie';
     await state.putAll({
       'locale': 'zh',
       'servers': oldServers,
+      history: 'local history',
       'currentServer': 'old',
       'deviceId': 'this-machine',
     });
@@ -44,6 +47,7 @@ void main() {
     );
     expect(state.get('locale'), 'zh');
     expect(state.get('servers'), oldServers);
+    expect(state.get(history), 'local history');
     expect(state.get('currentServer'), 'old');
     expect(state.get('deviceId'), 'this-machine');
     expect(state.get('duringRestore'), isTrue);
@@ -53,6 +57,27 @@ void main() {
       'mihomo.profile.v1': 'old-profile',
       'unrelated': 'kept',
     });
+  });
+
+  test('history stays local and only removed accounts lose it on restore', () async {
+    final kept = '${watchHistoryPrefix('kept')}movie';
+    final removed = '${watchHistoryPrefix('old')}movie';
+    await state.putAll({
+      'servers': '[{"id":"old"},{"id":"kept"}]',
+      kept: 'kept history',
+      removed: 'old history',
+    });
+    FlutterSecureStorage.setMockInitialValues({});
+    expect(isSetting(kept), isFalse);
+    expect(collectBackup(state, {})['settings'], isEmpty);
+    await restoreBackup({
+      'servers': [
+        {'id': 'kept'},
+      ],
+      'settings': {kept: 'foreign history', removed: 'foreign history'},
+    }, state, storage);
+    expect(state.get(kept), 'kept history');
+    expect(state.get(removed), isNull);
   });
 
   test('a proxy address is a setting only without a sign-in', () {

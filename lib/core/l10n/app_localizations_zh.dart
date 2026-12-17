@@ -554,7 +554,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get serverRemoveBody => '会删除本机保存的登录信息和线路。服务器上的观看记录不受影响。';
+  String get serverRemoveBody => '会删除此账号在本机的登录信息、线路和观看历史。服务器上的观看记录不受影响。';
 
   @override
   String get serverCurrent => '当前使用';
@@ -1172,8 +1172,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get traktFailed => '无法向 Trakt 申请验证码。请检查 Client ID 和网络后重试。';
 
   @override
-  String get backupHint =>
-      '备份包含服务器和登录信息、应用设置，以及各项服务的密钥。不包含观看记录，观看记录保存在 Emby 服务器上。';
+  String get backupHint => '备份包含所有服务器（含私密服务器）、登录信息、应用设置和服务密钥，不包含本机观看历史。';
 
   @override
   String get backupPassword => '备份密码（选填）';
@@ -1232,7 +1231,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get restoreConfirmBody => '还原会覆盖现有的服务器、设置和密钥，然后回到首页。';
+  String get restoreConfirmBody => '还原会覆盖现有的服务器、设置和密钥，并删除被移除账号的本机观看历史。完成后回到首页。';
 
   @override
   String get restoreAction => '还原';

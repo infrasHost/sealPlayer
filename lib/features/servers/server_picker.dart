@@ -118,7 +118,7 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
             Flexible(
               child: Consumer(
                 builder: (context, ref, _) {
-                  final servers = ref.watch(serversProvider);
+                  final servers = ref.watch(visibleServersProvider);
                   final current = ref.watch(currentServerProvider);
                   final descending = ref.watch(
                     prefServerListDescending.provider,

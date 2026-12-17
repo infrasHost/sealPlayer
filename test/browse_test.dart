@@ -102,7 +102,9 @@ void main() {
     await state.put('servers', '[${_serverJson()}]');
     final c = container();
     expect(c.read(embyProvider)!.ignoreCertificateErrors, isFalse);
-    c.read(serversProvider.notifier).put(_server.copyWith(ignoreCertificateErrors: true));
+    c.read(serversProvider.notifier).put(_server.copyWith(routes: const [
+      ServerRoute(name: '', url: 'https://example.test', ignoreCertificateErrors: true),
+    ]));
     expect(container().read(embyProvider)!.ignoreCertificateErrors, isTrue);
   });
 
@@ -126,12 +128,12 @@ void main() {
     return routes;
   }
 
-  test('adding another server preserves the current server even when sorted first', () async {
+  test('adding another server preserves the current server and manual order', () async {
     await serveLogin();
     final c = container();
     c.read(serversProvider.notifier).put(_server);
     await c.read(serversProvider.notifier).login('http://library.test', 'Local', '', makeCurrent: false);
-    expect(c.read(serversProvider).first.name, 'A first');
+    expect(c.read(serversProvider).map((server) => server.name), ['Home', 'A first']);
     expect(container().read(currentServerProvider)?.id, _server.id);
   });
 
@@ -267,8 +269,8 @@ void main() {
       final scope = ProviderScope.containerOf(tester.element(find.byType(LoginPage)), listen: false);
       final proxy = find.byKey(const Key('serverProxyPrivate'));
       expect(tester.widget<Checkbox>(proxy).checked, isFalse);
-      await tester.enterText(find.byType(TextBox).first, '192.168.1.100:8096');
-      await tester.enterText(find.byType(TextBox).at(1), 'Local');
+      await tester.enterText(find.byKey(const Key('serverHost')), '192.168.1.100:8096');
+      await tester.enterText(find.byKey(const Key('serverUsername')), 'Local');
       await tester.tap(find.byKey(const Key('serverExit')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('通过内置代理'));
@@ -303,14 +305,16 @@ void main() {
               ..profile = const NetworkProfile(NetworkMode.direct);
         addTearDown(boot.shutdown);
         await pumpApp(tester, signedIn: false, boot: boot);
-        final fields = find.byType(TextBox);
-        await tester.enterText(fields.first, 'https://library.test');
-        await tester.enterText(fields.at(1), 'tester');
+        final host = find.byKey(const Key('serverHost'));
+        final username = find.byKey(const Key('serverUsername'));
+        await tester.enterText(host, 'https://library.test');
+        await tester.enterText(username, 'tester');
         await tester.enterText(find.byType(PasswordBox), 'fixture-password');
         await tester.tap(find.byKey(const Key('serverExit')));
         await tester.pumpAndSettle();
         await tester.tap(find.text('通过内置代理'));
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byKey(const Key('loginNetworkSettings')));
         await tester.tap(find.byKey(const Key('loginNetworkSettings')));
         await tester.pumpAndSettle();
         expect(find.byType(NetworkSettings), findsOneWidget);
@@ -320,11 +324,9 @@ void main() {
         await tester.tap(find.text('返回'));
         await tester.pumpAndSettle();
         expect(find.byType(NetworkSettings), findsNothing);
-        expect(
-          tester.widget<TextBox>(fields.first).controller!.text,
-          'https://library.test',
-        );
-        expect(tester.widget<TextBox>(fields.at(1)).controller!.text, 'tester');
+        expect(tester.widget<TextBox>(host).controller!.text, 'library.test');
+        expect(tester.widget<Checkbox>(find.byKey(const Key('serverHttps'))).checked, isTrue);
+        expect(tester.widget<TextBox>(username).controller!.text, 'tester');
         expect(
           tester.widget<PasswordBox>(find.byType(PasswordBox)).controller!.text,
           'fixture-password',

@@ -42,7 +42,7 @@ class LibraryPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final servers = ref.watch(serversProvider);
+    final servers = ref.watch(visibleServersProvider);
     return servers.isEmpty
         ? EmptyView(message: l10n.emptyList, icon: FluentIcons.server)
         : ListView(

@@ -14,6 +14,7 @@ import '../../core/net/business_http.dart';
 import '../../core/servers/servers.dart';
 import '../../core/storage/pref.dart';
 import '../../core/storage/secret.dart';
+import '../../core/storage/watch_history.dart' show watchHistoryPrefix;
 
 const backupFileName = 'sealplayer-backup.zip';
 const _format = 'sealplayer2-backup';
@@ -37,6 +38,7 @@ final secretWebdavPassword = Secret('webdav.password');
 /// belongs to the machine that typed it.
 bool isSetting(String key, [Object? value]) =>
     !const {'servers', 'currentServer', 'deviceId', 'trakt.queue', 'net.ignoreCertificates'}.contains(key) &&
+    !key.startsWith('watchHistory.') &&
     !key.startsWith('danmaku.match.') &&
     !key.startsWith('version.') &&
     !key.startsWith(_mihomoPrefix) &&
@@ -131,6 +133,20 @@ Future<void> restoreBackup(Map<String, Object?> data, Box<Object?> state, Flutte
   try {
     final servers = data['servers'];
     if (servers is List) {
+      if (previousState['servers'] case final String previous) {
+        final retained = {for (final server in servers.whereType<Map>()) server['id']};
+        final removed = {
+          for (final server in (jsonDecode(previous) as List).whereType<Map>())
+            if (server['id'] is String && !retained.contains(server['id']))
+              watchHistoryPrefix(server['id'] as String),
+        };
+        if (removed.isNotEmpty) {
+          final discarded = previousState.keys.whereType<String>().where((key) =>
+              key.startsWith('watchHistory.') && removed.contains(key.substring(0, key.lastIndexOf('.') + 1)));
+          changedState.addAll(discarded);
+          await state.deleteAll(discarded);
+        }
+      }
       changedState.addAll(['servers', 'currentServer']);
       await state.put('servers', jsonEncode(servers));
       await state.put('currentServer', data['currentServer'] is String ? data['currentServer'] : '');

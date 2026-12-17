@@ -594,7 +594,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serverRemoveBody =>
-      'This deletes the sign-in and routes saved on this PC. Watch history on the server is not affected.';
+      'This removes the sign-in, routes and local watch history for this account. Watch history on the server is not affected.';
 
   @override
   String get serverCurrent => 'In use';
@@ -1234,7 +1234,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupHint =>
-      'A backup holds your servers and sign-ins, the app\'s settings, and the keys of the online services. Watch history is not included; it lives on your Emby server.';
+      'Backups include all servers (including private ones), sign-ins, settings and service keys. Local watch history is excluded.';
 
   @override
   String get backupPassword => 'Backup password (optional)';
@@ -1294,7 +1294,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restoreConfirmBody =>
-      'Restoring replaces the servers, settings and keys you have now, then returns to the home page.';
+      'Restoring replaces servers, settings and keys and deletes local watch history for removed accounts. You will then return to the home page.';
 
   @override
   String get restoreAction => 'Restore';

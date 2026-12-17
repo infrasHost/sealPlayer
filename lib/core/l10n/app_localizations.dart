@@ -1157,7 +1157,7 @@ abstract class AppLocalizations {
   /// No description provided for @serverRemoveBody.
   ///
   /// In zh, this message translates to:
-  /// **'会删除本机保存的登录信息和线路。服务器上的观看记录不受影响。'**
+  /// **'会删除此账号在本机的登录信息、线路和观看历史。服务器上的观看记录不受影响。'**
   String get serverRemoveBody;
 
   /// No description provided for @serverCurrent.
@@ -2321,7 +2321,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupHint.
   ///
   /// In zh, this message translates to:
-  /// **'备份包含服务器和登录信息、应用设置，以及各项服务的密钥。不包含观看记录，观看记录保存在 Emby 服务器上。'**
+  /// **'备份包含所有服务器（含私密服务器）、登录信息、应用设置和服务密钥，不包含本机观看历史。'**
   String get backupHint;
 
   /// No description provided for @backupPassword.
@@ -2423,7 +2423,7 @@ abstract class AppLocalizations {
   /// No description provided for @restoreConfirmBody.
   ///
   /// In zh, this message translates to:
-  /// **'还原会覆盖现有的服务器、设置和密钥，然后回到首页。'**
+  /// **'还原会覆盖现有的服务器、设置和密钥，并删除被移除账号的本机观看历史。完成后回到首页。'**
   String get restoreConfirmBody;
 
   /// No description provided for @restoreAction.

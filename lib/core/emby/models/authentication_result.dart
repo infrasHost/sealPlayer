@@ -6,17 +6,24 @@ library;
 
 /// Minimal view of the authenticated user.
 class UserDto {
-  const UserDto({required this.id, required this.name, this.serverId});
+  const UserDto({
+    required this.id,
+    required this.name,
+    this.serverId,
+    this.primaryImageTag,
+  });
 
   final String id;
   final String name;
   final String? serverId;
+  final String? primaryImageTag;
 
   factory UserDto.fromJson(Map<String, dynamic> json) => UserDto(
-        id: json['Id'] as String,
-        name: (json['Name'] as String?) ?? '',
-        serverId: json['ServerId'] as String?,
-      );
+    id: json['Id'] as String,
+    name: (json['Name'] as String?) ?? '',
+    serverId: json['ServerId'] as String?,
+    primaryImageTag: json['PrimaryImageTag'] as String?,
+  );
 }
 
 /// Minimal view of the session created by authentication.
@@ -32,11 +39,11 @@ class SessionInfo {
   final String? client;
 
   factory SessionInfo.fromJson(Map<String, dynamic> json) => SessionInfo(
-        id: json['Id'] as String?,
-        deviceId: json['DeviceId'] as String?,
-        deviceName: json['DeviceName'] as String?,
-        client: json['Client'] as String?,
-      );
+    id: json['Id'] as String?,
+    deviceId: json['DeviceId'] as String?,
+    deviceName: json['DeviceName'] as String?,
+    client: json['Client'] as String?,
+  );
 }
 
 class AuthenticationResult {

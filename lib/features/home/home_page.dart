@@ -124,6 +124,18 @@ class HomePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    if (ref.watch(currentServerProvider) == null &&
+        ref.watch(serversProvider).isNotEmpty) {
+      return Center(
+        child: Button(
+          key: const Key('revealPrivateServers'),
+          onPressed: () => ref.read(showPrivateServersProvider.notifier).set(true),
+          child: Text(l10n.localeName.startsWith('zh')
+              ? '显示私密服务器'
+              : 'Show private servers'),
+        ),
+      );
+    }
     final views = ref.watch(viewsProvider);
     if (!views.hasValue || views.isReloading) {
       return views.hasError
