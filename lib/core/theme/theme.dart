@@ -2,6 +2,27 @@ import 'package:fluent_ui/fluent_ui.dart';
 
 import 'tokens.dart';
 
+class SealScrollBehavior extends FluentScrollBehavior {
+  const SealScrollBehavior();
+
+  @override
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    if (axisDirectionToAxis(details.direction) == Axis.horizontal ||
+        getPlatform(context) != TargetPlatform.windows) {
+      return super.buildScrollbar(context, child, details);
+    }
+    return Scrollbar(
+      controller: details.controller,
+      thumbVisibility: false,
+      child: child,
+    );
+  }
+}
+
 final _accent = AccentColor.swatch(const {
   'darkest': SealColors.accentMuted,
   'darker': SealColors.accentMuted,

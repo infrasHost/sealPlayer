@@ -17,6 +17,7 @@ import '../../core/storage/pref.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/image_cache.dart';
 import '../../core/widgets/media.dart';
+import '../../core/widgets/smooth_scroll.dart';
 import '../../player/player_prefs.dart';
 import '../backup/backup_settings.dart';
 import '../trakt/trakt_settings.dart';
@@ -117,7 +118,7 @@ class _SettingsPageState extends State<SettingsPage> {
               : Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _nav(l10n),
+                    SmoothScroll(child: _nav(l10n)),
                     Expanded(child: _content(l10n)),
                   ],
                 ),

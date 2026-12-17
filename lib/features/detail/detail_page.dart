@@ -21,6 +21,7 @@ import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/film_backdrop.dart';
 import '../../core/router/window_chrome.dart';
 import '../../core/widgets/media_title.dart';
+import '../../core/widgets/smooth_scroll.dart';
 import '../trakt/trakt.dart';
 import '../search/search_page.dart' show notifyFavoriteChanged;
 import '../../player/playback_logic.dart'
@@ -198,15 +199,17 @@ class DetailPage extends ConsumerWidget {
       );
     }
     return ContentReveal(
-      child: _Detail(
-        key: ValueKey(itemId),
-        item: item,
-        loading: detail.isLoading,
-        error: detail.error,
-        returnToSeries:
-            returnToSeriesId == item.seriesId &&
-            routeAccountId ==
-                context.getInheritedWidgetOfExactType<MediaOrigin>()?.id,
+      child: SmoothScroll(
+        child: _Detail(
+          key: ValueKey(itemId),
+          item: item,
+          loading: detail.isLoading,
+          error: detail.error,
+          returnToSeries:
+              returnToSeriesId == item.seriesId &&
+              routeAccountId ==
+                  context.getInheritedWidgetOfExactType<MediaOrigin>()?.id,
+        ),
       ),
     );
   }
@@ -270,7 +273,6 @@ class _Detail extends ConsumerStatefulWidget {
 
 class _DetailState extends ConsumerState<_Detail> {
   final _series = SeriesDetailController();
-  final _scroll = ScrollController();
   double _overviewOffset = 0;
   bool _wasSeasonOpen = false;
   bool _showFullOverview = false;
@@ -305,15 +307,16 @@ class _DetailState extends ConsumerState<_Detail> {
     setState(() {});
     if (entering == _wasSeasonOpen) return;
     _wasSeasonOpen = entering;
-    if (entering && _scroll.hasClients) _overviewOffset = _scroll.offset;
+    final scroll = PrimaryScrollController.of(context);
+    if (entering && scroll.hasClients) _overviewOffset = scroll.offset;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients || entering != _series.isSeasonOpen) {
+      if (!mounted || !scroll.hasClients || entering != _series.isSeasonOpen) {
         return;
       }
-      _scroll.jumpTo(
+      scroll.jumpTo(
         entering
             ? 0
-            : _overviewOffset.clamp(0, _scroll.position.maxScrollExtent),
+            : _overviewOffset.clamp(0, scroll.position.maxScrollExtent),
       );
     });
   }
@@ -321,7 +324,6 @@ class _DetailState extends ConsumerState<_Detail> {
   @override
   void dispose() {
     _series.dispose();
-    _scroll.dispose();
     super.dispose();
   }
 
@@ -753,7 +755,6 @@ class _DetailState extends ConsumerState<_Detail> {
       ),
     );
     final content = CustomScrollView(
-      controller: _scroll,
       key: PageStorageKey('detail-${item.id}'),
       scrollCacheExtent: const ScrollCacheExtent.viewport(1),
       slivers: [

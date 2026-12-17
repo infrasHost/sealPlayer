@@ -51,6 +51,7 @@ class NetworkGate extends ConsumerWidget {
         return FluentApp(
           debugShowCheckedModeBanner: false,
           theme: sealTheme,
+          scrollBehavior: const SealScrollBehavior(),
           locale: lang.isEmpty ? null : Locale(lang),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: const [
