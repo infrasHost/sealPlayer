@@ -244,6 +244,41 @@
     "shadows": [],
     "motion": [
       {
+        "name": "motion-fast",
+        "value": "120ms",
+        "purpose": "浏览工具栏与底部导航进退场。"
+      },
+      {
+        "name": "motion-section",
+        "value": "140ms",
+        "purpose": "设置分类与网络标签的内容淡入。"
+      },
+      {
+        "name": "motion-short",
+        "value": "160ms",
+        "purpose": "同级浏览页、搜索结果、导航选中胶囊与下拉箭头。"
+      },
+      {
+        "name": "motion-exit",
+        "value": "180ms",
+        "purpose": "层级返回与单库标签方向切换。"
+      },
+      {
+        "name": "motion-normal",
+        "value": "200ms",
+        "purpose": "进入下一级时新页从右侧 24px 移入，原页向左退 8px。单季切换与设置进入移动 16px。"
+      },
+      {
+        "name": "motion-emphasis",
+        "value": "220ms",
+        "purpose": "媒体详情背景淡入，内容从下方 16px 上浮。"
+      },
+      {
+        "name": "motion-crt",
+        "value": "320ms",
+        "purpose": "退出已加载的播放页时，暗色雪花收束为亮线和余辉。减少动画时跳过。"
+      },
+      {
         "name": "skeleton-wave",
         "value": "1500ms ease-in-out",
         "purpose": "同一组从左向右扫光并呼吸；减少动态效果时静止。"

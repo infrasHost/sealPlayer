@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/material.dart' show Theme;
 
+import '../theme/tokens.dart';
+
 /// A whole content block shares one ticker, one shader and one repaint boundary.
 /// Standalone boxes and cards automatically supply their own group.
 class SkeletonGroup extends StatefulWidget {
@@ -148,15 +150,16 @@ class ContentReveal extends StatelessWidget {
   const ContentReveal({super.key, required this.child});
   final Widget child;
   @override
-  Widget build(BuildContext context) =>
-      MediaQuery.maybeDisableAnimationsOf(context) == true
-      ? child
-      : TweenAnimationBuilder<double>(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          tween: Tween(begin: .45, end: 1),
-          child: child,
-          builder: (_, opacity, child) =>
-              Opacity(opacity: opacity, child: child),
-        );
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) == true;
+    final entering = ModalRoute.of(context)?.animation?.isAnimating == true;
+    return TweenAnimationBuilder<double>(
+      duration: reduced ? Duration.zero : SealMotion.normal,
+      curve: Curves.easeOut,
+      tween: Tween(begin: reduced || entering ? 1.0 : .45, end: 1),
+      child: child,
+      builder: (_, opacity, child) =>
+          Opacity(opacity: reduced ? 1 : opacity, child: child),
+    );
+  }
 }

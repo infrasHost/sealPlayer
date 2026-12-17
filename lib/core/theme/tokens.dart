@@ -48,3 +48,17 @@ abstract final class SealRadius {
   static const double md = 8;
   static const double lg = 12;
 }
+
+abstract final class SealMotion {
+  static const fast = Duration(milliseconds: 120);
+  static const section = Duration(milliseconds: 140);
+  static const short = Duration(milliseconds: 160);
+  static const exit = Duration(milliseconds: 180);
+  static const normal = Duration(milliseconds: 200);
+  static const emphasis = Duration(milliseconds: 220);
+  static const crt = Duration(milliseconds: 320);
+
+  static const offsetSmall = 8.0;
+  static const offsetMedium = 16.0;
+  static const offsetLarge = 24.0;
+}

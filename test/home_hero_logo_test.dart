@@ -234,9 +234,13 @@ void main() {
   );
 
   for (final locale in ['zh', 'en']) {
-    for (final size in [const Size(480, 640), const Size(1280, 720)]) {
+    for (final size in [
+      const Size(480, 640),
+      const Size(1280, 720),
+      const Size(1920, 1080),
+    ]) {
       testWidgets(
-        'home keeps long $locale titles and controls clear of the dock at $size',
+        'home previews half a cover with long $locale titles at $size',
         (tester) async {
           await (FontLoader('MiSans')
                 ..addFont(rootBundle.load('assets/fonts/MiSans-Regular.ttf')))
@@ -278,6 +282,10 @@ void main() {
           );
           final details = find.byKey(const Key('heroDetails'));
           final label = find.text('E2 $title');
+          final cover = find.descendant(
+            of: find.byType(MediaCard).first,
+            matching: find.byType(EmbyImage),
+          );
           final viewport = find
               .descendant(
                 of: find.byType(HomePage),
@@ -294,16 +302,8 @@ void main() {
             await _advance(tester);
             expect(tester.takeException(), isNull);
             expect(details.hitTestable(), findsOneWidget);
-            expect(
-              tester.getBottomLeft(viewport).dy,
-              lessThan(tester.getTopLeft(dock).dy),
-            );
-            if (scale == 1) {
-              expect(
-                tester.getBottomLeft(label).dy,
-                lessThanOrEqualTo(tester.getBottomLeft(viewport).dy),
-              );
-            }
+            expect(tester.getBottomLeft(viewport).dy, size.height);
+            expect(tester.getCenter(cover).dy, closeTo(size.height, 2));
             await tester.ensureVisible(label);
             await _advance(tester);
             expect(
@@ -317,6 +317,100 @@ void main() {
       );
     }
   }
+
+  testWidgets('wheel over a cover glides vertically and reverses immediately', (
+    tester,
+  ) async {
+    await pumpHome(tester, [_movie], resume: List.generate(12, _movieN));
+    await _advance(tester);
+    final card = find.byType(MediaCard).first;
+    final context = tester.element(card);
+    final page = Scrollable.of(context, axis: Axis.vertical).position;
+    final rail = Scrollable.of(context, axis: Axis.horizontal).position;
+    final point = tester.getTopLeft(card) + const Offset(50, 24);
+    Future<void> wheel(double delta) => tester.sendEventToBinding(
+      PointerScrollEvent(position: point, scrollDelta: Offset(0, delta)),
+    );
+
+    await wheel(80);
+    expect(page.pixels, 0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(page.pixels, inExclusiveRange(0, 80));
+    for (var tick = 0; tick < 3; tick++) {
+      final before = page.pixels;
+      await wheel(40);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(page.pixels, greaterThan(before));
+    }
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(page.pixels, 200);
+    expect(rail.pixels, 0);
+
+    await wheel(-120);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final turningPoint = page.pixels;
+    await wheel(40);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(page.pixels, greaterThan(turningPoint));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(page.pixels, closeTo(turningPoint + 40, 0.001));
+    expect(page.isScrollingNotifier.value, isFalse);
+  });
+
+  testWidgets(
+    'the dock floats over scrolling covers and leaves the last row accessible',
+    (tester) async {
+      await pumpHome(
+        tester,
+        [_movie],
+        size: const Size(1280, 720),
+        resume: [for (var index = 1; index <= 4; index++) _movieN(index)],
+      );
+      await _advance(tester);
+      final library = find.byKey(const ValueKey(AppDestination.library));
+      final dock = find.ancestor(
+        of: library,
+        matching: find.byType(WindowGlass),
+      );
+      final dockRect = tester.getRect(dock);
+      final cards = find.byType(MediaCard);
+      final underDock = tester.getRect(cards.at(2));
+      expect(underDock.contains(tester.getCenter(library)), isTrue);
+      expect(library.hitTestable(), findsOneWidget);
+      final leftCard = tester.getRect(cards.first);
+      final atDockHeight = Alignment(
+        0,
+        (dockRect.center.dy - leftCard.center.dy) * 2 / leftCard.height,
+      );
+      expect(cards.first.hitTestable(at: atDockHeight), findsOneWidget);
+      final scroll = tester.state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byType(HomePage),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      scroll.position.jumpTo(scroll.position.maxScrollExtent);
+      await _advance(tester);
+      expect(tester.getRect(dock), dockRect);
+      expect(
+        tester.getBottomLeft(find.text('Films')).dy,
+        lessThan(dockRect.top),
+      );
+      expect(find.text('Films').hitTestable(), findsOneWidget);
+      await tester.tap(library);
+      await _advance(tester);
+      expect(
+        tester
+            .getBottomLeft(find.byKey(const PageStorageKey('libraryAccounts')))
+            .dy,
+        720,
+      );
+    },
+  );
 
   testWidgets(
     'the hero uses the logo and still shows the title before the year',
@@ -333,9 +427,7 @@ void main() {
     },
   );
 
-  testWidgets('hero text has no panel and keeps a soft shadow', (
-    tester,
-  ) async {
+  testWidgets('hero text has no panel and keeps a soft shadow', (tester) async {
     await pumpHome(tester, [
       {..._movie, 'Overview': 'A clear overview.'},
     ]);

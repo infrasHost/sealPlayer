@@ -131,6 +131,9 @@ class HomePage extends ConsumerWidget {
               onRetry: () => ref.invalidate(viewsProvider),
             )
           : ListView(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.paddingOf(context).bottom,
+              ),
               children: const [_HeroPlaceholder(), LoadingView(wide: true)],
             );
     }
@@ -327,39 +330,28 @@ class _HomeSurfaceState extends ConsumerState<_HomeSurface> {
     final items = widget.hero;
     final current = items.isEmpty ? 0 : widget.index % items.length;
     final item = items.isEmpty ? null : items[current];
-    return Stack(
-      fit: StackFit.expand,
+    return ListView(
+      padding: EdgeInsets.only(
+        top: item == null && !widget.heroLoading ? insets.top : 0,
+        bottom: insets.bottom + SealSpace.md,
+      ),
       children: [
-        const HomeBackdrop(),
-        SafeArea(
-          top: false,
-          child: ListView(
-            padding: EdgeInsets.only(
-              top: item == null && !widget.heroLoading ? insets.top : 0,
-              bottom: SealSpace.md,
-            ),
-            children: [
-              if (widget.heroLoading) const _HeroPlaceholder(),
-              if (item != null)
-                ContentReveal(
-                  child: _Hero(
-                    items: items,
-                    index: current,
-                    onShow: widget.onShow,
-                  ),
-                ),
-              ...widget.shelves,
-            ],
+        if (widget.heroLoading) const _HeroPlaceholder(),
+        if (item != null)
+          ContentReveal(
+            child: _Hero(items: items, index: current, onShow: widget.onShow),
           ),
-        ),
+        ...widget.shelves,
       ],
     );
   }
 }
 
 double _heroMinHeight(BuildContext context) {
-  final size = MediaQuery.sizeOf(context);
-  return (size.height * (size.width < 600 ? .45 : .49)).clamp(288.0, 570.0);
+  final height = MediaQuery.sizeOf(context).height;
+  final preview =
+      SectionTitle.singleLineHeight(context) + MediaRow.wideCoverHeight / 2;
+  return (height - preview).clamp(288.0, double.infinity);
 }
 
 class _HeroPlaceholder extends StatelessWidget {

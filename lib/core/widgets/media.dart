@@ -474,14 +474,22 @@ class SectionTitle extends StatelessWidget {
   final String text;
   final VoidCallback? onSeeAll, onOpen;
 
+  static const _padding = EdgeInsets.fromLTRB(
+    pageInset,
+    SealSpace.xxl,
+    pageInset,
+    SealSpace.md,
+  );
+
+  static double singleLineHeight(BuildContext context) {
+    final style = FluentTheme.of(context).typography.subtitle!;
+    return _padding.vertical +
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+  }
+
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      pageInset,
-      SealSpace.xxl,
-      pageInset,
-      SealSpace.md,
-    ),
+    padding: _padding,
     child: Row(
       children: [
         Expanded(
@@ -535,6 +543,9 @@ class SectionTitle extends StatelessWidget {
 
 /// A titled, horizontally scrolling row of cards. Renders nothing when [items] is empty.
 class MediaRow extends StatelessWidget {
+  static const wideWidth = 264.0;
+  static const wideCoverHeight = wideWidth * 9 / 16;
+
   const MediaRow({
     super.key,
     required this.title,
@@ -561,7 +572,7 @@ class MediaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
-    final width = wide ? 264.0 : 148.0;
+    final width = wide ? wideWidth : 148.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -733,7 +744,7 @@ class LoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = wide ? 264.0 : 148.0;
+    final width = wide ? MediaRow.wideWidth : 148.0;
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
       child: SizedBox(

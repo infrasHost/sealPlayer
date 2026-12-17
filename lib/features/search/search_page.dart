@@ -12,8 +12,13 @@ import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
 
+final searchAccount = currentServerProvider.select((server) => server?.id);
+
 /// Whether search covers every signed-in server instead of the current one.
-final searchAllProvider = StateProvider<bool>((ref) => false);
+final searchAllProvider = StateProvider<bool>((ref) {
+  ref.watch(searchAccount);
+  return false;
+});
 
 /// Bumped to re-run the live search. A query inside an account scope cannot be
 /// invalidated from the root, so every query watches this instead.
@@ -40,16 +45,17 @@ final _searchProvider = FutureProvider.autoDispose
       return [...results[0].items, ...results[1].items];
     });
 
-final _favoritesProvider = StreamProvider.autoDispose<List<BaseItem>>(
-  (ref) => cachedItems(ref, 'favorites', (client) async {
-    final results = await Future.wait([
-      client.getFavorites(limit: 300),
-      client.getFavoritePersons(limit: 100),
-    ]);
-    return [...results[0].items, ...results[1].items];
-  }),
-  dependencies: [embyProvider, currentServerProvider],
-);
+final _favoritesProvider = StreamProvider.autoDispose
+    .family<List<BaseItem>, String?>(
+      (ref, account) => cachedItems(ref, 'favorites', (client) async {
+        final results = await Future.wait([
+          client.getFavorites(limit: 300),
+          client.getFavoritePersons(limit: 100),
+        ]);
+        return [...results[0].items, ...results[1].items];
+      }),
+      dependencies: [embyProvider, currentServerProvider],
+    );
 
 /// One row per kind, in a fixed order; kinds with no items are left out.
 class _GroupedRows extends StatelessWidget {
@@ -101,7 +107,9 @@ class _GroupedRows extends StatelessWidget {
     return scrollable
         ? ListView(
             key: const PageStorageKey('searchResults'),
-            padding: const EdgeInsets.only(bottom: SealSpace.xxl),
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.paddingOf(context).bottom + SealSpace.xxl,
+            ),
             children: rows,
           )
         : Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows);
@@ -138,7 +146,10 @@ class _ServerResults extends ConsumerWidget {
 }
 
 /// The shell owns the single text field. Only committed IME text reaches here.
-final searchTermProvider = StateProvider<String>((ref) => '');
+final searchTermProvider = StateProvider<String>((ref) {
+  ref.watch(searchAccount);
+  return '';
+});
 
 /// Re-runs only the queries currently on screen: the current server, or every
 /// server block when searching all.
@@ -154,21 +165,36 @@ void notifyFavoriteChanged(WidgetRef ref) {
   }
 }
 
-class SearchPage extends ConsumerWidget {
+class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final term = ref.watch(searchTermProvider);
+  ConsumerState<SearchPage> createState() => _SearchPageState();
+}
+
+class _SearchPageState extends ConsumerState<SearchPage> {
+  String term = '';
+  bool allServers = false;
+  String? account;
+
+  @override
+  Widget build(BuildContext context) {
+    if (ModalRoute.isCurrentOf(context) != false) {
+      term = ref.watch(searchTermProvider);
+      allServers = ref.watch(searchAllProvider);
+      account = ref.watch(searchAccount);
+    } else if (account != ref.watch(searchAccount)) {
+      return const SizedBox.shrink();
+    }
     final l10n = AppLocalizations.of(context);
     if (term.isEmpty) {
       return EmptyView(message: l10n.searchPrompt, icon: FluentIcons.search);
     }
-    if (!ref.watch(searchAllProvider)) {
-      final server = ref.watch(currentServerProvider);
-      if (server == null) return EmptyView(message: l10n.accountUnavailable);
+    if (!allServers) {
+      final id = account;
+      if (id == null) return EmptyView(message: l10n.accountUnavailable);
       return AsyncItems(
-        value: ref.watch(_searchProvider((account: server.id, term: term))),
+        value: ref.watch(_searchProvider((account: id, term: term))),
         onRetry: () => refreshSearch(ref),
         builder: (items) =>
             _GroupedRows(items: items, empty: l10n.searchEmpty(term)),
@@ -183,7 +209,9 @@ class SearchPage extends ConsumerWidget {
     }
     return SingleChildScrollView(
       key: PageStorageKey('searchAll:$term'),
-      padding: const EdgeInsets.only(bottom: SealSpace.xxl),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.paddingOf(context).bottom + SealSpace.xxl,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -206,9 +234,12 @@ class FavoritesPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     return AsyncItems(
-      value: ref.watch(_favoritesProvider),
+      value: ref.watch(
+        _favoritesProvider(ref.watch(currentServerProvider)?.id),
+      ),
       onRetry: () => ref.invalidate(_favoritesProvider),
-      builder: (items) => _GroupedRows(items: items, empty: l10n.favoritesEmpty),
+      builder: (items) =>
+          _GroupedRows(items: items, empty: l10n.favoritesEmpty),
     );
   }
 }

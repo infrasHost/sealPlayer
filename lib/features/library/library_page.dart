@@ -15,6 +15,7 @@ import '../../core/router/window_chrome.dart';
 import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/content_motion.dart';
 import '../../core/widgets/item_grid.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/content_placeholder.dart';
@@ -46,7 +47,9 @@ class LibraryPage extends ConsumerWidget {
         ? EmptyView(message: l10n.emptyList, icon: FluentIcons.server)
         : ListView(
             key: const PageStorageKey('libraryAccounts'),
-            padding: const EdgeInsets.only(bottom: SealSpace.xxl),
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.paddingOf(context).bottom + SealSpace.xxl,
+            ),
             children: [
               for (final server in servers)
                 AccountScope(
@@ -632,7 +635,13 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
                   padding: const EdgeInsets.symmetric(horizontal: pageInset),
                   child: tabs,
                 ),
-              Expanded(child: content),
+              Expanded(
+                child: ContentMotion(
+                  index: _tab.index,
+                  directional: true,
+                  child: content,
+                ),
+              ),
             ],
           );
         },

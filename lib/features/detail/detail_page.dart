@@ -16,6 +16,7 @@ import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
+import '../../core/widgets/content_motion.dart';
 import '../../core/widgets/content_placeholder.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/film_backdrop.dart';
@@ -771,10 +772,40 @@ class _DetailState extends ConsumerState<_Detail> {
           const SliverToBoxAdapter(child: SizedBox(height: SealSpace.xxl)),
       ],
     );
+    final entrance = MediaQuery.disableAnimationsOf(context)
+        ? kAlwaysCompleteAnimation
+        : ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
     return Stack(
       children: [
         Positioned.fill(child: FilmBackdrop(artwork: detailArtwork(item))),
-        SizedBox(width: double.infinity, child: content),
+        AnimatedBuilder(
+          animation: entrance,
+          builder: (context, child) {
+            final progress = const Interval(
+              .14,
+              1,
+              curve: Curves.easeOutCubic,
+            ).transform(entrance.value);
+            return Transform.translate(
+              offset: Offset(0, SealMotion.offsetMedium * (1 - progress)),
+              child: IgnorePointer(
+                ignoring: progress == 0,
+                child: Opacity(opacity: progress, child: child),
+              ),
+            );
+          },
+          child: SizedBox(
+            width: double.infinity,
+            child: series
+                ? ContentMotion(
+                    index: seasonOpen ? 1 : 0,
+                    directional: true,
+                    duration: SealMotion.normal,
+                    child: content,
+                  )
+                : content,
+          ),
+        ),
         Positioned(
           top: 0,
           left: 0,

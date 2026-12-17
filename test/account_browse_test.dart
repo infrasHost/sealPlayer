@@ -443,6 +443,7 @@ void main() {
       }
       expect(find.byKey(const Key('rail-episode-episode')), findsOneWidget);
       await tester.tap(find.byKey(const Key('episode-details-episode')));
+      await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(
         GoRouterState.of(
@@ -451,6 +452,7 @@ void main() {
         'show',
       );
       await tester.tap(find.text('Back to series home'));
+      await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(tester.widget<DetailPage>(find.byType(DetailPage)).itemId, 'show');
       expect(
@@ -458,6 +460,7 @@ void main() {
         '/item/show',
       );
       router.pop();
+      await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.byKey(const Key('serverPicker')), findsOneWidget);
 
@@ -471,9 +474,11 @@ void main() {
       }
       expect(find.text('Back to series home'), findsOneWidget);
       await tester.tap(find.text('Back to series home'));
+      await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(tester.widget<DetailPage>(find.byType(DetailPage)).itemId, 'show');
       router.pop();
+      await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(
         router.routerDelegate.currentConfiguration.last.matchedLocation,

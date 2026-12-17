@@ -332,6 +332,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
 
   @override
   Widget build(BuildContext context) {
+    final seasons = ref.watch(seriesSeasonsProvider(widget.series.id));
     final season = _season;
     final episodes = season == null
         ? null
@@ -346,16 +347,9 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
       child: SliverMainAxisGroup(
         slivers: [
           SliverToBoxAdapter(
-            child: AnimatedSwitcher(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 200),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeOutCubic,
-              child: season == null
-                  ? _overview(context)
-                  : _seasonHeader(context, season, episodes!),
-            ),
+            child: season == null
+                ? _overview(context, seasons)
+                : _seasonHeader(context, season, episodes!),
           ),
           if (episodes?.value case final items? when items.isNotEmpty)
             SliverFixedExtentList.builder(
@@ -386,9 +380,8 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
     );
   }
 
-  Widget _overview(BuildContext context) {
+  Widget _overview(BuildContext context, AsyncValue<List<BaseItem>> seasons) {
     final series = widget.series;
-    final seasons = ref.watch(seriesSeasonsProvider(series.id));
     ref.listen(initialTargetProvider(series.id), (_, next) {
       if (_manualSelection ||
           next.isLoading ||

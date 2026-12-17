@@ -17,6 +17,12 @@ const _events = MethodChannel('sealplayer/window_chrome');
 /// Height of the native caption strip, in logical pixels.
 const browseChromeHeight = 40.0;
 
+final navigationIndicator = BoxDecoration(
+  border: Border.all(color: const Color(0x54FFFFFF)),
+  borderRadius: BorderRadius.circular(22),
+  color: const Color(0xFF434955),
+);
+
 /// Width of one native caption button at 100% DPI.
 const browseChromeButtonWidth = 46.0;
 
@@ -138,12 +144,13 @@ class _WindowChromeHostState extends State<WindowChromeHost> {
           location != '/login' &&
           location != '/debug/player' &&
           location.startsWith('/play/') == widget.playback;
-      _schedule(owns ? location : null);
+      final owner = owns ? (widget.playback ? location : 'browse') : null;
+      _schedule(owner);
       // Snapshot the state: the inherited widget compares its own final fields,
       // so mutating this state does not make every notification look equal.
       return WindowChromeScope(
         overVideo: widget.playback,
-        active: owns && _active && _ownedRoute == location,
+        active: owns && _active && _ownedRoute == owner,
         token: _token,
         hover: _hover,
         pressed: _pressed,
@@ -306,7 +313,7 @@ class WindowChromeBar extends StatelessWidget {
           if (leading != null) ChromeControl(child: leading!),
           Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: title)),
           if (trailing != null) ChromeControl(child: trailing!),
-          ChromeControl(child: WindowChromeCapsule(overVideo: overVideo)),
+          _caption,
         ] : [
           Expanded(child: Row(spacing: SealSpace.sm, children: [
             if (leading != null) ChromeControl(child: leading!), if (title != null) Flexible(child: title!),
@@ -314,11 +321,17 @@ class WindowChromeBar extends StatelessWidget {
           ConstrainedBox(constraints: BoxConstraints(maxWidth: (MediaQuery.sizeOf(context).width - 450).clamp(0.0, double.infinity)),
             child: ChromeControl(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: center!))),
           Expanded(child: Row(mainAxisAlignment: MainAxisAlignment.end, spacing: SealSpace.sm, children: [
-            if (trailing != null) ChromeControl(child: trailing!), ChromeControl(child: WindowChromeCapsule(overVideo: overVideo)),
+            if (trailing != null) ChromeControl(child: trailing!), _caption,
           ])),
         ],
       )),
     )),
+  );
+
+  Widget get _caption => ChromeControl(
+    child: overVideo
+        ? const WindowChromeCapsule(overVideo: true)
+        : const SizedBox(width: browseChromeButtonsWidth, height: browseChromeHeight),
   );
 }
 
@@ -391,6 +404,7 @@ class WindowChromeDragArea extends StatefulWidget {
 class _WindowChromeDragAreaState extends State<WindowChromeDragArea> {
   final _key = GlobalKey();
   WindowChromeScope? _scope;
+  ModalRoute<dynamic>? _route;
   List<Rect>? _last;
   var _scheduled = false;
 
@@ -403,9 +417,9 @@ class _WindowChromeDragAreaState extends State<WindowChromeDragArea> {
     if (next?.layout != _scope?.layout || next?.token != _scope?.token) {
       _last = null;
     }
-    final visible =
-        TickerMode.valuesOf(context).enabled &&
-        ModalRoute.isCurrentOf(context) != false;
+    final route = ModalRoute.of(context);
+    final visible = TickerMode.valuesOf(context).enabled && route?.isCurrent != false;
+    _track(visible ? route : null);
     if (!visible && _last != null && _scope != null) {
       unawaited(_clear(_scope!.token));
       _last = null;
@@ -414,8 +428,18 @@ class _WindowChromeDragAreaState extends State<WindowChromeDragArea> {
     _schedule();
   }
 
+  void _track(ModalRoute<dynamic>? route) {
+    if (_route == route) return;
+    _route?.animation?.removeListener(_schedule);
+    _route?.secondaryAnimation?.removeListener(_schedule);
+    _route = route;
+    _route?.animation?.addListener(_schedule);
+    _route?.secondaryAnimation?.addListener(_schedule);
+  }
+
   @override
   void dispose() {
+    _track(null);
     // Do not leave a rect behind that swallows clicks after this area is gone.
     final scope = _scope;
     if (scope != null && scope.active && _last != null) {

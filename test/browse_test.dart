@@ -16,9 +16,15 @@ import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/net/network_boot.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
+import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/widgets/media.dart' show BackButton;
 import 'package:sealplayer2/core/widgets/windows_ime.dart';
+import 'package:sealplayer2/features/detail/detail_page.dart';
+import 'package:sealplayer2/features/home/home_page.dart';
+import 'package:sealplayer2/features/library/library_page.dart';
+import 'package:sealplayer2/features/search/search_page.dart';
 import 'package:sealplayer2/features/servers/login_page.dart';
 import 'package:sealplayer2/features/settings/network_settings.dart';
 
@@ -420,6 +426,124 @@ void main() {
       expect(find.text('Films'), findsOneWidget);
     });
 
+    testWidgets('browse crossfades share artwork and slide one dock indicator', (tester) async {
+      await pumpApp(tester);
+      final capsule = find.byType(WindowChromeButtons);
+      final buttons = tester.getRect(capsule);
+      final indicator = find.byKey(const Key('dockIndicator'));
+      final home = find.byKey(const ValueKey(AppDestination.home));
+      final library = find.byKey(const ValueKey(AppDestination.library));
+      final favorites = find.byKey(const ValueKey(AppDestination.favorites));
+      final backdrop = tester.element(find.byType(HomeBackdrop));
+      final original = tester.getRect(find.byType(HomePage));
+      expect(tester.getRect(indicator), tester.getRect(home));
+      await tester.tap(library);
+      await tester.pump();
+      expect(find.byType(LibraryPage).hitTestable(), findsNothing);
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(tester.getRect(find.byType(HomePage)), original);
+      expect(tester.getTopLeft(find.byType(LibraryPage)).dy, 66);
+      for (final page in [HomePage, LibraryPage]) {
+        final layer = find.ancestor(of: find.byType(page), matching: find.byType(Opacity)).first;
+        expect(tester.widget<Opacity>(layer).opacity, inExclusiveRange(0, 1));
+      }
+      expect(tester.getCenter(indicator).dx, inExclusiveRange(tester.getCenter(home).dx, tester.getCenter(library).dx));
+      await tester.tap(favorites);
+      await tester.pumpAndSettle();
+      expect(find.byType(FavoritesPage), findsOneWidget);
+      expect(tester.getRect(indicator), tester.getRect(favorites));
+      expect(tester.getRect(capsule), buttons);
+      expect(tester.element(find.byType(HomeBackdrop)), same(backdrop));
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await tester.pump();
+      await tester.tap(library);
+      await tester.pump();
+      await tester.pump();
+      expect(tester.getRect(indicator), tester.getRect(library));
+      expect(find.byType(FavoritesPage), findsNothing);
+      expect(find.byType(LibraryPage), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('drilldown moves horizontally and detail lifts under fixed window buttons', (tester) async {
+      const channel = MethodChannel('sealplayer/window');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var controls = <Rect>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'chromeDrag') {
+          final args = call.arguments as List;
+          controls = [for (var start = 5; start < args.length; start += 4)
+            Rect.fromLTRB(args[start], args[start+1], args[start+2], args[start+3])];
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await pumpApp(tester);
+      final capsule = find.byType(WindowChromeButtons);
+      final buttons = tester.getRect(capsule);
+      await tester.tap(find.text('媒体库').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Films'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 55));
+      final wall = find.byType(ItemListPage);
+      final back = find.descendant(of: wall, matching: find.byType(BackButton));
+      expect(tester.getTopLeft(find.byType(LibraryPage)).dx, inExclusiveRange(-8, 0));
+      expect(tester.getTopLeft(wall).dx, inExclusiveRange(0, 24));
+      expect(controls, contains(tester.getRect(back)));
+      expect(tester.getRect(capsule), buttons);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(wall).dx, 0);
+      expect(controls, contains(tester.getRect(back)));
+      await tester.tap(find.text('Big Buck Bunny'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final detail = find.descendant(of: find.byType(DetailPage), matching: find.byType(CustomScrollView)).first;
+      expect(tester.getTopLeft(detail).dy, inExclusiveRange(0, 16));
+      expect(tester.getRect(capsule), buttons);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(detail).dy, 0);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(tester.getTopLeft(detail).dy, inExclusiveRange(0, 16));
+      await tester.pumpAndSettle();
+      expect(find.byType(DetailPage), findsNothing);
+      expect(wall, findsOneWidget);
+    });
+
+    testWidgets('leaving search keeps results visible until the route fades out', (tester) async {
+      await pumpApp(tester);
+      final input = find.byKey(const Key('browseSearch'));
+      await tester.enterText(input, 'rabbit');
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      final results = find.descendant(of: find.byType(SearchPage), matching: find.byKey(const PageStorageKey('searchResults')));
+      expect(results, findsOneWidget);
+      expect(tester.widget<TextBox>(input).focusNode!.hasFocus, isTrue);
+      tester.testTextInput.enterText('rabbit 2');
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextBox>(input).controller!.text, 'rabbit 2');
+      await tester.tap(find.descendant(of: results, matching: find.text('Big Buck Bunny')).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(find.byKey(const Key('serverPicker')), findsNothing);
+      expect(find.byKey(const Key('refreshRotation')), findsOneWidget);
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextBox>(input).controller!.text, 'rabbit 2');
+      await tester.tap(find.bySemanticsLabel('返回').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(results, findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchPage), findsNothing);
+      expect(tester.widget<TextBox>(input).controller!.text, isEmpty);
+    });
+
     testWidgets('home, library wall and detail show the server content', (tester) async {
       await pumpApp(tester);
       expect(find.text('最新 · Films'), findsOneWidget);
@@ -499,6 +623,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(filled, findsNothing);
       expect(find.byType(InfoBar), findsOneWidget);
+    });
+
+    testWidgets('favorites and both search scopes scroll behind the dock and clear it at the end', (tester) async {
+      await pumpApp(tester);
+      tester.view.physicalSize = const Size(1280, 400);
+      await tester.pumpAndSettle();
+      final dock = find.ancestor(of: find.text('首页'), matching: find.byType(WindowGlass));
+      Future<void> checkResults(String key) async {
+        await tester.pumpAndSettle();
+        final results = find.byKey(PageStorageKey(key));
+        expect(tester.getBottomLeft(results).dy, 400);
+        await tester.drag(results, const Offset(0, -360));
+        await tester.pumpAndSettle();
+        final title = find.text('Big Buck Bunny').first;
+        expect(tester.getBottomLeft(title).dy, lessThan(tester.getTopLeft(dock).dy));
+        expect(title.hitTestable(), findsOneWidget);
+      }
+
+      await tester.tap(find.text('收藏').last);
+      await checkResults('searchResults');
+      await tester.enterText(find.byKey(const Key('browseSearch')), 'rabbit');
+      await tester.pump(const Duration(milliseconds: 450));
+      await checkResults('searchResults');
+      await tester.tap(find.byKey(const Key('searchScope')));
+      await checkResults('searchAll:rabbit');
     });
 
     testWidgets('search shrinks then folds to a focused one-click input; dock stays fixed', (tester) async {

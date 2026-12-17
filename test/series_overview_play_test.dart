@@ -8,6 +8,7 @@ import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/widgets/media.dart';
 import 'package:sealplayer2/features/detail/detail_page.dart';
 
 import 'support/fake_emby.dart';
@@ -140,7 +141,48 @@ void main() {
       await tester.tap(other);
       await tester.pumpAndSettle();
       expect(find.text('播放： S2:E3 Episode 2-3'), findsOneWidget);
+      final season = find.byKey(const ValueKey('season-s2'));
+      await tester.ensureVisible(season);
+      await tester.pumpAndSettle();
+      final viewport = find.byKey(const PageStorageKey('detail-show'));
+      final bar = find.byType(MediaDetailBar);
+      final scroll = Scrollable.of(tester.element(season)).position;
+      final offset = scroll.pixels;
+      final origin = tester.getTopLeft(viewport);
+      final barRect = tester.getRect(bar);
+      expect(offset, greaterThan(0));
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      for (final reduced in [false, true]) {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(disableAnimations: reduced);
+        await tester.pump();
+        await tester.tap(season);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        final incoming = tester.getTopLeft(viewport).dx - origin.dx;
+        expect(incoming, reduced ? isZero : isPositive);
+        expect(tester.getRect(bar), barRect);
+        expect(scroll.pixels, 0);
+        if (reduced) {
+          await tester.tap(find.byType(BackButton));
+        } else {
+          await tester.binding.handlePopRoute();
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        final returning = tester.getTopLeft(viewport).dx - origin.dx;
+        expect(returning, reduced ? isZero : isNegative);
+        expect(tester.getRect(bar), barRect);
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(viewport), origin);
+        expect(scroll.pixels, offset);
+        expect(find.text('播放： S2:E3 Episode 2-3'), findsOneWidget);
+      }
+      tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
       await tester.ensureVisible(details);
+      await tester.pumpAndSettle();
       await tester.tap(details);
       await tester.pumpAndSettle();
       expect(find.text('details s2e3'), findsOneWidget);
