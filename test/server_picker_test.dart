@@ -262,6 +262,7 @@ void main() {
     expect(rect.right, lessThanOrEqualTo(300));
     expect(rect.bottom, lessThanOrEqualTo(320));
     await press(tester, more);
+    expect(find.text('Watch history'), findsOneWidget);
     await press(tester, 'serverRemoveLocal');
     expect(removed, ['s2:u2']);
     expect(selected, isEmpty);

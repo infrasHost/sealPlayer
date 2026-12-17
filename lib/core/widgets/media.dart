@@ -113,7 +113,7 @@ class EmbyImage extends ConsumerWidget {
         cacheKey: '$serverId/$itemId/$type/$tag/$width',
       );
 
-  factory EmbyImage.card(BaseItem item, {bool wide = false}) {
+  factory EmbyImage.card(BaseItem item, {bool wide = false, Widget? fallback}) {
     if (wide && item.type != 'Episode') {
       final thumb = item.imageTags['Thumb'];
       if (thumb != null) {
@@ -122,6 +122,7 @@ class EmbyImage extends ConsumerWidget {
           tag: thumb,
           type: 'Thumb',
           width: 480,
+          fallback: fallback,
         );
       }
       if (item.hasBackdrop) {
@@ -130,6 +131,7 @@ class EmbyImage extends ConsumerWidget {
           tag: item.backdropImageTag,
           type: 'Backdrop',
           width: 480,
+          fallback: fallback,
         );
       }
     }
@@ -139,6 +141,7 @@ class EmbyImage extends ConsumerWidget {
       itemId: inherited ? item.seriesId : item.id,
       tag: inherited ? item.seriesPrimaryImageTag : item.primaryImageTag,
       width: wide ? 480 : 400,
+      fallback: fallback,
       icon: item.type == 'Person' ? FluentIcons.contact : FluentIcons.video,
     );
   }

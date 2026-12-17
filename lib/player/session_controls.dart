@@ -28,6 +28,7 @@ extension PlaybackControls on PlaybackSession {
       );
       return;
     }
+    history?.suspend();
     position = target;
     _notifiedPosition = target;
     player.commandAsync(['seek', '$target', 'absolute']);
@@ -235,6 +236,7 @@ extension PlaybackControls on PlaybackSession {
     if (episode == null) return seek(duration);
     // Leaving at the credits counts as having watched the episode.
     final reporter = _reporter, id = item!.id, client = _client;
+    history?.finish();
     onWatched?.call(item!);
     unawaited(() async {
       await reporter?.stopped();

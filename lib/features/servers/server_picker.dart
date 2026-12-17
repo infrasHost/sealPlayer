@@ -13,6 +13,7 @@ import '../../core/widgets/glass_menu.dart';
 import 'login_page.dart' show ServerText;
 import 'server_actions.dart';
 import 'server_avatar.dart';
+import 'watch_history_dialog.dart';
 
 class ServerPicker extends ConsumerStatefulWidget {
   const ServerPicker({
@@ -324,6 +325,14 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
         FluentIcons.lock,
         () => update((saved) => saved.copyWith(isPrivate: !saved.isPrivate)),
         checked: server.isPrivate,
+      ),
+      const MenuFlyoutSeparator(),
+      _item(
+        'serverHistory',
+        menu.text('观看历史', 'Watch history'),
+        FluentIcons.history,
+        () => showWatchHistory(context, server),
+        leave: menu,
       ),
       const MenuFlyoutSeparator(),
       _item(

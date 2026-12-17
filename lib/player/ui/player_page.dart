@@ -14,6 +14,7 @@ import '../../core/router/window_chrome.dart';
 import '../../core/servers/servers.dart';
 import '../../core/servers/account_scope.dart';
 import '../../core/storage/app_storage.dart';
+import '../../core/storage/watch_history.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart' show ErrorView, BackButton, episodeArtworkBatch, episodeCode, warmEmbyImages;
 import '../../features/detail/detail_page.dart' show refreshPlaybackProgress;
@@ -82,6 +83,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       client,
       ref.read(stateBoxProvider),
       accountId: account,
+      history: account == null ? null : _root.read(watchHistoryProvider.notifier).track(account),
       options: ref.read(playerOptionsProvider),
       userOptions: ref.read(userMpvConfProvider).options,
       subtitleDir: subtitleFilesDir(ref.read(supportDirProvider), account),
