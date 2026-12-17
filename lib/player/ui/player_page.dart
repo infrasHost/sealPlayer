@@ -23,6 +23,7 @@ import '../danmaku/danmaku_overlay.dart';
 import '../danmaku/danmaku_stage.dart';
 import '../playback_logic.dart';
 import '../playback_session.dart';import '../player_prefs.dart';
+import 'crt_exit.dart';
 import 'player_controls.dart';
 import 'player_overlays.dart';
 import 'search_dialogs.dart';
@@ -54,6 +55,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   Timer? _toastTimer;
   String? _toast;
   bool _chrome = true;
+  bool _leaving = false;
   bool _overCaption = false;
   bool _overPin = false;
   int _openMenus = 0;
@@ -68,6 +70,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   @override
   void initState() {
     super.initState();
+    CrtExit.prepare();
     _container = ProviderScope.containerOf(context, listen: false);
     final account = ref.read(currentServerProvider)?.id;
     _root = ref.read(appContainerProvider);
@@ -198,7 +201,22 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     });
   }
 
-  void _leave() => context.canPop() ? context.pop() : context.go(AppDestination.home.path);
+  void _leave() {
+    if (_leaving || ModalRoute.isCurrentOf(context) == false) return;
+    _leaving = true;
+    if (!_session.loading && _session.error == null) CrtExit.show(context);
+    context.canPop() ? context.pop() : context.go(AppDestination.home.path);
+  }
+
+  void _back() {
+    if (_panel != null) {
+      setState(() => _panel = null);
+    } else if (_session.fullscreen) {
+      _session.setFullscreen(false);
+    } else {
+      _leave();
+    }
+  }
 
   void _volume(int delta) {
     _session.setVolume(_session.volume + delta);
@@ -245,13 +263,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       _overPin = false;
       _session.setFullscreen(!_session.fullscreen);
     } else if (key == LogicalKeyboardKey.escape) {
-      if (_panel != null) {
-        setState(() => _panel = null);
-      } else if (_session.fullscreen) {
-        _session.setFullscreen(false);
-      } else {
-        _leave();
-      }
+      _back();
     } else if (key == LogicalKeyboardKey.keyM) {
       _session.toggleMute();
     } else if (key == LogicalKeyboardKey.keyS) {
@@ -298,7 +310,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       _shown = filterDanmaku(_danmaku.comments, filter);
     }
     final back = BackButton(onPressed: _leave);
-    return WindowChromeHost(playback: true, fullscreen: session.fullscreen, onButtonHover: (over) {
+    final player = WindowChromeHost(playback: true, fullscreen: session.fullscreen, onButtonHover: (over) {
       _overCaption = over;
       _wake();
     }, child: Focus(
@@ -454,5 +466,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
         ),
       ),
     ));
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: player,
+    );
   }
 }
