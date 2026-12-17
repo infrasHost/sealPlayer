@@ -252,6 +252,36 @@ void main() {
     expect(selected, ['s2:u2']);
   });
 
+  testWidgets(
+    'flags apply to just one account and notes open after both menus close',
+    (tester) async {
+      final root = await openPicker(tester);
+      for (final key in [
+        'serverStrmDirect',
+        'serverDisableImagePreload',
+        'serverPrivate',
+      ]) {
+        await press(tester, more);
+        await press(tester, key);
+      }
+      final edited = root
+          .read(serversProvider)
+          .singleWhere((server) => server.id == 's2:u2');
+      expect(
+        edited.strmDirect && edited.disableImagePreload && edited.isPrivate,
+        isTrue,
+      );
+      expect(root.read(currentServerProvider)?.strmDirect, isFalse);
+      expect(byKey(beta), findsNothing);
+      await press(tester, prefs);
+      await press(tester, 'listShowPrivate');
+      await press(tester, more);
+      await press(tester, 'serverNote');
+      expect(byKey(panel), findsNothing);
+      expect(byKey('editServerNote'), findsOneWidget);
+      expect(selected, isEmpty);
+    },
+  );
 
   testWidgets('short English menus stay scrollable and inside the window', (
     tester,

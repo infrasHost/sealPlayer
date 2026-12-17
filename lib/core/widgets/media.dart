@@ -175,6 +175,7 @@ void warmEmbyImages(
   bool decode = false,
   bool Function()? isCurrent,
 }) {
+  if (ref.read(currentServerProvider)?.disableImagePreload == true) return;
   final client = ref.read(embyProvider);
   if (client == null) return;
   final context = ref.context;
@@ -185,6 +186,7 @@ void warmEmbyImages(
       if (image.itemId == null || image.tag == null) continue;
       if (!context.mounted ||
           ref.read(embyProvider) != client ||
+          ref.read(currentServerProvider)?.disableImagePreload == true ||
           isCurrent?.call() == false) {
         return;
       }

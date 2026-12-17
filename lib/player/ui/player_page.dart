@@ -88,6 +88,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       userOptions: ref.read(userMpvConfProvider).options,
       subtitleDir: subtitleFilesDir(ref.read(supportDirProvider), account),
       liveDirect: ref.read(prefLiveDirect.provider),
+      strmDirect: ref.read(currentServerProvider)?.strmDirect ?? false,
       onWatched: (item) => ref.read(traktProvider.notifier).watched(item, source: ref.read(embyProvider)),
     );
     // After the assignment: opening notifies at once, and the listener reads `_session`.

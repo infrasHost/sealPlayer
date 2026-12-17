@@ -10,6 +10,7 @@ import '../../core/servers/servers.dart';
 import '../../core/storage/watch_history.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/glass_menu.dart';
+import 'library_stats.dart';
 import 'login_page.dart' show ServerText;
 import 'server_actions.dart';
 import 'server_avatar.dart';
@@ -328,11 +329,36 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
       ),
       const MenuFlyoutSeparator(),
       _item(
+        'serverStats',
+        menu.text('媒体库统计', 'Library statistics'),
+        FluentIcons.chart,
+        () => showLibraryStats(context, server),
+        leave: menu,
+      ),
+      _item(
         'serverHistory',
         menu.text('观看历史', 'Watch history'),
         FluentIcons.history,
         () => showWatchHistory(context, server),
         leave: menu,
+      ),
+      const MenuFlyoutSeparator(),
+      _item(
+        'serverStrmDirect',
+        menu.text('STRM 直链播放', 'Play STRM directly'),
+        FluentIcons.link,
+        () => update((saved) => saved.copyWith(strmDirect: !saved.strmDirect)),
+        checked: server.strmDirect,
+      ),
+      _item(
+        'serverDisableImagePreload',
+        menu.text('禁用图片预加载', 'Disable image preloading'),
+        FluentIcons.picture,
+        () => update(
+          (saved) =>
+              saved.copyWith(disableImagePreload: !saved.disableImagePreload),
+        ),
+        checked: server.disableImagePreload,
       ),
       const MenuFlyoutSeparator(),
       _item(

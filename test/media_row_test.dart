@@ -12,7 +12,10 @@ import 'package:sealplayer2/core/servers/servers.dart';
 import 'support/fake_emby.dart';
 
 Widget _page(Widget child) => ProviderScope(
-      overrides: [embyProvider.overrideWithValue(stubClient(StubHttpAdapter((_) => emptyItems())))],
+      overrides: [
+        currentServerProvider.overrideWithValue(null),
+        embyProvider.overrideWithValue(stubClient(StubHttpAdapter((_) => emptyItems()))),
+      ],
       child: FluentApp.router(
         locale: const Locale('zh'),
         localizationsDelegates: const [

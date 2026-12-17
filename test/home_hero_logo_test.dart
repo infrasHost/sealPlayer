@@ -109,6 +109,7 @@ void main() {
     List<Object?> items, {
     Size size = const Size(1400, 900),
     String locale = 'en',
+    bool disableImagePreload = false,
     List<Object?> resume = const [],
     StubHttpAdapter? stub,
   }) async {
@@ -116,7 +117,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     state.put('locale', locale);
-    state.put('servers', '[$_serverJson]');
+    final server = Server.fromJson(
+      jsonDecode(_serverJson) as Map<String, dynamic>,
+    );
+    state.put(
+      'servers',
+      jsonEncode([server.copyWith(disableImagePreload: disableImagePreload)]),
+    );
 
     final adapter =
         stub ??
@@ -471,6 +478,27 @@ void main() {
     expect(overview.style!.shadows, isNotEmpty);
     expect(find.text('Hero Movie  ·  2008').hitTestable(), findsOneWidget);
     expect(find.byKey(const Key('heroDetails')).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('disabling preloading only requests the displayed hero', (
+    tester,
+  ) async {
+    await pumpHome(tester, [
+      _movieN(61),
+      _movieN(62),
+    ], disableImagePreload: true);
+    expect(_backdropId(tester), 'm61');
+    for (final index in [61, 62]) {
+      final image = ResizeImage(
+        CachedNetworkImageProvider(
+          '',
+          cacheKey: 's1:user-1/m$index/Backdrop/backdrop$index/1920',
+        ),
+        width: 1920,
+      );
+      final key = await image.obtainKey(ImageConfiguration.empty);
+      expect(tester.binding.imageCache.containsKey(key), index == 61);
+    }
   });
 
   testWidgets('the next hero backdrop and logo are requested before paging', (
