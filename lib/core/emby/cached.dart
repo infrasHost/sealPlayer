@@ -38,6 +38,9 @@ Stream<List<BaseItem>> cachedItems(
       // A cache entry from an older model shape: fall through to the network.
     }
   }
+  if (!client.credentials.isAuthenticated) {
+    throw EmbyApiException('Missing stored credentials', statusCode: 401);
+  }
   final fresh = await fetch(client);
   await cacheItemList(box, fullKey, fresh);
   yield fresh;

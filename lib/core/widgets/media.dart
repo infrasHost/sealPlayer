@@ -105,6 +105,7 @@ class EmbyImage extends ConsumerWidget {
         headers: {
           ...client.imageHeaders,
           imageServerOrigin: client.serverUrl,
+          if (_cacheOnly(client, serverId)) imageCacheOnly: '1',
           imageRouteOverride: client.routeOverride.name,
           if (client.ignoreCertificateErrors) imageAllowBadCert: '1',
           if (client.proxyPrivate) imageProxyPrivate: '1',
@@ -149,6 +150,11 @@ class EmbyImage extends ConsumerWidget {
 
 const _artworkBatchSize = 24;
 
+bool _cacheOnly(EmbyClient client, String? serverId) =>
+    serverId != null &&
+    client.credentials.userId.isNotEmpty &&
+    !client.credentials.isAuthenticated;
+
 Iterable<BaseItem> episodeArtworkBatch(
   List<BaseItem> episodes,
   String? currentId,
@@ -175,9 +181,10 @@ void warmEmbyImages(
   bool decode = false,
   bool Function()? isCurrent,
 }) {
-  if (ref.read(currentServerProvider)?.disableImagePreload == true) return;
+  final server = ref.read(currentServerProvider);
+  if (server?.disableImagePreload == true) return;
   final client = ref.read(embyProvider);
-  if (client == null) return;
+  if (client == null || _cacheOnly(client, server?.id)) return;
   final context = ref.context;
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     if (!context.mounted || ref.read(embyProvider) != client) return;
@@ -787,7 +794,8 @@ String describeError(AppLocalizations l10n, Object error) {
   if (error is EmbyApiException) {
     if (error.badCertificate) return l10n.errorCertificate;
     return switch (error.statusCode) {
-      401 || 403 => l10n.errorUnauthorized,
+      401 => l10n.errorUnauthorized,
+      403 => l10n.errorForbidden,
       null => l10n.errorUnreachable,
       final code => l10n.errorServer(code),
     };
@@ -796,9 +804,10 @@ String describeError(AppLocalizations l10n, Object error) {
 }
 
 class ErrorView extends StatelessWidget {
-  const ErrorView({super.key, required this.error, this.onRetry});
+  const ErrorView({super.key, required this.error, this.onRetry, this.action});
   final Object error;
   final VoidCallback? onRetry;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -816,10 +825,12 @@ class ErrorView extends StatelessWidget {
               color: SealColors.textFaint,
             ),
             Text(describeError(l10n, error), textAlign: TextAlign.center),
-            Row(
-              mainAxisSize: MainAxisSize.min,
+            Wrap(
+              alignment: WrapAlignment.center,
+              runSpacing: SealSpace.sm,
               spacing: SealSpace.sm,
               children: [
+                ?action,
                 if (onRetry != null)
                   FilledButton(onPressed: onRetry, child: Text(l10n.retry)),
                 Button(

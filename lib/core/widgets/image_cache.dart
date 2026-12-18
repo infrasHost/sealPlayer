@@ -15,6 +15,7 @@ import '../net/tls_endpoint.dart';
 
 // Local metadata passed through the cache API, never included on the wire.
 const imageServerOrigin = 'seal-image-origin';
+const imageCacheOnly = 'seal-image-cache-only';
 const imageAllowBadCert = 'seal-image-tls';
 const imageProxyPrivate = 'seal-image-private';
 const imageRouteOverride = 'seal-image-route';
@@ -31,6 +32,12 @@ class EmbyImageService extends FileService {
       null => null,
     };
     final own = origin != null && sameHttpOrigin(origin, uri);
+    if (own && headers?[imageCacheOnly] == '1') {
+      return HttpGetResponse(
+        http.StreamedResponse(const Stream.empty(), io.HttpStatus.unauthorized),
+        uri,
+      );
+    }
     final dio = businessDio(
       BaseOptions(
         connectTimeout: const Duration(seconds: 15),

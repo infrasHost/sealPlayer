@@ -18,6 +18,7 @@ import '../../core/widgets/media_title.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/section_rail.dart';
 import '../library/library_page.dart';
+import '../servers/server_editor.dart';
 
 /// Bumped by every intentional Home navigation click.
 final _homeRefresh = StateProvider<int>((ref) => 0);
@@ -124,8 +125,8 @@ class HomePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    if (ref.watch(currentServerProvider) == null &&
-        ref.watch(serversProvider).isNotEmpty) {
+    final server = ref.watch(currentServerProvider);
+    if (server == null && ref.watch(serversProvider).isNotEmpty) {
       return Center(
         child: Button(
           key: const Key('revealPrivateServers'),
@@ -137,8 +138,13 @@ class HomePage extends ConsumerWidget {
       );
     }
     final views = ref.watch(viewsProvider);
+    final signIn =
+        server != null && !views.isLoading && needsSignIn(views.error);
     if (!views.hasValue || views.isReloading) {
-      return views.hasError
+      if (signIn) {
+        return AccountSignInNotice(server: server, error: views.error!);
+      }
+      return views.hasError && !views.isReloading
           ? ErrorView(
               error: views.error!,
               onRetry: () => ref.invalidate(viewsProvider),
@@ -176,7 +182,7 @@ class HomePage extends ConsumerWidget {
           ],
         );
       }
-      if (value.hasError) {
+      if (value.hasError && !(signIn && needsSignIn(value.error))) {
         final items = value.value ?? const <BaseItem>[];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,7 +224,7 @@ class HomePage extends ConsumerWidget {
     }
 
     return _HomeSurface(
-      key: ValueKey(ref.watch(currentServerProvider)?.id),
+      key: ValueKey(server?.id),
       hero: hero,
       resume: resume.value,
       latest: latest,
@@ -227,6 +233,12 @@ class HomePage extends ConsumerWidget {
       index: ref.watch(_heroIndex),
       onShow: (value) => ref.read(_heroIndex.notifier).state = value,
       shelves: [
+        if (signIn)
+          AccountSignInNotice(
+            server: server,
+            error: views.error!,
+            cachedLabel: l10n.cachedHomeItems,
+          ),
         shelf(
           resume,
           l10n.continueWatching,

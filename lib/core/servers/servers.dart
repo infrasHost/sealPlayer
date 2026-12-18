@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../emby/emby_auth.dart';
 import '../emby/emby_client.dart';
+import '../emby/models/authentication_result.dart';
 import '../net/network_boot.dart';
 import '../net/network_profile.dart';
 import '../storage/app_storage.dart';
@@ -227,16 +228,24 @@ final serversProvider = NotifierProvider<ServersNotifier, List<Server>>(
   ServersNotifier.new,
 );
 
+List<Server> decodeSavedServers(Object? raw) {
+  if (raw == null) return const [];
+  if (raw is! String) throw const FormatException('server list');
+  final servers = <Server>[];
+  for (final entry in jsonDecode(raw) as List<dynamic>) {
+    final server = Server.fromJson(entry as Map<String, dynamic>);
+    if (server.routes.isEmpty || server.url.trim().isEmpty) {
+      throw const FormatException('server route');
+    }
+    servers.add(server);
+  }
+  return servers;
+}
+
 class ServersNotifier extends Notifier<List<Server>> {
   @override
-  List<Server> build() {
-    final raw = ref.watch(stateBoxProvider).get('servers');
-    if (raw is! String) return const [];
-    return [
-      for (final s in jsonDecode(raw) as List<dynamic>)
-        Server.fromJson(s as Map<String, dynamic>),
-    ];
-  }
+  List<Server> build() =>
+      decodeSavedServers(ref.watch(stateBoxProvider).get('servers'));
 
   Future<void> _save(List<Server> servers) async {
     final current = ref.container.read(currentServerProvider)?.id;
@@ -313,6 +322,65 @@ class ServersNotifier extends Notifier<List<Server>> {
         .firstOrNull;
   }
 
+  Future<void> _refreshSystemRoute(NetworkRoute route) async {
+    final boot = ref.read(networkBootProvider);
+    if (boot != null && boot.profile?.serverMode(route) == NetworkMode.system) {
+      await boot.refreshSystem(forServer: true);
+    }
+  }
+
+  Future<AuthenticationResult> _authenticate(
+    EmbyClient client,
+    String username,
+    String password,
+  ) async {
+    final auth = await client.authenticateByName(username, password);
+    if (auth.accessToken.isEmpty || auth.user.id.isEmpty) {
+      throw EmbyApiException('Incomplete sign-in response', statusCode: 401);
+    }
+    return auth;
+  }
+
+  Future<void> reauthenticate(Server server, String password) async {
+    final id = server.id;
+    final oldToken = ref.read(tokensProvider)[id];
+    void checkAccount() {
+      if (!ref.mounted ||
+          !identical(ref.container.read(savedAccountProvider(id)), server) ||
+          ref.read(tokensProvider)[id] != oldToken) {
+        throw const ServerEditConflict();
+      }
+    }
+
+    checkAccount();
+    await _refreshSystemRoute(server.routeOverride);
+    checkAccount();
+    final client = EmbyClient(
+      serverUrl: server.url,
+      credentials: ref.read(_blankCredentialsProvider),
+      ignoreCertificateErrors: server.ignoreCertificateErrors,
+      proxyPrivate: server.proxyPrivate,
+      routeOverride: server.routeOverride,
+    );
+    try {
+      final auth = await _authenticate(client, server.username, password);
+      final serverId =
+          auth.serverId ??
+          (await client.getPublicSystemInfo())['Id'] as String? ??
+          client.serverUrl;
+      if (auth.user.id != server.userId || '$serverId:${auth.user.id}' != id) {
+        throw const ServerEditConflict();
+      }
+      checkAccount();
+      await ref.read(tokensProvider.notifier).put(id, auth.accessToken);
+      if (ref.mounted && auth.accessToken == oldToken) {
+        ref.container.invalidate(accountClientProvider(id));
+      }
+    } finally {
+      client.close();
+    }
+  }
+
   /// Signs in and saves the server. Signing in again to the same server and user
   /// replaces the saved entry but keeps its extra routes.
   Future<Server> login(
@@ -347,10 +415,7 @@ class ServersNotifier extends Notifier<List<Server>> {
         editing?.routeOverride ??
         known?.routeOverride ??
         NetworkRoute.inherit;
-    final boot = ref.read(networkBootProvider);
-    if (boot != null && boot.profile?.serverMode(route) == NetworkMode.system) {
-      await boot.refreshSystem(forServer: true);
-    }
+    await _refreshSystemRoute(route);
     var credentials = ref.read(_blankCredentialsProvider);
     if (testOnly &&
         editing != null &&
@@ -382,10 +447,7 @@ class ServersNotifier extends Notifier<List<Server>> {
         if (user.id != editing.userId) throw const ServerEditConflict();
         return editing;
       }
-      final auth = await client.authenticateByName(username, password);
-      if (auth.accessToken.isEmpty || auth.user.id.isEmpty) {
-        throw EmbyApiException('Incomplete sign-in response', statusCode: 401);
-      }
+      final auth = await _authenticate(client, username, password);
       final info = await client.getPublicSystemInfo();
       final serverId =
           auth.serverId ?? info['Id'] as String? ?? client.serverUrl;

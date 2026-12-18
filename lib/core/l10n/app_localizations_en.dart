@@ -406,7 +406,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorUnauthorized =>
-      'Your sign-in has expired. Remove this server on the Servers page, then sign in again.';
+      'Sign in to this account again to access your libraries.';
+
+  @override
+  String get errorForbidden => 'Access denied. Check your account permissions.';
+
+  @override
+  String get signInAgain => 'Sign in again';
+
+  @override
+  String get signInAccountChanged =>
+      'The server or account has changed. Your saved sign-in was kept.';
 
   @override
   String get errorUnreachable =>

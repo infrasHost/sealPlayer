@@ -20,6 +20,7 @@ import '../../core/widgets/item_grid.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/content_placeholder.dart';
 import '../../core/widgets/section_rail.dart';
+import '../servers/server_editor.dart';
 import 'library_menu.dart';
 import 'facet_grid.dart';
 
@@ -76,11 +77,30 @@ class _ServerLibraries extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final rows = ref.watch(viewsProvider);
+    final signIn = !rows.isLoading && needsSignIn(rows.error);
+    if (signIn && !rows.hasValue) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionTitle('${server.displayName} · ${server.username}'),
+          SizedBox(
+            height: _railHeight,
+            child: AccountSignInNotice(server: server, error: rows.error!),
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionTitle('${server.displayName} · ${server.username}'),
-        if (rows.hasError && rows.hasValue)
+        if (signIn)
+          AccountSignInNotice(
+            server: server,
+            error: rows.error!,
+            cachedLabel: l10n.cachedLibraries,
+          )
+        else if (rows.hasError && rows.hasValue)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: pageInset),
             child: InfoBar(

@@ -43,6 +43,7 @@ Future<Widget> _initialize() async {
   final support = (await getApplicationSupportDirectory()).path;
   AppLog.init(support);
   final storage = await openStorage(support);
+  decodeSavedServers(storage.state.get('servers'));
   AppLog.info('started, data in $support');
   const store = FlutterSecureStorage();
   final (deviceId, secrets) = await (

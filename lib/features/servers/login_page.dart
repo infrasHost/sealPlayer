@@ -842,8 +842,8 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
 /// A wrong password is the usual cause of 401 here, not an expired session.
 String describeLoginError(AppLocalizations l10n, Object error) {
   if (error is SubscriptionFailure) return networkNotice(l10n, error.code);
-  final message = describeError(l10n, error);
-  return message == l10n.errorUnauthorized
-      ? l10n.loginWrongCredentials
-      : message;
+  if (error case EmbyApiException(statusCode: 401 || 403)) {
+    return l10n.loginWrongCredentials;
+  }
+  return describeError(l10n, error);
 }

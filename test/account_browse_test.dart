@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/app.dart';
+import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/models/enums.dart';
 import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/core/servers/account_scope.dart';
@@ -18,11 +19,22 @@ import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/features/detail/detail_page.dart';
 import 'package:sealplayer2/features/detail/detail_playback.dart';
 import 'package:sealplayer2/features/search/search_page.dart';
+import 'package:sealplayer2/features/servers/server_dialog.dart';
 import 'package:sealplayer2/features/servers/server_picker.dart';
 import 'package:sealplayer2/player/playback_reporter.dart';
 import 'package:sealplayer2/player/playback_session.dart';
 import 'package:sealplayer2/player/ui/player_page.dart';
 import 'support/fake_emby.dart';
+
+class _SignInServers extends ServersNotifier {
+  @override
+  Future<void> reauthenticate(Server server, String password) async {
+    if (password != 'correct') {
+      throw EmbyApiException('Denied', statusCode: 403);
+    }
+    await ref.read(tokensProvider.notifier).put(server.id, 'recovered');
+  }
+}
 
 void main() {
   late ProviderContainer root;
@@ -88,6 +100,7 @@ void main() {
     root = ProviderContainer(
       retry: (_, _) => null,
       overrides: [
+        serversProvider.overrideWith(_SignInServers.new),
         stateBoxProvider.overrideWithValue(state),
         cacheBoxProvider.overrideWithValue(cache),
         supportDirProvider.overrideWithValue('build'),
@@ -100,7 +113,9 @@ void main() {
                   adapters['$id:${server.route}'] ?? adapters[id]!,
                   server: server.url,
                   userId: id,
-                  token: 'fixture-$id',
+                  token:
+                      ref.watch(tokensProvider.select((all) => all[id])) ??
+                      'fixture-$id',
                 );
         }),
       ],
@@ -384,6 +399,128 @@ void main() {
       expect(root.read(currentServerProvider)?.id, 'a');
     },
   );
+  testWidgets('missing token offers sign-in without querying any account', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await root.read(tokensProvider.notifier).put('a', '');
+    await pump(tester);
+    expect(adapters.values.expand((adapter) => adapter.requests), isEmpty);
+    await tester.tap(find.byKey(const ValueKey('signInAgain:a')));
+    await tester.pumpAndSettle();
+    expect(find.text('Shared · a'), findsWidgets);
+    expect(find.byType(PasswordBox), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(root.read(tokensProvider), {'a': ''});
+    expect(find.text('Sign in again'), findsOneWidget);
+    expect(adapters.values.expand((adapter) => adapter.requests), isEmpty);
+  });
+
+  testWidgets('cached home shows one sign-in action for an expired account', (
+    tester,
+  ) async {
+    await cache.put(
+      'a|views',
+      jsonEncode([
+        {'Id': 'lib', 'Name': 'A saved library', 'Type': 'CollectionFolder'},
+      ]),
+    );
+    adapters['a'] = StubHttpAdapter((_) => (401, {}));
+    await pump(tester);
+    expect(find.text('A saved library'), findsOneWidget);
+    expect(find.text('Sign in again'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+    expect(adapters['b']!.requests, isEmpty);
+  });
+
+  testWidgets('a forbidden library leaves the sign-in alone', (tester) async {
+    adapters['b'] = StubHttpAdapter((_) => (403, {}));
+    await pump(tester);
+    await tester.tap(find.text('Library').last);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Access denied. Check your account permissions.'),
+      findsOneWidget,
+    );
+    expect(find.text('Sign in again'), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(root.read(tokensProvider), isEmpty);
+  });
+
+  testWidgets('an expired library without a cache can sign in directly', (
+    tester,
+  ) async {
+    adapters['b'] = StubHttpAdapter((_) => (401, {}));
+    await pump(tester);
+    await tester.tap(find.text('Library').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Movies'), findsOneWidget);
+    expect(find.text('Sign in again'), findsOneWidget);
+    expect(find.text('Switch route'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('signInAgain:b')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PasswordBox), findsOneWidget);
+    await root
+        .read(serversProvider.notifier)
+        .put(root.read(savedAccountProvider('b'))!.copyWith(isPrivate: true));
+    await tester.pumpAndSettle();
+    expect(find.byType(PasswordBox), findsNothing);
+    expect(find.text('Shared · b'), findsNothing);
+    expect(find.byKey(const Key('submitSignInAgain')), findsNothing);
+  });
+
+  testWidgets('signing in from a cached row only refreshes that account', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await cache.put(
+      'b|views',
+      jsonEncode([
+        {'Id': 'lib', 'Name': 'B saved library', 'Type': 'CollectionFolder'},
+      ]),
+    );
+    adapters['b'] = StubHttpAdapter((request) {
+      if (request.headers['X-Emby-Token'] != 'recovered') return (401, {});
+      return page([
+        {'Id': 'lib', 'Name': 'B live library', 'Type': 'CollectionFolder'},
+      ]);
+    });
+    await pump(tester);
+    await tester.tap(find.text('Library').last);
+    await tester.pumpAndSettle();
+    expect(find.text('B saved library'), findsOneWidget);
+    expect(find.text('Movies'), findsOneWidget);
+    final previous = adapters['a']!.requests.length;
+    await tester.tap(find.byKey(const ValueKey('signInAgain:b')));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(ServerDialog);
+    expect(
+      find.descendant(of: dialog, matching: find.text('Shared · b')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: dialog, matching: find.text('Shared · a')),
+      findsNothing,
+    );
+    final submit = find.byKey(const Key('submitSignInAgain'));
+    await tester.enterText(find.byType(PasswordBox), 'wrong');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Wrong username or password.'), findsOneWidget);
+    expect(root.read(tokensProvider), isEmpty);
+    expect(adapters['b']!.requests, hasLength(1));
+    await tester.enterText(find.byType(PasswordBox), 'correct');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('B live library'), findsOneWidget);
+    expect(find.text('Sign in again'), findsNothing);
+    expect(root.read(currentServerProvider)?.id, 'a');
+    expect(root.read(tokensProvider), {'b': 'recovered'});
+    expect(adapters['a']!.requests, hasLength(previous));
+    expect(adapters['b']!.requests, hasLength(2));
+  });
+
   void mockVideoWindow(WidgetTester tester) {
     const host = MethodChannel('sealplayer/video_host');
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

@@ -371,7 +371,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get switchRoute => '切换线路';
 
   @override
-  String get errorUnauthorized => '登录已失效。请在服务器页移除该服务器后重新登录。';
+  String get errorUnauthorized => '请重新登录此账号以继续访问媒体库。';
+
+  @override
+  String get errorForbidden => '服务器拒绝访问，请检查账号权限。';
+
+  @override
+  String get signInAgain => '重新登录';
+
+  @override
+  String get signInAccountChanged => '服务器或账号与原记录不符，已保留原登录信息。';
 
   @override
   String get errorUnreachable => '连不上服务器。请检查网络，或切换到另一条线路。';

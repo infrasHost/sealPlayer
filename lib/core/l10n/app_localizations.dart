@@ -809,8 +809,26 @@ abstract class AppLocalizations {
   /// No description provided for @errorUnauthorized.
   ///
   /// In zh, this message translates to:
-  /// **'登录已失效。请在服务器页移除该服务器后重新登录。'**
+  /// **'请重新登录此账号以继续访问媒体库。'**
   String get errorUnauthorized;
+
+  /// No description provided for @errorForbidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器拒绝访问，请检查账号权限。'**
+  String get errorForbidden;
+
+  /// No description provided for @signInAgain.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新登录'**
+  String get signInAgain;
+
+  /// No description provided for @signInAccountChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器或账号与原记录不符，已保留原登录信息。'**
+  String get signInAccountChanged;
 
   /// No description provided for @errorUnreachable.
   ///
