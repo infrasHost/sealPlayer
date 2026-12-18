@@ -3,6 +3,11 @@
 Run after any change to `windows/runner/video_host.*`, `lib/player/mpv/`, or the libmpv version.
 Record the date and result next to each item when you run it.
 
+## Windows startup
+
+- Quit Seal Player from the tray. Run `python -B tool/check_startup.py build/windows/x64/runner/Release/SealPlayer.exe`, launch that executable with the pointer on the intended monitor and leave the window untouched for six seconds. The observer checks centering in the work area, stable window, client and Flutter bounds, and responsiveness. It samples geometry only. Watch the edges for a white flash as startup gives way to network setup, sign-in or Home.
+- Repeat on displays with different scaling. Launch again during startup and check that only one window appears. Move it, relaunch and restore from the tray. The window should keep its new position. Check maximize against the work area, player fullscreen against the entire monitor and restore against the previous bounds.
+
 ## Player pin and maximized frame (2026-12-03)
 
 - On the isolated Win11 runner at 150%, toggle the round pin to the left of the player caption buttons. Both the main window and the video host acquire `WS_EX_TOPMOST`; cancelling clears both flags. The video remains below the Flutter controls with no visible intervening surface. Exiting playback while pinned returns to an unpinned browse window. The pin is not a saved preference.

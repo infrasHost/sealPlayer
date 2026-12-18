@@ -13,9 +13,14 @@ import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/net/subscription_policy.dart';
 import 'package:sealplayer2/core/router/router.dart';
+import 'package:sealplayer2/core/router/window_chrome.dart';
+import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/widgets/glass_menu.dart';
+import 'package:sealplayer2/features/home/home_page.dart';
+import 'package:sealplayer2/features/servers/login_page.dart';
 import 'package:sealplayer2/features/settings/network_setup.dart';
+import 'package:sealplayer2/features/startup/startup.dart';
 import 'package:sealplayer2/features/trakt/trakt.dart';
 
 class _Core extends Fake implements CoreProcess {
@@ -73,6 +78,97 @@ void main() {
     await boot.shutdown();
     await state.close();
   });
+
+  testWidgets(
+    'cold start keeps one caption through setup, sign-in and recovery',
+    (tester) async {
+      await state.put('locale', 'en');
+      final cache = await Hive.openBox<Object?>(
+        'boot-cache',
+        bytes: Uint8List(0),
+      );
+      addTearDown(cache.close);
+      final local = Completer<void>();
+      final container = ProviderContainer(
+        overrides: [
+          stateBoxProvider.overrideWithValue(state),
+          cacheBoxProvider.overrideWithValue(cache),
+          deviceIdProvider.overrideWithValue('fixture'),
+          networkBootProvider.overrideWithValue(boot),
+        ],
+        retry: (_, _) => null,
+      );
+      addTearDown(container.dispose);
+      Rect caption() {
+        final buttons = find.byType(WindowChromeButtons);
+        expect(buttons, findsOneWidget);
+        expect(
+          tester
+              .widget<WindowChromeScope>(find.byType(WindowChromeScope))
+              .active,
+          isTrue,
+        );
+        return tester.getRect(buttons);
+      }
+
+      await tester.pumpWidget(
+        Startup(
+          initialize: () async {
+            await local.future;
+            unawaited(boot.load());
+            return UncontrolledProviderScope(
+              container: container,
+              child: NetworkGate(boot: boot, child: const SealApp()),
+            );
+          },
+        ),
+      );
+      await tester.pump();
+      final initial = caption();
+      expect(find.byType(StartupProgress), findsOneWidget);
+      local.complete();
+      await tester.pumpAndSettle();
+      expect(boot.phase, BootPhase.setup);
+      expect(caption(), initial);
+      expect(container.read(routerProvider.exists), isFalse);
+      expect(container.read(traktProvider.exists), isFalse);
+      final confirm = find.byKey(const Key('confirmNetwork'));
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(boot.phase, BootPhase.ready);
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(caption(), initial);
+      await container
+          .read(serversProvider.notifier)
+          .put(
+            const Server(
+              id: 'library:user',
+              name: 'Library',
+              username: 'user',
+              userId: 'user',
+              routes: [ServerRoute(name: '', url: 'https://library.test')],
+            ),
+          );
+      await tester.pumpAndSettle();
+      expect(find.byType(HomePage), findsOneWidget);
+      expect(caption(), initial);
+      boot.refuse = true;
+      boot.launches.single.exit.complete(1);
+      await tester.pumpAndSettle();
+      expect(boot.phase, BootPhase.failed);
+      expect(find.byType(HomePage), findsNothing);
+      expect(() => currentCoreAuthority, throwsStateError);
+      expect(caption(), initial);
+      boot.refuse = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomePage), findsOneWidget);
+      expect(caption(), initial);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(boot.shutdown);
+    },
+  );
 
   test(
     'unreferenced Windows changes leave the direct core and requests alone',
