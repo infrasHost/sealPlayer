@@ -1,18 +1,14 @@
-import 'dart:async';
-
-import '../../core/widgets/glass_menu.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_localizations.dart';
 import '../../core/net/network_boot.dart';
 import '../../core/net/network_profile.dart';
-import '../../core/router/window_chrome.dart';
 import '../../core/storage/pref.dart';
-import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/glass_menu.dart';
 import '../servers/server_dialog.dart';
+import '../startup/startup.dart';
 import 'network_notice.dart';
 import 'network_settings.dart';
 
@@ -49,100 +45,44 @@ class NetworkGate extends ConsumerWidget {
       listenable: boot,
       builder: (ctx, _) {
         if (boot.phase == BootPhase.ready) return child;
-        return FluentApp(
-          debugShowCheckedModeBanner: false,
-          theme: sealTheme,
-          scrollBehavior: const SealScrollBehavior(),
+        return StartupWindow(
           locale: lang.isEmpty ? null : Locale(lang),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            FluentLocalizations.delegate,
-          ],
-          home: StandaloneWindow(child: _GateWindow(boot: boot)),
+          onClose: boot.shutdown,
+          builder: (context, quit) => switch (boot.phase) {
+            BootPhase.setup => _SetupForm(boot: boot, onQuit: quit),
+            BootPhase.failed => _failure(context, quit),
+            _ => StartupProgress(AppLocalizations.of(context).netStarting),
+          },
         );
       },
     );
   }
-}
 
-class _GateWindow extends StatefulWidget {
-  const _GateWindow({required this.boot});
-  final NetworkBoot boot;
-  @override
-  State<_GateWindow> createState() => _GateWindowState();
-}
-
-class _GateWindowState extends State<_GateWindow> {
-  static const window = MethodChannel('sealplayer/window');
-  Future<void> _quit() async {
-    await widget.boot.shutdown();
-    try {
-      await window.invokeMethod<void>('quit');
-    } on MissingPluginException {
-      /* Widget tests. */
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    window.setMethodCallHandler((call) async {
-      if (call.method == 'quit' || call.method == 'close') await _quit();
-    });
-    unawaited(
-      window
-          .invokeMethod<void>('setCloseHandled', true)
-          .catchError((Object _) {}),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final b = widget.boot, l = AppLocalizations.of(context);
-    return ColoredBox(
-      color: SealColors.backgroundDeep,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(SealSpace.xl),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 500),
-            child: switch (b.phase) {
-              BootPhase.setup => _SetupForm(boot: b, onQuit: _quit),
-              BootPhase.failed => Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: SealSpace.md,
-                children: [
-                  Text(
-                    l.settingsNetwork,
-                    style: FluentTheme.of(context).typography.title,
-                  ),
-                  InfoBar(
-                    title: Text(
-                      networkNotice(l, b.issue, fallback: l.netError),
-                    ),
-                    severity: InfoBarSeverity.error,
-                  ),
-                  Wrap(
-                    spacing: SealSpace.sm,
-                    children: [
-                      FilledButton(onPressed: b.retry, child: Text(l.retry)),
-                      Button(onPressed: b.edit, child: Text(l.netEdit)),
-                      Button(onPressed: _quit, child: Text(l.close)),
-                    ],
-                  ),
-                ],
-              ),
-              _ => Column(
-                mainAxisSize: MainAxisSize.min,
-                spacing: SealSpace.md,
-                children: [const ProgressRing(), Text(l.netStarting)],
-              ),
-            },
+  Widget _failure(BuildContext context, Future<void> Function() quit) {
+    final labels = AppLocalizations.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: SealSpace.md,
+      children: [
+        Text(
+          labels.settingsNetwork,
+          style: FluentTheme.of(context).typography.title,
+        ),
+        InfoBar.error(
+          title: Text(
+            networkNotice(labels, boot.issue, fallback: labels.netError),
           ),
         ),
-      ),
+        Wrap(
+          spacing: SealSpace.sm,
+          children: [
+            FilledButton(onPressed: boot.retry, child: Text(labels.retry)),
+            Button(onPressed: boot.edit, child: Text(labels.netEdit)),
+            Button(onPressed: quit, child: Text(labels.close)),
+          ],
+        ),
+      ],
     );
   }
 }

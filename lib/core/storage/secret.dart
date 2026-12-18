@@ -1,6 +1,39 @@
+import 'dart:io';
+
+import 'package:ffi/ffi.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as path;
+import 'package:win32/win32.dart';
 
 import 'app_storage.dart';
+
+Future<Map<String, String>> readStartupSecrets(
+  String directory,
+  Future<Map<String, String>> Function() read,
+) async {
+  if (!Platform.isWindows) return Map.of(await read());
+  final file = path.join(directory, 'flutter_secure_storage.dat');
+  final guard = using(
+    (arena) => CreateFile(
+      arena.pcwstr(file),
+      GENERIC_READ,
+      FILE_SHARE_READ,
+      null,
+      OPEN_EXISTING,
+      FILE_ATTRIBUTE_NORMAL,
+      null,
+    ),
+  );
+  if (guard.value == INVALID_HANDLE_VALUE) {
+    if (guard.error == ERROR_FILE_NOT_FOUND) return {};
+    throw FileSystemException('Cannot open sign-in storage', file);
+  }
+  try {
+    return Map.of(await read());
+  } finally {
+    CloseHandle(guard.value);
+  }
+}
 
 /// Everything in secure storage, read once at startup. Overridden in `main`.
 final initialSecretsProvider = Provider<Map<String, String>>((ref) => const {});

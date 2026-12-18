@@ -9,6 +9,7 @@ abstract final class AppLog {
   static IOSink? _sink;
 
   static void init(String supportDirectory) {
+    if (_sink != null) return;
     try {
       final dir = Directory(p.join(supportDirectory, 'logs'))..createSync(recursive: true);
       final stamp = DateTime.now().toIso8601String().substring(0, 19).replaceAll(':', '-');
