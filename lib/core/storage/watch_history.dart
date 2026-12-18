@@ -232,11 +232,10 @@ class WatchTracker {
   final Duration Function()? _elapsed;
   final _watch = Stopwatch()..start();
   static const _interval = Duration(seconds: 10);
-  Duration _played = Duration.zero;
-  Duration _checkpoint = _interval;
-  Duration? _previous;
+  Duration get _now => _elapsed?.call() ?? _watch.elapsed;
+  Duration? _nextSave;
   BaseItem? _item;
-  double _position = 0;
+  double? _position;
   double _duration = 0;
   bool _dirty = false;
   Future<void>? pending;
@@ -250,51 +249,44 @@ class WatchTracker {
     }
     if (_item?.id != item.id) {
       suspend();
-      _played = Duration.zero;
-      _checkpoint = _interval;
+      _nextSave = null;
     }
-    final now = _elapsed?.call() ?? _watch.elapsed;
-    final previous = _previous;
-    if (previous != null && position > _position) {
-      final delta = now - previous;
-      if (delta <= const Duration(seconds: 2)) _played += delta;
-    }
-    _previous = now;
+    final previous = _position;
     _position = position;
     _duration = duration;
     _item = item;
+    if (previous == null || position <= previous) return;
     _dirty = true;
-    if (_played >= _checkpoint) {
-      _checkpoint = _played + _interval;
-      _persist();
-    }
+    if (_nextSave == null || _now >= _nextSave!) _persist();
   }
 
   void suspend() {
-    _previous = null;
     if (_dirty) _persist();
+    _position = null;
   }
 
   void finish() {
-    _persist(completed: true);
-    _previous = null;
+    if (_nextSave != null) _persist(completed: true);
+    _position = null;
     _item = null;
   }
 
   void _persist({bool completed = false}) {
-    _dirty = false;
     final item = _item;
-    if (item == null || _played < _interval) return;
+    if (item == null) return;
+    _dirty = false;
+    _nextSave = _now + _interval;
+    final position = _position ?? 0;
     final snapshot = _snapshot(
       item,
       UserItemData(
         lastPlayedDate: DateTime.now(),
         played: completed,
-        playbackPositionTicks: completed ? 0 : secondsToTicks(_position),
+        playbackPositionTicks: completed ? 0 : secondsToTicks(position),
         playedPercentage: completed
             ? 100
             : _duration > 0
-            ? (_position / _duration * 100).clamp(0, 100)
+            ? (position / _duration * 100).clamp(0, 100)
             : null,
       ),
       _duration > 0 ? secondsToTicks(_duration) : item.runTimeTicks,

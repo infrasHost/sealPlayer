@@ -12,12 +12,15 @@ import 'package:dio/dio.dart';
 import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/ticks.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/emby/emby_auth.dart';
 import 'package:sealplayer2/core/net/core_process.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
+import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/storage/watch_history.dart';
 import 'package:sealplayer2/player/media_relay.dart';
 import 'package:sealplayer2/player/mpv/mpv_player.dart';
 import 'package:sealplayer2/player/playback_logic.dart';
@@ -243,9 +246,15 @@ void main() {
       }, onError: (Object _) {});
       final box = await Hive.openBox<Object?>(
         'playback-native',
-        bytes: Uint8List(0),
+        path: dir.path,
       );
       addTearDown(box.close);
+      final root = ProviderContainer(
+        overrides: [stateBoxProvider.overrideWithValue(box)],
+      );
+      addTearDown(root.dispose);
+      const account = 'fixture';
+      final history = root.read(watchHistoryProvider.notifier).track(account);
       final delayedStart = Completer<Object?>();
       var playNumber = 0;
       final api = StubHttpAdapter((r) {
@@ -285,7 +294,7 @@ void main() {
           return {
             'Id': r.path.split('/').last,
             'Name': 'fixture',
-            'Type': 'Movie',
+            'Type': r.path.endsWith('/next') ? 'Episode' : 'Movie',
             'RunTimeTicks': 40000000,
           };
         }
@@ -310,6 +319,8 @@ void main() {
       final session = PlaybackSession(
         sessionClient,
         box,
+        accountId: account,
+        history: history,
         strmDirect: true,
         options: {'vo': 'null', 'ao': 'null', 'hwdec': 'no'},
       );
@@ -380,6 +391,12 @@ void main() {
       expect(hits['stream'], greaterThanOrEqualTo(1));
       final secondHandle = session.playbackHandle!;
       await until(() => session.finished, 'session EOF');
+      await history.pending;
+      final latest = root.read(accountHistoryProvider(account)).firstOrNull;
+      expect(latest?.id, 'next');
+      expect(latest?.type, 'Episode');
+      expect(latest?.userData?.played, isTrue);
+      expect(root.read(lastWatchedProvider(account)), isNotNull);
       expect(await usable(secondHandle), false);
       expect(api.requests.any((r) => r.path == '/Sessions/Playing'), true);
       final fallbackCount = hits['stream'];
@@ -392,6 +409,14 @@ void main() {
       expect(signed, greaterThan(signedBefore));
       expect(hits['stream'], fallbackCount);
       await Future.wait([session.close(), session.close()]);
+      root.invalidate(watchHistoryProvider);
+      final saved = root.read(accountHistoryProvider(account));
+      final partial = saved.singleWhere((row) => row.id == 'valid-strm');
+      expect(
+        partial.userData!.playbackPositionTicks,
+        secondsToTicks(session.position),
+      );
+      expect(partial.userData!.played, isFalse);
       final stops = api.requests.where(
         (request) => request.path == '/Sessions/Playing/Stopped',
       );

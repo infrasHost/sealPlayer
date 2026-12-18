@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
@@ -60,6 +61,7 @@ void main() {
       ProviderScope(
         overrides: [
           stateBoxProvider.overrideWithValue(state),
+          deviceIdProvider.overrideWithValue('fixture'),
           lastWatchedProvider(
             's2:u2',
           ).overrideWithValue(DateTime(now.year, now.month, now.day - 6)),
@@ -97,6 +99,27 @@ void main() {
       listen: false,
     );
   }
+
+  testWidgets('local playback updates the picker and its history dialog', (
+    tester,
+  ) async {
+    final root = await openPicker(tester);
+    final episode = BaseItem(
+      id: 'ep',
+      type: 'Episode',
+      name: 'Episode',
+      seriesName: 'Show',
+    );
+    final tracker = root.read(watchHistoryProvider.notifier).track('s1:u1');
+    tracker.advance(episode, 42, 600);
+    tracker.advance(episode, 43, 600);
+    await tester.pumpAndSettle();
+    expect(find.text('今天看过'), findsOneWidget);
+    await press(tester, 'serverMore.s1:u1');
+    await press(tester, 'serverHistory');
+    expect(byKey('history.ep'), findsOneWidget);
+    expect(find.text('Show'), findsOneWidget);
+  });
 
   testWidgets('sort, watch dates and callbacks keep picker and focus in sync', (
     tester,

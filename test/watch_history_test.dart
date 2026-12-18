@@ -79,7 +79,7 @@ void main() {
       root.read(accountHistoryProvider(accountId));
 
   test(
-    'tracks active time across reloads, excludes jumps, and isolates accounts and episodes',
+    'records progress across reloads, excludes jumps, and isolates accounts and episodes',
     () async {
       var time = 0;
       final tracker = history().track(
@@ -94,23 +94,23 @@ void main() {
         }
       }
 
-      play(first, 0, 5);
+      play(first, 0, 0);
       tracker.suspend();
       time += 60;
-      play(first, 84, 88);
+      play(first, 84, 84);
       expect(tracker.pending, isNull);
-      play(first, 89, 89);
+      play(first, 85, 85);
       await tracker.pending;
       expect(records('a'), isEmpty);
       expect(
         records('b').single.userData!.playbackPositionTicks,
-        secondsToTicks(89),
+        secondsToTicks(85),
       );
       expect(root.read(lastWatchedProvider('b')), isNotNull);
-      play(first, 90, 92);
+      play(first, 86, 92);
       tracker.suspend();
       await tracker.pending;
-      play(second, 0, 9);
+      play(second, 0, 0);
       tracker.finish();
       await tracker.pending;
       root.invalidate(watchHistoryProvider);
@@ -122,9 +122,10 @@ void main() {
       final next = root
           .read(watchHistoryProvider.notifier)
           .track('b', elapsed: () => Duration(seconds: time));
-      for (var seconds = 0; seconds <= 11; seconds++, time++) {
+      for (var seconds = 0; seconds <= 3; seconds++, time++) {
         next.advance(second, seconds.toDouble(), 11);
       }
+      next.suspend();
       next.finish();
       await next.pending;
       expect(records('b'), hasLength(2));
@@ -134,6 +135,50 @@ void main() {
       );
     },
   );
+
+  test('sparse and repeated reports save only advancing playback', () async {
+    var time = 0;
+    final tracker = history().track(
+      'a',
+      elapsed: () => Duration(seconds: time),
+    );
+    final item = BaseItem(id: 'ep', type: 'Episode', name: 'Episode');
+    void report(int seconds, double position) {
+      time = seconds;
+      tracker.advance(item, position, 1800);
+    }
+
+    report(0, 120);
+    report(3, 120);
+    expect(tracker.pending, isNull);
+    report(6, 123.5);
+    await tracker.pending;
+    final initial = tracker.pending;
+    expect(
+      records('a').single.userData!.playbackPositionTicks,
+      secondsToTicks(123.5),
+    );
+    report(9, 126);
+    report(12, 129);
+    report(15, 132);
+    expect(tracker.pending, same(initial));
+    report(18, 132);
+    expect(tracker.pending, same(initial));
+    report(21, 135);
+    await tracker.pending;
+    expect(
+      records('a').single.userData!.playbackPositionTicks,
+      secondsToTicks(135),
+    );
+    tracker.suspend();
+    report(23, 1700);
+    tracker.suspend();
+    await tracker.pending;
+    expect(
+      records('a').single.userData!.playbackPositionTicks,
+      secondsToTicks(135),
+    );
+  });
 
   test(
     'sync merges newer snapshots only, stops on repeated or undated pages and never writes to Emby',
