@@ -586,7 +586,7 @@ class WindowChromeButtons extends StatelessWidget {
       child: Container(
         width: browseChromeButtonWidth,
         height: browseChromeHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+        padding: const EdgeInsets.all(SealSpace.xs),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: background,
