@@ -116,6 +116,7 @@ class NetworkBoot extends ChangeNotifier {
   final _attemptTimes = <String, DateTime>{};
   String? _deferred;
   NetworkFeed? imported;
+  NetworkMode setupVia = NetworkMode.direct;
   @visibleForTesting
   Uri get probeTarget => Uri.parse(defaultProbe);
   final Box<Object?> box;
@@ -131,6 +132,9 @@ class NetworkBoot extends ChangeNotifier {
   CoreProcess? _core;
   Future<void>? _saving;
   final _starting = <Future<CoreProcess>>{};
+  final _shutdownSignal = StreamController<void>.broadcast(sync: true);
+  @protected
+  Stream<void> get shutdownSignal => _shutdownSignal.stream;
   Future<void>? _closing;
   Future<CoreProcess> _start(
     NetworkProfile candidate, {
@@ -145,6 +149,8 @@ class NetworkBoot extends ChangeNotifier {
       final core = await start;
       _appliedSystem[core] = windows;
       return core;
+    } on TimeoutException {
+      throw const SubscriptionFailure._('coreTimeout');
     } finally {
       _starting.remove(start);
     }
@@ -163,6 +169,7 @@ class NetworkBoot extends ChangeNotifier {
         'proxy.others',
       ].any(box.containsKey);
   NetworkProfile get initial =>
+      (phase == BootPhase.setup ? _attempted : null) ??
       profile ??
       NetworkProfile(
         switch (box.get('proxy.mode')) {
@@ -213,6 +220,9 @@ class NetworkBoot extends ChangeNotifier {
 
   Future<void> load() async {
     if (_closing != null) return;
+    _attempted = null;
+    imported = null;
+    setupVia = NetworkMode.direct;
     final epoch = ++_epoch;
     NetworkProfile? saved;
     try {
@@ -242,6 +252,7 @@ class NetworkBoot extends ChangeNotifier {
       Directory(path.join(directory.path, 'network')),
       _windows,
       geoHashes: hashes,
+      shutdown: shutdownSignal,
     );
   }
 
@@ -269,9 +280,9 @@ class NetworkBoot extends ChangeNotifier {
     ++_epoch;
     _timer?.cancel();
     _systemTimer?.cancel();
-    await Future.wait(_trials.toList().map((c) => c.stop()));
+    unawaited(_shutdownSignal.close());
     final pending = _starting.toList();
-    await _drop();
+    await Future.wait([_drop(), ..._trials.toList().map((c) => c.stop())]);
     monitor.dispose();
     for (final start in pending) {
       try {
@@ -383,6 +394,8 @@ class NetworkBoot extends ChangeNotifier {
       if (epoch != _epoch) return;
       if (!c.alive) throw StateError('core exited');
       profile = candidate;
+      imported = null;
+      setupVia = NetworkMode.direct;
       publishCore(c.authority);
       _watch(c);
       _state(BootPhase.ready);
@@ -466,7 +479,7 @@ class NetworkBoot extends ChangeNotifier {
       imported = await _download(
         address,
         via,
-        previous: profile?.catalog
+        previous: initial.catalog
             .where((feed) => feed.url == address)
             .firstOrNull,
       );

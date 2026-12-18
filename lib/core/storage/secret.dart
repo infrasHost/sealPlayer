@@ -29,7 +29,9 @@ Future<Map<String, String>> readStartupSecrets(
     throw FileSystemException('Cannot open sign-in storage', file);
   }
   try {
-    return Map.of(await read());
+    final values = await read();
+    if (values.isEmpty) await File(file).openRead().drain<void>();
+    return Map.of(values);
   } finally {
     CloseHandle(guard.value);
   }

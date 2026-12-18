@@ -1,8 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/storage/network_snapshot.dart';
+import 'package:sealplayer2/main.dart' show readStartupProfile;
 
 void main() {
   late Directory dir;
@@ -66,4 +70,28 @@ void main() {
     expect(await snapshot.read(), isNull);
     expect(dir.listSync(), isEmpty);
   });
+
+  test(
+    'legacy migration never overwrites a newer snapshot or replays after reset',
+    () async {
+      final state = await Hive.openBox<Object?>(
+        'migration',
+        bytes: Uint8List(0),
+      );
+      addTearDown(state.close);
+      final legacy = const NetworkProfile(NetworkMode.direct).encode();
+      final current = const NetworkProfile(NetworkMode.system).encode();
+      await expectLater(
+        readStartupProfile(snapshot, state, 'invalid'),
+        throwsFormatException,
+      );
+      expect(await snapshot.read(), isNull);
+      expect(await readStartupProfile(snapshot, state, legacy), legacy);
+      expect(await snapshot.read(), legacy);
+      await snapshot.write(current);
+      expect(await readStartupProfile(snapshot, state, legacy), current);
+      await snapshot.clear();
+      expect(await readStartupProfile(snapshot, state, legacy), isNull);
+    },
+  );
 }

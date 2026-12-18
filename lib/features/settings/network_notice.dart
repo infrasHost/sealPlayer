@@ -6,6 +6,10 @@ String networkNotice(AppLocalizations l, String code, {String? fallback}) {
   if (http != null) return l.netSubHttp(int.parse(http[1]!));
   return switch (code) {
     'timeout' => l.netSubTimeout,
+    'coreTimeout' =>
+      l.localeName.startsWith('zh')
+          ? '本机网络内核启动超时。请重试或更改连接方式。'
+          : 'The local network core took too long to start. Retry or change the connection.',
     'tls' => l.netSubTls,
     'download' => l.netSubDownload,
     'route' => l.netSubRoute,

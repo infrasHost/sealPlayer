@@ -22,6 +22,7 @@ import 'package:sealplayer2/core/net/network_profile.dart';
 class _Boot extends NetworkBoot {
   _Boot(super.box, super.readProfile, super.saveProfile, super.directory);
   late Uri target;
+  Duration timeout = const Duration(seconds: 45);
   WindowsProxy? windows = (server: '', bypass: '');
   @override
   WindowsProxy? readSystem() => windows;
@@ -33,7 +34,39 @@ class _Boot extends NetworkBoot {
     Directory(path.join(directory.path, 'sessions')),
     windows,
     executable: File('third_party/mihomo/mihomo.exe').absolute,
+    shutdown: shutdownSignal,
+    timeout: timeout,
   );
+}
+
+final class _PausedProbe extends IOOverrides {
+  final ports = <int>[];
+  final started = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<ServerSocket> serverSocketBind(
+    address,
+    int port, {
+    int backlog = 0,
+    bool v6Only = false,
+    bool shared = false,
+  }) async {
+    if (ports.length == 2) {
+      started.complete();
+      await release.future;
+      throw StateError('late probe');
+    }
+    final socket = await super.serverSocketBind(
+      address,
+      port,
+      backlog: backlog,
+      v6Only: v6Only,
+      shared: shared,
+    );
+    ports.add(socket.port);
+    return socket;
+  }
 }
 
 void main() {
@@ -44,6 +77,100 @@ void main() {
     expect(coreVersion, lock['mihomo']['tag']);
     expect(coreDigest, lock['mihomo']['binarySha256']);
   });
+
+  test(
+    'startup timeout blocks publication and a trial timeout preserves the working core',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('seal-timeout-');
+      addTearDown(() => directory.delete(recursive: true));
+      final box = await Hive.openBox<Object?>('timeout', bytes: Uint8List(0));
+      addTearDown(box.close);
+      final saves = <String>[];
+      final boot = _Boot(
+        box,
+        () async => null,
+        (data) async => saves.add(data),
+        directory,
+      );
+      addTearDown(boot.shutdown);
+      boot.timeout = Duration.zero;
+      await boot.apply(const NetworkProfile(NetworkMode.direct));
+      expect(boot.phase, BootPhase.failed);
+      expect(boot.issue, 'coreTimeout');
+      expect(() => currentCoreAuthority, throwsStateError);
+      expect(saves, isEmpty);
+      boot.timeout = const Duration(seconds: 45);
+      await boot.retry();
+      expect(boot.phase, BootPhase.ready);
+      expect(saves, hasLength(1));
+      final authority = currentCoreAuthority;
+      boot.timeout = Duration.zero;
+      await expectLater(
+        boot.restartCore(),
+        throwsA(
+          isA<SubscriptionFailure>().having(
+            (error) => error.code,
+            'code',
+            'coreTimeout',
+          ),
+        ),
+      );
+      expect(boot.notice, 'coreTimeout');
+      expect(saves, hasLength(1));
+      expect(currentCoreAuthority, authority);
+      final socket = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        Uri.parse('http://$authority').port,
+      );
+      socket.destroy();
+    },
+  );
+
+  test(
+    'shutdown reaps the pending job even when its probe is blocked',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('seal-cancel-');
+      addTearDown(() => directory.delete(recursive: true));
+      final box = await Hive.openBox<Object?>('cancel', bytes: Uint8List(0));
+      addTearDown(box.close);
+      final saves = <String>[];
+      final boot = _Boot(
+        box,
+        () async => null,
+        (data) async => saves.add(data),
+        directory,
+      );
+      addTearDown(boot.shutdown);
+      final probe = _PausedProbe();
+      addTearDown(probe.release.complete);
+      final pending = IOOverrides.runWithIOOverrides(
+        () => boot.apply(const NetworkProfile(NetworkMode.direct)),
+        probe,
+      );
+      await probe.started.future.timeout(const Duration(seconds: 20));
+      expect(boot.phase, BootPhase.starting);
+      final shutdown = boot.shutdown();
+      expect(boot.shutdown(), same(shutdown));
+      await Future.wait([
+        shutdown,
+        pending,
+      ]).timeout(const Duration(seconds: 5));
+      expect(() => currentCoreAuthority, throwsStateError);
+      expect(saves, isEmpty);
+      expect(boot.phase, isNot(BootPhase.ready));
+      for (final port in probe.ports) {
+        final socket = await ServerSocket.bind(
+          InternetAddress.loopbackIPv4,
+          port,
+        );
+        await socket.close();
+      }
+      expect(
+        await Directory(path.join(directory.path, 'sessions')).list().isEmpty,
+        isTrue,
+      );
+    },
+  );
 
   test('a direct business download survives a Windows proxy change', () async {
     final directory = await Directory.systemTemp.createTemp('seal-direct-');

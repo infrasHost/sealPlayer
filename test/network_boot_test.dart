@@ -11,8 +11,10 @@ import 'package:sealplayer2/core/net/core_process.dart';
 import 'package:sealplayer2/core/net/network_boot.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
+import 'package:sealplayer2/core/net/subscription_policy.dart';
 import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/widgets/glass_menu.dart';
 import 'package:sealplayer2/features/settings/network_setup.dart';
 import 'package:sealplayer2/features/trakt/trakt.dart';
 
@@ -44,8 +46,10 @@ class _Boot extends NetworkBoot {
   WindowsProxy? readSystem() => windows;
   final launches = <_Core>[];
   bool refuse = false;
+  bool missingGeo = false;
   @override
   Future<CoreProcess> launch(NetworkProfile p) async {
+    if (missingGeo && p.ruleMode) throw const FormatException('geo');
     if (refuse) throw StateError('core unavailable');
     final c = _Core(launches.length);
     launches.add(c);
@@ -340,6 +344,144 @@ void main() {
       expect(boot.launches.single.alive, isFalse);
     },
   );
+
+  testWidgets('failed setup keeps the attempted feed, selection and routes', (
+    tester,
+  ) async {
+    await state.put('locale', 'en');
+    await boot.load();
+    const nodes = [
+      {'name': 'West', 'type': 'http', 'server': 'localhost', 'port': 8080},
+      {'name': 'East', 'type': 'http', 'server': 'localhost', 'port': 8081},
+    ];
+    const url = 'https://feed.example/list';
+    const feed = NetworkFeed(
+      url,
+      nodes,
+      groups: {
+        'Region': ['West', 'East'],
+      },
+    );
+    const draft = NetworkProfile(
+      NetworkMode.subscription,
+      address: url,
+      nodes: nodes,
+      selected: 'East',
+      group: 'Region',
+      feeds: [feed],
+      emby: NetworkRoute.direct,
+      others: NetworkRoute.system,
+    );
+    boot.refuse = true;
+    boot.setupVia = NetworkMode.system;
+    await boot.apply(draft);
+    await boot.retry();
+    expect(boot.phase, BootPhase.failed);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [stateBoxProvider.overrideWithValue(state)],
+        child: NetworkGate(boot: boot, child: const SealApp()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change connection'));
+    await tester.pumpAndSettle();
+    expect(boot.initial, same(draft));
+    expect(boot.profile, isNull);
+    expect(stored, isNull);
+    expect(tester.widget<TextBox>(find.byType(TextBox)).controller!.text, url);
+    expect(
+      tester
+          .widget<GlassCombo<NetworkMode>>(find.byType(GlassCombo<NetworkMode>))
+          .value,
+      NetworkMode.system,
+    );
+    expect(
+      tester
+          .widgetList<GlassCombo<String>>(find.byType(GlassCombo<String>))
+          .map((combo) => combo.value),
+      ['Region', 'East'],
+    );
+    expect(
+      tester
+          .widgetList<GlassCombo<NetworkRoute>>(
+            find.byType(GlassCombo<NetworkRoute>),
+          )
+          .map((combo) => combo.value),
+      [NetworkRoute.direct, NetworkRoute.system],
+    );
+    final confirm = find.byKey(const Key('confirmNetwork'));
+    await tester.ensureVisible(confirm);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(boot.phase, BootPhase.failed);
+    await boot.edit();
+    expect(boot.initial.selected, 'East');
+    expect(boot.initial.active?.groups, feed.groups);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('a save error keeps the draft only until the next load', () async {
+    const original = NetworkProfile(NetworkMode.direct);
+    const draft = NetworkProfile(NetworkMode.system);
+    boot = _Boot(
+      state,
+      () async => original.encode(),
+      (_) async => throw StateError('disk'),
+    );
+    await boot.load();
+    await boot.apply(draft);
+    expect(boot.issue, 'save');
+    await boot.edit();
+    expect(boot.initial, same(draft));
+    expect(boot.profile?.mode, original.mode);
+    await boot.load();
+    expect(boot.phase, BootPhase.ready);
+    expect(boot.initial.mode, original.mode);
+    expect(boot.setupVia, NetworkMode.direct);
+  });
+
+  testWidgets('Geo recovery can disable only the rule mode from the gate', (
+    tester,
+  ) async {
+    await state.put('locale', 'en');
+    final policy = await readSubscriptionPolicy(
+      'proxies: [{name: West, type: http, server: west.example, port: 8080}]\nrules: ["GEOIP,CN,West", "MATCH,DIRECT"]',
+      fetch: (_) async => throw StateError('unexpected request'),
+    );
+    const url = 'https://feed.example/rules';
+    stored = NetworkProfile(
+      NetworkMode.direct,
+      address: url,
+      selected: 'West',
+      nodes: policy.nodes,
+      feeds: [NetworkFeed(url, policy.nodes, policy: policy, useRules: true)],
+    ).encode();
+    boot.missingGeo = true;
+    await boot.load();
+    expect(boot.issue, 'geo');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [stateBoxProvider.overrideWithValue(state)],
+        child: NetworkGate(boot: boot, child: const SizedBox()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('temporarily disable rules'), findsOneWidget);
+    await tester.tap(find.text('Change connection'));
+    await tester.pumpAndSettle();
+    final confirm = find.byKey(const Key('confirmNetwork'));
+    await tester.ensureVisible(confirm);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(boot.phase, BootPhase.ready);
+    final saved = NetworkProfile.decode(stored!);
+    expect(saved.ruleMode, isFalse);
+    expect(saved.selected, 'West');
+    expect(saved.active?.url, url);
+    expect(saved.active?.policy?.rules, isNotEmpty);
+    await tester.runAsync(boot.shutdown);
+  });
 
   testWidgets('setup distinguishes disabled and unavailable system proxy', (
     tester,

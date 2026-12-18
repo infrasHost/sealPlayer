@@ -60,6 +60,11 @@ class NetworkGate extends ConsumerWidget {
 
   Widget _failure(BuildContext context, Future<void> Function() quit) {
     final labels = AppLocalizations.of(context);
+    final message = boot.issue != 'geo'
+        ? networkNotice(labels, boot.issue, fallback: labels.netError)
+        : labels.localeName.startsWith('zh')
+        ? '地理数据缺失或损坏。点击「更改连接方式」，再点击「确认并连接」，可暂时停用订阅规则并保留节点。'
+        : 'GeoData is missing or damaged. Choose “Change connection”, then “Confirm and connect” to temporarily disable rules and keep your nodes.';
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,11 +74,7 @@ class NetworkGate extends ConsumerWidget {
           labels.settingsNetwork,
           style: FluentTheme.of(context).typography.title,
         ),
-        InfoBar.error(
-          title: Text(
-            networkNotice(labels, boot.issue, fallback: labels.netError),
-          ),
-        ),
+        InfoBar.error(title: Text(message)),
         Wrap(
           spacing: SealSpace.sm,
           children: [
@@ -106,14 +107,8 @@ class _SetupFormState extends State<_SetupForm> {
   );
   late List<Map<String, Object?>> nodes = previous.nodes;
   late String selected = previous.selected, group = previous.group;
-  late Map<String, List<String>> groups =
-      previous.catalog
-          .where((f) => f.url == previous.address)
-          .firstOrNull
-          ?.groups ??
-      {};
+  late Map<String, List<String>> groups = previous.active?.groups ?? {};
   late NetworkRoute emby = previous.emby, others = previous.others;
-  var via = NetworkMode.direct;
   bool fetching = false, deactivateFeed = false;
   String? fetchError;
   @override
@@ -129,7 +124,10 @@ class _SetupFormState extends State<_SetupForm> {
       fetchError = null;
     });
     try {
-      final n = await widget.boot.fetchNodes(address.text.trim(), via);
+      final n = await widget.boot.fetchNodes(
+        address.text.trim(),
+        widget.boot.setupVia,
+      );
       if (n.isEmpty) throw const FormatException();
       if (mounted) {
         setState(() {
@@ -161,7 +159,7 @@ class _SetupFormState extends State<_SetupForm> {
         mode == NetworkMode.system ||
         emby == NetworkRoute.system ||
         others == NetworkRoute.system ||
-        (needsNode && via == NetworkMode.system) ||
+        (needsNode && b.setupVia == NetworkMode.system) ||
         b.serverOverrides(NetworkRoute.system).isNotEmpty;
     Widget route(
       String title,
@@ -299,8 +297,10 @@ class _SetupFormState extends State<_SetupForm> {
             InfoLabel(
               label: l.netBootstrap,
               child: GlassCombo<NetworkMode>(
-                value: via,
-                onChanged: fetching ? null : (v) => setState(() => via = v!),
+                value: b.setupVia,
+                onChanged: fetching
+                    ? null
+                    : (value) => setState(() => b.setupVia = value!),
                 items: [
                   ComboBoxItem(
                     value: NetworkMode.direct,

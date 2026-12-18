@@ -55,16 +55,7 @@ Future<Widget> _initialize() async {
   final snapshot = NetworkSnapshot(Directory('$support/network'));
   final boot = NetworkBoot(
     storage.state,
-    () async {
-      final saved = await snapshot.read();
-      if (saved != null) return saved;
-      if (legacy != null) {
-        NetworkProfile.decode(legacy);
-        await snapshot.write(legacy);
-        await store.delete(key: profileStorageKey);
-      }
-      return legacy;
-    },
+    () => readStartupProfile(snapshot, storage.state, legacy),
     snapshot.write,
     Directory(support),
     isPlaying: () => PlaybackSession.active?.finished == false,
@@ -89,6 +80,22 @@ Future<Widget> _initialize() async {
     ],
     child: NetworkGate(boot: boot, child: const SealApp()),
   );
+}
+
+Future<String?> readStartupProfile(
+  NetworkSnapshot snapshot,
+  Box<Object?> state,
+  String? legacy,
+) async {
+  const migratedKey = 'mihomo.legacyMigrated';
+  final saved = await snapshot.read();
+  if (legacy == null || state.get(migratedKey) == true) return saved;
+  if (saved == null) {
+    NetworkProfile.decode(legacy);
+    await snapshot.write(legacy);
+  }
+  await state.put(migratedKey, true);
+  return saved ?? legacy;
 }
 
 /// Debug builds only: `SEAL_DEBUG_SERVER=url|userId|token` signs in for this run, so manual

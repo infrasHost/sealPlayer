@@ -22,6 +22,8 @@ extension SubscriptionManagement on NetworkBoot {
     final CoreProcess c;
     try {
       c = await _start(candidate, geoHashes: geoHashes);
+    } on SubscriptionFailure {
+      rethrow;
     } on FormatException catch (error) {
       if (error.message == 'geo') throw const SubscriptionFailure._('geo');
       throw SubscriptionFailure._(
@@ -614,6 +616,7 @@ extension SubscriptionManagement on NetworkBoot {
           trial = await _trial(next, epoch, geoHashes: geoHashes);
         } on SubscriptionFailure catch (e) {
           _check(epoch);
+          if (e.code == 'coreTimeout') rethrow;
           throw _ProbeFailed(e.code);
         }
         if (!force &&

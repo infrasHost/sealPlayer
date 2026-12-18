@@ -162,6 +162,55 @@ extension CoreRuleProbe on CoreProcess {
   }
 }
 
+final class _Startup {
+  _Startup(Duration timeout, Stream<void>? shutdown) {
+    _timer = Timer(timeout, () => _abort(TimeoutException('core startup')));
+    void cancel() => _abort(StateError('core startup cancelled'));
+    _shutdown = shutdown?.listen((_) => cancel(), onDone: cancel);
+  }
+
+  late final Timer _timer;
+  late final StreamSubscription<void>? _shutdown;
+  Object? _error;
+  void Function(Object)? _interrupt;
+
+  void _abort(Object error) {
+    if (_error != null) return;
+    _error = error;
+    _interrupt?.call(error);
+  }
+
+  void check() {
+    if (_error case final Object error) throw error;
+  }
+
+  Future<T> wait<T>(Future<T> work, {Future<void> Function(T)? discard}) {
+    final result = Completer<T>();
+    _interrupt = (error) {
+      if (!result.isCompleted) result.completeError(error);
+    };
+    work.then(
+      (value) {
+        if (result.isCompleted) {
+          discard?.call(value).ignore();
+        } else {
+          result.complete(value);
+        }
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!result.isCompleted) result.completeError(error, stack);
+      },
+    );
+    if (_error case final Object error) result.completeError(error);
+    return result.future.whenComplete(() => _interrupt = null);
+  }
+
+  void dispose() {
+    _timer.cancel();
+    _shutdown?.cancel().ignore();
+  }
+}
+
 class CoreProcess {
   CoreProcess._(
     this._process,
@@ -391,14 +440,61 @@ class CoreProcess {
   Future<int> get exited => _process.exitCode;
   Future<void>? _stopping;
   Future<void> stop() => _stopping ??= _close();
-  Future<void> _close() async {
+  Future<void> _close() {
     _alive = false;
-    _job.close();
-    await _process.exitCode;
+    return _release(_process, _job, _home);
+  }
+
+  static const _pipeTimeout = Duration(seconds: 5);
+
+  static Future<void> _release(
+    Process? child,
+    CoreJob? job,
+    Directory home, {
+    Future<void>? copying,
+  }) {
+    if (job != null) {
+      job.close();
+    } else {
+      child?.kill();
+    }
+    Future<void> cleanup() async {
+      await child?.exitCode;
+      await copying?.catchError((Object _) {});
+      try {
+        await home.delete(recursive: true);
+      } on FileSystemException {
+        /* Handles may still be closing. No plaintext configuration was written. */
+      }
+    }
+
+    return cleanup().timeout(_pipeTimeout, onTimeout: () {});
+  }
+
+  static Future<List<int>> _runTool(
+    _Startup startup,
+    String executable,
+    List<String> arguments,
+  ) async {
+    startup.check();
+    final tool = await Process.start(executable, arguments);
+    final output = <int>[];
     try {
-      await _home.delete(recursive: true);
-    } on FileSystemException {
-      /* Handles may still be closing. No plaintext configuration was written. */
+      await startup.wait(
+        Future.wait<void>([
+          tool.stdin.close(),
+          tool.stdout.forEach(output.addAll),
+          tool.stderr.drain<void>(),
+          tool.exitCode.then((code) {
+            if (code != 0) throw StateError('private directory unavailable');
+          }),
+        ], eagerError: true).timeout(_pipeTimeout),
+      );
+      return output;
+    } on Object {
+      tool.kill();
+      await tool.exitCode.timeout(_pipeTimeout, onTimeout: () => -1);
+      rethrow;
     }
   }
 
@@ -408,7 +504,32 @@ class CoreProcess {
     ({String server, String bypass})? windows, {
     File? executable,
     Map<String, String>? geoHashes,
+    Stream<void>? shutdown,
+    Duration timeout = const Duration(seconds: 45),
   }) async {
+    final startup = _Startup(timeout, shutdown);
+    try {
+      return await _launch(
+        startup,
+        profile,
+        parent,
+        windows,
+        executable,
+        geoHashes,
+      );
+    } finally {
+      startup.dispose();
+    }
+  }
+
+  static Future<CoreProcess> _launch(
+    _Startup startup,
+    NetworkProfile profile,
+    Directory parent,
+    ({String server, String bypass})? windows,
+    File? executable,
+    Map<String, String>? geoHashes,
+  ) async {
     final file =
         executable ??
         File(
@@ -418,59 +539,76 @@ class CoreProcess {
             'mihomo.exe',
           ),
         );
-    if (!await file.exists() ||
-        (await sha256.bind(file.openRead()).first).toString() != coreDigest) {
+    if (!await startup.wait(file.exists())) {
       throw StateError('core unavailable');
     }
-    await parent.create(recursive: true);
+    final hash = StreamIterator(sha256.bind(file.openRead()));
+    try {
+      if (!await startup.wait(hash.moveNext()) ||
+          hash.current.toString() != coreDigest) {
+        throw StateError('core unavailable');
+      }
+    } finally {
+      hash.cancel().ignore();
+    }
+    await startup.wait(parent.create(recursive: true));
     final sys = p.join(Platform.environment['SystemRoot']!, 'System32');
-    final identity = await Process.run(
-      p.join(sys, 'whoami.exe'),
-      ['/user', '/fo', 'csv', '/nh'],
-      stdoutEncoding: null,
-      stderrEncoding: null,
-    );
+    final identity = await _runTool(startup, p.join(sys, 'whoami.exe'), [
+      '/user',
+      '/fo',
+      'csv',
+      '/nh',
+    ]);
     // Account names follow the console code page; the SID itself is always ASCII.
     final sid = RegExp(
       r'S-1-[0-9-]+',
-    ).firstMatch(latin1.decode(identity.stdout as List<int>))?.group(0);
-    if (identity.exitCode != 0 || sid == null) {
+    ).firstMatch(latin1.decode(identity))?.group(0);
+    if (sid == null) {
       throw StateError('private directory unavailable');
     }
-    for (var attempt = 0; attempt < 3; attempt++) {
-      final home = await parent.createTemp('session-');
+    Future<ServerSocket> bind() => startup.wait(
+      ServerSocket.bind(InternetAddress.loopbackIPv4, 0),
+      discard: (socket) => socket.close(),
+    );
+    const attempts = 3, readinessPolls = 90;
+    for (var attempt = 0; attempt < attempts; attempt++) {
+      startup.check();
+      final home = await startup.wait(
+        parent.createTemp('session-'),
+        discard: (directory) => directory.delete(recursive: true),
+      );
       Process? child;
       CoreJob? job;
+      Future<void>? copying;
       bool returned = false;
       try {
-        final acl = await Process.run(
-          p.join(sys, 'icacls.exe'),
-          [home.path, '/inheritance:r', '/grant:r', '*$sid:(OI)(CI)F'],
-          stdoutEncoding: null,
-          stderrEncoding: null,
-        );
-        if (acl.exitCode != 0) {
-          throw StateError('private directory unavailable');
-        }
-        final s1 = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        await _runTool(startup, p.join(sys, 'icacls.exe'), [
+          home.path,
+          '/inheritance:r',
+          '/grant:r',
+          '*$sid:(OI)(CI)F',
+        ]);
+        final s1 = await bind();
         late int port, ctl;
         try {
           port = s1.port;
-          final s2 = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+          final s2 = await bind();
           ctl = s2.port;
-          await s2.close();
+          await startup.wait(s2.close());
         } finally {
-          await s1.close();
+          await startup.wait(s1.close());
         }
         final pw = _nonce(), secret = _nonce();
         final policy = profile.ruleMode ? profile.active?.policy : null;
-        await prepareGeo(
+        copying = prepareGeo(
           parent,
           home,
           ip: policy?.needsGeoIp == true,
           site: policy?.needsGeoSite == true,
           hashes: geoHashes,
         );
+        await startup.wait(copying);
+        copying = null;
         final config = coreConfig(
           profile,
           dataPort: port,
@@ -492,6 +630,7 @@ class CoreProcess {
             }.contains(e.key.toUpperCase()))
               e.key: e.value,
         };
+        startup.check();
         child = await Process.start(
           file.path,
           ['-d', home.path, '-f', '-'],
@@ -499,47 +638,58 @@ class CoreProcess {
           includeParentEnvironment: false,
           workingDirectory: home.path,
         );
-        unawaited(child.stdout.drain<void>());
-        unawaited(child.stderr.drain<void>());
+        child.stdout.drain<void>().ignore();
+        child.stderr.drain<void>().ignore();
         job = CoreJob.attach(child.pid, expectExecutable: file.absolute.path);
+        startup.check();
         bool dead = false;
         unawaited(child.exitCode.then((_) => dead = true));
         child.stdin.add(utf8.encode(jsonEncode(config)));
-        await child.stdin.close();
-        for (var n = 0; n < 90 && !dead; n++) {
+        await startup.wait(child.stdin.close().timeout(_pipeTimeout));
+        var polls = 0;
+        for (; polls < readinessPolls && !dead; polls++) {
+          startup.check();
           if (_ownsPorts(child.pid, port, ctl)) {
-            await _probe(port: port, control: ctl, secret: secret, auth: pw);
+            await _probe(
+              startup,
+              port: port,
+              control: ctl,
+              secret: secret,
+              auth: pw,
+            );
+            startup.check();
             if (dead || !_ownsPorts(child.pid, port, ctl)) break;
             returned = true;
             return CoreProcess._(child, job, home, port, pw, ctl, secret);
           }
-          await Future<void>.delayed(const Duration(milliseconds: 75));
+          await startup.wait(
+            Future<void>.delayed(const Duration(milliseconds: 75)),
+          );
+        }
+        if (!dead && polls == readinessPolls && attempt + 1 == attempts) {
+          throw TimeoutException('core readiness');
         }
       } finally {
-        if (!returned) {
-          job?.close();
-          if (child != null) {
-            // Once assigned, the job handle identifies the process even after exit.
-            if (job == null) child.kill();
-            await child.exitCode;
-          }
-          if (await home.exists()) await home.delete(recursive: true);
-        }
+        if (!returned) await _release(child, job, home, copying: copying);
       }
     }
     throw StateError('core not ready');
   }
 
-  static Future<void> _probe({
+  static Future<void> _probe(
+    _Startup startup, {
     required int port,
     required int control,
     required String secret,
     required String auth,
   }) async {
+    final ping = await startup.wait(
+      HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+      discard: (server) => server.close(force: true),
+    );
     final http = _LocalHttp().client()
       ..connectionTimeout = const Duration(seconds: 2)
       ..findProxy = (_) => 'DIRECT';
-    final ping = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final path = '/${_nonce()}';
     var hits = 0;
     ping.listen((r) {
@@ -549,15 +699,19 @@ class CoreProcess {
       } else {
         r.response.statusCode = 404;
       }
-      unawaited(r.response.close());
+      r.response.close().ignore();
     });
     try {
       Future<int> get(Uri u, {String? bearer}) async {
-        final req = await http.getUrl(u);
+        final req = await startup.wait(http.getUrl(u));
         req.followRedirects = false;
         if (bearer != null) req.headers.set('Authorization', 'Bearer $bearer');
-        final res = await req.close().timeout(const Duration(seconds: 3));
-        await res.drain<void>().timeout(const Duration(seconds: 3));
+        final res = await startup.wait(
+          req.close().timeout(const Duration(seconds: 3)),
+        );
+        await startup.wait(
+          res.drain<void>().timeout(const Duration(seconds: 3)),
+        );
         return res.statusCode;
       }
 
@@ -576,7 +730,7 @@ class CoreProcess {
       }
     } finally {
       http.close(force: true);
-      await ping.close(force: true);
+      await startup.wait(ping.close(force: true));
     }
   }
 }
