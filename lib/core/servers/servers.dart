@@ -12,7 +12,7 @@ import '../storage/app_storage.dart';
 import '../storage/pref.dart';
 import '../storage/watch_history.dart';
 
-const appVersion = '2.3.2';
+const appVersion = '2.4.0';
 
 /// One base URL of a server (LAN address, reverse proxy, relay...).
 class ServerRoute {
