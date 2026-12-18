@@ -82,6 +82,7 @@ final sealTheme = FluentThemeData(
   fontFamily: 'MiSans',
   buttonTheme: sealButtons,
   accentColor: _accent,
+  selectionColor: SealColors.glassSelected,
   scaffoldBackgroundColor: SealColors.background,
   micaBackgroundColor: SealColors.backgroundDeep,
   cardColor: SealColors.card,

@@ -10,6 +10,8 @@ String _authority(String url) {
   return url.substring(scheme < 0 ? 0 : scheme + 3).split('/').first;
 }
 
+String _trimPath(String path) => path.trim().replaceFirst(RegExp(r'/+$'), '');
+
 Uri? parseServerAddress(String text) {
   try {
     final value = normalizeServerUrl(text);
@@ -26,7 +28,9 @@ Uri? parseServerAddress(String text) {
         uri.port > 65535) {
       return null;
     }
-    return uri;
+    return uri.path.endsWith('/')
+        ? uri.replace(path: _trimPath(uri.path))
+        : uri;
   } on FormatException {
     return null;
   }
@@ -40,10 +44,20 @@ class ServerAddress {
   }
 
   final host = TextEditingController();
-  final port = TextEditingController();
+  final port = TextEditingController(text: '443');
   final path = TextEditingController();
-  bool https = false;
+  bool _https = true;
+  bool _explicitPort = false;
   String _previous = '';
+
+  String get _defaultPort => _https ? '443' : '80';
+  bool get https => _https;
+  set https(bool value) {
+    _explicitPort =
+        port.text.isNotEmpty && (_explicitPort || port.text != _defaultPort);
+    _https = value;
+    if (!_explicitPort) port.text = _defaultPort;
+  }
 
   void dispose() {
     host.dispose();
@@ -80,20 +94,24 @@ class ServerAddress {
             input.contains('://')
         ? RegExp(r':([0-9]+)$').firstMatch(_authority(input))?.group(1)
         : null;
-    if (!input.contains('://') && explicitPort == null && uri.path.isEmpty) {
-      return;
-    }
-    https = uri.scheme == 'https';
+    if (!input.contains('/') && explicitPort == null) return;
+    _https = uri.scheme == 'https';
+    _explicitPort = explicitPort != null;
     host.text = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
     _previous = host.text;
-    port.text = explicitPort ?? '';
-    path.text = uri.path == '/' ? '' : uri.path;
+    port.text = explicitPort ?? _defaultPort;
+    path.text = uri.path;
+  }
+
+  void trimPath() {
+    final trimmed = _trimPath(path.text);
+    if (path.text != trimmed) path.text = trimmed;
   }
 
   Uri? get value {
     final base = _base;
     if (base == null) return null;
-    if (host.text.contains('://') || base.hasPort || base.path.isNotEmpty) {
+    if (host.text.contains('/') || base.hasPort) {
       return base;
     }
     final digits = port.text.trim();

@@ -1,4 +1,7 @@
 // Full-screen sign-in. Shown on first launch, and again to add another server.
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -164,7 +167,10 @@ class ServerLoginForm extends ConsumerStatefulWidget {
   ConsumerState<ServerLoginForm> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends ConsumerState<ServerLoginForm> {
+enum _LoginAction { test, submit }
+
+class _LoginPageState extends ConsumerState<ServerLoginForm>
+    with SingleTickerProviderStateMixin {
   late final _address = ServerAddress(
     widget.addRoute ? null : widget.editing?.url,
   );
@@ -175,8 +181,17 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
   late final _username = TextEditingController(text: widget.editing?.username);
   final _password = TextEditingController();
   final _hostFocus = FocusNode();
+  final _pathFocus = FocusNode();
   final _warning = GlobalKey();
-  var _busy = false;
+  _LoginAction? _pending;
+  bool get _busy => _pending != null;
+  bool? _testPassed;
+  String? _testError;
+  Timer? _feedbackTimer;
+  late final _shake = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 280),
+  );
   String? _error;
   String? _trustedOrigin;
   NetworkRoute? _routeOverride;
@@ -192,11 +207,17 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
     _hostFocus.addListener(() {
       if (!_hostFocus.hasFocus && mounted) setState(_address.split);
     });
+    _pathFocus.addListener(() {
+      if (!_pathFocus.hasFocus) _address.trimPath();
+    });
   }
 
   @override
   void dispose() {
+    _feedbackTimer?.cancel();
+    _shake.dispose();
     _hostFocus.dispose();
+    _pathFocus.dispose();
     _address.dispose();
     _alias.dispose();
     _note.dispose();
@@ -206,10 +227,51 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
   }
 
   bool get _trusted =>
-      _trustedOrigin != null && _trustedOrigin == _address.value?.origin;
+      _address.https &&
+      _trustedOrigin != null &&
+      _trustedOrigin == _address.value?.origin;
+
+  bool get _sameLogin {
+    final old = widget.editing;
+    final endpoint = _address.value;
+    return old != null &&
+        !widget.addRoute &&
+        endpoint != null &&
+        old.matchesCurrentLogin(endpoint.toString(), _username.text.trim());
+  }
+
+  void _clearTest() {
+    _feedbackTimer?.cancel();
+    if (_shake.isAnimating) _shake.reset();
+    _testPassed = null;
+    _testError = null;
+  }
+
+  void _tested([String? error]) {
+    setState(() {
+      _clearTest();
+      _error = null;
+      _testPassed = error == null;
+      _testError = error;
+    });
+    if (error != null && !MediaQuery.disableAnimationsOf(context)) {
+      _shake.forward(from: 0);
+    }
+    _feedbackTimer = Timer(const Duration(milliseconds: 1500), () {
+      setState(() => _testPassed = null);
+      if (_testError != null) {
+        _feedbackTimer = Timer(const Duration(milliseconds: 1500), () {
+          setState(() => _testError = null);
+        });
+      }
+    });
+  }
 
   void _warn(String message) {
-    setState(() => _error = message);
+    setState(() {
+      _clearTest();
+      _error = message;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final warning = _warning.currentContext;
       if (warning != null) Scrollable.ensureVisible(warning);
@@ -218,23 +280,29 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
 
   Future<void> _trust(bool? checked) async {
     final target = _address.value;
-    if (checked != true) {
-      setState(() => _trustedOrigin = null);
-    } else if (target?.scheme == 'https' &&
-        await confirmServerCertificate(context, target!.origin) &&
-        mounted &&
-        _address.value?.origin == target.origin) {
-      setState(() => _trustedOrigin = target.origin);
+    if (checked == true) {
+      if (target == null || target.scheme != 'https') return;
+      final confirmed = await confirmServerCertificate(context, target.origin);
+      if (!confirmed || !mounted || _address.value?.origin != target.origin) {
+        return;
+      }
     }
+    setState(() {
+      _clearTest();
+      _trustedOrigin = checked == true ? target!.origin : null;
+    });
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({bool testOnly = false}) async {
     if (_busy) return;
+    _address.split();
+    _address.trimPath();
+    final reportError = testOnly ? _tested : _warn;
     final labels = AppLocalizations.of(context);
     final endpoint = _address.value;
     final username = _username.text.trim();
     if (endpoint == null || username.isEmpty) {
-      _warn(
+      reportError(
         endpoint == null
             ? labels.serverUrlInvalid
             : context.text('请输入用户名。', 'Enter a username.'),
@@ -244,15 +312,12 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
     final old = widget.editing;
     final store = ref.read(serversProvider.notifier);
     setState(() {
-      _busy = true;
+      _clearTest();
+      _pending = testOnly ? _LoginAction.test : _LoginAction.submit;
       _error = null;
     });
     try {
-      if (old != null &&
-          !widget.addRoute &&
-          endpoint == parseServerAddress(old.url) &&
-          username == old.username &&
-          _password.text.isEmpty) {
+      if (!testOnly && old != null && _sameLogin && _password.text.isEmpty) {
         if (_routeOverride == NetworkRoute.system &&
             old.routeOverride != _routeOverride) {
           await ref.read(networkBootProvider)?.refreshSystem(forServer: true);
@@ -264,7 +329,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
         final routes = [...old.routes];
         routes[old.route] = ServerRoute(
           name: old.currentRoute.name,
-          url: old.url,
+          url: endpoint.toString(),
           ignoreCertificateErrors: _trusted,
         );
         await store.put(
@@ -282,6 +347,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
           endpoint.toString(),
           username,
           _password.text,
+          testOnly: testOnly,
           editing: old,
           alias: widget.addRoute || old == null && _alias.text.trim().isEmpty
               ? null
@@ -296,21 +362,35 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
         );
       }
       if (!mounted) return;
-      if (widget.dialog) {
+      if (testOnly) {
+        _tested();
+      } else if (widget.dialog) {
         Navigator.pop(context);
       } else {
         ref.read(routerProvider).go(AppDestination.home.path);
       }
     } on ServerEditConflict {
-      if (mounted) _warn(labels.serverEditConflict);
+      if (mounted) reportError(labels.serverEditConflict);
     } on Object catch (error, stack) {
       AppLog.error('sign-in failed', error, stack);
       if (!mounted) return;
-      if (error is EmbyApiException && error.badCertificate && !_trusted) {
+      if (testOnly) {
+        _tested(switch (error) {
+          EmbyApiException(badCertificate: true) => labels.loginCertificate,
+          EmbyApiException() ||
+          SubscriptionFailure() => describeLoginError(labels, error),
+          _ => context.text(
+            '登录测试失败，请检查服务器地址和账号。',
+            'Test failed. Check the server address and account.',
+          ),
+        });
+      } else if (error is EmbyApiException &&
+          error.badCertificate &&
+          !_trusted) {
         await _trust(true);
         if (!mounted) return;
         if (_trusted) {
-          _busy = false;
+          _pending = null;
           await _submit();
         } else {
           _warn(labels.loginCertificate);
@@ -319,7 +399,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
         _warn(describeLoginError(labels, error));
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _pending = null);
     }
   }
 
@@ -341,8 +421,10 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
     }
 
     final saved = matchingAccount();
+    final sameLogin = _sameLogin;
     void accountChanged(String _) {
       setState(() {
+        _clearTest();
         _error = null;
         if (!_trusted) _trustedOrigin = null;
         if (saved?.id != matchingAccount()?.id) {
@@ -353,18 +435,32 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
       });
     }
 
+    TextSpan fieldLabel(String label, {bool mandatory = false}) => TextSpan(
+      text: label,
+      children: [
+        if (mandatory)
+          TextSpan(
+            text: ' *',
+            semanticsLabel: context.text('，必填', ', required'),
+            style: const TextStyle(color: SealColors.star),
+          ),
+      ],
+    );
+
     Widget field(
       String key,
       String label,
       TextEditingController controller, {
       String? hint,
+      FocusNode? focusNode,
       bool enabled = true,
+      bool mandatory = false,
       ValueChanged<String>? changed,
-    }) => InfoLabel(
-      label: label,
+    }) => InfoLabel.rich(
+      label: fieldLabel(label, mandatory: mandatory),
       child: TextBox(
         key: Key(key),
-        focusNode: controller == _address.host ? _hostFocus : null,
+        focusNode: focusNode,
         autofocus: old == null && controller == _address.host,
         decoration: serverFieldDecoration,
         foregroundDecoration: serverFieldForegroundDecoration,
@@ -375,22 +471,23 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
         onSubmitted: (_) => _submit(),
       ),
     );
-    Widget pair(Widget first, Widget second, {int flex = 1}) => LayoutBuilder(
-      builder: (context, box) => box.maxWidth < 320
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: SealSpace.sm,
-              children: [first, second],
-            )
-          : Row(
-              spacing: SealSpace.md,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(flex: flex, child: first),
-                Expanded(child: second),
-              ],
-            ),
-    );
+    Widget pair(Widget first, Widget second, {bool address = false}) =>
+        LayoutBuilder(
+          builder: (context, box) => !address && box.maxWidth < 320
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: SealSpace.sm,
+                  children: [first, second],
+                )
+              : Row(
+                  spacing: SealSpace.md,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(flex: address ? 2 : 1, child: first),
+                    Expanded(child: second),
+                  ],
+                ),
+        );
     final fields = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: SealSpace.md,
@@ -417,16 +514,26 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
             _alias,
             hint: l10n.routeNameHint,
           ),
+        field(
+          'serverHost',
+          l10n.loginServerUrl,
+          _address.host,
+          focusNode: _hostFocus,
+          mandatory: true,
+          hint: 'emby.example.com',
+          changed: (input) {
+            _address.hostChanged(input);
+            accountChanged(input);
+          },
+        ),
         pair(
           field(
-            'serverHost',
-            l10n.loginServerUrl,
-            _address.host,
-            hint: 'emby.example.com',
-            changed: (input) {
-              _address.hostChanged(input);
-              accountChanged(input);
-            },
+            'serverPath',
+            l10n.serverPath,
+            _address.path,
+            focusNode: _pathFocus,
+            hint: '/emby',
+            changed: accountChanged,
           ),
           field(
             'serverPort',
@@ -435,59 +542,71 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
             hint: _address.https ? '443' : '80',
             changed: accountChanged,
           ),
-          flex: 2,
+          address: true,
         ),
-        pair(
-          field(
-            'serverPath',
-            l10n.serverPath,
-            _address.path,
-            hint: '/emby',
-            changed: accountChanged,
-          ),
-          Checkbox(
-            key: const Key('serverHttps'),
-            checked: _address.https,
-            content: const Flexible(child: Text('SSL (HTTPS)')),
-            onChanged: _busy
-                ? null
-                : (checked) {
-                    _address.https = checked == true;
-                    accountChanged('');
-                  },
-          ),
-          flex: 2,
-        ),
-        if (_address.https)
-          Checkbox(
-            key: const Key('serverTrust'),
-            checked: _trusted,
-            content: Flexible(
-              child: Text(
-                context.text(
-                  '忽略此线路的证书错误',
-                  'Ignore certificate errors for this route',
+        Row(
+          spacing: SealSpace.lg,
+          children: [
+            Flexible(
+              flex: 4,
+              child: Checkbox(
+                key: const Key('serverHttps'),
+                checked: _address.https,
+                content: Flexible(
+                  child: Text(context.text('使用 HTTPS', 'Use HTTPS')),
                 ),
+                onChanged: _busy
+                    ? null
+                    : (checked) {
+                        _address.https = checked == true;
+                        accountChanged('');
+                      },
               ),
             ),
-            onChanged: _busy || _address.value == null ? null : _trust,
-          ),
+            Flexible(
+              flex: 5,
+              child: Checkbox(
+                key: const Key('serverTrust'),
+                checked: _trusted,
+                content: Flexible(
+                  child: Text(
+                    context.text(
+                      '忽略此线路的证书错误',
+                      'Ignore certificate errors for this route',
+                    ),
+                  ),
+                ),
+                onChanged:
+                    _busy ||
+                        !_address.https ||
+                        _address.value?.scheme != 'https'
+                    ? null
+                    : _trust,
+              ),
+            ),
+          ],
+        ),
         pair(
           field(
             'serverUsername',
             l10n.loginUsername,
             _username,
+            mandatory: true,
             enabled: !addRoute,
             changed: accountChanged,
           ),
-          InfoLabel(
-            label: l10n.loginPassword,
+          InfoLabel.rich(
+            label: fieldLabel(l10n.loginPassword, mandatory: !sameLogin),
             child: PasswordImeScope(
               child: PasswordBox(
+                placeholder: sameLogin
+                    ? context.text('留空保留当前登录', 'Keep current sign-in')
+                    : context.text('无密码账号可留空', 'Blank if passwordless'),
                 decoration: serverFieldDecoration,
                 foregroundDecoration: serverFieldForegroundDecoration,
                 controller: _password,
                 enabled: !_busy,
+                onChanged: accountChanged,
                 onSubmitted: (_) => _submit(),
               ),
             ),
@@ -523,13 +642,19 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
                 _routeOverride ?? saved?.routeOverride ?? NetworkRoute.inherit,
             onChanged: _busy
                 ? null
-                : (route) => setState(() => _routeOverride = route),
+                : (route) => setState(() {
+                    _clearTest();
+                    _routeOverride = route;
+                  }),
           ),
           ServerPrivateProxyField(
             value: _proxyPrivate ?? saved?.proxyPrivate ?? false,
             onChanged: _busy
                 ? null
-                : (value) => setState(() => _proxyPrivate = value),
+                : (value) => setState(() {
+                    _clearTest();
+                    _proxyPrivate = value;
+                  }),
           ),
         ],
         if (_error != null)
@@ -540,15 +665,87 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
           ),
       ],
     );
-    final submit = FilledButton(
-      onPressed: _busy ? null : _submit,
-      child: _busy
-          ? const SizedBox.square(
-              dimension: 16,
-              child: ProgressRing(strokeWidth: 2),
-            )
-          : Text(old == null ? l10n.loginAction : l10n.netSave),
+    const spinner = SizedBox.square(
+      dimension: 16,
+      child: ProgressRing(strokeWidth: 2),
     );
+    final passed = _testPassed;
+    final testing = _pending == _LoginAction.test;
+    final test = AnimatedBuilder(
+      animation: _shake,
+      builder: (context, child) {
+        final progress = _shake.value;
+        return Transform.translate(
+          offset: Offset(
+            4 * math.sin(progress * 6 * math.pi) * (1 - progress),
+            0,
+          ),
+          child: child,
+        );
+      },
+      child: Button(
+        key: const Key('serverTest'),
+        onPressed: _busy ? null : () => _submit(testOnly: true),
+        style: ButtonStyle(
+          backgroundColor: passed == null
+              ? null
+              : WidgetStatePropertyAll(
+                  passed ? SealColors.success : SealColors.star,
+                ),
+        ),
+        child: IndexedStack(
+          index: !testing && passed == null ? 0 : 1,
+          alignment: Alignment.center,
+          children: [
+            Text(context.text('测试', 'Test')),
+            if (testing) spinner,
+            if (passed != null)
+              Semantics(
+                liveRegion: true,
+                label: passed
+                    ? context.text('测试成功', 'Test succeeded')
+                    : context.text('测试失败', 'Test failed'),
+                child: Icon(
+                  passed ? FluentIcons.check_mark : FluentIcons.chrome_close,
+                  color: SealColors.backgroundDeep,
+                  size: 16,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    final submit = FilledButton(
+      key: const Key('serverSubmit'),
+      onPressed: _busy ? null : _submit,
+      child: _pending == _LoginAction.submit
+          ? spinner
+          : Text(
+              !widget.dialog
+                  ? l10n.loginAction
+                  : old == null || addRoute
+                  ? context.text('添加', 'Add')
+                  : l10n.netSave,
+            ),
+    );
+    final testError = _testError;
+    final popup = testError == null
+        ? null
+        : ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: InfoBar.error(
+              key: const Key('serverTestError'),
+              title: Text(testError),
+              isIconVisible: false,
+              style: const InfoBarThemeData(
+                padding: EdgeInsets.symmetric(
+                  horizontal: SealSpace.md,
+                  vertical: SealSpace.sm,
+                ),
+              ),
+              onClose: () => setState(() => _testError = null),
+            ),
+          );
     if (widget.dialog) {
       return PopScope(
         canPop: !_busy,
@@ -560,11 +757,13 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
               : l10n.serverEdit,
           onClose: _busy ? null : () => Navigator.pop(context),
           content: fields,
+          notice: popup,
           actions: [
             Button(
               onPressed: _busy ? null : () => Navigator.pop(context),
               child: Text(l10n.cancel),
             ),
+            test,
             submit,
           ],
         ),
@@ -586,7 +785,13 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
                     children: [
                       fields,
                       const SizedBox(height: SealSpace.xl),
-                      submit,
+                      Row(
+                        spacing: SealSpace.sm,
+                        children: [
+                          Expanded(child: test),
+                          Expanded(child: submit),
+                        ],
+                      ),
                       if (!hasServers &&
                           ref.watch(networkBootProvider) != null) ...[
                         const SizedBox(height: SealSpace.sm),
@@ -620,6 +825,13 @@ class _LoginPageState extends ConsumerState<ServerLoginForm> {
                     ? context.pop()
                     : context.go(AppDestination.home.path),
               ),
+            ),
+          if (popup != null)
+            Positioned(
+              top: hasServers ? 64 : SealSpace.lg,
+              left: SealSpace.lg,
+              right: SealSpace.lg,
+              child: Center(child: popup),
             ),
         ],
       ),

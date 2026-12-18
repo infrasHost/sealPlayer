@@ -19,6 +19,7 @@ import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/widgets/media.dart' show BackButton;
 import 'package:sealplayer2/core/widgets/windows_ime.dart';
 import 'package:sealplayer2/features/detail/detail_page.dart';
@@ -214,6 +215,8 @@ void main() {
       await pumpApp(tester, signedIn: false);
       expect(find.byType(LoginPage), findsOneWidget);
       expect(find.byType(PasswordBox), findsOneWidget);
+      final input = find.descendant(of: find.byKey(const Key('serverHost')), matching: find.byType(EditableText));
+      expect(tester.widget<EditableText>(input).selectionColor, SealColors.glassSelected);
     });
 
     for (final openSettings in [true, false]) {
@@ -269,7 +272,7 @@ void main() {
       final scope = ProviderScope.containerOf(tester.element(find.byType(LoginPage)), listen: false);
       final proxy = find.byKey(const Key('serverProxyPrivate'));
       expect(tester.widget<Checkbox>(proxy).checked, isFalse);
-      await tester.enterText(find.byKey(const Key('serverHost')), '192.168.1.100:8096');
+      await tester.enterText(find.byKey(const Key('serverHost')), 'http://192.168.1.100:8096');
       await tester.enterText(find.byKey(const Key('serverUsername')), 'Local');
       await tester.tap(find.byKey(const Key('serverExit')));
       await tester.pumpAndSettle();
@@ -670,6 +673,8 @@ void main() {
       await tester.tap(find.byIcon(FluentIcons.search).first);
       await tester.pumpAndSettle();
       expect(tester.widget<TextBox>(search).focusNode!.hasFocus, isTrue);
+      final input = find.descendant(of: search, matching: find.byType(EditableText));
+      expect(tester.widget<EditableText>(input).selectionColor, SealColors.glassSelected);
       await tester.tap(find.byKey(const Key('searchScope')));
       await tester.pumpAndSettle();
       expect(find.text('最新 · Films'), findsOneWidget);

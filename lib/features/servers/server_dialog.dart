@@ -23,6 +23,7 @@ class ServerDialog extends StatelessWidget {
     required this.title,
     required this.content,
     required this.actions,
+    this.notice,
     this.onClose,
     this.maxWidth = 520,
   });
@@ -30,6 +31,7 @@ class ServerDialog extends StatelessWidget {
   final String title;
   final Widget content;
   final List<Widget> actions;
+  final Widget? notice;
 
   /// Close button action. `null` disables the button, e.g. while busy; there
   /// is no fallback. The route's Escape handling is the caller's.
@@ -112,11 +114,17 @@ class ServerDialog extends StatelessWidget {
                       _CloseButton(onPressed: onClose),
                     ],
                   ),
-                  content: SingleChildScrollView(
-                    padding: const EdgeInsetsDirectional.only(
-                      end: SealSpace.xs,
-                    ),
-                    child: content,
+                  content: Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      SingleChildScrollView(
+                        padding: const EdgeInsetsDirectional.only(
+                          end: SealSpace.xs,
+                        ),
+                        child: content,
+                      ),
+                      ?notice,
+                    ],
                   ),
                   actions: actions,
                 ),

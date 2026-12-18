@@ -82,6 +82,9 @@ class Server {
   String get url => currentRoute.url;
   bool get ignoreCertificateErrors => currentRoute.ignoreCertificateErrors;
 
+  bool matchesCurrentLogin(String address, String user) =>
+      username == user && _routeKey(url) == _routeKey(address);
+
   Server copyWith({
     String? name,
     String? alias,
@@ -317,6 +320,7 @@ class ServersNotifier extends Notifier<List<Server>> {
     String username,
     String password, {
     bool ignoreCertificateErrors = false,
+    bool testOnly = false,
     bool makeCurrent = true,
     Server? editing,
     String? alias,
@@ -326,9 +330,6 @@ class ServersNotifier extends Notifier<List<Server>> {
     bool? proxyPrivate,
     NetworkRoute? routeOverride,
   }) async {
-    // A known route and account already decided how this server goes out, so
-    // use that before there is an entry to look at. Only the hint is used; the
-    // saved token is not sent.
     final adding = additionalRouteName != null;
     final target = _routeKey(url);
     if (adding && editing == null) throw const ServerEditConflict();
@@ -350,16 +351,41 @@ class ServersNotifier extends Notifier<List<Server>> {
     if (boot != null && boot.profile?.serverMode(route) == NetworkMode.system) {
       await boot.refreshSystem(forServer: true);
     }
+    var credentials = ref.read(_blankCredentialsProvider);
+    if (testOnly &&
+        editing != null &&
+        !adding &&
+        password.isEmpty &&
+        editing.matchesCurrentLogin(url, username)) {
+      if (!identical(
+        ref.container.read(savedAccountProvider(editing.id)),
+        editing,
+      )) {
+        throw const ServerEditConflict();
+      }
+      credentials = credentials.copyWith(
+        userId: editing.userId,
+        token: ref.read(tokensProvider)[editing.id],
+      );
+    }
     final client = EmbyClient(
       serverUrl: url,
-      credentials: ref.read(_blankCredentialsProvider),
+      credentials: credentials,
       ignoreCertificateErrors: ignoreCertificateErrors,
       proxyPrivate:
           proxyPrivate ?? editing?.proxyPrivate ?? known?.proxyPrivate ?? false,
       routeOverride: route,
     );
     try {
+      if (credentials.isAuthenticated && editing != null) {
+        final user = await client.validateCredentials();
+        if (user.id != editing.userId) throw const ServerEditConflict();
+        return editing;
+      }
       final auth = await client.authenticateByName(username, password);
+      if (auth.accessToken.isEmpty || auth.user.id.isEmpty) {
+        throw EmbyApiException('Incomplete sign-in response', statusCode: 401);
+      }
       final info = await client.getPublicSystemInfo();
       final serverId =
           auth.serverId ?? info['Id'] as String? ?? client.serverUrl;
@@ -424,6 +450,7 @@ class ServersNotifier extends Notifier<List<Server>> {
         routeOverride:
             routeOverride ?? existing?.routeOverride ?? client.routeOverride,
       );
+      if (testOnly) return server;
       await ref.read(tokensProvider.notifier).put(id, auth.accessToken);
       if (editing != null && editing.id != id) {
         // Save the verified replacement before removing the previous local token.

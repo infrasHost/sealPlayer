@@ -7,11 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/features/servers/login_page.dart';
 import 'package:sealplayer2/features/servers/server_address.dart'
     show ServerAddress;
@@ -19,6 +21,33 @@ import 'package:sealplayer2/features/servers/server_editor.dart';
 import 'package:sealplayer2/features/servers/server_actions.dart';
 
 import 'support/fake_emby.dart';
+
+class _TestServers extends ServersNotifier {
+  int attempts = 0;
+
+  @override
+  Future<Server> login(
+    String url,
+    String username,
+    String password, {
+    bool ignoreCertificateErrors = false,
+    bool testOnly = false,
+    bool makeCurrent = true,
+    Server? editing,
+    String? alias,
+    String? note,
+    bool? isPrivate,
+    String? additionalRouteName,
+    bool? proxyPrivate,
+    NetworkRoute? routeOverride,
+  }) async {
+    expect(testOnly, isTrue);
+    expect(url, 'http://media.test/one/two');
+    attempts++;
+    if (password == 'wrong') throw EmbyApiException('Denied', statusCode: 401);
+    return state.first;
+  }
+}
 
 void main() {
   const a = Server(
@@ -74,7 +103,7 @@ void main() {
       expect(address.value.toString(), 'http://[::1]:8096/emby');
       paste('https://b.test');
       expect(address.https, isTrue);
-      expect(address.port.text, isEmpty);
+      expect(address.port.text, '443');
       expect(address.path.text, isEmpty);
       address.path.text = 'a/b';
       expect(address.value.toString(), 'https://b.test/a/b');
@@ -98,6 +127,186 @@ void main() {
       ]) {
         expect(parseServerAddress(invalid), isNull, reason: invalid);
       }
+    },
+  );
+
+  test('server address follows protocol defaults and keeps custom ports', () {
+    final address = ServerAddress();
+    addTearDown(address.dispose);
+    expect(address.https, isTrue);
+    expect(address.port.text, '443');
+    address.host.text = 'emby.lan';
+    address.hostChanged(address.host.text);
+    expect(address.value.toString(), 'https://emby.lan');
+    address.https = false;
+    expect(address.port.text, '80');
+    expect(address.value.toString(), 'http://emby.lan');
+    address.https = true;
+    expect(address.port.text, '443');
+    address.port.text = '8096';
+    address.https = false;
+    expect(address.value.toString(), 'http://emby.lan:8096');
+    address.host.text = 'http://[::1]/emby';
+    address.hostChanged(address.host.text);
+    expect(address.port.text, '80');
+    address.https = true;
+    expect(address.value.toString(), 'https://[::1]/emby');
+    expect(address.port.text, '443');
+  });
+
+  test('server address keeps saved routes and splits typed URLs on blur', () {
+    final address = ServerAddress('http://emby.lan:8096/emby///');
+    addTearDown(address.dispose);
+    expect(address.https, isFalse);
+    expect(address.port.text, '8096');
+    address.host.clear();
+    address.hostChanged('');
+    const typed = 'https://edge.test:8920/media///';
+    for (final character in typed.split('')) {
+      address.host.text += character;
+      address.hostChanged(address.host.text);
+    }
+    expect(address.host.text, typed);
+    address.split();
+    expect(address.host.text, 'edge.test');
+    expect(address.https, isTrue);
+    expect(address.port.text, '8920');
+    expect(address.path.text, '/media');
+    address.https = false;
+    expect(address.value.toString(), 'http://edge.test:8920/media');
+    address.path.text = '/one/two///';
+    expect(address.value.toString(), 'http://edge.test:8920/one/two');
+    address.host.text = 'edge.test/';
+    address.split();
+    expect(address.host.text, 'edge.test');
+    expect(address.path.text, isEmpty);
+  });
+
+  testWidgets(
+    'add server parses pasted routes and allows immediate retesting',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final servers = _TestServers();
+      final scope = ProviderContainer(
+        parent: c,
+        overrides: [serversProvider.overrideWith(() => servers)],
+      );
+      addTearDown(scope.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: scope,
+          child: const FluentApp(
+            locale: Locale('en'),
+            localizationsDelegates: [
+              ...AppLocalizations.localizationsDelegates,
+              FluentLocalizations.delegate,
+            ],
+            home: ServerLoginForm(dialog: true),
+          ),
+        ),
+      );
+      final host = find.byKey(const Key('serverHost'));
+      final port = find.byKey(const Key('serverPort'));
+      final path = find.byKey(const Key('serverPath'));
+      final https = find.byKey(const Key('serverHttps'));
+      final trust = find.byKey(const Key('serverTrust'));
+      final action = find.byKey(const Key('serverTest'));
+      final popup = find.byKey(const Key('serverTestError'));
+      final labels = AppLocalizations.of(tester.element(host));
+      String value(Finder field) =>
+          tester.widget<TextBox>(field).controller!.text;
+      Color? feedback() =>
+          tester.widget<Button>(action).style?.backgroundColor?.resolve({});
+      expect(tester.widget<Checkbox>(https).checked, isTrue);
+      expect(value(port), '443');
+      expect(tester.getRect(host).left, tester.getRect(path).left);
+      expect(tester.getRect(host).right, tester.getRect(port).right);
+      expect(tester.getCenter(port).dy, tester.getCenter(path).dy);
+      expect(tester.getCenter(https).dy, tester.getCenter(trust).dy);
+      final required = tester
+          .widgetList<InfoLabel>(find.byType(InfoLabel))
+          .map((field) => field.label)
+          .whereType<TextSpan>()
+          .where(
+            (label) =>
+                label.children?.any(
+                  (span) => span.style?.color == SealColors.star,
+                ) ??
+                false,
+          );
+      expect(required.map((span) => span.text), [
+        labels.loginServerUrl,
+        labels.loginUsername,
+        labels.loginPassword,
+      ]);
+      await tester.enterText(host, 'http://media.test/one/two///');
+      await tester.pump();
+      expect(value(host), 'media.test');
+      expect(value(path), '/one/two');
+      expect(value(port), '80');
+      expect(tester.widget<Checkbox>(https).checked, isFalse);
+      expect(tester.widget<Checkbox>(trust).onChanged, isNull);
+      await tester.tap(https);
+      await tester.pump();
+      expect(value(port), '443');
+      expect(tester.widget<Checkbox>(trust).onChanged, isNotNull);
+      await tester.tap(https);
+      await tester.enterText(path, '/one/two/');
+      await tester.enterText(find.byKey(const Key('serverUsername')), 'alex');
+      await tester.pumpAndSettle();
+      expect(value(path), '/one/two');
+      expect(find.text('Add').hitTestable(), findsOneWidget);
+      expect(find.text('Cancel').hitTestable(), findsOneWidget);
+      final initial = tester.getRect(action);
+      await tester.tap(action);
+      await tester.pump();
+      expect(feedback(), SealColors.success);
+      expect(
+        find.descendant(
+          of: action,
+          matching: find.byIcon(FluentIcons.check_mark),
+        ),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(milliseconds: 1000));
+      await tester.tap(action);
+      await tester.pump();
+      expect(servers.attempts, 2);
+      await tester.pump(const Duration(milliseconds: 1499));
+      expect(feedback(), SealColors.success);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(find.text('Test').hitTestable(), findsOneWidget);
+      expect(feedback(), isNull);
+      await tester.enterText(find.byType(PasswordBox), 'wrong');
+      await tester.tap(action);
+      await tester.pump();
+      expect(feedback(), SealColors.star);
+      expect(
+        find.descendant(
+          of: action,
+          matching: find.byIcon(FluentIcons.chrome_close),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(labels.loginWrongCredentials), findsOneWidget);
+      expect(tester.getRect(popup).bottom, lessThan(initial.top));
+      expect(
+        tester.getRect(popup).top,
+        greaterThan(tester.getRect(find.text(labels.serverAdd)).bottom),
+      );
+      await tester.pump(const Duration(milliseconds: 25));
+      expect(tester.getRect(action).left, isNot(initial.left));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.getRect(action), initial);
+      await tester.tap(action);
+      await tester.pump();
+      expect(servers.attempts, 4);
+      expect(popup, findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(popup, findsNothing);
+      expect(find.text('Test').hitTestable(), findsOneWidget);
     },
   );
 
@@ -131,11 +340,24 @@ void main() {
       await open();
       final host = find.byKey(const Key('serverHost'));
       final alias = find.byKey(const Key('serverAlias'));
+      String passwordLabel() => t
+          .widget<InfoLabel>(
+            find.ancestor(
+              of: find.byType(PasswordBox),
+              matching: find.byType(InfoLabel),
+            ),
+          )
+          .label
+          .toPlainText(includeSemanticsLabels: false);
+      expect(find.text('Test').hitTestable(), findsOneWidget);
+      expect(passwordLabel(), 'Password');
       expect(
         t.widget<PasswordBox>(find.byType(PasswordBox)).controller!.text,
         isEmpty,
       );
       await t.enterText(host, 'https://new.test:8443/new/path');
+      await t.pump();
+      expect(passwordLabel(), 'Password *');
       expect(
         t.widget<TextBox>(find.byKey(const Key('serverPort'))).controller!.text,
         '8443',
@@ -186,6 +408,7 @@ void main() {
         NetworkRoute.inherit,
       );
       await open();
+      await t.enterText(host, '${b.url}///');
       await selectExit(labels.netSubscription);
       await t.ensureVisible(proxy);
       await t.tap(proxy);
@@ -196,6 +419,7 @@ void main() {
       expect(find.byType(ContentDialog), findsNothing);
       final updated = c.read(savedAccountProvider(b.id))!;
       expect(updated.name, 'Beta');
+      expect(updated.url, b.url);
       expect(updated.proxyPrivate, isTrue);
       expect(updated.routeOverride, NetworkRoute.subscription);
       expect(
