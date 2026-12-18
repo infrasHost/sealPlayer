@@ -10,6 +10,7 @@ import '../../features/home/home_page.dart';
 import '../../features/library/library_page.dart';
 import '../../features/search/search_page.dart';
 import '../../features/servers/server_picker.dart';
+import '../../features/servers/server_avatar.dart';
 import '../../features/servers/server_editor.dart';
 import '../../features/servers/server_actions.dart';
 import '../../features/servers/login_page.dart';
@@ -17,6 +18,8 @@ import '../l10n/app_localizations.dart';
 import '../servers/servers.dart';
 import '../servers/account_scope.dart';
 import '../theme/tokens.dart';
+import '../widgets/content_motion.dart';
+import '../widgets/glass_menu.dart';
 import 'router.dart';
 import 'window_chrome.dart';
 
@@ -25,6 +28,27 @@ const _tabs = [
   AppDestination.library,
   AppDestination.favorites,
 ];
+
+class BrowsePane extends StatelessWidget {
+  const BrowsePane({super.key, required this.home, required this.child});
+
+  final bool home;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: media.copyWith(
+        padding: EdgeInsets.only(
+          top: media.size.width < 405 ? 114 : 66,
+          bottom: 76,
+        ),
+      ),
+      child: SafeArea(top: !home, bottom: false, child: child),
+    );
+  }
+}
 
 /// Browsing chrome only. Sign-in and the transparent player live outside this route.
 class AppShell extends ConsumerStatefulWidget {
@@ -41,6 +65,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   final _focus = FocusNode();
   Timer? _debounce;
   var _selected = AppDestination.home;
+  var _searching = false;
   double _refreshTurns = 0;
   bool _compactInput = false;
 
@@ -98,13 +123,19 @@ class _AppShellState extends ConsumerState<AppShell> {
     context.go(tab.path);
   }
 
-  VoidCallback? get _refresh => switch (widget.location) {
-    '/home' => () => refreshHome(ref),
-    '/library' => () => refreshLibraries(ref),
-    '/favorites' => () => refreshFavorites(ref),
-    '/search' => () => refreshSearch(ref),
-    _ => null,
-  };
+  void _refresh() {
+    if (_searching) return refreshSearch(ref);
+    switch (_selected) {
+      case AppDestination.home:
+        refreshHome(ref);
+      case AppDestination.library:
+        refreshLibraries(ref);
+      case AppDestination.favorites:
+        refreshFavorites(ref);
+      default:
+        return;
+    }
+  }
 
   Widget _servers(AppLocalizations l, double width) {
     final current = ref.watch(currentServerProvider);
@@ -112,7 +143,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       child: WindowGlass(
         child: ServerPicker(
           key: const Key('serverPicker'),
-          buttonBuilder: (context, open) => _Press(
+          buttonBuilder: (context, open, controller) => _Press(
             label: l.navServers,
             semanticLabel: current == null
                 ? l.navServers
@@ -124,7 +155,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 9,
                 children: [
-                  const Icon(FluentIcons.server, size: 16),
+                  if (current == null)
+                    const Icon(FluentIcons.server, size: 16)
+                  else
+                    ServerAvatar(server: current, size: 22),
                   Flexible(
                     child: Text(
                       current?.displayName ?? l.navServers,
@@ -132,7 +166,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const Icon(FluentIcons.chevron_down, size: 10),
+                  FlyoutChevron(controller),
                 ],
               ),
             ),
@@ -259,226 +293,258 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final body = MediaOrigin(
-      id: ref.watch(currentServerProvider)?.id,
-      child: widget.child,
-    );
-    final home = widget.location == '/home';
-    final managed = ['/settings', licensesPath].contains(widget.location);
+    ref.listen(searchAccount, (_, _) {
+      _endSearch();
+      if (widget.location == AppDestination.search.path) {
+        context.go(AppDestination.home.path);
+      }
+    });
+    final body = MediaOrigin(id: ref.watch(searchAccount), child: widget.child);
     for (final tab in _tabs) {
       if (tab.path == widget.location) _selected = tab;
     }
-    final detail = widget.location.startsWith('/item/');
-    final drilldown =
-        detail || widget.location == '/list' || widget.location == '/live';
+    final browsing =
+        widget.location == AppDestination.search.path ||
+        _selected.path == widget.location;
+    if (browsing) _searching = widget.location == AppDestination.search.path;
     return WindowChromeHost(
-      child: drilldown
-          ? Stack(
-              fit: StackFit.expand,
-              children: [
-                const ColoredBox(color: SealColors.backgroundDeep),
-                if (!detail) const HomeBackdrop(),
-                body,
-              ],
-            )
-          : managed
-          ? ColoredBox(color: SealColors.background, child: widget.child)
-          : LayoutBuilder(
-              builder: (context, box) {
-                const inset = 12.0, gap = 8.0;
-                const trailing = browseChromeButtonsWidth + 2 * 44 + 3 * gap;
-                final inputWidth = math.min(
-                  450.0,
-                  box.maxWidth - 2 * (inset + trailing),
-                );
-                final compact = inputWidth < 176;
-                final searching = widget.location == AppDestination.search.path;
-                final editing = compact && (_compactInput || searching);
-                void backFromSearch() {
-                  _endSearch();
-                  if (!searching) return;
-                  if (context.canPop()) {
-                    context.pop();
-                  } else {
-                    context.go('/home');
-                  }
-                }
+      child: LayoutBuilder(
+        builder: (context, box) {
+          const inset = 12.0, gap = 8.0;
+          const trailing = browseChromeButtonsWidth + 2 * 44 + 3 * gap;
+          final inputWidth = math.min(
+            450.0,
+            box.maxWidth - 2 * (inset + trailing),
+          );
+          final compact = inputWidth < 176;
+          final editing = compact && (_compactInput || _searching);
+          void backFromSearch() {
+            _endSearch();
+            if (!_searching) return;
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/home');
+            }
+          }
 
-                final stacked = box.maxWidth < 405;
-                final top = stacked ? 114.0 : 66.0;
-                final captionSpace = stacked
-                    ? 0.0
-                    : browseChromeButtonsWidth + gap;
-                final tools = Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: gap,
+          final stacked = box.maxWidth < 405;
+          final captionSpace = stacked ? 0.0 : browseChromeButtonsWidth + gap;
+          final tools = Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: gap,
+            children: [
+              if (compact && !editing)
+                _tool(l.searchCurrent, FluentIcons.search, () {
+                  setState(() => _compactInput = true);
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _focus.requestFocus();
+                  });
+                }),
+              ChromeControl(
+                child: WindowRoundButton(
+                  label: l.refreshPage,
+                  onPressed: () {
+                    if (!MediaQuery.disableAnimationsOf(context)) {
+                      setState(() => _refreshTurns++);
+                    }
+                    _refresh();
+                  },
+                  child: AnimatedRotation(
+                    key: const Key('refreshRotation'),
+                    turns: _refreshTurns,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 440),
+                    curve: Curves.easeOutCubic,
+                    child: const Icon(FluentIcons.refresh, size: 17),
+                  ),
+                ),
+              ),
+              _tool(
+                l.navSettings,
+                FluentIcons.settings,
+                () => context.push(AppDestination.settings.path),
+              ),
+            ],
+          );
+          final leading = ContentMotion(
+            index: _searching || editing ? 1 : 0,
+            child: _searching || editing
+                ? _tool(l.back, FluentIcons.back, backFromSearch)
+                : _servers(
+                    l,
+                    (box.maxWidth -
+                            2 * inset -
+                            captionSpace -
+                            (compact ? 180 : 128))
+                        .clamp(12.0, 155.0),
+                  ),
+          );
+          final header = editing
+              ? Padding(
+                  padding: EdgeInsets.only(right: captionSpace),
+                  child: Row(
+                    spacing: gap,
+                    children: [
+                      leading,
+                      Expanded(child: _search(l)),
+                    ],
+                  ),
+                )
+              : Stack(
+                  alignment: Alignment.center,
                   children: [
-                    if (compact && !editing)
-                      _tool(l.searchCurrent, FluentIcons.search, () {
-                        setState(() => _compactInput = true);
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted) _focus.requestFocus();
-                        });
-                      }),
-                    if (_refresh != null)
-                      ChromeControl(
-                        child: WindowRoundButton(
-                          label: l.refreshPage,
-                          onPressed: () {
-                            if (!MediaQuery.disableAnimationsOf(context)) {
-                              setState(() => _refreshTurns++);
-                            }
-                            _refresh?.call();
-                          },
-                          child: AnimatedRotation(
-                            key: const Key('refreshRotation'),
-                            turns: _refreshTurns,
-                            duration: MediaQuery.disableAnimationsOf(context)
-                                ? Duration.zero
-                                : const Duration(milliseconds: 440),
-                            curve: Curves.easeOutCubic,
-                            child: const Icon(FluentIcons.refresh, size: 17),
-                          ),
-                        ),
+                    Align(alignment: Alignment.centerLeft, child: leading),
+                    if (!compact)
+                      SizedBox(width: inputWidth, child: _search(l)),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Padding(
+                        padding: EdgeInsets.only(right: captionSpace),
+                        child: tools,
                       ),
-                    _tool(
-                      l.navSettings,
-                      FluentIcons.settings,
-                      () => context.push(AppDestination.settings.path),
                     ),
                   ],
                 );
-                final leading = searching || editing
-                    ? _tool(l.back, FluentIcons.back, backFromSearch)
-                    : _servers(
-                        l,
-                        (box.maxWidth -
-                                2 * inset -
-                                captionSpace -
-                                (compact ? 180 : 128))
-                            .clamp(12.0, 155.0),
-                      );
-                final header = editing
-                    ? Padding(
-                        padding: EdgeInsets.only(right: captionSpace),
-                        child: Row(
-                          spacing: gap,
-                          children: [
-                            leading,
-                            Expanded(child: _search(l)),
-                          ],
+          final showLabels =
+              box.maxWidth >=
+              440 * MediaQuery.textScalerOf(context).scale(14) / 14;
+          final dock = WindowGlass(
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: AnimatedAlign(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : SealMotion.short,
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment(_tabs.indexOf(_selected) - 1.0, 0),
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / _tabs.length,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          key: const Key('dockIndicator'),
+                          decoration: navigationIndicator,
                         ),
-                      )
-                    : Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: leading,
-                          ),
-                          if (!compact)
-                            SizedBox(width: inputWidth, child: _search(l)),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: Padding(
-                              padding: EdgeInsets.only(right: captionSpace),
-                              child: tools,
-                            ),
-                          ),
-                        ],
-                      );
-                const bottom = 76.0;
-                final showLabels =
-                    box.maxWidth >=
-                    440 * MediaQuery.textScalerOf(context).scale(14) / 14;
-                final dock = WindowGlass(
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
+                      ),
+                    ),
+                  ),
+                  IntrinsicWidth(
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         for (final tab in _tabs)
-                          _Press(
-                            key: ValueKey(tab),
-                            label: tab.label(l),
-                            selected: tab == _selected,
-                            onPressed: () => _tab(tab),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: 7,
-                              children: [
-                                Icon(
-                                  tab.icon,
-                                  size: 15,
-                                  color: tab == _selected
-                                      ? SealColors.textPrimary
-                                      : showLabels
-                                      ? SealColors.textSecondary
-                                      : null,
-                                ),
-                                if (showLabels) Text(tab.label(l)),
-                              ],
+                          Expanded(
+                            child: _Press(
+                              key: ValueKey(tab),
+                              label: tab.label(l),
+                              selected: tab == _selected,
+                              onPressed: () => _tab(tab),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 7,
+                                children: [
+                                  Icon(
+                                    tab.icon,
+                                    size: 15,
+                                    color: tab == _selected
+                                        ? SealColors.textPrimary
+                                        : showLabels
+                                        ? SealColors.textSecondary
+                                        : null,
+                                  ),
+                                  if (showLabels) Text(tab.label(l)),
+                                ],
+                              ),
                             ),
                           ),
                       ],
                     ),
                   ),
-                );
-                return ColoredBox(
-                  color: SealColors.backgroundDeep,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (!home) const HomeBackdrop(),
-                      if (home)
-                        MediaQuery(
-                          data: MediaQuery.of(context).copyWith(
-                            padding: EdgeInsets.only(top: top, bottom: bottom),
-                          ),
-                          child: body,
-                        )
-                      else
-                        Padding(
-                          padding: EdgeInsets.only(top: top, bottom: bottom),
-                          child: body,
-                        ),
-                      Positioned(
-                        top: 12,
-                        left: 0,
-                        right: 0,
-                        height: stacked ? 88 : browseChromeHeight,
-                        child: WindowChromeDragArea(
-                          child: Stack(
-                            children: [
-                              Positioned(
-                                top: stacked ? 48 : 0,
-                                left: inset,
-                                right: inset,
-                                height: browseChromeHeight,
-                                child: header,
-                              ),
-                              const Positioned(
-                                top: 0,
-                                right: inset,
-                                child: ChromeControl(
-                                  child: WindowChromeCapsule(),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        bottom: 14,
-                        left: inset,
-                        right: inset,
-                        child: Center(child: dock),
-                      ),
-                    ],
-                  ),
-                );
-              },
+                ],
+              ),
             ),
+          );
+          return ColoredBox(
+            color: SealColors.backgroundDeep,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const HomeBackdrop(),
+                MediaQuery(
+                  data: MediaQuery.of(context).copyWith(size: box.biggest),
+                  child: body,
+                ),
+                TweenAnimationBuilder<double>(
+                  tween: Tween(end: browsing ? 1.0 : 0.0),
+                  duration: _feedbackDuration(context),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, value, child) => value == 0
+                      ? const SizedBox.shrink()
+                      : IgnorePointer(
+                          ignoring: !browsing,
+                          child: ExcludeFocus(
+                            excluding: !browsing,
+                            child: Opacity(opacity: value, child: child),
+                          ),
+                        ),
+                  child: TickerMode(
+                    enabled: browsing,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Positioned(
+                          top: 12,
+                          left: 0,
+                          right: 0,
+                          height: stacked ? 88 : browseChromeHeight,
+                          child: WindowChromeDragArea(
+                            child: Stack(
+                              children: [
+                                Positioned(
+                                  top: stacked ? 48 : 0,
+                                  left: inset,
+                                  right: inset,
+                                  height: browseChromeHeight,
+                                  child: header,
+                                ),
+                                const Positioned(
+                                  top: 0,
+                                  right: inset,
+                                  child: ChromeControl(
+                                    child: SizedBox(
+                                      width: browseChromeButtonsWidth,
+                                      height: browseChromeHeight,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: 14,
+                          left: inset,
+                          right: inset,
+                          child: Center(child: dock),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Positioned(
+                  top: inset,
+                  right: inset,
+                  child: WindowChromeCapsule(),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -493,9 +559,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 }
 
 Duration _feedbackDuration(BuildContext context) =>
-    MediaQuery.disableAnimationsOf(context)
-    ? Duration.zero
-    : const Duration(milliseconds: 120);
+    MediaQuery.disableAnimationsOf(context) ? Duration.zero : SealMotion.fast;
 
 class _Press extends StatelessWidget {
   const _Press({
@@ -530,14 +594,7 @@ class _Press extends StatelessWidget {
             height: 40,
             padding: const EdgeInsets.symmetric(horizontal: 13),
             decoration: BoxDecoration(
-              border: Border.all(
-                color: selected == true
-                    ? const Color(0x54FFFFFF)
-                    : Colors.transparent,
-              ),
-              color: selected == true
-                  ? const Color(0xFF434955)
-                  : selected == null && states.isHovered
+              color: selected == null && states.isHovered
                   ? const Color(0x33FFFFFF)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(22),

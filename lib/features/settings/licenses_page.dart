@@ -40,38 +40,36 @@ class _LicensesPageState extends State<LicensesPage> {
     return ScaffoldPage(
       padding: EdgeInsets.zero,
       header: SealHeader(windowBar: true, title: l10n.settingsLicenses),
-      content: Scrollbar(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(pageInset, SealSpace.sm, pageInset, pageInset),
-          children: [
-            for (final file in LicensesPage.files)
-              _LicenseText(file: file, open: file.endsWith('SealPlayer.txt')),
-            const SizedBox(height: SealSpace.xxl),
-            FutureBuilder(
-              future: _registry,
-              builder: (context, snapshot) {
-                final entries = snapshot.data;
-                if (entries == null) return const SkeletonLines();
-                return Expander(
-                  header: Text(l10n.settingsLicensesFlutter(entries.length)),
-                  content: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final entry in entries)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: SealSpace.lg),
-                          child: SelectableText(
-                            '${entry.packages.join(', ')}\n\n${entry.paragraphs.map((p) => p.text).join('\n\n')}',
-                            style: const TextStyle(fontSize: 12, color: SealColors.textSecondary),
-                          ),
+      content: ListView(
+        padding: const EdgeInsets.fromLTRB(pageInset, SealSpace.sm, pageInset, pageInset),
+        children: [
+          for (final file in LicensesPage.files)
+            _LicenseText(file: file, open: file.endsWith('SealPlayer.txt')),
+          const SizedBox(height: SealSpace.xxl),
+          FutureBuilder(
+            future: _registry,
+            builder: (context, snapshot) {
+              final entries = snapshot.data;
+              if (entries == null) return const SkeletonLines();
+              return Expander(
+                header: Text(l10n.settingsLicensesFlutter(entries.length)),
+                content: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final entry in entries)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: SealSpace.lg),
+                        child: SelectableText(
+                          '${entry.packages.join(', ')}\n\n${entry.paragraphs.map((p) => p.text).join('\n\n')}',
+                          style: const TextStyle(fontSize: 12, color: SealColors.textSecondary),
                         ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }

@@ -30,6 +30,7 @@ class SealApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       theme: sealTheme,
+      scrollBehavior: const SealScrollBehavior(),
       locale: locale.isEmpty ? null : Locale(locale),
       localizationsDelegates: const [
         ...AppLocalizations.localizationsDelegates,

@@ -1,33 +1,21 @@
-// The server bar: current server, the switch list, its local sort and density,
-// and per-account actions. Actions leave the flyout and are handed to the host.
 import 'dart:math' as math;
 
-import '../../core/widgets/glass_menu.dart';
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_localizations.dart';
 import '../../core/router/window_chrome.dart';
 import '../../core/servers/servers.dart';
-import '../../core/storage/pref.dart';
+import '../../core/storage/watch_history.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/glass_menu.dart';
+import 'library_stats.dart';
+import 'login_page.dart' show ServerText;
+import 'server_actions.dart';
+import 'server_avatar.dart';
+import 'watch_history_dialog.dart';
 
-/// List order and density belong to the picker, not to the saved server order.
-final prefServerListDescending = Pref<bool>(
-  'serverPicker.nameDescending',
-  false,
-);
-final prefServerListCompact = Pref<bool>('serverPicker.compact', false);
-
-const _footerStyle = ButtonStyle(
-  shape: WidgetStatePropertyAll(StadiumBorder()),
-  padding: WidgetStatePropertyAll(
-    EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-  ),
-);
-
-/// A server button that opens a picker flyout. Every action closes the flyout
-/// first and then calls its callback, so the host can push routes or dialogs.
 class ServerPicker extends ConsumerStatefulWidget {
   const ServerPicker({
     super.key,
@@ -40,7 +28,12 @@ class ServerPicker extends ConsumerStatefulWidget {
     this.onDebug,
   });
 
-  final Widget Function(BuildContext context, VoidCallback open) buttonBuilder;
+  final Widget Function(
+    BuildContext context,
+    VoidCallback open,
+    FlyoutController controller,
+  )
+  buttonBuilder;
   final ValueChanged<Server> onSelect;
   final ValueChanged<Server> onEdit;
   final ValueChanged<Server> onRoutes;
@@ -82,179 +75,147 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
   }
 
   Widget _content(BuildContext flyoutContext) {
-    final l10n = AppLocalizations.of(flyoutContext);
-    final typography = FluentTheme.of(flyoutContext).typography;
+    final labels = AppLocalizations.of(flyoutContext);
     final size = MediaQuery.sizeOf(flyoutContext);
-    final width = math.min(360.0, size.width - 24);
-    final height = math.min(520.0, size.height - 96);
-
+    final width = math.min(352.0, size.width - 24);
+    final height = math.min(
+      size.height - 32,
+      (size.height - 76).clamp(208.0, 520.0),
+    );
     void leave(VoidCallback action) => Navigator.pop(flyoutContext, action);
 
     return WindowGlass(
       radius: 18,
-      child: ConstrainedBox(
+      child: Container(
         key: const Key('serverPickerFlyout'),
-        constraints: BoxConstraints(
-          minWidth: math.min(300, width),
-          maxWidth: width,
-          maxHeight: height,
-        ),
+        width: width,
+        constraints: BoxConstraints(maxHeight: height),
+        padding: const EdgeInsets.all(SealSpace.md),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: SealSpace.sm,
           children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 12, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(l10n.navServers, style: typography.subtitle),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    labels.navServers,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: FluentTheme.of(flyoutContext).typography.subtitle,
                   ),
-                  const _ListPrefsButton(),
-                ],
-              ),
+                ),
+                _PickerMenu(
+                  buttonKey: const Key('serverListPrefs'),
+                  icon: FluentIcons.settings,
+                  label: labels.serverListPrefs,
+                  items: _preferences,
+                ),
+              ],
             ),
-            const Divider(),
             Flexible(
               child: Consumer(
                 builder: (context, ref, _) {
-                  final servers = ref.watch(serversProvider);
+                  final servers = ref.watch(visibleServersProvider);
                   final current = ref.watch(currentServerProvider);
-                  final descending = ref.watch(
-                    prefServerListDescending.provider,
-                  );
-                  final compact = ref.watch(prefServerListCompact.provider);
-                  final ordered = [...servers]
-                    ..sort(
-                      (a, b) => a.displayName.toLowerCase().compareTo(
-                        b.displayName.toLowerCase(),
-                      ),
-                    );
-                  if (descending) ordered.setAll(0, ordered.reversed.toList());
-
-                  if (ordered.isEmpty) {
+                  final manual =
+                      ref.watch(serverSortProvider) == ServerSort.manual;
+                  final hideDate = ref.watch(prefHideWatchDate.provider);
+                  if (servers.isEmpty) {
                     return Padding(
-                      padding: const EdgeInsets.all(SealSpace.lg),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: SealSpace.sm,
+                      ),
                       child: Text(
-                        l10n.serverAdd,
+                        context.text('暂无可见服务器', 'No visible servers'),
                         style: const TextStyle(color: SealColors.textSecondary),
                       ),
                     );
                   }
+                  final counts = <String, int>{};
+                  String nameKey(Server server) =>
+                      server.displayName.trim().toLowerCase();
+                  for (final server in servers) {
+                    counts.update(
+                      nameKey(server),
+                      (count) => count + 1,
+                      ifAbsent: () => 1,
+                    );
+                  }
+                  void move(int from, int to) => ref
+                      .read(serversProvider.notifier)
+                      .reorderVisible(from, to);
+                  Widget card(BuildContext context, int index) {
+                    final server = servers[index];
+                    return _ServerCard(
+                      key: Key('serverRow.${server.id}'),
+                      server: server,
+                      selected: current?.id == server.id,
+                      showAccount: counts[nameKey(server)]! > 1,
+                      hideDate: hideDate,
+                      onSelect: () => leave(() => widget.onSelect(server)),
+                      items: (menu) => _actions(menu, server),
+                      dragIndex: manual && servers.length > 1 ? index : null,
+                      onMoveUp: index > 0 ? () => move(index, index - 1) : null,
+                      onMoveDown: index < servers.length - 1
+                          ? () => move(index, index + 1)
+                          : null,
+                    );
+                  }
 
-                  return ListView.builder(
-                    key: const Key('serverPickerList'),
+                  const key = Key('serverPickerList');
+                  if (!manual) {
+                    return ListView.builder(
+                      key: key,
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      itemCount: servers.length,
+                      itemBuilder: card,
+                    );
+                  }
+                  return ReorderableList(
+                    key: key,
                     shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(vertical: SealSpace.xs),
-                    itemCount: ordered.length,
-                    itemBuilder: (context, index) {
-                      final server = ordered[index];
-                      return _ServerRow(
-                        key: Key('serverRow.${server.id}'),
-                        server: server,
-                        current: server.id == current?.id,
-                        compact: compact,
-                        onTap: () => leave(() => widget.onSelect(server)),
-                        menuBuilder: (groupContext) => [
-                          MenuFlyoutItem(
-                            key: const Key('serverEdit'),
-                            closeAfterClick: false,
-                            leading: const Icon(FluentIcons.edit, size: 14),
-                            text: Text(l10n.serverEdit),
-                            onPressed: () => Navigator.pop(
-                              groupContext,
-                              () => widget.onEdit(server),
-                            ),
-                          ),
-                          MenuFlyoutItem(
-                            key: const Key('serverRoutes'),
-                            closeAfterClick: false,
-                            leading: const Icon(FluentIcons.globe, size: 14),
-                            text: Text(l10n.serverRoutes),
-                            onPressed: () => Navigator.pop(
-                              groupContext,
-                              () => widget.onRoutes(server),
-                            ),
-                          ),
-                          const MenuFlyoutSeparator(),
-                          MenuFlyoutItem(
-                            key: const Key('serverRemoveLocal'),
-                            closeAfterClick: false,
-                            leading: const Icon(
-                              FluentIcons.delete,
-                              size: 14,
-                              color: SealColors.star,
-                            ),
-                            text: Text(
-                              l10n.serverRemoveLocal,
-                              style: const TextStyle(color: SealColors.star),
-                            ),
-                            onPressed: () => Navigator.pop(
-                              groupContext,
-                              () => widget.onRemove(server),
-                            ),
-                          ),
-                        ],
-                        handOff: (groupContext, action) =>
-                            Navigator.pop(groupContext, action),
-                      );
-                    },
+                    padding: EdgeInsets.zero,
+                    itemCount: servers.length,
+                    itemBuilder: card,
+                    onReorderItem: move,
+                    proxyDecorator: (child, index, animation) => DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: SealColors.surface,
+                        borderRadius: BorderRadius.circular(SealRadius.lg),
+                      ),
+                      child: child,
+                    ),
                   );
                 },
               ),
             ),
-            const Divider(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                SealSpace.md,
-                SealSpace.sm,
-                SealSpace.md,
-                SealSpace.sm,
+            Button(
+              key: const Key('serverAdd'),
+              style: const ButtonStyle(
+                shape: WidgetStatePropertyAll(
+                  StadiumBorder(
+                    side: BorderSide(color: SealColors.glassBorder),
+                  ),
+                ),
+                padding: WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              onPressed: () => leave(widget.onAdd),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: SealSpace.sm,
                 children: [
-                  Row(
-                    spacing: SealSpace.sm,
-                    children: [
-                      Expanded(
-                        child: Button(
-                          key: const Key('serverAdd'),
-                          style: _footerStyle,
-                          onPressed: () => leave(widget.onAdd),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            spacing: SealSpace.sm,
-                            children: [
-                              const Icon(FluentIcons.add, size: 14),
-                              Text(l10n.serverAdd),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (widget.onDebug case final debug?)
-                        Expanded(
-                          child: Button(
-                            key: const Key('serverDebug'),
-                            style: _footerStyle,
-                            onPressed: () => leave(debug),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              spacing: SealSpace.sm,
-                              children: [
-                                const Icon(FluentIcons.bug, size: 14),
-                                Flexible(
-                                  child: Text(
-                                    l10n.navDebugPlayer,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
+                  const Icon(FluentIcons.add, size: 14),
+                  Flexible(
+                    child: Text(
+                      labels.serverAdd,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),
@@ -265,148 +226,224 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
     );
   }
 
+  List<MenuFlyoutItemBase> _preferences(BuildContext menu) {
+    final labels = AppLocalizations.of(menu);
+    final sort = ref.read(serverSortProvider);
+    final hideDate = ref.read(prefHideWatchDate.provider);
+    final showPrivate = ref.read(showPrivateServersProvider);
+    MenuFlyoutItem order(
+      String key,
+      String label,
+      IconData icon,
+      ServerSort mode,
+    ) => _item(
+      key,
+      label,
+      icon,
+      () => ref.read(serverSortProvider.notifier).set(mode),
+      selected: sort == mode,
+    );
+    return [
+      order(
+        'listManual',
+        menu.text('手动排序', 'Manual order'),
+        FluentIcons.gripper_dots_vertical,
+        ServerSort.manual,
+      ),
+      order(
+        'listRecent',
+        menu.text('上次观看', 'Last watched'),
+        FluentIcons.history,
+        ServerSort.recent,
+      ),
+      order(
+        'listNameAsc',
+        labels.listNameAsc,
+        FluentIcons.sort_up,
+        ServerSort.nameAsc,
+      ),
+      order(
+        'listNameDesc',
+        labels.listNameDesc,
+        FluentIcons.sort_down,
+        ServerSort.nameDesc,
+      ),
+      const MenuFlyoutSeparator(),
+      _item(
+        'listHideWatchDate',
+        menu.text('隐藏上次观看日期', 'Hide last watched date'),
+        FluentIcons.calendar,
+        () => ref.read(prefHideWatchDate.provider.notifier).set(!hideDate),
+        checked: hideDate,
+      ),
+      _item(
+        'listShowPrivate',
+        menu.text('显示私密服务器', 'Show private servers'),
+        FluentIcons.view,
+        () => ref.read(showPrivateServersProvider.notifier).set(!showPrivate),
+        checked: showPrivate,
+      ),
+      if (widget.onDebug case final debug?) ...[
+        const MenuFlyoutSeparator(),
+        _item(
+          'serverDebug',
+          labels.navDebugPlayer,
+          FluentIcons.bug,
+          debug,
+          leave: menu,
+        ),
+      ],
+    ];
+  }
+
+  List<MenuFlyoutItemBase> _actions(BuildContext menu, Server server) {
+    final labels = AppLocalizations.of(menu);
+    void update(Server Function(Server current) toggle) {
+      final current = ref.read(savedAccountProvider(server.id));
+      if (current != null) {
+        ref.read(serversProvider.notifier).put(toggle(current));
+      }
+    }
+
+    return [
+      _item(
+        'serverRoutes',
+        labels.serverRoutes,
+        FluentIcons.globe,
+        () => widget.onRoutes(server),
+        leave: menu,
+      ),
+      _item(
+        'serverNote',
+        menu.text('修改备注', 'Edit note'),
+        FluentIcons.memo,
+        () => editServerNote(context, server),
+        leave: menu,
+      ),
+      _item(
+        'serverPrivate',
+        menu.text('设为私密', 'Make private'),
+        FluentIcons.lock,
+        () => update((saved) => saved.copyWith(isPrivate: !saved.isPrivate)),
+        checked: server.isPrivate,
+      ),
+      const MenuFlyoutSeparator(),
+      _item(
+        'serverStats',
+        menu.text('媒体库统计', 'Library statistics'),
+        FluentIcons.chart,
+        () => showLibraryStats(context, server),
+        leave: menu,
+      ),
+      _item(
+        'serverHistory',
+        menu.text('观看历史', 'Watch history'),
+        FluentIcons.history,
+        () => showWatchHistory(context, server),
+        leave: menu,
+      ),
+      const MenuFlyoutSeparator(),
+      _item(
+        'serverStrmDirect',
+        menu.text('STRM 直链播放', 'Play STRM directly'),
+        FluentIcons.link,
+        () => update((saved) => saved.copyWith(strmDirect: !saved.strmDirect)),
+        checked: server.strmDirect,
+      ),
+      _item(
+        'serverDisableImagePreload',
+        menu.text('禁用图片预加载', 'Disable image preloading'),
+        FluentIcons.picture,
+        () => update(
+          (saved) =>
+              saved.copyWith(disableImagePreload: !saved.disableImagePreload),
+        ),
+        checked: server.disableImagePreload,
+      ),
+      const MenuFlyoutSeparator(),
+      _item(
+        'serverPassword',
+        menu.text('修改密码', 'Change password'),
+        FluentIcons.password_field,
+        () => changeServerPassword(context, server),
+        leave: menu,
+      ),
+      _item(
+        'serverEdit',
+        labels.serverEdit,
+        FluentIcons.edit,
+        () => widget.onEdit(server),
+        leave: menu,
+      ),
+      _item(
+        'serverRemoveLocal',
+        labels.serverRemoveLocal,
+        FluentIcons.delete,
+        () => widget.onRemove(server),
+        leave: menu,
+        danger: true,
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) => FlyoutTarget(
     controller: _flyout,
     child: Focus(
       focusNode: _focus,
-      child: widget.buttonBuilder(context, _open),
+      child: widget.buttonBuilder(context, _open, _flyout),
     ),
   );
 }
 
-/// Gear in the list header. Choices apply immediately and stay while the
-/// picker is closed; only the local list is reordered.
-class _ListPrefsButton extends ConsumerStatefulWidget {
-  const _ListPrefsButton();
-
-  @override
-  ConsumerState<_ListPrefsButton> createState() => _ListPrefsButtonState();
-}
-
-class _ListPrefsButtonState extends ConsumerState<_ListPrefsButton> {
-  final _flyout = FlyoutController();
-
-  @override
-  void dispose() {
-    _flyout.dispose();
-    super.dispose();
-  }
-
-  MenuFlyoutItem choice({
-    required Key key,
-    required String label,
-    required bool selected,
-    required VoidCallback onPressed,
-  }) => MenuFlyoutItem(
-    key: key,
-    closeAfterClick: false,
-    selected: selected,
-    leading: Icon(
-      FluentIcons.check_mark,
-      size: 12,
-      color: selected ? null : const Color(0x00000000),
-    ),
-    text: Text(label),
-    onPressed: onPressed,
+MenuFlyoutItem _item(
+  String key,
+  String label,
+  IconData icon,
+  VoidCallback action, {
+  BuildContext? leave,
+  bool selected = false,
+  bool? checked,
+  bool danger = false,
+}) {
+  final color = danger ? SealColors.star : null;
+  return MenuFlyoutItem(
+    key: Key(key),
+    leading: Icon(icon, size: 15, color: color),
+    text: Text(label, style: TextStyle(color: color)),
+    selected: selected || checked == true,
+    trailing: checked != null
+        ? Icon(
+            checked ? FluentIcons.checkbox_composite : FluentIcons.checkbox,
+            size: 14,
+          )
+        : selected
+        ? const Icon(FluentIcons.check_mark, size: 13)
+        : null,
+    closeAfterClick: leave == null,
+    onPressed: leave == null ? action : () => Navigator.pop(leave, action),
   );
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final descending = ref.watch(prefServerListDescending.provider);
-    final compact = ref.watch(prefServerListCompact.provider);
-
-    void set(Pref<bool> pref, bool value) {
-      ref.read(pref.provider.notifier).set(value);
-      _flyout.close();
-    }
-
-    return FlyoutTarget(
-      controller: _flyout,
-      child: Tooltip(
-        message: l10n.serverListPrefs,
-        child: SizedBox(
-          width: 26,
-          height: 26,
-          child: IconButton(
-            key: const Key('serverListPrefs'),
-            iconButtonMode: IconButtonMode.small,
-            style: ButtonStyle(
-              padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-              shape: const WidgetStatePropertyAll(CircleBorder()),
-              backgroundColor: WidgetStateProperty.resolveWith(
-                (states) => states.isHovered || states.isPressed
-                    ? SealColors.surfaceHover.withValues(alpha: 0.6)
-                    : SealColors.surfaceHigh.withValues(alpha: 0.45),
-              ),
-            ),
-            icon: const Icon(FluentIcons.settings, size: 13),
-            onPressed: () => _flyout.showFlyout<void>(
-              placementMode: FlyoutPlacementMode.bottomRight,
-              builder: (context) => GlassMenu(
-                items: [
-                  choice(
-                    key: const Key('listNameAsc'),
-                    label: l10n.listNameAsc,
-                    selected: !descending,
-                    onPressed: () => set(prefServerListDescending, false),
-                  ),
-                  choice(
-                    key: const Key('listNameDesc'),
-                    label: l10n.listNameDesc,
-                    selected: descending,
-                    onPressed: () => set(prefServerListDescending, true),
-                  ),
-                  const MenuFlyoutSeparator(),
-                  choice(
-                    key: const Key('listStandard'),
-                    label: l10n.listStandard,
-                    selected: !compact,
-                    onPressed: () => set(prefServerListCompact, false),
-                  ),
-                  choice(
-                    key: const Key('listCompact'),
-                    label: l10n.listCompact,
-                    selected: compact,
-                    onPressed: () => set(prefServerListCompact, true),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
-/// One account. The row switches server; the ellipsis opens its group menu
-/// without switching. A group menu result is handed back to the parent flyout.
-class _ServerRow extends StatefulWidget {
-  const _ServerRow({
-    super.key,
-    required this.server,
-    required this.current,
-    required this.compact,
-    required this.onTap,
-    required this.menuBuilder,
-    required this.handOff,
+class _PickerMenu extends StatefulWidget {
+  const _PickerMenu({
+    required this.icon,
+    required this.label,
+    required this.buttonKey,
+    required this.items,
+    this.account,
   });
-
-  final Server server;
-  final bool current;
-  final bool compact;
-  final VoidCallback onTap;
-  final List<MenuFlyoutItemBase> Function(BuildContext groupContext)
-  menuBuilder;
-  final void Function(BuildContext groupContext, VoidCallback action) handOff;
+  final IconData icon;
+  final String label;
+  final String? account;
+  final Key buttonKey;
+  final List<MenuFlyoutItemBase> Function(BuildContext) items;
 
   @override
-  State<_ServerRow> createState() => _ServerRowState();
+  State<_PickerMenu> createState() => _PickerMenuState();
 }
 
-class _ServerRowState extends State<_ServerRow> {
+class _PickerMenuState extends State<_PickerMenu> {
   final _menu = FlyoutController();
 
   @override
@@ -415,155 +452,218 @@ class _ServerRowState extends State<_ServerRow> {
     super.dispose();
   }
 
-  Future<void> _groupMenu() async {
+  Future<void> _open() async {
+    if (_menu.isOpen) return;
+    final size = MediaQuery.sizeOf(context);
+    final beside = widget.account != null && size.width >= 680;
     final action = await _menu.showFlyout<VoidCallback>(
-      placementMode: MediaQuery.sizeOf(context).width >= 680
+      horizontalOffset: beside ? SealSpace.xl : 0,
+      placementMode: beside
           ? FlyoutPlacementMode.rightTop
           : FlyoutPlacementMode.bottomRight,
-      builder: (context) => GlassMenu(
-        items: widget.menuBuilder(context),
+      builder: (menu) => GlassMenu(
+        constraints: BoxConstraints(
+          minWidth: math.min(216, size.width - 16),
+          maxWidth: math.min(300, size.width - 16),
+          maxHeight: size.height - (beside ? 16 : 24),
+        ),
+        items: widget.items(menu),
       ),
     );
-    if (action != null && mounted) widget.handOff(context, action);
+    if (action != null && mounted) Navigator.pop(context, action);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final typography = FluentTheme.of(context).typography;
-    // Keep the row's second action outside HoverButton's MergeSemantics.
-    return Stack(
-      alignment: AlignmentDirectional.centerEnd,
-      children: [
-        HoverButton(
-          onPressed: widget.onTap,
-          builder: (context, states) {
-            final fill = states.isPressed
-                ? Colors.white.withValues(alpha: 0.10)
-                : states.isHovered || states.isFocused
-                ? Colors.white.withValues(alpha: 0.05)
-                : widget.current
-                ? Colors.white.withValues(alpha: 0.07)
-                : const Color(0x00000000);
-            final border = states.isFocused
-                ? SealColors.textSecondary.withValues(alpha: 0.7)
-                : const Color(0x00000000);
-            final name = widget.server.displayName.trim();
-            final initial = name.isEmpty
-                ? '?'
-                : name.characters.first.toUpperCase();
-            return Semantics(
-              button: true,
-              selected: widget.current,
-              label: '${widget.server.displayName} · ${widget.server.username}',
-              excludeSemantics: true,
-              child: Container(
-                margin: const EdgeInsets.symmetric(
-                  horizontal: SealSpace.xs,
-                  vertical: 1,
-                ),
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  SealSpace.sm,
-                  widget.compact ? SealSpace.xs : SealSpace.sm,
-                  SealSpace.xs,
-                  widget.compact ? SealSpace.xs : SealSpace.sm,
-                ),
-                decoration: BoxDecoration(
-                  color: fill,
-                  borderRadius: BorderRadius.circular(SealRadius.md),
-                  border: Border.all(color: border),
-                ),
-                child: Row(
-                  spacing: SealSpace.sm,
-                  children: [
-                    Container(
-                      width: 28,
-                      height: 28,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: widget.current
-                            ? SealColors.accent.withValues(alpha: 0.22)
-                            : SealColors.surfaceHigh.withValues(alpha: 0.55),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: SealColors.divider),
-                      ),
-                      child: Text(
-                        initial,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: widget.current
-                              ? SealColors.accentBright
-                              : SealColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            widget.server.displayName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: typography.bodyStrong,
-                          ),
-                          if (!widget.compact)
-                            Text(
-                              widget.server.username,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: SealColors.textSecondary,
-                                fontSize: 12,
+  Widget build(BuildContext context) => FlyoutTarget(
+    controller: _menu,
+    child: Tooltip(
+      message: widget.label,
+      excludeFromSemantics: true,
+      child: SizedBox.square(
+        dimension: 32,
+        child: IconButton(
+          key: widget.buttonKey,
+          iconButtonMode: IconButtonMode.small,
+          style: const ButtonStyle(
+            padding: WidgetStatePropertyAll(EdgeInsets.zero),
+            shape: WidgetStatePropertyAll(CircleBorder()),
+          ),
+          icon: Icon(
+            widget.icon,
+            size: 16,
+            semanticLabel: widget.account == null
+                ? widget.label
+                : '${widget.label}: ${widget.account}',
+          ),
+          onPressed: _open,
+        ),
+      ),
+    ),
+  );
+}
+
+String _watched(BuildContext context, DateTime date) {
+  DateTime day(DateTime local) =>
+      DateTime.utc(local.year, local.month, local.day);
+  final days = day(DateTime.now()).difference(day(date.toLocal())).inDays;
+  return switch (days) {
+    <= 0 => context.text('今天看过', 'Watched today'),
+    1 => context.text('昨天看过', 'Watched yesterday'),
+    _ => context.text('$days 天前看过', 'Watched $days days ago'),
+  };
+}
+
+class _ServerCard extends ConsumerWidget {
+  const _ServerCard({
+    super.key,
+    required this.server,
+    required this.selected,
+    required this.showAccount,
+    required this.hideDate,
+    required this.onSelect,
+    required this.items,
+    required this.dragIndex,
+    required this.onMoveUp,
+    required this.onMoveDown,
+  });
+
+  final Server server;
+  final bool selected;
+  final bool showAccount;
+  final bool hideDate;
+  final VoidCallback onSelect;
+  final List<MenuFlyoutItemBase> Function(BuildContext) items;
+  final int? dragIndex;
+  final VoidCallback? onMoveUp, onMoveDown;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final name = server.displayName;
+    const secondary = TextStyle(color: SealColors.textSecondary, fontSize: 12);
+    final watched = hideDate ? null : ref.watch(lastWatchedProvider(server.id));
+    final note = server.note.trim();
+    final detail = [
+      if (note.isNotEmpty) note,
+      if (watched != null) _watched(context, watched),
+    ].join(' · ');
+    final label = '$name · ${server.username}';
+    final index = dragIndex;
+    Widget body = HoverButton(
+      key: GlobalObjectKey(server),
+      cursor: index == null
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.grab,
+      onPressed: onSelect,
+      builder: (context, states) => Semantics(
+        button: true,
+        selected: selected,
+        label: detail.isEmpty ? label : '$label · $detail',
+        excludeSemantics: true,
+        child: DecoratedBox(
+          decoration: glassRowDecoration(
+            selected: selected,
+            states: states,
+          ).copyWith(borderRadius: BorderRadius.circular(SealRadius.lg)),
+          child: Padding(
+            padding: const EdgeInsets.all(SealSpace.md),
+            child: Row(
+              spacing: SealSpace.md,
+              children: [
+                ServerAvatar(server: server, size: 32),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      LayoutBuilder(
+                        builder: (context, space) => Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: SealSpace.xs,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                name,
+                                style: FluentTheme.of(
+                                  context,
+                                ).typography.bodyStrong,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                        ],
+                            if (showAccount && server.username.isNotEmpty)
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: space.maxWidth / 2,
+                                ),
+                                child: Tooltip(
+                                  message: server.username,
+                                  excludeFromSemantics: true,
+                                  child: Text(
+                                    '@${server.username}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: secondary,
+                                  ),
+                                ),
+                              ),
+                            if (server.isPrivate)
+                              const Icon(
+                                FluentIcons.lock,
+                                size: 12,
+                                color: SealColors.textSecondary,
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 24, height: 24),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-        Padding(
-          padding: const EdgeInsetsDirectional.only(end: 9),
-          child: FlyoutTarget(
-            controller: _menu,
-            child: Tooltip(
-              message: l10n.serverMore,
-              excludeFromSemantics: true, // The button also names its account.
-              child: SizedBox(
-                width: 24,
-                height: 24,
-                child: IconButton(
-                  key: Key('serverMore.${widget.server.id}'),
-                  iconButtonMode: IconButtonMode.small,
-                  style: ButtonStyle(
-                    padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-                    shape: const WidgetStatePropertyAll(CircleBorder()),
-                    backgroundColor: WidgetStateProperty.resolveWith(
-                      (states) => states.isHovered || states.isPressed
-                          ? SealColors.surfaceHover.withValues(alpha: 0.7)
-                          : const Color(0x00000000),
-                    ),
+                      if (detail.isNotEmpty)
+                        Text(
+                          detail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: secondary,
+                        ),
+                    ],
                   ),
-                  icon: Icon(
-                    FluentIcons.more,
-                    size: 12,
-                    semanticLabel:
-                        '${l10n.serverMore}: ${widget.server.displayName} · ${widget.server.username}',
-                  ),
-                  onPressed: _groupMenu,
                 ),
-              ),
+                const SizedBox.square(dimension: 32),
+              ],
             ),
           ),
         ),
-      ],
+      ),
+    );
+    if (index != null) {
+      body = ReorderableDragStartListener(
+        index: index,
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true):
+                ?onMoveUp,
+            const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true):
+                ?onMoveDown,
+          },
+          child: body,
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Stack(
+        alignment: AlignmentDirectional.centerEnd,
+        children: [
+          body,
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: SealSpace.md),
+            child: _PickerMenu(
+              buttonKey: Key('serverMore.${server.id}'),
+              icon: FluentIcons.more,
+              label: AppLocalizations.of(context).serverMore,
+              account: label,
+              items: items,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

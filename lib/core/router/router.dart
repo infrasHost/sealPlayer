@@ -20,6 +20,8 @@ import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
 import '../servers/servers.dart';
 import '../servers/account_scope.dart';
+import '../theme/tokens.dart';
+import '../widgets/smooth_scroll.dart';
 import 'app_shell.dart';
 
 /// Pages shown inside the navigation shell, in pane order.
@@ -99,6 +101,120 @@ Widget _sourcePage(GoRouterState state, Widget page) {
   return id == null ? page : AccountScope(accountId: id, child: page);
 }
 
+enum _Motion { browse, search, detail, settings, drilldown }
+
+class _MotionPage extends Page<void> {
+  _MotionPage(
+    BuildContext context,
+    GoRouterState state,
+    this.child, {
+    required this.motion,
+  }) : reduced = MediaQuery.disableAnimationsOf(context),
+       super(key: state.pageKey);
+
+  final Widget child;
+  final _Motion motion;
+  final bool reduced;
+
+  @override
+  Route<void> createRoute(BuildContext context) => _MotionRoute(this);
+}
+
+class _MotionRoute extends PageRoute<void> {
+  _MotionRoute(_MotionPage page)
+    : super(settings: page, requestFocus: page.motion != _Motion.search);
+
+  _MotionPage get _page => settings as _MotionPage;
+  _Motion? _next;
+
+  @override
+  bool canTransitionTo(TransitionRoute<dynamic> nextRoute) =>
+      nextRoute is _MotionRoute;
+
+  @override
+  void didChangeNext(Route<dynamic>? nextRoute) {
+    _next = nextRoute is _MotionRoute ? nextRoute._page.motion : null;
+    super.didChangeNext(nextRoute);
+  }
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration => _page.reduced
+      ? Duration.zero
+      : switch (_page.motion) {
+          _Motion.browse || _Motion.search => SealMotion.short,
+          _Motion.detail => SealMotion.emphasis,
+          _ => SealMotion.normal,
+        };
+
+  @override
+  Duration get reverseTransitionDuration => _page.reduced
+      ? Duration.zero
+      : switch (_page.motion) {
+          _Motion.browse || _Motion.search => SealMotion.short,
+          _ => SealMotion.exit,
+        };
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondary,
+  ) => Semantics(
+    scopesRoute: true,
+    explicitChildNodes: true,
+    child: _page.child,
+  );
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondary,
+    Widget child,
+  ) {
+    final instant = MediaQuery.disableAnimationsOf(context);
+    double progress(
+      Animation<double> value, [
+      Curve curve = Curves.easeOutCubic,
+    ]) => instant
+        ? (value.status == AnimationStatus.forward || value.isCompleted ? 1 : 0)
+        : curve.transform(value.value);
+    final incoming = progress(animation);
+    final outgoing = progress(
+      secondary,
+      _next == _Motion.detail
+          ? const Interval(0, .5, curve: Curves.easeOutCubic)
+          : Curves.easeOutCubic,
+    );
+    final offset = switch (_page.motion) {
+      _Motion.drilldown => Offset(SealMotion.offsetLarge * (1 - incoming), 0),
+      _Motion.settings => Offset(0, SealMotion.offsetMedium * (1 - incoming)),
+      _ => Offset.zero,
+    };
+    return IgnorePointer(
+      ignoring: !isCurrent || incoming == 0,
+      child: Opacity(
+        opacity: incoming * (1 - outgoing),
+        child: Transform.translate(
+          offset: _next == _Motion.drilldown
+              ? offset - Offset(SealMotion.offsetSmall * outgoing, 0)
+              : offset,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
 /// Debug builds only: `SEAL_DEBUG_ROUTE=/play/123` opens that page at launch, for manual checks.
 final _debugStart = kDebugMode
     ? Platform.environment['SEAL_DEBUG_ROUTE']
@@ -123,61 +239,96 @@ final routerProvider = Provider<GoRouter>((ref) {
           for (final destination in AppDestination.values)
             GoRoute(
               path: destination.path,
-              pageBuilder: (context, state) =>
-                  NoTransitionPage(child: destination._page),
+              pageBuilder: (context, state) {
+                final settings = destination == AppDestination.settings;
+                final content = SmoothScroll(child: destination._page);
+                return _MotionPage(
+                  context,
+                  state,
+                  settings
+                      ? content
+                      : BrowsePane(
+                          home: destination == AppDestination.home,
+                          child: content,
+                        ),
+                  motion: switch (destination) {
+                    AppDestination.search => _Motion.search,
+                    AppDestination.settings => _Motion.settings,
+                    _ => _Motion.browse,
+                  },
+                );
+              },
             ),
           GoRoute(
             path: licensesPath,
-            pageBuilder: (context, state) => NoTransitionPage(
-              key: state.pageKey,
-              child: const LicensesPage(),
+            pageBuilder: (context, state) => _MotionPage(
+              context,
+              state,
+              const SmoothScroll(child: LicensesPage()),
+              motion: _Motion.drilldown,
             ),
           ),
           GoRoute(
             path: '/item/:id',
-            pageBuilder: (context, state) => NoTransitionPage(
-              key: state.pageKey,
-              child: _sourcePage(
-                state,
-                DetailPage(
-                  itemId: state.pathParameters['id']!,
-                  seed: state.extra is BaseItem
-                      ? state.extra as BaseItem
-                      : null,
-                  returnToSeriesId: state.uri.queryParameters['returnToSeries'],
-                  routeAccountId: state.uri.queryParameters['account'],
+            pageBuilder: (context, state) => _MotionPage(
+              context,
+              state,
+              ColoredBox(
+                color: SealColors.backgroundDeep,
+                child: _sourcePage(
+                  state,
+                  DetailPage(
+                    itemId: state.pathParameters['id']!,
+                    seed: state.extra is BaseItem
+                        ? state.extra as BaseItem
+                        : null,
+                    returnToSeriesId:
+                        state.uri.queryParameters['returnToSeries'],
+                    routeAccountId: state.uri.queryParameters['account'],
+                  ),
                 ),
               ),
+              motion: _Motion.detail,
             ),
           ),
           GoRoute(
             path: '/live',
-            pageBuilder: (context, state) => NoTransitionPage(
-              key: state.pageKey,
-              child: _sourcePage(
+            pageBuilder: (context, state) => _MotionPage(
+              context,
+              state,
+              _sourcePage(
                 state,
-                LivePage(title: state.uri.queryParameters['title'] ?? ''),
+                SmoothScroll(
+                  child: LivePage(
+                    title: state.uri.queryParameters['title'] ?? '',
+                  ),
+                ),
               ),
+              motion: _Motion.drilldown,
             ),
           ),
           GoRoute(
             path: '/list',
             pageBuilder: (context, state) {
               final query = state.uri.queryParameters;
-              return NoTransitionPage(
-                key: state.pageKey,
-                child: _sourcePage(
+              return _MotionPage(
+                context,
+                state,
+                _sourcePage(
                   state,
-                  ItemListPage(
-                    title: query['title'] ?? '',
-                    parentId: query['parentId'],
-                    personId: query['personId'],
-                    collectionType: query['collectionType'],
-                    genre: query['genre'],
-                    tag: query['tag'],
-                    library: query['library'] == '1',
+                  SmoothScroll(
+                    child: ItemListPage(
+                      title: query['title'] ?? '',
+                      parentId: query['parentId'],
+                      personId: query['personId'],
+                      collectionType: query['collectionType'],
+                      genre: query['genre'],
+                      tag: query['tag'],
+                      library: query['library'] == '1',
+                    ),
                   ),
                 ),
+                motion: _Motion.drilldown,
               );
             },
           ),
@@ -186,7 +337,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: loginPath,
         pageBuilder: (context, state) =>
-            const NoTransitionPage(child: LoginPage()),
+            const NoTransitionPage(child: SmoothScroll(child: LoginPage())),
       ),
       // Player pages are transparent where the video shows. They sit outside the shell on an
       // opaque route, so the pages beneath them are not painted while they are up.

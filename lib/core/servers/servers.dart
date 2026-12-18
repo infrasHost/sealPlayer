@@ -10,19 +10,30 @@ import '../net/network_boot.dart';
 import '../net/network_profile.dart';
 import '../storage/app_storage.dart';
 import '../storage/pref.dart';
+import '../storage/watch_history.dart';
 
-const appVersion = '2.3.2';
+const appVersion = '2.4.0';
 
 /// One base URL of a server (LAN address, reverse proxy, relay...).
 class ServerRoute {
-  const ServerRoute({required this.name, required this.url});
+  const ServerRoute({
+    required this.name,
+    required this.url,
+    this.ignoreCertificateErrors = false,
+  });
   final String name;
   final String url;
+  final bool ignoreCertificateErrors;
 
-  Map<String, Object?> toJson() => {'name': name, 'url': url};
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'url': url,
+    if (ignoreCertificateErrors) 'ignoreCertificateErrors': true,
+  };
   factory ServerRoute.fromJson(Map<String, dynamic> json) => ServerRoute(
     name: json['name'] as String? ?? '',
     url: json['url'] as String? ?? '',
+    ignoreCertificateErrors: json['ignoreCertificateErrors'] == true,
   );
 }
 
@@ -35,8 +46,13 @@ class Server {
     required this.userId,
     required this.routes,
     this.alias = '',
+    this.note = '',
+    this.isPrivate = false,
+    this.strmDirect = false,
+    this.disableImagePreload = false,
+    this.productName = '',
+    this.primaryImageTag,
     this.route = 0,
-    this.ignoreCertificateErrors = false,
     this.proxyPrivate = false,
     this.routeOverride = NetworkRoute.inherit,
   });
@@ -44,6 +60,12 @@ class Server {
   final String id;
   final String name;
   final String alias;
+  final String note;
+  final bool isPrivate;
+  final bool strmDirect;
+  final bool disableImagePreload;
+  final String productName;
+  final String? primaryImageTag;
   String get displayName => alias.isEmpty ? name : alias;
   final String username;
   final String userId;
@@ -51,32 +73,43 @@ class Server {
   /// Never empty. The user picks one; it stays in use until they pick another.
   final List<ServerRoute> routes;
   final int route;
-  final bool ignoreCertificateErrors;
   final NetworkRoute routeOverride;
 
   /// Send this server through the current upstream. Loopback stays direct.
   final bool proxyPrivate;
 
-  String get url => routes[route.clamp(0, routes.length - 1)].url;
+  ServerRoute get currentRoute => routes[route.clamp(0, routes.length - 1)];
+  String get url => currentRoute.url;
+  bool get ignoreCertificateErrors => currentRoute.ignoreCertificateErrors;
+
+  bool matchesCurrentLogin(String address, String user) =>
+      username == user && _routeKey(url) == _routeKey(address);
 
   Server copyWith({
     String? name,
     String? alias,
+    String? note,
+    bool? isPrivate,
+    bool? strmDirect,
+    bool? disableImagePreload,
     List<ServerRoute>? routes,
     int? route,
-    bool? ignoreCertificateErrors,
     bool? proxyPrivate,
     NetworkRoute? routeOverride,
   }) => Server(
     id: id,
     name: name ?? this.name,
     alias: alias ?? this.alias,
+    note: note ?? this.note,
+    isPrivate: isPrivate ?? this.isPrivate,
+    strmDirect: strmDirect ?? this.strmDirect,
+    disableImagePreload: disableImagePreload ?? this.disableImagePreload,
+    productName: productName,
+    primaryImageTag: primaryImageTag,
     username: username,
     userId: userId,
     routes: routes ?? this.routes,
     route: route ?? this.route,
-    ignoreCertificateErrors:
-        ignoreCertificateErrors ?? this.ignoreCertificateErrors,
     proxyPrivate: proxyPrivate ?? this.proxyPrivate,
     routeOverride: routeOverride ?? this.routeOverride,
   );
@@ -85,32 +118,56 @@ class Server {
     'id': id,
     'name': name,
     if (alias.isNotEmpty) 'alias': alias,
+    if (note.isNotEmpty) 'note': note,
+    if (isPrivate) 'isPrivate': true,
+    if (strmDirect) 'strmDirect': true,
+    if (disableImagePreload) 'disableImagePreload': true,
+    if (productName.isNotEmpty) 'productName': productName,
+    if (primaryImageTag != null) 'primaryImageTag': primaryImageTag,
     'username': username,
     'userId': userId,
     'routes': [for (final r in routes) r.toJson()],
     'route': route,
-    'ignoreCertificateErrors': ignoreCertificateErrors,
     'proxyPrivate': proxyPrivate,
     'routeOverride': routeOverride.name,
   };
 
-  factory Server.fromJson(Map<String, dynamic> json) => Server(
-    id: json['id'] as String,
-    name: json['name'] as String? ?? '',
-    alias: json['alias'] as String? ?? '',
-    username: json['username'] as String? ?? '',
-    userId: json['userId'] as String? ?? '',
-    routes: [
-      for (final r in json['routes'] as List<dynamic>)
-        ServerRoute.fromJson(r as Map<String, dynamic>),
-    ],
-    route: json['route'] as int? ?? 0,
-    ignoreCertificateErrors: json['ignoreCertificateErrors'] == true,
-    proxyPrivate: json['proxyPrivate'] == true,
-    routeOverride: NetworkRoute.values.byName(
-      json['routeOverride'] as String? ?? NetworkRoute.inherit.name,
-    ),
-  );
+  factory Server.fromJson(Map<String, dynamic> json) {
+    final routes = [
+      for (final entry in json['routes'] as List<dynamic>)
+        ServerRoute.fromJson(entry as Map<String, dynamic>),
+    ];
+    final route = json['route'] as int? ?? 0;
+    if (json['ignoreCertificateErrors'] == true &&
+        route >= 0 &&
+        route < routes.length &&
+        Uri.tryParse(routes[route].url)?.scheme == 'https') {
+      routes[route] = ServerRoute(
+        name: routes[route].name,
+        url: routes[route].url,
+        ignoreCertificateErrors: true,
+      );
+    }
+    return Server(
+      id: json['id'] as String,
+      name: json['name'] as String? ?? '',
+      alias: json['alias'] as String? ?? '',
+      note: json['note'] as String? ?? '',
+      isPrivate: json['isPrivate'] == true,
+      strmDirect: json['strmDirect'] == true,
+      disableImagePreload: json['disableImagePreload'] == true,
+      productName: json['productName'] as String? ?? '',
+      primaryImageTag: json['primaryImageTag'] as String?,
+      username: json['username'] as String? ?? '',
+      userId: json['userId'] as String? ?? '',
+      routes: routes,
+      route: routes.isEmpty ? 0 : route.clamp(0, routes.length - 1),
+      proxyPrivate: json['proxyPrivate'] == true,
+      routeOverride: NetworkRoute.values.byName(
+        json['routeOverride'] as String? ?? NetworkRoute.inherit.name,
+      ),
+    );
+  }
 }
 
 class ServerEditConflict implements Exception {
@@ -181,28 +238,68 @@ class ServersNotifier extends Notifier<List<Server>> {
     ];
   }
 
-  void _save(List<Server> servers) {
+  Future<void> _save(List<Server> servers) async {
+    final current = ref.container.read(currentServerProvider)?.id;
+    final box = ref.read(stateBoxProvider);
+    final pending = box.put('servers', jsonEncode(servers));
     state = servers;
-    ref
-        .read(stateBoxProvider)
-        .put('servers', jsonEncode([for (final s in servers) s.toJson()]));
+    try {
+      await pending;
+    } on Object {
+      if (ref.mounted && identical(state, servers)) ref.invalidateSelf();
+      rethrow;
+    }
+    if (!ref.mounted || !identical(state, servers)) return;
+    final selected = ref.container.read(currentServerProvider)?.id;
+    if (current != null && current != selected) {
+      ref.read(prefCurrentServer.provider.notifier).set(selected ?? '');
+    }
   }
 
   /// Adds [server], or replaces the one with the same id.
-  void put(Server server) => _save(
-    [
-      for (final s in state)
-        if (s.id != server.id) s,
-      server,
-    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
-  );
+  Future<void> put(Server server) {
+    final index = state.indexWhere((item) => item.id == server.id);
+    final servers = [...state];
+    if (index < 0) {
+      servers.add(server);
+    } else {
+      servers[index] = server;
+    }
+    return _save(servers);
+  }
+
+  void reorderVisible(int from, int to) {
+    if (from == to || ref.read(serverSortProvider) != ServerSort.manual) return;
+    final ordered = [...ref.container.read(visibleServersProvider)];
+    if (from < 0 || from >= ordered.length || to < 0 || to >= ordered.length) {
+      return;
+    }
+    final current = ref.container.read(currentServerProvider);
+    if (current != null) {
+      ref.read(prefCurrentServer.provider.notifier).set(current.id);
+    }
+    ordered.insert(to, ordered.removeAt(from));
+    final show = ref.read(showPrivateServersProvider);
+    var index = 0;
+    _save([
+      for (final item in state)
+        if (item.isPrivate && !show) item else ordered[index++],
+    ]);
+  }
+
+  Future<void> _forget(String id) async {
+    await Future.wait([
+      ref.read(tokensProvider.notifier).remove(id),
+      ref.read(watchHistoryProvider.notifier).clearAccount(id),
+    ]);
+  }
 
   Future<void> remove(String id) async {
-    _save([
+    await _save([
       for (final s in state)
         if (s.id != id) s,
     ]);
-    await ref.read(tokensProvider.notifier).remove(id);
+    if (!state.any((server) => server.id == id)) await _forget(id);
   }
 
   Server? matchingLogin(String url, String username) {
@@ -223,80 +320,165 @@ class ServersNotifier extends Notifier<List<Server>> {
     String username,
     String password, {
     bool ignoreCertificateErrors = false,
+    bool testOnly = false,
     bool makeCurrent = true,
     Server? editing,
     String? alias,
+    String? note,
+    bool? isPrivate,
     String? additionalRouteName,
     bool? proxyPrivate,
     NetworkRoute? routeOverride,
   }) async {
-    // A known route and account already decided how this server goes out, so
-    // use that before there is an entry to look at. Only the hint is used; the
-    // saved token is not sent.
+    final adding = additionalRouteName != null;
+    final target = _routeKey(url);
+    if (adding && editing == null) throw const ServerEditConflict();
+    if (editing != null) {
+      for (final (index, endpoint) in editing.routes.indexed) {
+        if ((adding || index != editing.route) &&
+            _routeKey(endpoint.url) == target) {
+          throw const ServerEditConflict();
+        }
+      }
+    }
     final known = matchingLogin(url, username);
-    final route = routeOverride ?? editing?.routeOverride ?? known?.routeOverride ?? NetworkRoute.inherit;
+    final route =
+        routeOverride ??
+        editing?.routeOverride ??
+        known?.routeOverride ??
+        NetworkRoute.inherit;
     final boot = ref.read(networkBootProvider);
     if (boot != null && boot.profile?.serverMode(route) == NetworkMode.system) {
       await boot.refreshSystem(forServer: true);
     }
+    var credentials = ref.read(_blankCredentialsProvider);
+    if (testOnly &&
+        editing != null &&
+        !adding &&
+        password.isEmpty &&
+        editing.matchesCurrentLogin(url, username)) {
+      if (!identical(
+        ref.container.read(savedAccountProvider(editing.id)),
+        editing,
+      )) {
+        throw const ServerEditConflict();
+      }
+      credentials = credentials.copyWith(
+        userId: editing.userId,
+        token: ref.read(tokensProvider)[editing.id],
+      );
+    }
     final client = EmbyClient(
       serverUrl: url,
-      credentials: ref.read(_blankCredentialsProvider),
+      credentials: credentials,
       ignoreCertificateErrors: ignoreCertificateErrors,
-      proxyPrivate: proxyPrivate ?? editing?.proxyPrivate ?? known?.proxyPrivate ?? false,
+      proxyPrivate:
+          proxyPrivate ?? editing?.proxyPrivate ?? known?.proxyPrivate ?? false,
       routeOverride: route,
     );
     try {
+      if (credentials.isAuthenticated && editing != null) {
+        final user = await client.validateCredentials();
+        if (user.id != editing.userId) throw const ServerEditConflict();
+        return editing;
+      }
       final auth = await client.authenticateByName(username, password);
+      if (auth.accessToken.isEmpty || auth.user.id.isEmpty) {
+        throw EmbyApiException('Incomplete sign-in response', statusCode: 401);
+      }
       final info = await client.getPublicSystemInfo();
       final serverId =
           auth.serverId ?? info['Id'] as String? ?? client.serverUrl;
       final id = '$serverId:${auth.user.id}';
       final existing = state.where((s) => s.id == id).firstOrNull;
-      if (editing != null && !identical(state.where((s) => s.id == editing.id).firstOrNull, editing)) {
+      if (editing != null &&
+          !identical(
+            state.where((s) => s.id == editing.id).firstOrNull,
+            editing,
+          )) {
         throw const ServerEditConflict();
       }
-      if (editing != null && id != editing.id && (existing != null || additionalRouteName != null)) {
+      if (editing != null &&
+          id != editing.id &&
+          (existing != null || additionalRouteName != null)) {
         throw const ServerEditConflict();
       }
-      final routes = [
-        ...?existing?.routes.where((r) => r.url != client.serverUrl),
-        ServerRoute(name: additionalRouteName ?? existing?.routes.where((r) => r.url == client.serverUrl).firstOrNull?.name ?? '', url: client.serverUrl),
-      ];
+      final routes = [...?existing?.routes];
+      final duplicate = routes.indexWhere(
+        (item) => _routeKey(item.url) == target,
+      );
+      final replacing = editing != null && existing != null && !adding;
+      final index = replacing
+          ? existing.route
+          : duplicate < 0
+          ? routes.length
+          : duplicate;
+      final endpoint = ServerRoute(
+        name:
+            additionalRouteName ??
+            (index < routes.length ? routes[index].name : ''),
+        url: client.serverUrl,
+        ignoreCertificateErrors:
+            ignoreCertificateErrors &&
+            Uri.parse(client.serverUrl).scheme == 'https',
+      );
+      if (index == routes.length) {
+        routes.add(endpoint);
+      } else {
+        routes[index] = endpoint;
+      }
       final server = Server(
         id: id,
         name: info['ServerName'] as String? ?? Uri.parse(client.serverUrl).host,
         alias: alias?.trim() ?? existing?.alias ?? '',
+        note: note?.trim() ?? existing?.note ?? '',
+        isPrivate: isPrivate ?? existing?.isPrivate ?? false,
+        strmDirect: existing?.strmDirect ?? false,
+        disableImagePreload: existing?.disableImagePreload ?? false,
+        primaryImageTag: auth.user.primaryImageTag,
+        productName:
+            info['ProductName'] as String? ?? existing?.productName ?? '',
         username: auth.user.name,
         userId: auth.user.id,
         routes: routes,
-        route: additionalRouteName == null ? routes.length - 1 : routes.indexWhere((r) => r.url == editing!.url),
-        ignoreCertificateErrors: editing != null && additionalRouteName == null
-            ? ignoreCertificateErrors
-            : ignoreCertificateErrors || (existing?.ignoreCertificateErrors ?? false),
-        proxyPrivate: proxyPrivate ?? existing?.proxyPrivate ?? known?.proxyPrivate ?? false,
-        routeOverride: routeOverride ?? existing?.routeOverride ?? client.routeOverride,
+        route: adding ? existing!.route : index,
+        proxyPrivate:
+            proxyPrivate ??
+            existing?.proxyPrivate ??
+            known?.proxyPrivate ??
+            false,
+        routeOverride:
+            routeOverride ?? existing?.routeOverride ?? client.routeOverride,
       );
+      if (testOnly) return server;
       await ref.read(tokensProvider.notifier).put(id, auth.accessToken);
       if (editing != null && editing.id != id) {
         // Save the verified replacement before removing the previous local token.
-        final preferred = ref.read(prefCurrentServer.provider);
-        final defaultId = state.any((s) => s.id == preferred) ? preferred : state.firstOrNull?.id;
+        final defaultId = ref.container.read(currentServerProvider)?.id;
         final wasCurrent = defaultId == editing.id;
-        _save([for (final s in state) if (s.id != editing.id) s, server]
-          ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())));
-        ref.read(prefCurrentServer.provider.notifier).set(wasCurrent ? id : defaultId ?? id);
-        await ref.read(tokensProvider.notifier).remove(editing.id);
+        await _save([
+          for (final item in state) item.id == editing.id ? server : item,
+        ]);
+        if (wasCurrent &&
+            (!server.isPrivate || ref.read(showPrivateServersProvider))) {
+          ref.read(prefCurrentServer.provider.notifier).set(id);
+        }
+        if (!state.any((item) => item.id == editing.id)) {
+          await _forget(editing.id);
+        }
         return server;
       }
-      if (!makeCurrent && state.isNotEmpty) {
-        final currentId = ref.read(prefCurrentServer.provider);
-        if (!state.any((s) => s.id == currentId)) {
-          ref.read(prefCurrentServer.provider.notifier).set(state.first.id);
+      if (!makeCurrent) {
+        final currentId = ref.container.read(currentServerProvider)?.id;
+        if (currentId != null) {
+          ref.read(prefCurrentServer.provider.notifier).set(currentId);
         }
       }
-      put(server);
-      if (makeCurrent) ref.read(prefCurrentServer.provider.notifier).set(id);
+      await put(server);
+      if (makeCurrent &&
+          (!server.isPrivate || ref.read(showPrivateServersProvider))) {
+        ref.read(prefCurrentServer.provider.notifier).set(id);
+      }
       return server;
     } finally {
       client.close();
@@ -313,18 +495,105 @@ final _blankCredentialsProvider = Provider(
 
 final prefCurrentServer = Pref<String>('currentServer', '');
 
-/// The server every page browses. Null only before the first sign-in.
-final currentServerProvider = Provider<Server?>((ref) {
+enum ServerSort { manual, recent, nameAsc, nameDesc }
+
+final prefHideWatchDate = Pref<bool>('serverPicker.hideWatchDate', false);
+final showPrivateServersProvider = NotifierProvider<PrivateVisibility, bool>(
+  PrivateVisibility.new,
+);
+final serverSortProvider = NotifierProvider<ServerSorting, ServerSort>(
+  ServerSorting.new,
+);
+
+class PrivateVisibility extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool visible) {
+    final current = ref.container.read(currentServerProvider);
+    if (visible && current != null) {
+      ref.read(prefCurrentServer.provider.notifier).set(current.id);
+    }
+    state = visible;
+    if (current != null && !visible && current.isPrivate) {
+      final next = ref.container.read(currentServerProvider);
+      ref.read(prefCurrentServer.provider.notifier).set(next?.id ?? '');
+    }
+  }
+}
+
+class ServerSorting extends Notifier<ServerSort> {
+  static const _key = 'serverPicker.sort';
+
+  @override
+  ServerSort build() {
+    final box = ref.watch(stateBoxProvider);
+    final value = box.get(_key);
+    final legacy = box.get('serverPicker.nameDescending');
+    return ServerSort.values.where((mode) => mode.name == value).firstOrNull ??
+        (legacy is bool
+            ? (legacy ? ServerSort.nameDesc : ServerSort.nameAsc)
+            : ServerSort.manual);
+  }
+
+  void set(ServerSort mode) {
+    ref.read(stateBoxProvider).put(_key, mode.name);
+    state = mode;
+  }
+}
+
+final _availableServersProvider = Provider<List<Server>>((ref) {
+  final show = ref.watch(showPrivateServersProvider);
   final servers = ref.watch(serversProvider);
+  return show ? servers : servers.where((item) => !item.isPrivate).toList();
+});
+
+final visibleServersProvider = Provider<List<Server>>((ref) {
+  final available = ref.watch(_availableServersProvider);
+  final sort = ref.watch(serverSortProvider);
+  if (sort == ServerSort.manual) return available;
+  final servers = [...available];
+  final dates = {
+    if (sort == ServerSort.recent)
+      for (final server in servers)
+        server.id:
+            ref.watch(lastWatchedProvider(server.id))?.millisecondsSinceEpoch ??
+            0,
+  };
+  final order = {
+    for (final (index, server) in servers.indexed) server.id: index,
+  };
+  servers.sort((left, right) {
+    final comparison = sort == ServerSort.recent
+        ? dates[right.id]!.compareTo(dates[left.id]!)
+        : left.displayName.toLowerCase().compareTo(
+            right.displayName.toLowerCase(),
+          );
+    if (comparison == 0) return order[left.id]!.compareTo(order[right.id]!);
+    return sort == ServerSort.nameDesc ? -comparison : comparison;
+  });
+  return servers;
+});
+
+final currentServerProvider = Provider<Server?>((ref) {
+  final servers = ref.watch(_availableServersProvider);
   final id = ref.watch(prefCurrentServer.provider);
   return servers.where((s) => s.id == id).firstOrNull ?? servers.firstOrNull;
 });
 
 /// Exact login identity; unlike the default selector this never falls back.
-final savedAccountProvider = Provider.family<Server?, String>((ref, id) =>
-    ref.watch(serversProvider.select((all) => all.where((s) => s.id == id).firstOrNull)));
+final savedAccountProvider = Provider.family<Server?, String>(
+  (ref, id) => ref.watch(
+    _availableServersProvider.select(
+      (all) => all.where((s) => s.id == id).firstOrNull,
+    ),
+  ),
+);
 
-final accountClientProvider = Provider.autoDispose.family<EmbyClient?, String>((ref, id) {
+final accountClientProvider = Provider.autoDispose.family<EmbyClient?, String>((
+  ref,
+  id,
+) {
   final server = ref.watch(savedAccountProvider(id));
   if (server == null) return null;
   final token =

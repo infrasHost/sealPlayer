@@ -24,6 +24,7 @@ abstract final class SealColors {
   /// 4.5:1 or better on [surfaceHigh], the lightest surface faint text sits on.
   static const textFaint = Color(0xFF989EAA);
   static const star = Color(0xFFE73D57);
+  static const ratingStar = Color(0xFFFFD54A);
   static const success = Color(0xFF68C68B);
   static const divider = Color(0x1FFFFFFF);
 
@@ -47,4 +48,18 @@ abstract final class SealRadius {
   static const double sm = 4;
   static const double md = 8;
   static const double lg = 12;
+}
+
+abstract final class SealMotion {
+  static const fast = Duration(milliseconds: 120);
+  static const section = Duration(milliseconds: 140);
+  static const short = Duration(milliseconds: 160);
+  static const exit = Duration(milliseconds: 180);
+  static const normal = Duration(milliseconds: 200);
+  static const emphasis = Duration(milliseconds: 220);
+  static const crt = Duration(milliseconds: 320);
+
+  static const offsetSmall = 8.0;
+  static const offsetMedium = 16.0;
+  static const offsetLarge = 24.0;
 }

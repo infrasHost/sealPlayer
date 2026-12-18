@@ -168,6 +168,17 @@ class EmbyClient {
     return ItemsResult.fromJson(_asMap(resp.data)).items;
   }
 
+  Future<Map<String, int>> getItemCounts() async {
+    final response = await _get('/Items/Counts', queryParameters: {
+      'UserId': _credentials.userId,
+    });
+    final data = _asMap(response.data);
+    return {
+      for (final type in ['Movie', 'Series', 'Episode'])
+        if (data['${type}Count'] case final int count when count >= 0) type: count,
+    };
+  }
+
   /// GET /Users/{UserId}/Items — list items, optionally within [parentId].
   ///
   /// [includeItemTypes] filters by type (e.g. `Movie`, `Series`, `Episode`);
@@ -636,6 +647,11 @@ class EmbyClient {
     };
     return _appendQuery('$_serverUrl/Items/$itemId/Images/$type', query);
   }
+
+  String userImageUrl({String? tag, int maxWidth = 96}) => _appendQuery(
+    '$_serverUrl/Users/${Uri.encodeComponent(_credentials.userId)}/Images/Primary',
+    {'tag': ?tag, 'maxWidth': maxWidth.toString()},
+  );
 
   String chapterImageUrl(
     String itemId,

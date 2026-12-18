@@ -7,6 +7,48 @@ import '../l10n/app_localizations.dart';
 import '../router/window_chrome.dart';
 import '../theme/tokens.dart';
 
+class FlyoutChevron extends StatelessWidget {
+  const FlyoutChevron(this.controller, {super.key});
+  final FlyoutController controller;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    child: const Icon(FluentIcons.chevron_down, size: 10),
+    builder: (context, child) => AnimatedRotation(
+      turns: controller.isOpen ? .5 : 0,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : SealMotion.short,
+      curve: Curves.easeOutCubic,
+      child: child,
+    ),
+  );
+}
+
+extension GlassChoices on FlyoutController {
+  void showChoices(List<MenuFlyoutItemBase> items, {bool compact = false}) {
+    if (isOpen) return;
+    final context = attachState.context;
+    final target = context.findRenderObject()! as RenderBox;
+    final navigator = Navigator.of(context).context.findRenderObject();
+    final width = MatrixUtils.transformRect(
+      target.getTransformTo(navigator),
+      Offset.zero & target.size,
+    ).width;
+    showFlyout<void>(
+      placementMode: FlyoutPlacementMode.bottomLeft,
+      margin: 0,
+      builder: (_) => GlassMenu(
+        constraints: compact
+            ? GlassMenu._defaultConstraints
+            : BoxConstraints.tightFor(width: width),
+        items: items,
+      ),
+    );
+  }
+}
+
 /// One clipped, translucent surface for command menus and value pickers.
 ///
 /// A [MenuFlyoutSubItem] opens [GlassSubPage] inside the same surface instead of
@@ -16,10 +58,14 @@ class GlassMenu extends StatefulWidget {
   const GlassMenu({
     super.key,
     required this.items,
-    this.constraints = const BoxConstraints(minWidth: 192, maxWidth: 380),
+    this.constraints = _defaultConstraints,
     this.overVideo = false,
     this.openPage = false,
   });
+  static const _defaultConstraints = BoxConstraints(
+    minWidth: 192,
+    maxWidth: 380,
+  );
   final List<MenuFlyoutItemBase> items;
   final BoxConstraints constraints;
   final bool overVideo;
@@ -149,6 +195,11 @@ class _GlassMenuState extends State<GlassMenu> {
               curve: theme.animationCurve,
               child: AnimatedSwitcher(
                 duration: theme.fastAnimationDuration,
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.passthrough,
+                  alignment: Alignment.center,
+                  children: [...previous, ?current],
+                ),
                 child: KeyedSubtree(
                   key: ValueKey(opened != null),
                   child: opened == null
@@ -357,30 +408,22 @@ class _GlassComboState<T> extends State<GlassCombo<T>> {
       child: Button(
         onPressed: widget.onChanged == null || widget.items.isEmpty
             ? null
-            : () {
-                if (controller.isOpen) return;
-                controller.showFlyout<void>(
-                  placementMode: FlyoutPlacementMode.bottomLeft,
-                  builder: (_) => GlassMenu(
-                    items: [
-                      for (final i in widget.items)
-                        MenuFlyoutItem(
-                          text: i.child,
-                          selected: i == current,
-                          trailing: i == current
-                              ? const Icon(FluentIcons.check_mark, size: 13)
-                              : null,
-                          onPressed: !i.enabled
-                              ? null
-                              : () {
-                                  i.onTap?.call();
-                                  widget.onChanged?.call(i.value);
-                                },
-                        ),
-                    ],
+            : () => controller.showChoices([
+                for (final item in widget.items)
+                  MenuFlyoutItem(
+                    text: item.child,
+                    selected: item == current,
+                    trailing: item == current
+                        ? const Icon(FluentIcons.check_mark, size: 13)
+                        : null,
+                    onPressed: !item.enabled
+                        ? null
+                        : () {
+                            item.onTap?.call();
+                            widget.onChanged?.call(item.value);
+                          },
                   ),
-                );
-              },
+              ]),
         child: Row(
           mainAxisSize: widget.isExpanded ? MainAxisSize.max : MainAxisSize.min,
           spacing: 10,
@@ -390,10 +433,16 @@ class _GlassComboState<T> extends State<GlassCombo<T>> {
               child: DefaultTextStyle.merge(
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                child: current?.child ?? const Text('—'),
+                child: widget.isExpanded || current == null
+                    ? current?.child ?? const Text('—')
+                    : IndexedStack(
+                        index: widget.items.indexOf(current),
+                        alignment: Alignment.center,
+                        children: [for (final item in widget.items) item.child],
+                      ),
               ),
             ),
-            const Icon(FluentIcons.chevron_down, size: 10),
+            FlyoutChevron(controller),
           ],
         ),
       ),

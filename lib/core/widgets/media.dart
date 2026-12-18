@@ -113,7 +113,7 @@ class EmbyImage extends ConsumerWidget {
         cacheKey: '$serverId/$itemId/$type/$tag/$width',
       );
 
-  factory EmbyImage.card(BaseItem item, {bool wide = false}) {
+  factory EmbyImage.card(BaseItem item, {bool wide = false, Widget? fallback}) {
     if (wide && item.type != 'Episode') {
       final thumb = item.imageTags['Thumb'];
       if (thumb != null) {
@@ -122,6 +122,7 @@ class EmbyImage extends ConsumerWidget {
           tag: thumb,
           type: 'Thumb',
           width: 480,
+          fallback: fallback,
         );
       }
       if (item.hasBackdrop) {
@@ -130,6 +131,7 @@ class EmbyImage extends ConsumerWidget {
           tag: item.backdropImageTag,
           type: 'Backdrop',
           width: 480,
+          fallback: fallback,
         );
       }
     }
@@ -139,6 +141,7 @@ class EmbyImage extends ConsumerWidget {
       itemId: inherited ? item.seriesId : item.id,
       tag: inherited ? item.seriesPrimaryImageTag : item.primaryImageTag,
       width: wide ? 480 : 400,
+      fallback: fallback,
       icon: item.type == 'Person' ? FluentIcons.contact : FluentIcons.video,
     );
   }
@@ -172,6 +175,7 @@ void warmEmbyImages(
   bool decode = false,
   bool Function()? isCurrent,
 }) {
+  if (ref.read(currentServerProvider)?.disableImagePreload == true) return;
   final client = ref.read(embyProvider);
   if (client == null) return;
   final context = ref.context;
@@ -182,6 +186,7 @@ void warmEmbyImages(
       if (image.itemId == null || image.tag == null) continue;
       if (!context.mounted ||
           ref.read(embyProvider) != client ||
+          ref.read(currentServerProvider)?.disableImagePreload == true ||
           isCurrent?.call() == false) {
         return;
       }
@@ -474,14 +479,22 @@ class SectionTitle extends StatelessWidget {
   final String text;
   final VoidCallback? onSeeAll, onOpen;
 
+  static const _padding = EdgeInsets.fromLTRB(
+    pageInset,
+    SealSpace.xxl,
+    pageInset,
+    SealSpace.md,
+  );
+
+  static double singleLineHeight(BuildContext context) {
+    final style = FluentTheme.of(context).typography.subtitle!;
+    return _padding.vertical +
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+  }
+
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      pageInset,
-      SealSpace.xxl,
-      pageInset,
-      SealSpace.md,
-    ),
+    padding: _padding,
     child: Row(
       children: [
         Expanded(
@@ -535,6 +548,9 @@ class SectionTitle extends StatelessWidget {
 
 /// A titled, horizontally scrolling row of cards. Renders nothing when [items] is empty.
 class MediaRow extends StatelessWidget {
+  static const wideWidth = 264.0;
+  static const wideCoverHeight = wideWidth * 9 / 16;
+
   const MediaRow({
     super.key,
     required this.title,
@@ -561,7 +577,7 @@ class MediaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
-    final width = wide ? 264.0 : 148.0;
+    final width = wide ? wideWidth : 148.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -733,7 +749,7 @@ class LoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = wide ? 264.0 : 148.0;
+    final width = wide ? MediaRow.wideWidth : 148.0;
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
       child: SizedBox(

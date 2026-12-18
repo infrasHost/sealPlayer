@@ -13,21 +13,77 @@ Server _server({bool proxyPrivate = false}) => Server(
 );
 
 void main() {
-  test('legacy servers inherit and saved overrides survive backup and edits', () {
-    final legacy = _server().toJson()..remove('routeOverride');
-    expect(Server.fromJson(legacy).routeOverride, NetworkRoute.inherit);
-    for (final route in NetworkRoute.values) {
-      final saved = _server(proxyPrivate: true).copyWith(routeOverride: route);
-      final restored = decodeBackup(encodeBackup({
-        'format': 'sealplayer2-backup',
-        'version': 1,
-        'servers': [saved.toJson()],
-      }));
-      final server = Server.fromJson((restored['servers'] as List).single);
-      expect(server.copyWith(alias: 'New').routeOverride, route);
-      expect(server.proxyPrivate, isTrue);
-    }
-  });
+  test(
+    'legacy trust only moves to the active HTTPS route and private flags survive backup',
+    () {
+      final legacy = _server().toJson()
+        ..['routes'] = [
+          {'name': 'first', 'url': 'https://first.test'},
+          {'name': 'second', 'url': 'https://second.test:8443'},
+          {'name': 'local', 'url': 'http://localhost'},
+        ]
+        ..['route'] = 1
+        ..['ignoreCertificateErrors'] = true;
+      final saved = Server.fromJson(legacy);
+      expect(saved.ignoreCertificateErrors, isTrue);
+      expect(saved.copyWith(route: 0).ignoreCertificateErrors, isFalse);
+      expect(
+        Server.fromJson({...legacy, 'route': 2}).ignoreCertificateErrors,
+        isFalse,
+      );
+      expect(
+        saved.isPrivate || saved.strmDirect || saved.disableImagePreload,
+        isFalse,
+      );
+      final changed = saved.copyWith(
+        note: 'local',
+        isPrivate: true,
+        strmDirect: true,
+        disableImagePreload: true,
+      );
+      final backup = decodeBackup(
+        encodeBackup({
+          'format': 'sealplayer2-backup',
+          'version': 1,
+          'servers': [changed.toJson()],
+        }),
+      );
+      final restored = Server.fromJson((backup['servers'] as List).single);
+      expect(restored.note, 'local');
+      expect(
+        restored.isPrivate &&
+            restored.strmDirect &&
+            restored.disableImagePreload,
+        isTrue,
+      );
+      expect(restored.ignoreCertificateErrors, isTrue);
+      expect(restored.copyWith(route: 0).ignoreCertificateErrors, isFalse);
+      expect(restored.toJson(), isNot(contains('ignoreCertificateErrors')));
+    },
+  );
+
+  test(
+    'legacy servers inherit and saved overrides survive backup and edits',
+    () {
+      final legacy = _server().toJson()..remove('routeOverride');
+      expect(Server.fromJson(legacy).routeOverride, NetworkRoute.inherit);
+      for (final route in NetworkRoute.values) {
+        final saved = _server(
+          proxyPrivate: true,
+        ).copyWith(routeOverride: route);
+        final restored = decodeBackup(
+          encodeBackup({
+            'format': 'sealplayer2-backup',
+            'version': 1,
+            'servers': [saved.toJson()],
+          }),
+        );
+        final server = Server.fromJson((restored['servers'] as List).single);
+        expect(server.copyWith(alias: 'New').routeOverride, route);
+        expect(server.proxyPrivate, isTrue);
+      }
+    },
+  );
 
   test('unknown server override cannot silently change the restored exit', () {
     final bytes = encodeBackup({

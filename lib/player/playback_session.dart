@@ -18,6 +18,7 @@ import '../core/emby/models/playback_info.dart';
 import '../core/emby/ticks.dart';
 import '../core/log/app_log.dart';
 import '../core/net/proxy.dart';
+import '../core/storage/watch_history.dart';
 import 'media_relay.dart';
 import 'mpv/mpv_player.dart';
 import 'playback_logic.dart';
@@ -50,7 +51,9 @@ class PlaybackSession extends ChangeNotifier {
     this.userOptions = const {},
     this.subtitleDir = '',
     this.liveDirect = false,
+    this.strmDirect = false,
     this.onWatched,
+    this.history,
   }) {
     active = this;
     _network = coreChanges.listen((_) => _revoke());
@@ -77,9 +80,11 @@ class PlaybackSession extends ChangeNotifier {
 
   /// Live TV: play the channel's own address instead of the server's stream when it has one.
   final bool liveDirect;
+  final bool strmDirect;
 
   /// Called when an item has been watched to its end, or left at the credits.
   final void Function(BaseItem item)? onWatched;
+  final WatchTracker? history;
 
   /// Remembers the version picked per item and the volume.
   final Box<Object?> _state;
@@ -99,6 +104,7 @@ class PlaybackSession extends ChangeNotifier {
   Timer? _slowTimer;
   Timer? _countdownTimer;
   String? _url;
+  String? _fallbackUrl;
   bool _disposed = false;
   bool _fileLoaded = false;
   int _retries = 0;
@@ -116,6 +122,7 @@ class PlaybackSession extends ChangeNotifier {
   MediaRelay? _relay;
   int _loadId = 0;
   void _revoke() {
+    history?.suspend();
     _loadId++;
     final relay = _relay;
     _relay = null;
@@ -208,6 +215,7 @@ class PlaybackSession extends ChangeNotifier {
   Future<void> _open(_OpenRequest request) async {
     if (_disposed) return;
     _pendingOpen = request;
+    _fallbackUrl = null;
     final itemId = request.id;
     final generation = ++_generation;
     _revoke();
@@ -308,6 +316,19 @@ class PlaybackSession extends ChangeNotifier {
           forceStatic: true,
           playSessionId: info.playSessionId,
         );
+        if (strmDirect &&
+            chosen.isStrm &&
+            chosen.directStreamUrl?.isNotEmpty == true) {
+          try {
+            final direct = _client.buildStreamUrl(itemId, chosen);
+            if (direct != _url) {
+              _fallbackUrl = _url;
+              _url = direct;
+            }
+          } on EmbyApiException {
+            AppLog.info('Invalid STRM address, using server stream');
+          }
+        }
       }
       _reporter = PlaybackReporter(
         _client,
@@ -504,6 +525,9 @@ class PlaybackSession extends ChangeNotifier {
         final seconds = double.tryParse(value ?? '');
         if (seconds == null || !_fileLoaded) return;
         position = seconds;
+        if (!live && !paused && !buffering && !finished && _relay != null) {
+          history?.advance(item!, position, duration);
+        }
         if (_retries > 0 && seconds > _retryFrom + 5) _retries = 0;
         unawaited(_reporter?.tick());
         // The seek bar does not need every frame.
@@ -515,8 +539,10 @@ class PlaybackSession extends ChangeNotifier {
         duration = seconds;
       case 'pause':
         paused = value == 'yes';
+        if (paused) history?.suspend();
       case 'paused-for-cache':
         buffering = value == 'yes';
+        if (buffering) history?.suspend();
         buffering ? _armSlowTimer() : _clearSlow();
       case 'demuxer-cache-time':
         buffered = double.tryParse(value ?? '') ?? buffered;
@@ -546,6 +572,14 @@ class PlaybackSession extends ChangeNotifier {
     _revoke();
     _fileLoaded = false;
     _clearSlow();
+    if (_fallbackUrl != null) {
+      _url = _fallbackUrl;
+      _fallbackUrl = null;
+      loading = true;
+      _retryTimer = Timer(Duration.zero, _load);
+      notifyListeners();
+      return;
+    }
     if (_retries >= maxRetries) {
       loading = false;
       retrying = 0;
@@ -568,6 +602,7 @@ class PlaybackSession extends ChangeNotifier {
   void _finish() {
     if (finished) return;
     finished = true;
+    history?.finish();
     _revoke();
     position = duration;
     unawaited(_reporter?.stopped());
@@ -651,6 +686,7 @@ class PlaybackSession extends ChangeNotifier {
     _cancelTimers();
     // Sent first and awaited last, so the report travels while the player is torn down.
     final reported = Future.wait<void>([
+      ?history?.pending,
       ..._pendingStops.values,
       ?_reporter?.stopped(),
     ]).timeout(const Duration(seconds: 4), onTimeout: () => []);

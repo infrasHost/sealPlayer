@@ -12,12 +12,15 @@ import 'package:dio/dio.dart';
 import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/ticks.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/emby/emby_auth.dart';
 import 'package:sealplayer2/core/net/core_process.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
+import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/storage/watch_history.dart';
 import 'package:sealplayer2/player/media_relay.dart';
 import 'package:sealplayer2/player/mpv/mpv_player.dart';
 import 'package:sealplayer2/player/playback_logic.dart';
@@ -156,7 +159,10 @@ void main() {
         if (r.uri.query == 'sig=a%2Fb&sig=two') signed++;
         final out = r.response;
         try {
-          if (path == 'stream.mp4' || path == 'jump.srt' || path == 'bad') {
+          if (path == 'stream.mp4' ||
+              path == 'stream' ||
+              path == 'jump.srt' ||
+              path == 'bad') {
             out.statusCode = 302;
             out.headers.set(
               'location',
@@ -240,9 +246,15 @@ void main() {
       }, onError: (Object _) {});
       final box = await Hive.openBox<Object?>(
         'playback-native',
-        bytes: Uint8List(0),
+        path: dir.path,
       );
       addTearDown(box.close);
+      final root = ProviderContainer(
+        overrides: [stateBoxProvider.overrideWithValue(box)],
+      );
+      addTearDown(root.dispose);
+      const account = 'fixture';
+      final history = root.read(watchHistoryProvider.notifier).track(account);
       final delayedStart = Completer<Object?>();
       var playNumber = 0;
       final api = StubHttpAdapter((r) {
@@ -251,12 +263,18 @@ void main() {
           return delayedStart.future;
         }
         if (r.path.endsWith('/PlaybackInfo')) {
+          final missing = r.path.contains('/next/');
+          final direct = missing || r.path.contains('/valid-strm/');
           return {
             'PlaySessionId': 'play-${++playNumber}',
             'MediaSources': [
               {
                 'Id': 'source',
-                'Container': 'mp4',
+                'Container': direct ? 'strm' : 'mp4',
+                if (direct)
+                  'DirectStreamUrl': missing
+                      ? '$foreign/missing-strm?sig=a%2Fb&sig=two'
+                      : '$foreign/seek.mp4?sig=a%2Fb&sig=two',
                 'RunTimeTicks': 40000000,
                 'MediaStreams': [
                   for (final i in [1, 2])
@@ -276,7 +294,7 @@ void main() {
           return {
             'Id': r.path.split('/').last,
             'Name': 'fixture',
-            'Type': 'Movie',
+            'Type': r.path.endsWith('/next') ? 'Episode' : 'Movie',
             'RunTimeTicks': 40000000,
           };
         }
@@ -301,6 +319,9 @@ void main() {
       final session = PlaybackSession(
         sessionClient,
         box,
+        accountId: account,
+        history: history,
+        strmDirect: true,
         options: {'vo': 'null', 'ao': 'null', 'hwdec': 'no'},
       );
       addTearDown(session.close);
@@ -359,19 +380,47 @@ void main() {
       expect(session.secondaryIndex, 2);
       await until(bothSelected, 'local and secondary subtitles after retry');
       final lastPosition = session.position;
-      await session.open('next');
+      await session.open('next', startTicks: secondsToTicks(1));
       expect(session.localSubtitle, isNull);
       delayedStart.complete(<String, dynamic>{});
-      await until(() => session.position > 0.3, 'next item');
+      await until(
+        () => !session.loading && session.position > 1.3,
+        'next item',
+      );
+      expect(hits['missing-strm'], 1);
+      expect(hits['stream'], greaterThanOrEqualTo(1));
       final secondHandle = session.playbackHandle!;
       await until(() => session.finished, 'session EOF');
+      await history.pending;
+      final latest = root.read(accountHistoryProvider(account)).firstOrNull;
+      expect(latest?.id, 'next');
+      expect(latest?.type, 'Episode');
+      expect(latest?.userData?.played, isTrue);
+      expect(root.read(lastWatchedProvider(account)), isNotNull);
       expect(await usable(secondHandle), false);
       expect(api.requests.any((r) => r.path == '/Sessions/Playing'), true);
+      final fallbackCount = hits['stream'];
+      final signedBefore = signed;
+      await session.open('valid-strm');
+      await until(
+        () => !session.loading && session.position > 0.3,
+        'signed STRM',
+      );
+      expect(signed, greaterThan(signedBefore));
+      expect(hits['stream'], fallbackCount);
       await Future.wait([session.close(), session.close()]);
+      root.invalidate(watchHistoryProvider);
+      final saved = root.read(accountHistoryProvider(account));
+      final partial = saved.singleWhere((row) => row.id == 'valid-strm');
+      expect(
+        partial.userData!.playbackPositionTicks,
+        secondsToTicks(session.position),
+      );
+      expect(partial.userData!.played, isFalse);
       final stops = api.requests.where(
         (request) => request.path == '/Sessions/Playing/Stopped',
       );
-      expect(stops, hasLength(3));
+      expect(stops, hasLength(4));
       final positions = {
         for (final request in stops)
           (request.data['ItemId'], request.data['PlaySessionId']):

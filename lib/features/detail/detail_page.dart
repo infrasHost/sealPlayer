@@ -16,11 +16,13 @@ import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
+import '../../core/widgets/content_motion.dart';
 import '../../core/widgets/content_placeholder.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/film_backdrop.dart';
 import '../../core/router/window_chrome.dart';
 import '../../core/widgets/media_title.dart';
+import '../../core/widgets/smooth_scroll.dart';
 import '../trakt/trakt.dart';
 import '../search/search_page.dart' show notifyFavoriteChanged;
 import '../../player/playback_logic.dart'
@@ -198,15 +200,17 @@ class DetailPage extends ConsumerWidget {
       );
     }
     return ContentReveal(
-      child: _Detail(
-        key: ValueKey(itemId),
-        item: item,
-        loading: detail.isLoading,
-        error: detail.error,
-        returnToSeries:
-            returnToSeriesId == item.seriesId &&
-            routeAccountId ==
-                context.getInheritedWidgetOfExactType<MediaOrigin>()?.id,
+      child: SmoothScroll(
+        child: _Detail(
+          key: ValueKey(itemId),
+          item: item,
+          loading: detail.isLoading,
+          error: detail.error,
+          returnToSeries:
+              returnToSeriesId == item.seriesId &&
+              routeAccountId ==
+                  context.getInheritedWidgetOfExactType<MediaOrigin>()?.id,
+        ),
       ),
     );
   }
@@ -270,7 +274,6 @@ class _Detail extends ConsumerStatefulWidget {
 
 class _DetailState extends ConsumerState<_Detail> {
   final _series = SeriesDetailController();
-  final _scroll = ScrollController();
   double _overviewOffset = 0;
   bool _wasSeasonOpen = false;
   bool _showFullOverview = false;
@@ -305,15 +308,16 @@ class _DetailState extends ConsumerState<_Detail> {
     setState(() {});
     if (entering == _wasSeasonOpen) return;
     _wasSeasonOpen = entering;
-    if (entering && _scroll.hasClients) _overviewOffset = _scroll.offset;
+    final scroll = PrimaryScrollController.of(context);
+    if (entering && scroll.hasClients) _overviewOffset = scroll.offset;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients || entering != _series.isSeasonOpen) {
+      if (!mounted || !scroll.hasClients || entering != _series.isSeasonOpen) {
         return;
       }
-      _scroll.jumpTo(
+      scroll.jumpTo(
         entering
             ? 0
-            : _overviewOffset.clamp(0, _scroll.position.maxScrollExtent),
+            : _overviewOffset.clamp(0, scroll.position.maxScrollExtent),
       );
     });
   }
@@ -321,7 +325,6 @@ class _DetailState extends ConsumerState<_Detail> {
   @override
   void dispose() {
     _series.dispose();
-    _scroll.dispose();
     super.dispose();
   }
 
@@ -458,14 +461,16 @@ class _DetailState extends ConsumerState<_Detail> {
   }) {
     final l10n = AppLocalizations.of(context);
     final episode = item.type == 'Episode';
-    final meta = [
-      if (episode) episodeCode(item),
-      if (item.productionYear != null) '${item.productionYear}',
-      if (item.runTimeTicks != null) formatRuntime(l10n, item.runTimeTicks!),
-      if (item.officialRating?.isNotEmpty ?? false) item.officialRating!,
-      if (item.communityRating != null)
-        '★ ${item.communityRating!.toStringAsFixed(1)}',
-    ].where((s) => s.isNotEmpty).toList();
+    final meta = mediaMetadata(
+      beforeRating: [
+        if (episode) episodeCode(item),
+        if (item.productionYear != null) '${item.productionYear}',
+        if (item.runTimeTicks != null) formatRuntime(l10n, item.runTimeTicks!),
+        ?item.officialRating,
+      ],
+      rating: item.communityRating,
+      style: const TextStyle(fontWeight: FontWeight.w600),
+    );
     final tagline =
         item.taglines.isNotEmpty && item.taglines.first.trim().isNotEmpty
         ? item.taglines.first
@@ -499,7 +504,6 @@ class _DetailState extends ConsumerState<_Detail> {
           ),
         MediaTitle(
           item: item,
-          meta: const [],
           style: FluentTheme.of(context).typography.titleLarge,
           tagline: tagline,
           fillWidth: true,
@@ -571,17 +575,13 @@ class _DetailState extends ConsumerState<_Detail> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: SealSpace.sm,
       children: [
-        if (meta.isNotEmpty || item.genres.isNotEmpty)
+        if (meta != null || item.genres.isNotEmpty)
           Wrap(
             spacing: 10,
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (meta.isNotEmpty)
-                Text(
-                  meta.join('  ·  '),
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
+              ?meta,
               for (final genre in item.genres)
                 HyperlinkButton(
                   onPressed: () =>
@@ -753,7 +753,6 @@ class _DetailState extends ConsumerState<_Detail> {
       ),
     );
     final content = CustomScrollView(
-      controller: _scroll,
       key: PageStorageKey('detail-${item.id}'),
       scrollCacheExtent: const ScrollCacheExtent.viewport(1),
       slivers: [
@@ -770,10 +769,40 @@ class _DetailState extends ConsumerState<_Detail> {
           const SliverToBoxAdapter(child: SizedBox(height: SealSpace.xxl)),
       ],
     );
+    final entrance = MediaQuery.disableAnimationsOf(context)
+        ? kAlwaysCompleteAnimation
+        : ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
     return Stack(
       children: [
         Positioned.fill(child: FilmBackdrop(artwork: detailArtwork(item))),
-        SizedBox(width: double.infinity, child: content),
+        AnimatedBuilder(
+          animation: entrance,
+          builder: (context, child) {
+            final progress = const Interval(
+              .14,
+              1,
+              curve: Curves.easeOutCubic,
+            ).transform(entrance.value);
+            return Transform.translate(
+              offset: Offset(0, SealMotion.offsetMedium * (1 - progress)),
+              child: IgnorePointer(
+                ignoring: progress == 0,
+                child: Opacity(opacity: progress, child: child),
+              ),
+            );
+          },
+          child: SizedBox(
+            width: double.infinity,
+            child: series
+                ? ContentMotion(
+                    index: seasonOpen ? 1 : 0,
+                    directional: true,
+                    duration: SealMotion.normal,
+                    child: content,
+                  )
+                : content,
+          ),
+        ),
         Positioned(
           top: 0,
           left: 0,

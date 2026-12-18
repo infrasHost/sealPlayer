@@ -10,6 +10,7 @@ import 'package:sealplayer2/core/emby/models/media_source_info.dart';
 import 'package:sealplayer2/core/emby/models/media_stream.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/widgets/glass_menu.dart';
 import 'package:sealplayer2/features/detail/detail_playback.dart';
 import 'package:sealplayer2/player/playback_logic.dart';
 
@@ -166,6 +167,17 @@ void main() {
         final v = tester.getCenter(version), a = tester.getCenter(audio);
         if(width > 1000) {expect(a.dy, closeTo(v.dy, 1)); expect(a.dx, greaterThan(v.dx));}
         else {expect(a.dx, closeTo(v.dx, 1)); expect(a.dy, greaterThan(v.dy));}
+        for (final icon in [version, find.byIcon(FluentIcons.closed_caption)]) {
+          final button = find.ancestor(of: icon, matching: find.byType(Button));
+          final trigger = tester.getRect(button);
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+          final menu = tester.getRect(find.byType(GlassMenu));
+          expect(menu.left, closeTo(trigger.left, .01));
+          expect(menu.width, closeTo(trigger.width, .01));
+          await tester.tap(find.byType(GlassMenuRow).first);
+          await tester.pumpAndSettle();
+        }
       }
       addTearDown(tester.view.reset);
     });

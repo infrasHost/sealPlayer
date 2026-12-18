@@ -6,6 +6,7 @@ import '../../core/net/core_process.dart' show coreVersion;
 import '../../core/net/network_boot.dart';
 import '../../core/net/network_profile.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/content_motion.dart';
 import 'network_notice.dart';
 import 'network_feeds.dart';
 import 'network_proxies.dart';
@@ -391,27 +392,30 @@ class _ControlsState extends State<_Controls> {
                 ? Button(onPressed: () => select(2), child: Text(l.netSources))
                 : null,
           ),
-        switch (tab) {
-          1 => NetworkProxies(
-            boot: b,
-            onFeeds: () => select(2),
-            preview: preview,
-            onPreview: previewFeed,
-          ),
-          2 => NetworkFeeds(boot: b, onProxies: () => select(1)),
-          3 => NetworkConnections(monitor: b.monitor),
-          4 => NetworkRules(
-            boot: b,
-            onOverview: () => select(0),
-            onProxies: () => select(1),
-            onFeeds: () => select(2),
-            preview: preview,
-            onPreview: previewFeed,
-          ),
-          5 => NetworkLogs(monitor: b.monitor),
-          6 => NetworkAdvanced(boot: b),
-          _ => overview(profile),
-        },
+        ContentMotion(
+          index: tab,
+          child: switch (tab) {
+            1 => NetworkProxies(
+              boot: b,
+              onFeeds: () => select(2),
+              preview: preview,
+              onPreview: previewFeed,
+            ),
+            2 => NetworkFeeds(boot: b, onProxies: () => select(1)),
+            3 => NetworkConnections(monitor: b.monitor),
+            4 => NetworkRules(
+              boot: b,
+              onOverview: () => select(0),
+              onProxies: () => select(1),
+              onFeeds: () => select(2),
+              preview: preview,
+              onPreview: previewFeed,
+            ),
+            5 => NetworkLogs(monitor: b.monitor),
+            6 => NetworkAdvanced(boot: b),
+            _ => overview(profile),
+          },
+        ),
       ],
     );
   }

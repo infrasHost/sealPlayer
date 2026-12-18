@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/net/network_monitor.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/smooth_scroll.dart';
 import '../../player/playback_logic.dart' show formatPosition;
 import 'settings_widgets.dart';
 
@@ -181,11 +182,12 @@ class _TrafficChart extends CustomPainter {
 Widget _rows(BuildContext context, int count, IndexedWidgetBuilder builder) =>
     SizedBox(
       height: (MediaQuery.sizeOf(context).height * .52).clamp(220, 640),
-      child: ListView.separated(
-        primary: false,
-        itemCount: count,
-        itemBuilder: builder,
-        separatorBuilder: (_, _) => const Divider(),
+      child: SmoothScroll(
+        child: ListView.separated(
+          itemCount: count,
+          itemBuilder: builder,
+          separatorBuilder: (_, _) => const Divider(),
+        ),
       ),
     );
 

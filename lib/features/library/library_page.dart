@@ -15,6 +15,7 @@ import '../../core/router/window_chrome.dart';
 import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/content_motion.dart';
 import '../../core/widgets/item_grid.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/content_placeholder.dart';
@@ -41,12 +42,14 @@ class LibraryPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final servers = ref.watch(serversProvider);
+    final servers = ref.watch(visibleServersProvider);
     return servers.isEmpty
         ? EmptyView(message: l10n.emptyList, icon: FluentIcons.server)
         : ListView(
             key: const PageStorageKey('libraryAccounts'),
-            padding: const EdgeInsets.only(bottom: SealSpace.xxl),
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.paddingOf(context).bottom + SealSpace.xxl,
+            ),
             children: [
               for (final server in servers)
                 AccountScope(
@@ -336,44 +339,85 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
     _descending = _sortBy != 'SortName';
   });
 
-  Widget _tabs(AppLocalizations l) => WindowGlass(
-    child: Padding(
-      padding: const EdgeInsets.all(3),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+  Widget _tabs(AppLocalizations labels) {
+    final style = FluentTheme.of(context).typography.body;
+    final scaler = MediaQuery.textScalerOf(context);
+    final tabs = _LibraryTab.values;
+    final widths = [
+      for (final tab in tabs)
+        math.max(
+              42.0,
+              TextPainter.computeWidth(
+                text: TextSpan(text: tab.label(labels), style: style),
+                textDirection: Directionality.of(context),
+                textScaler: scaler,
+              ).ceilToDouble(),
+            ) +
+            24,
+    ];
+    const inset = SealSpace.xs;
+    return WindowGlass(
+      child: Stack(
         children: [
-          for (final tab in _LibraryTab.values)
-            Semantics(
-              selected: tab == _tab,
-              child: Button(
-                key: ValueKey('library-tab-${tab.name}'),
-                style: ButtonStyle(
-                  shape: const WidgetStatePropertyAll(StadiumBorder()),
-                  padding: const WidgetStatePropertyAll(
-                    EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                  ),
-                  backgroundColor: WidgetStateProperty.resolveWith(
-                    (s) => tab == _tab
-                        ? SealColors.glassSelected
-                        : s.isHovered
-                        ? SealColors.glassHover
-                        : Colors.transparent,
-                  ),
-                ),
-                onPressed: () => _select(tab),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 42),
-                  child: Center(
-                    widthFactor: 1,
-                    child: Text(tab.label(l), maxLines: 1),
-                  ),
-                ),
-              ),
+          AnimatedPositionedDirectional(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : SealMotion.short,
+            curve: Curves.easeOutCubic,
+            start: widths
+                .take(_tab.index)
+                .fold<double>(inset, (total, width) => total + width),
+            width: widths[_tab.index] - 2 * inset,
+            top: inset,
+            bottom: inset,
+            child: DecoratedBox(
+              key: const Key('libraryIndicator'),
+              decoration: navigationIndicator,
             ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final tab in tabs)
+                Semantics(
+                  selected: tab == _tab,
+                  child: HoverButton(
+                    key: ValueKey('library-tab-${tab.name}'),
+                    onPressed: () => _select(tab),
+                    builder: (context, states) => Container(
+                      width: widths[tab.index],
+                      constraints: const BoxConstraints(
+                        minHeight: browseChromeHeight,
+                      ),
+                      padding: const EdgeInsets.all(inset),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: tab != _tab && states.isHovered
+                              ? SealColors.glassHover
+                              : Colors.transparent,
+                          border: states.isFocused
+                              ? Border.all(color: SealColors.accent)
+                              : null,
+                          borderRadius: navigationIndicator.borderRadius,
+                        ),
+                        child: Center(
+                          heightFactor: 1,
+                          child: Text(
+                            tab.label(labels),
+                            style: style,
+                            maxLines: 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -632,7 +676,13 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
                   padding: const EdgeInsets.symmetric(horizontal: pageInset),
                   child: tabs,
                 ),
-              Expanded(child: content),
+              Expanded(
+                child: ContentMotion(
+                  index: _tab.index,
+                  directional: true,
+                  child: content,
+                ),
+              ),
             ],
           );
         },

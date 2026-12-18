@@ -10,6 +10,7 @@ import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/widgets/media.dart';
 import 'package:sealplayer2/features/detail/detail_page.dart';
 
@@ -34,6 +35,7 @@ final _episode = BaseItem.fromJson({
   'ParentIndexNumber': 1,
   'IndexNumber': 2,
   'ProductionYear': 2020,
+  'CommunityRating': 8.2,
   'Taglines': ['Series tagline'],
   'Overview': '$_preview后续剧情',
   'RunTimeTicks': 25200000000,
@@ -111,6 +113,11 @@ void main() {
     final logo = tester.widget<EmbyImage>(artwork);
     expect(logo.itemId, 'show-1');
     expect(find.text('The Episode'), findsOneWidget);
+    final meta = tester.widget<Text>(find.textContaining('★ 8.2')).textSpan!;
+    final star = meta.getSpanForPosition(
+      TextPosition(offset: meta.toPlainText().indexOf('★')),
+    );
+    expect(star?.style?.color, SealColors.ratingStar);
     expect(tester.getTopLeft(find.textContaining('S1:E2  ·  2020')).dx, greaterThan(tester.getTopLeft(find.text('The Episode')).dx));
     expect(logo.tag, 'parent-logo-tag');
     final back = find.text('Back to series home');

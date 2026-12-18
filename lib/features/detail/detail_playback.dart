@@ -105,7 +105,7 @@ class PlaybackSelectors extends ConsumerWidget {
             size: 12,
             color: selected ? null : const Color(0x00000000),
           ),
-          text: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+          text: Text(text),
           onPressed: onPressed,
         );
 
@@ -250,10 +250,7 @@ class _SelectMenuState extends State<_SelectMenu> {
         child: Button(
           onPressed: widget.items == null
               ? null
-              : () => _controller.showFlyout<void>(
-                  placementMode: FlyoutPlacementMode.bottomLeft,
-                  builder: (context) => GlassMenu(items: widget.items!()),
-                ),
+              : () => _controller.showChoices(widget.items!()),
           child: Row(
             spacing: SealSpace.sm,
             children: [
@@ -271,8 +268,7 @@ class _SelectMenuState extends State<_SelectMenu> {
                   ),
                 ),
               ),
-              if (widget.items != null)
-                const Icon(FluentIcons.chevron_down, size: 10),
+              if (widget.items != null) FlyoutChevron(_controller),
             ],
           ),
         ),

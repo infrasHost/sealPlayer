@@ -37,26 +37,18 @@ class _LibraryMenuState<T> extends State<LibraryMenu<T>> {
     super.dispose();
   }
 
-  void _open() {
-    if (_flyout.isOpen) return;
-    _flyout.showFlyout<void>(
-      placementMode: FlyoutPlacementMode.bottomLeft,
-      builder: (context) => GlassMenu(
-        items: [
-          for (final e in widget.options.entries)
-            MenuFlyoutItem(
-              key: ValueKey('choice-${e.key}'),
-              selected: e.key == widget.value,
-              text: Text(e.value, maxLines: 2, overflow: TextOverflow.ellipsis),
-              trailing: e.key == widget.value
-                  ? Icon(widget.direction ?? FluentIcons.check_mark, size: 14)
-                  : null,
-              onPressed: () => widget.onSelected(e.key),
-            ),
-        ],
+  void _open() => _flyout.showChoices([
+    for (final option in widget.options.entries)
+      MenuFlyoutItem(
+        key: ValueKey('choice-${option.key}'),
+        selected: option.key == widget.value,
+        text: Text(option.value, maxLines: 2, overflow: TextOverflow.ellipsis),
+        trailing: option.key == widget.value
+            ? Icon(widget.direction ?? FluentIcons.check_mark, size: 14)
+            : null,
+        onPressed: () => widget.onSelected(option.key),
       ),
-    );
-  }
+  ], compact: widget.compact);
 
   @override
   Widget build(BuildContext context) {
@@ -79,10 +71,14 @@ class _LibraryMenuState<T> extends State<LibraryMenu<T>> {
                   : Colors.transparent,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: SizedBox(
-                  height: 38,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: browseChromeHeight,
+                    minWidth: widget.compact ? 0 : 100,
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     spacing: 8,
                     children: [
                       if (widget.leading != null)
@@ -98,10 +94,10 @@ class _LibraryMenuState<T> extends State<LibraryMenu<T>> {
                             ),
                           ),
                         ),
-                      Icon(
-                        widget.direction ?? FluentIcons.chevron_down,
-                        size: widget.direction == null ? 10 : 14,
-                      ),
+                      if (widget.direction case final direction?)
+                        Icon(direction, size: 14)
+                      else
+                        FlyoutChevron(_flyout),
                     ],
                   ),
                 ),
