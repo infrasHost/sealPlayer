@@ -72,15 +72,9 @@ AppWindow::AppWindow(HWND window, flutter::BinaryMessenger* messenger)
         result->Error("bad_args", "token expected");
         return;
       }
-      if (chrome_token_ != *token) ClearPlayerPin();
+      if (chrome_token_ != *token) ClearChrome();
       chrome_token_ = *token;
-      caption_right_ = caption_left_;
-      chrome_drag_.clear();
-      SetHover(-1);
-      if (!chrome_enabled_) {
-        chrome_enabled_ = true;
-        ApplyChrome();
-      }
+      chrome_enabled_ = true;
       SendMaximized(true);
       SendPinned(true);
     } else if (method == "chromeTogglePin") {
@@ -103,12 +97,8 @@ AppWindow::AppWindow(HWND window, flutter::BinaryMessenger* messenger)
       const auto* token = std::get_if<int32_t>(call.arguments());
       // A new page may have enabled its own chrome before this page is disposed.
       if (token && *token == chrome_token_ && chrome_enabled_) {
-        ClearPlayerPin();
         chrome_enabled_ = false;
-        chrome_drag_.clear();
-        SetHover(-1);
-        SetPressed(false);
-        ApplyChrome();
+        ClearChrome();
       }
     } else if (method == "chromeDrag" || method == "chromeBounds") {
       const auto* arguments =
@@ -176,25 +166,6 @@ AppWindow::~AppWindow() {
 std::optional<LRESULT> AppWindow::HandleMessage(UINT message, WPARAM wparam,
                                                 LPARAM lparam) {
   if (chrome_enabled_) {
-    if (message == WM_NCCALCSIZE) {
-      // No system caption; the whole window becomes client area.
-      if (wparam) {
-        // Maximized windows overhang the work area by the resize border.
-        if (::IsZoomed(window_) && (::GetWindowLongPtr(window_, GWL_STYLE) & WS_THICKFRAME)) {
-          const UINT dpi = Dpi();
-          const LONG border_x = ::GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) +
-                                ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-          const LONG border_y = ::GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) +
-                                ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-          auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
-          params->rgrc[0].left += border_x;
-          params->rgrc[0].top += border_y;
-          params->rgrc[0].right -= border_x;
-          params->rgrc[0].bottom -= border_y;
-        }
-      }
-      return 0;
-    }
     if (message == WM_WINDOWPOSCHANGED) SendPinned();
     if (message == WM_NCHITTEST) {
       const POINTS point = MAKEPOINTS(lparam);
@@ -359,11 +330,14 @@ LRESULT AppWindow::HitTest(POINT screen) const {
   return HTCLIENT;
 }
 
-void AppWindow::ApplyChrome() {
-  ::SetWindowPos(window_, nullptr, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
-                     SWP_FRAMECHANGED);
-  ::InvalidateRect(window_, nullptr, TRUE);
+void AppWindow::ClearChrome() {
+  caption_right_ = caption_left_;
+  chrome_drag_.clear();
+  if (chrome_down_ >= 0 && ::GetCapture() == window_) ::ReleaseCapture();
+  chrome_down_ = -1;
+  SetHover(-1);
+  SetPressed(false);
+  ClearPlayerPin();
 }
 
 void AppWindow::SetHover(int button) {

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/net/network_boot.dart';
 import '../../core/net/network_profile.dart';
+import '../../core/router/window_chrome.dart';
 import '../../core/storage/pref.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
@@ -58,7 +59,7 @@ class NetworkGate extends ConsumerWidget {
             ...AppLocalizations.localizationsDelegates,
             FluentLocalizations.delegate,
           ],
-          home: _GateWindow(boot: boot),
+          home: StandaloneWindow(child: _GateWindow(boot: boot)),
         );
       },
     );
@@ -99,8 +100,9 @@ class _GateWindowState extends State<_GateWindow> {
   @override
   Widget build(BuildContext context) {
     final b = widget.boot, l = AppLocalizations.of(context);
-    return ScaffoldPage(
-      content: Center(
+    return ColoredBox(
+      color: SealColors.backgroundDeep,
+      child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(SealSpace.xl),
           child: ConstrainedBox(

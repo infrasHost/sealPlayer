@@ -23,6 +23,7 @@ import '../servers/account_scope.dart';
 import '../theme/tokens.dart';
 import '../widgets/smooth_scroll.dart';
 import 'app_shell.dart';
+import 'window_chrome.dart';
 
 /// Pages shown inside the navigation shell, in pane order.
 enum AppDestination {
@@ -336,8 +337,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: loginPath,
-        pageBuilder: (context, state) =>
-            const NoTransitionPage(child: SmoothScroll(child: LoginPage())),
+        pageBuilder: (context, state) => const NoTransitionPage(
+          child: StandaloneWindow(child: SmoothScroll(child: LoginPage())),
+        ),
       ),
       // Player pages are transparent where the video shows. They sit outside the shell on an
       // opaque route, so the pages beneath them are not painted while they are up.
@@ -359,8 +361,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (kDebugMode)
         GoRoute(
           path: debugPlayerPath,
-          pageBuilder: (context, state) =>
-              const NoTransitionPage(child: DebugPlayerPage()),
+          pageBuilder: (context, state) => const NoTransitionPage(
+            child: StandaloneWindow(child: DebugPlayerPage()),
+          ),
         ),
     ],
   );

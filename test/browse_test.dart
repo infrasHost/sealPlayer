@@ -214,6 +214,8 @@ void main() {
     testWidgets('first launch shows the sign-in page', (tester) async {
       await pumpApp(tester, signedIn: false);
       expect(find.byType(LoginPage), findsOneWidget);
+      expect(find.byType(WindowChromeButtons), findsOneWidget);
+      expect(tester.widget<WindowChromeScope>(find.byType(WindowChromeScope)).active, isTrue);
       expect(find.byType(PasswordBox), findsOneWidget);
       final input = find.descendant(of: find.byKey(const Key('serverHost')), matching: find.byType(EditableText));
       expect(tester.widget<EditableText>(input).selectionColor, SealColors.glassSelected);
@@ -288,6 +290,7 @@ void main() {
         addTearDown(listener.close);
         await tester.tap(find.text('登录'));
         await saved.future.timeout(const Duration(seconds: 5));
+        listener.close();
         final client = container().read(embyProvider)!;
         expect(client.proxyPrivate, isTrue);
         expect(client.routeOverride, NetworkRoute.subscription);
@@ -297,6 +300,11 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(find.byType(LoginPage), findsNothing);
+      expect(find.byType(WindowChromeButtons), findsOneWidget);
+      await scope.read(serversProvider.notifier).remove(scope.read(serversProvider).single.id);
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(find.byType(WindowChromeButtons), findsOneWidget);
     });
 
     testWidgets(

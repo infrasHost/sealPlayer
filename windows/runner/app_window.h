@@ -28,10 +28,6 @@
 //   hide -> null
 //   show -> null
 //   quit -> null, closes the window for good
-//   chromeEnable(token) -> null. Removes the system caption and treats the
-//       top strip as non-client. Newest token owns the chrome.
-//   chromeDisable(token) -> null. Restores the system caption unless a newer
-//       token has taken over.
 //   chromeDrag([token, band LTRB, ...control LTRBs]) -> null. Drag region in
 //       logical pixels; [token] alone clears it. The rest stays client area.
 // Calls to Dart: "close" (close button), "quit" (tray menu), and on the event
@@ -64,7 +60,7 @@ class AppWindow {
   LRESULT HitTest(POINT screen) const;
   static LRESULT CALLBACK ViewHitTest(HWND view, UINT message, WPARAM wparam,
                                       LPARAM lparam, UINT_PTR id, DWORD_PTR data);
-  void ApplyChrome();
+  void ClearChrome();
   void SetHover(int button);
   void SetPressed(bool pressed);
   void SendMaximized(bool force = false);

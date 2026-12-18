@@ -10,6 +10,7 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project)
 FlutterWindow::~FlutterWindow() {}
 
 bool FlutterWindow::OnCreate() {
+  first_frame_ready_ = false;
   if (!Win32Window::OnCreate()) {
     return false;
   }
@@ -33,7 +34,8 @@ bool FlutterWindow::OnCreate() {
   app_window_ = std::make_unique<AppWindow>(
       GetHandle(), flutter_controller_->engine()->messenger());
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
+  flutter_controller_->engine()->SetNextFrameCallback([this]() {
+    first_frame_ready_ = true;
     this->Show();
   });
 
@@ -60,6 +62,20 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_NCCALCSIZE) {
+    if (wparam && ::IsZoomed(hwnd) &&
+        (::GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_THICKFRAME)) {
+      const UINT dpi = ::GetDpiForWindow(hwnd);
+      const int padding = ::GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+      auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
+      ::InflateRect(&params->rgrc[0],
+                    -::GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) - padding,
+                    -::GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) - padding);
+    }
+    return 0;
+  }
+  if (!first_frame_ready_ && message == AppWindow::ShowMessage()) return 0;
+
   // First, so the close button reaches Dart even while the video window makes
   // the engine think this is not the last window.
   if (app_window_) {

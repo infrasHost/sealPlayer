@@ -45,16 +45,17 @@ Future<void> _invoke(String method, [Object? arguments]) async {
 }
 
 /// Each surface owns its hit rectangles only while its route is on top.
-/// Login, the debug player and the network gate retain their system frame.
 class WindowChromeHost extends StatefulWidget {
   const WindowChromeHost({
     super.key,
     this.playback = false,
+    this.standalone = false,
     this.fullscreen = false,
     this.onButtonHover,
     required this.child,
   });
   final bool playback;
+  final bool standalone;
   final bool fullscreen;
   final ValueChanged<bool>? onButtonHover;
   final Widget child;
@@ -139,11 +140,10 @@ class _WindowChromeHostState extends State<WindowChromeHost> {
   Widget build(BuildContext context) {
     final router = GoRouter.maybeOf(context);
     Widget shell(String? location) {
-      final owns =
-          location != null &&
-          location != '/login' &&
-          location != '/debug/player' &&
-          location.startsWith('/play/') == widget.playback;
+      final standalone = location == null || location == '/login' || location == '/debug/player';
+      final owns = standalone
+          ? widget.standalone
+          : !widget.standalone && location.startsWith('/play/') == widget.playback;
       final owner = owns ? (widget.playback ? location : 'browse') : null;
       _schedule(owner);
       // Snapshot the state: the inherited widget compares its own final fields,
@@ -178,6 +178,36 @@ class _WindowChromeHostState extends State<WindowChromeHost> {
       ),
     );
   }
+}
+
+class StandaloneWindow extends StatelessWidget {
+  const StandaloneWindow({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => WindowChromeHost(
+    standalone: true,
+    child: Column(
+      children: [
+        const ColoredBox(
+          color: SealColors.backgroundDeep,
+          child: SizedBox(
+            height: browseChromeHeight + SealSpace.xl,
+            child: WindowChromeDragArea(
+              child: Padding(
+                padding: EdgeInsets.all(SealSpace.md),
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: ChromeControl(child: WindowChromeCapsule()),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Expanded(child: child),
+      ],
+    ),
+  );
 }
 
 /// Shared state for the drag area and the buttons. Values are snapshots, not
