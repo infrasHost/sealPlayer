@@ -136,9 +136,19 @@ class _OnlineSubtitleDialogState extends ConsumerState<OnlineSubtitleDialog> {
     return ContentDialog(
       constraints: const BoxConstraints(maxWidth: 640, maxHeight: 620),
       title: Text(l10n.onlineSubTitle),
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      content: ListView(
+        padding: EdgeInsets.zero,
         children: [
+          Row(
+            spacing: SealSpace.sm,
+            children: [
+              Expanded(
+                child: TextBox(controller: _keyword, autofocus: true, onSubmitted: (_) => ready && !_busy ? _search() : null),
+              ),
+              FilledButton(onPressed: ready && !_busy ? _search : null, child: Text(l10n.navSearch)),
+            ],
+          ),
+          const SizedBox(height: SealSpace.sm),
           Wrap(
             spacing: SealSpace.sm,
             runSpacing: SealSpace.sm,
@@ -162,59 +172,37 @@ class _OnlineSubtitleDialogState extends ConsumerState<OnlineSubtitleDialog> {
                 ),
             ],
           ),
-          const SizedBox(height: SealSpace.sm),
-          Row(
-            spacing: SealSpace.sm,
-            children: [
-              Expanded(
-                child: TextBox(controller: _keyword, autofocus: true, onSubmitted: (_) => ready && !_busy ? _search() : null),
-              ),
-              FilledButton(onPressed: ready && !_busy ? _search : null, child: Text(l10n.navSearch)),
-            ],
-          ),
           const SizedBox(height: SealSpace.md),
           if (!ready)
             InfoBar(title: Text(l10n.onlineSubNeedsKey), severity: InfoBarSeverity.warning)
           else if (_error != null)
             InfoBar(title: Text(_message(l10n, _error!)), severity: InfoBarSeverity.error),
-          Expanded(
-            child: _busy
-                ? const SkeletonLines()
-                : choices != null
-                    ? ListView(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: SealSpace.sm),
-                            child: Text(l10n.onlineSubPickFile, style: const TextStyle(color: SealColors.textSecondary)),
-                          ),
-                          for (final choice in choices)
-                            ListTile.selectable(title: Text(choice.name), onPressed: choice.open),
-                        ],
-                      )
-                    : results == null
-                        ? const SizedBox.shrink()
-                        : results.isEmpty
-                            ? Center(child: Text(l10n.onlineSubNone))
-                            : ListView.builder(
-                                itemCount: results.length,
-                                itemBuilder: (context, index) {
-                                  final result = results[index];
-                                  return ListTile.selectable(
-                                    title: Text(result.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                                    subtitle: Text(
-                                      [
-                                        if (result.language.isNotEmpty) result.language,
-                                        if (result.downloads > 0) l10n.onlineSubDownloads(result.downloads),
-                                        if (result.detail.isNotEmpty) result.detail,
-                                      ].join('  ·  '),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    onPressed: () => _openResult(result),
-                                  );
-                                },
-                              ),
-          ),
+          if (_busy)
+            const SkeletonLines()
+          else if (choices != null) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: SealSpace.sm),
+              child: Text(l10n.onlineSubPickFile, style: const TextStyle(color: SealColors.textSecondary)),
+            ),
+            for (final choice in choices)
+              ListTile.selectable(title: Text(choice.name), onPressed: choice.open),
+          ] else if (results != null && results.isEmpty)
+            Center(child: Text(l10n.onlineSubNone))
+          else if (results != null)
+            for (final result in results)
+              ListTile.selectable(
+                title: Text(result.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(
+                  [
+                    if (result.language.isNotEmpty) result.language,
+                    if (result.downloads > 0) l10n.onlineSubDownloads(result.downloads),
+                    if (result.detail.isNotEmpty) result.detail,
+                  ].join('  ·  '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onPressed: () => _openResult(result),
+              ),
         ],
       ),
       actions: [
@@ -276,8 +264,8 @@ class _DanmakuMatchDialogState extends State<DanmakuMatchDialog> {
     return ContentDialog(
       constraints: const BoxConstraints(maxWidth: 560, maxHeight: 560),
       title: Text(l10n.danmakuChangeMatch),
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      content: ListView(
+        padding: EdgeInsets.zero,
         children: [
           Row(
             spacing: SealSpace.sm,
@@ -288,24 +276,17 @@ class _DanmakuMatchDialogState extends State<DanmakuMatchDialog> {
           ),
           const SizedBox(height: SealSpace.md),
           if (_failed) InfoBar(title: Text(l10n.danmakuFailed), severity: InfoBarSeverity.error),
-          Expanded(
-            child: _busy
-                ? const SkeletonLines()
-                : results == null
-                    ? const SizedBox.shrink()
-                    : results.isEmpty
-                        ? Center(child: Text(l10n.danmakuNotFound))
-                        : ListView(
-                            children: [
-                              for (final anime in results)
-                                ListTile.selectable(
-                                  title: Text(anime.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                                  subtitle: Text(anime.type),
-                                  onPressed: () => Navigator.pop(context, anime),
-                                ),
-                            ],
-                          ),
-          ),
+          if (_busy)
+            const SkeletonLines()
+          else if (results != null && results.isEmpty)
+            Center(child: Text(l10n.danmakuNotFound))
+          else if (results != null)
+            for (final anime in results)
+              ListTile.selectable(
+                title: Text(anime.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(anime.type),
+                onPressed: () => Navigator.pop(context, anime),
+              ),
         ],
       ),
       actions: [Button(onPressed: () => Navigator.pop(context), child: Text(l10n.close))],

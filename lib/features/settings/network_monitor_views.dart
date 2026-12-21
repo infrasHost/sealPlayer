@@ -9,6 +9,7 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/net/network_monitor.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/smooth_scroll.dart';
+import '../servers/server_dialog.dart';
 import '../../player/playback_logic.dart' show formatPosition;
 import 'settings_widgets.dart';
 
@@ -201,8 +202,9 @@ class _NetworkConnectionsState extends State<NetworkConnections> {
   Future<bool> _confirm() async =>
       await showDialog<bool>(
         context: context,
-        builder: (context) => ContentDialog(
-          title: Text(AppLocalizations.of(context).netDisconnectTitle),
+        builder: (context) => ServerDialog(
+          title: AppLocalizations.of(context).netDisconnectTitle,
+          onClose: () => Navigator.pop(context, false),
           content: Text(AppLocalizations.of(context).netDisconnectWarning),
           actions: [
             Button(
@@ -312,7 +314,6 @@ class _NetworkConnectionsState extends State<NetworkConnections> {
                   '↓ ${_bytes(speed.down)}/s  ·  ↑ ${_bytes(speed.up)}/s',
                   '↓ ${_bytes(row.down)}  ·  ↑ ${_bytes(row.up)}  ·  $age',
                 ].join('\n'),
-                controlWidth: 108,
                 child: Button(
                   onPressed: enabled
                       ? () => monitor.disconnect([row.id])

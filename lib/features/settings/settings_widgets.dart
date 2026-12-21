@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/storage/pref.dart';
 import '../../core/storage/secret.dart';
 import '../../core/widgets/glass_menu.dart';
+import '../../core/widgets/windows_ime.dart';
 import '../../core/theme/tokens.dart';
 
 const settingsFieldWidth = 480.0;
@@ -199,13 +200,20 @@ class SettingsRow extends StatelessWidget {
           ],
         );
         if (controlWidth == 0) return named;
+        final width = controlWidth == settingsComboWidth
+            ? MediaQuery.textScalerOf(context).scale(controlWidth)
+            : controlWidth;
         final stacked =
             !keepInline &&
-            (box.maxWidth < _rowStackWidth ||
-                box.maxWidth < controlWidth + 200);
+            (box.maxWidth < _rowStackWidth || box.maxWidth < width + 200);
         final control = SizedBox(
-          width: stacked ? double.infinity : controlWidth,
-          child: Align(alignment: AlignmentDirectional.centerEnd, child: child),
+          width: stacked ? double.infinity : width,
+          child: Align(
+            alignment: stacked
+                ? AlignmentDirectional.centerStart
+                : AlignmentDirectional.centerEnd,
+            child: child,
+          ),
         );
         if (stacked) {
           return Column(
@@ -282,24 +290,35 @@ class SettingsSwitch extends StatelessWidget {
   });
 }
 
-/// A dropdown pill with a fixed width and a dark open list.
+/// Standard width follows text size. Dialog fields may fill the available width.
 class SettingsCombo<T> extends StatelessWidget {
   const SettingsCombo({
     super.key,
     required this.value,
     required this.items,
     required this.onChanged,
+    this.expand = false,
   });
 
   final T? value;
+  final bool expand;
   final List<ComboBoxItem<T>> items;
   final ValueChanged<T?>? onChanged;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: settingsComboWidth,
-    height: settingsControlHeight,
-    child: GlassCombo<T>(value: value, isExpanded: true, items: items, onChanged: onChanged),
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      minHeight: settingsControlHeight,
+      maxWidth: expand
+          ? double.infinity
+          : MediaQuery.textScalerOf(context).scale(settingsComboWidth),
+    ),
+    child: GlassCombo<T>(
+      value: value,
+      isExpanded: true,
+      items: items,
+      onChanged: onChanged,
+    ),
   );
 }
 
@@ -376,7 +395,9 @@ class _SecretBoxState extends ConsumerState<SecretBox> {
     child: SizedBox(
       width: double.infinity,
       child: widget.hidden
-          ? PasswordBox(controller: _controller, onChanged: _save)
+          ? PasswordImeScope(
+              child: PasswordBox(controller: _controller, onChanged: _save),
+            )
           : TextBox(controller: _controller, onChanged: _save),
     ),
   );

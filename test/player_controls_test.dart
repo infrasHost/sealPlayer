@@ -105,6 +105,35 @@ void main() {
     );
   }
 
+  testWidgets('OpenSubtitles search remains usable at minimum window size', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(520, 400);
+    t.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    final box = Hive.box<Object?>('controls');
+    await box.put('onlineSub.provider', 'openSubtitles');
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [stateBoxProvider.overrideWithValue(box)],
+        child: FluentApp(
+          locale: const Locale('en'),
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            FluentLocalizations.delegate,
+          ],
+          home: OnlineSubtitleDialog(item: session.item!),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.byType(EditableText).hitTestable(), findsOneWidget);
+    expect(find.text('Close').hitTestable(), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('player respects typing, nested menu focus and idle panels', (
     t,
   ) async {

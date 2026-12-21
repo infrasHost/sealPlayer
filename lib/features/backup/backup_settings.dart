@@ -13,6 +13,8 @@ import '../../core/net/network_boot.dart';
 import '../../core/storage/network_snapshot.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/windows_ime.dart';
+import '../servers/server_dialog.dart';
 import '../settings/settings_widgets.dart';
 import 'backup.dart';
 
@@ -166,8 +168,9 @@ class _BackupSettingsState extends ConsumerState<BackupSettings> {
     )?.toLocal();
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => ContentDialog(
-        title: Text(l10n.restoreConfirmTitle),
+      builder: (context) => ServerDialog(
+        title: l10n.restoreConfirmTitle,
+        onClose: () => Navigator.pop(context, false),
         content: Text(
           [
             if (created != null)
@@ -176,13 +179,13 @@ class _BackupSettingsState extends ConsumerState<BackupSettings> {
           ].join('\n\n'),
         ),
         actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l10n.restoreAction),
-          ),
           Button(
             onPressed: () => Navigator.pop(context, false),
             child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l10n.restoreAction),
           ),
         ],
       ),
@@ -262,15 +265,17 @@ class _BackupSettingsState extends ConsumerState<BackupSettings> {
               label: l10n.backupPassword,
               hint: l10n.backupPasswordHint,
               controlWidth: settingsFieldWidth,
-              child: PasswordBox(controller: _password),
+              child: PasswordImeScope(
+                child: PasswordBox(controller: _password),
+              ),
             ),
           ],
         ),
         SettingsSection(
           title: l10n.backupLocal,
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
+            Wrap(
+              runSpacing: SealSpace.sm,
               spacing: SealSpace.sm,
               children: [
                 Button(
@@ -308,8 +313,8 @@ class _BackupSettingsState extends ConsumerState<BackupSettings> {
               ),
             PrefBox(label: l10n.webdavUser, pref: prefWebdavUser),
             SecretBox(label: l10n.webdavPassword, secret: secretWebdavPassword),
-            Row(
-              mainAxisSize: MainAxisSize.min,
+            Wrap(
+              runSpacing: SealSpace.sm,
               spacing: SealSpace.sm,
               children: [
                 Button(

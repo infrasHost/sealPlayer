@@ -262,6 +262,10 @@ void main() {
         greaterThan(tester.getCenter(find.text('Studio')).dy),
       );
       expect(tester.widget<TextBox>(find.byType(TextBox)).obscureText, isTrue);
+      expect(
+        tester.widget<PasswordBox>(find.byType(PasswordBox)).revealMode,
+        PasswordRevealMode.peekAlways,
+      );
       await tester.tap(find.byTooltip(labels.netEditSource).first);
       await tester.pumpAndSettle();
       final fields = find.descendant(

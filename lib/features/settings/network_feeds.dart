@@ -10,6 +10,7 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/net/network_boot.dart';
 import '../../core/net/network_profile.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/windows_ime.dart';
 import '../servers/server_dialog.dart';
 import 'network_notice.dart';
 import 'settings_widgets.dart';
@@ -96,6 +97,7 @@ Widget _interval(
     value,
   }.toList()..sort();
   return SettingsCombo<int>(
+    expand: inherited != null,
     value: value,
     onChanged: change == null ? null : (hours) => change(hours!),
     items: [
@@ -117,19 +119,14 @@ Widget _masked(
   String hint, {
   bool enabled = true,
   ValueChanged<String>? submit,
-}) => TextBox(
-  controller: controller,
-  enabled: enabled,
-  obscureText: true,
-  autocorrect: false,
-  enableSuggestions: false,
-  enableIMEPersonalizedLearning: false,
-  placeholder: hint,
-  prefix: const Padding(
-    padding: EdgeInsetsDirectional.only(start: SealSpace.md),
-    child: Icon(FluentIcons.link, size: 15, color: SealColors.textSecondary),
+}) => PasswordImeScope(
+  child: PasswordBox(
+    controller: controller,
+    enabled: enabled,
+    revealMode: PasswordRevealMode.peekAlways,
+    placeholder: hint,
+    onSubmitted: submit,
   ),
-  onSubmitted: submit,
 );
 
 class FeedPreview extends StatelessWidget {
@@ -300,8 +297,9 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
     final labels = context.labels;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialog) => ContentDialog(
-        title: Text(labels.netDelete),
+      builder: (dialog) => ServerDialog(
+        title: labels.netDelete,
+        onClose: () => Navigator.pop(dialog),
         content: Text(name),
         actions: [
           Button(
@@ -349,6 +347,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
           title: labels.netChoose,
           onClose: () => Navigator.pop(dialog),
           content: SettingsCombo<String>(
+            expand: true,
             value: selected,
             items: [
               for (final name in names)
@@ -423,7 +422,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
                 ),
               ],
             );
-            return bounds.maxWidth < 620
+            return bounds.maxWidth < MediaQuery.textScalerOf(context).scale(620)
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: SealSpace.sm,
@@ -584,7 +583,9 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
             sortable && drag.data.url != feed.url,
         onAcceptWithDetails: (drag) => move(drag.data, index),
         builder: (context, candidates, rejected) => AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 140),
           padding: const EdgeInsets.all(SealSpace.lg),
           decoration: BoxDecoration(
             color: candidates.isNotEmpty
@@ -629,20 +630,23 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
                   if (sortable)
                     Draggable<NetworkFeed>(
                       data: feed,
-                      feedback: Container(
-                        constraints: const BoxConstraints(maxWidth: 240),
-                        padding: const EdgeInsets.all(SealSpace.md),
-                        decoration: BoxDecoration(
-                          color: SealColors.surfaceHigh,
-                          borderRadius: BorderRadius.circular(SealRadius.md),
+                      feedback: DefaultTextStyle(
+                        style: const TextStyle(
+                          color: SealColors.textPrimary,
+                          fontSize: 14,
+                          decoration: TextDecoration.none,
                         ),
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: SealColors.textPrimary,
-                            fontSize: 14,
+                        child: Container(
+                          constraints: const BoxConstraints(maxWidth: 240),
+                          padding: const EdgeInsets.all(SealSpace.md),
+                          decoration: BoxDecoration(
+                            color: SealColors.surfaceHigh,
+                            borderRadius: BorderRadius.circular(SealRadius.md),
+                          ),
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ),
@@ -928,6 +932,7 @@ class _FeedDialogState extends State<_FeedDialog> {
               InfoLabel(
                 label: labels.netVia,
                 child: SettingsCombo<String>(
+                  expand: true,
                   value: via?.name ?? 'default',
                   items: [
                     for (final mode in [

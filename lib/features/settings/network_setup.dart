@@ -7,6 +7,7 @@ import '../../core/net/network_profile.dart';
 import '../../core/storage/pref.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/glass_menu.dart';
+import '../../core/widgets/windows_ime.dart';
 import '../servers/server_dialog.dart';
 import '../startup/setup_page.dart';
 import '../startup/startup.dart';
@@ -287,12 +288,14 @@ class _SetupFormState extends State<_SetupForm> {
           if (mode == NetworkMode.manual)
             InfoLabel(
               label: l.proxyAddress,
-              child: TextBox(
-                controller: manual,
-                decoration: serverFieldDecoration,
-                foregroundDecoration: serverFieldForegroundDecoration,
-                obscureText: true,
-                onChanged: (_) => setState(() {}),
+              child: PasswordImeScope(
+                child: PasswordBox(
+                  controller: manual,
+                  decoration: serverFieldDecoration,
+                  foregroundDecoration: serverFieldForegroundDecoration,
+                  revealMode: PasswordRevealMode.peekAlways,
+                  onChanged: (_) => setState(() {}),
+                ),
               ),
             ),
           pair(
@@ -313,19 +316,21 @@ class _SetupFormState extends State<_SetupForm> {
           if (needsNode) ...[
             InfoLabel(
               label: l.netUrl,
-              child: TextBox(
-                controller: address,
-                decoration: serverFieldDecoration,
-                foregroundDecoration: serverFieldForegroundDecoration,
-                enabled: !fetching,
-                obscureText: true,
-                onChanged: (_) => setState(() {
-                  nodes = [];
-                  groups = {};
-                  group = '';
-                  selected = '';
-                  fetchError = null;
-                }),
+              child: PasswordImeScope(
+                child: PasswordBox(
+                  controller: address,
+                  decoration: serverFieldDecoration,
+                  foregroundDecoration: serverFieldForegroundDecoration,
+                  enabled: !fetching,
+                  revealMode: PasswordRevealMode.peekAlways,
+                  onChanged: (_) => setState(() {
+                    nodes = [];
+                    groups = {};
+                    group = '';
+                    selected = '';
+                    fetchError = null;
+                  }),
+                ),
               ),
             ),
             pair(

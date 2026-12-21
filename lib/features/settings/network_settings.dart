@@ -173,8 +173,6 @@ class _ControlsState extends State<_Controls> {
           hint: feed == null
               ? null
               : l.netGroupSummary(feed.nodes.length, feed.groups.length),
-          keepInline: true,
-          controlWidth: 126,
           child: Button(onPressed: () => select(2), child: Text(l.netSources)),
         ),
         if (feed != null) ...[
@@ -203,8 +201,6 @@ class _ControlsState extends State<_Controls> {
             hint: profile.ruleMode
                 ? l.netRuleCount(feed.policy?.rules.length ?? 0)
                 : l.netNodeOrGroup,
-            keepInline: true,
-            controlWidth: 148,
             child: Wrap(
               spacing: SealSpace.sm,
               children: [

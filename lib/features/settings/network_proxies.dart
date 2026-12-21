@@ -7,6 +7,7 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/net/network_boot.dart';
 import '../../core/net/network_profile.dart';
 import '../../core/theme/tokens.dart';
+import '../servers/server_dialog.dart';
 import 'network_feeds.dart';
 import 'settings_widgets.dart';
 
@@ -296,34 +297,26 @@ class _ProxiesState extends State<_Proxies> {
               Hint(AppLocalizations.of(context).netGlobalOnly),
             LayoutBuilder(
               builder: (context, box) {
-                final wide = box.maxWidth >= 640;
-                return Wrap(
+                final field = TextBox(
+                  controller: search,
+                  placeholder: AppLocalizations.of(context).netSearchNodes,
+                  onChanged: filter,
+                  suffix: search.text.isEmpty
+                      ? null
+                      : _action(
+                          AppLocalizations.of(context).clearSearch,
+                          FluentIcons.clear,
+                          () {
+                            search.clear();
+                            filter('');
+                          },
+                        ),
+                );
+                final tools = Wrap(
                   spacing: SealSpace.sm,
                   runSpacing: SealSpace.sm,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    SizedBox(
-                      width: wide
-                          ? box.maxWidth - (live ? 426 : 300)
-                          : box.maxWidth,
-                      child: TextBox(
-                        controller: search,
-                        placeholder: AppLocalizations.of(
-                          context,
-                        ).netSearchNodes,
-                        onChanged: filter,
-                        suffix: search.text.isEmpty
-                            ? null
-                            : _action(
-                                AppLocalizations.of(context).clearSearch,
-                                FluentIcons.clear,
-                                () {
-                                  search.clear();
-                                  filter('');
-                                },
-                              ),
-                      ),
-                    ),
                     SettingsCombo<_Sort>(
                       value: sort,
                       onChanged: (value) =>
@@ -381,6 +374,20 @@ class _ProxiesState extends State<_Proxies> {
                     ),
                   ],
                 );
+                return box.maxWidth <
+                        MediaQuery.textScalerOf(context).scale(700)
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: SealSpace.sm,
+                        children: [field, tools],
+                      )
+                    : Row(
+                        spacing: SealSpace.sm,
+                        children: [
+                          Expanded(child: field),
+                          tools,
+                        ],
+                      );
               },
             ),
             if (live && boot.measuring.isNotEmpty)
@@ -716,31 +723,27 @@ class _TestDialogState extends State<NetworkTestDialog> {
         ms = int.tryParse(timeout.text.trim()) ?? 0;
     final valid = validSubscriptionUrl(address) && ms >= 1000 && ms <= 30000;
     void save() => Navigator.pop(context, (url: address, timeout: ms));
-    return ContentDialog(
-      title: Text(AppLocalizations.of(context).netTestSettings),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: SealSpace.md,
-          children: [
-            InfoLabel(
-              label: AppLocalizations.of(context).netTestUrl,
-              child: TextBox(
-                controller: url,
-                onChanged: (_) => setState(() {}),
-              ),
+    return ServerDialog(
+      title: AppLocalizations.of(context).netTestSettings,
+      onClose: () => Navigator.pop(context),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: SealSpace.md,
+        children: [
+          InfoLabel(
+            label: AppLocalizations.of(context).netTestUrl,
+            child: TextBox(controller: url, onChanged: (_) => setState(() {})),
+          ),
+          InfoLabel(
+            label: AppLocalizations.of(context).netTestTimeout,
+            child: TextBox(
+              controller: timeout,
+              keyboardType: TextInputType.number,
+              onChanged: (_) => setState(() {}),
+              onSubmitted: valid ? (_) => save() : null,
             ),
-            InfoLabel(
-              label: AppLocalizations.of(context).netTestTimeout,
-              child: TextBox(
-                controller: timeout,
-                keyboardType: TextInputType.number,
-                onChanged: (_) => setState(() {}),
-                onSubmitted: valid ? (_) => save() : null,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
       actions: [
         Button(

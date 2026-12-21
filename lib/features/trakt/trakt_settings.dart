@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/log/app_log.dart';
 import '../../core/theme/tokens.dart';
+import '../servers/server_dialog.dart';
 import '../settings/settings_widgets.dart';
 import 'trakt.dart';
 
@@ -28,8 +29,9 @@ class TraktSettings extends ConsumerWidget {
           children: [
             Hint(l10n.traktHint),
             if (trakt.signedIn)
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Wrap(
+                runSpacing: SealSpace.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: SealSpace.md,
                 children: [
                   const Icon(
@@ -49,7 +51,8 @@ class TraktSettings extends ConsumerWidget {
                 ],
               )
             else ...[
-              Row(
+              Wrap(
+                runSpacing: SealSpace.sm,
                 spacing: SealSpace.sm,
                 children: [
                   FilledButton(
@@ -76,8 +79,9 @@ class TraktSettings extends ConsumerWidget {
             ],
             if (trakt.pending > 0)
               SettingsSub(
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  runSpacing: SealSpace.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: SealSpace.md,
                   children: [
                     Text(l10n.traktPending(trakt.pending)),
@@ -154,18 +158,19 @@ class _BrowserSignInDialogState extends ConsumerState<_BrowserSignInDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final problem = _problem;
-    return ContentDialog(
-      title: Text(l10n.traktBrowserSignIn),
+    return ServerDialog(
+      title: l10n.traktBrowserSignIn,
+      onClose: () => Navigator.pop(context),
       content: problem != null
           ? InfoBar(title: Text(problem), severity: InfoBarSeverity.error)
           : _Waiting(l10n.traktBrowserSteps),
       actions: [
-        if (problem != null)
-          FilledButton(onPressed: _retry, child: Text(l10n.retry)),
         Button(
           onPressed: () => Navigator.pop(context),
           child: Text(l10n.cancel),
         ),
+        if (problem != null)
+          FilledButton(onPressed: _retry, child: Text(l10n.retry)),
       ],
     );
   }
@@ -229,8 +234,9 @@ class _SignInDialogState extends ConsumerState<_SignInDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final code = _code, problem = _problem;
-    return ContentDialog(
-      title: Text(l10n.traktSignIn),
+    return ServerDialog(
+      title: l10n.traktSignIn,
+      onClose: () => Navigator.pop(context),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -255,7 +261,8 @@ class _SignInDialogState extends ConsumerState<_SignInDialog> {
                 letterSpacing: 3,
               ),
             ),
-            Row(
+            Wrap(
+              runSpacing: SealSpace.sm,
               spacing: SealSpace.sm,
               children: [
                 FilledButton(
@@ -280,12 +287,12 @@ class _SignInDialogState extends ConsumerState<_SignInDialog> {
         ],
       ),
       actions: [
-        if (problem != null)
-          FilledButton(onPressed: _retry, child: Text(l10n.retry)),
         Button(
           onPressed: () => Navigator.pop(context),
           child: Text(l10n.cancel),
         ),
+        if (problem != null)
+          FilledButton(onPressed: _retry, child: Text(l10n.retry)),
       ],
     );
   }
