@@ -77,9 +77,9 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
   Widget _content(BuildContext flyoutContext) {
     final labels = AppLocalizations.of(flyoutContext);
     final size = MediaQuery.sizeOf(flyoutContext);
-    final width = math.min(352.0, size.width - 24);
+    final width = (size.width - 24).clamp(0.0, 352.0);
     final height = math.min(
-      size.height - 32,
+      math.max(0.0, size.height - 32),
       (size.height - 76).clamp(208.0, 520.0),
     );
     void leave(VoidCallback action) => Navigator.pop(flyoutContext, action);
@@ -463,9 +463,9 @@ class _PickerMenuState extends State<_PickerMenu> {
           : FlyoutPlacementMode.bottomRight,
       builder: (menu) => GlassMenu(
         constraints: BoxConstraints(
-          minWidth: math.min(216, size.width - 16),
-          maxWidth: math.min(300, size.width - 16),
-          maxHeight: size.height - (beside ? 16 : 24),
+          minWidth: (size.width - 16).clamp(0.0, 216.0),
+          maxWidth: (size.width - 16).clamp(0.0, 300.0),
+          maxHeight: math.max(0, size.height - (beside ? 16 : 24)),
         ),
         items: widget.items(menu),
       ),

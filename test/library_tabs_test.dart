@@ -61,6 +61,23 @@ Map<String, Object?> _movieItem() => {
 };
 
 void main() {
+  testWidgets('English folders stay reachable and large tabs grow', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1060, 800);
+    addTearDown(tester.view.reset);
+    final box = await Hive.openBox<Object?>('tabSize', bytes: Uint8List(0));
+    addTearDown(Hive.close);
+    await pumpLibrary(tester, StubHttpAdapter((_) => _movieItem()), box);
+    final last = find.byKey(const ValueKey('library-tab-folders'));
+    expect(last.hitTestable(at: const Alignment(.97, 0)), findsOneWidget);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.physicalSize = const Size(2400, 1000);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(last).height, greaterThan(browseChromeHeight));
+    expect(last.hitTestable(), findsOneWidget);
+  });
+
   testWidgets('library tabs slide and reverse on rapid taps', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1280, 800);

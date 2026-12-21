@@ -245,6 +245,9 @@ void main() {
         await pumpApp(tester, boot: boot);
         final warning = find.byKey(const Key('systemProxyWarning'));
         expect(warning, findsOneWidget);
+        final caption = tester.getRect(find.byType(WindowChromeButtons));
+        expect(caption.top, 12);
+        expect(tester.getTopLeft(warning).dy, greaterThan(caption.bottom));
         expect(find.textContaining('Windows 代理设置'), findsOneWidget);
         final control = openSettings ? find.byType(Button) : find.byType(IconButton);
         await tester.tap(find.descendant(of: warning, matching: control));
@@ -394,6 +397,35 @@ void main() {
         expect(band.contains(gap), isTrue);
         expect(controls.any((rect) => rect.contains(gap)), isFalse);
       }
+    });
+
+    testWidgets('modal dialogs preserve native caption and drag targets through resize', (tester) async {
+      const channel = MethodChannel('sealplayer/window');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final areas = <String, List>{};
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'chromeDrag' || call.method == 'chromeBounds') {
+          areas[call.method] = call.arguments as List;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await pumpApp(tester);
+      final caption = find.byType(WindowChromeButtons);
+      showDialog<void>(
+        context: tester.element(caption),
+        barrierDismissible: false,
+        builder: (_) => const ContentDialog(title: Text('Dialog')),
+      );
+      await tester.pumpAndSettle();
+      expect(areas['chromeBounds'], hasLength(5));
+      expect(areas['chromeDrag']!.length, greaterThan(5));
+      tester.view.physicalSize = const Size(520, 400);
+      await tester.pumpAndSettle();
+      expect(areas['chromeBounds']![3], 508);
+      expect(areas['chromeDrag']![3], 520);
+      Navigator.pop(tester.element(find.text('Dialog')));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('native maximize removes the frame and restore brings it back', (t) async {

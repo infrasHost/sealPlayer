@@ -118,7 +118,11 @@ class _ServerLibraries extends ConsumerWidget {
           child: AsyncItems(
             value: rows,
             artwork: libraryArtwork,
-            placeholder: const SkeletonRail(width: _cardWidth, aspectRatio: 16/9, coverOnly: true),
+            placeholder: const SkeletonRail(
+              width: _cardWidth,
+              aspectRatio: 16 / 9,
+              coverOnly: true,
+            ),
             onRetry: () => ref.invalidate(viewsProvider),
             builder: (views) => views.isEmpty
                 ? Center(
@@ -146,7 +150,9 @@ EmbyImage libraryArtwork(BaseItem view) => EmbyImage(
   itemId: view.id,
   tag: view.primaryImageTag,
   width: 640,
-  icon: view.collectionType == 'livetv' ? FluentIcons.t_v_monitor : FluentIcons.library,
+  icon: view.collectionType == 'livetv'
+      ? FluentIcons.t_v_monitor
+      : FluentIcons.library,
 );
 
 class _LibraryTile extends StatelessWidget {
@@ -174,7 +180,9 @@ class _LibraryTile extends StatelessWidget {
           children: [
             AnimatedScale(
               scale: states.isHovered ? 1.04 : 1,
-              duration: const Duration(milliseconds: 220),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : SealMotion.emphasis,
               curve: Curves.easeOutCubic,
               child: libraryArtwork(view),
             ),
@@ -359,11 +367,11 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
     _descending = _sortBy != 'SortName';
   });
 
-  Widget _tabs(AppLocalizations labels) {
+  List<double> _tabWidths(AppLocalizations labels) {
     final style = FluentTheme.of(context).typography.body;
     final scaler = MediaQuery.textScalerOf(context);
     final tabs = _LibraryTab.values;
-    final widths = [
+    return [
       for (final tab in tabs)
         math.max(
               42.0,
@@ -375,6 +383,11 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
             ) +
             24,
     ];
+  }
+
+  Widget _tabs(AppLocalizations labels, List<double> widths) {
+    final style = FluentTheme.of(context).typography.body;
+    const tabs = _LibraryTab.values;
     const inset = SealSpace.xs;
     return WindowGlass(
       child: Stack(
@@ -535,8 +548,7 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
                                     '': l.filterAllGenres,
                                     for (final g in genres) g: g,
                                   },
-                                  onSelected: (v) =>
-                                      setState(() => _genre = v),
+                                  onSelected: (v) => setState(() => _genre = v),
                                 ),
                                 genres.isNotEmpty,
                               ),
@@ -581,8 +593,11 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
                 onPressed: () => setState(() => _filterOpen = !_filterOpen),
                 child: _played.isNotEmpty || _genre.isNotEmpty || _year != 0
                     ? const Icon(FluentIcons.filter, size: 15)
-                    : const SizedBox.square(key: ValueKey('filterOff'), dimension: 17,
-                        child: CustomPaint(painter: _FilterOffIcon())),
+                    : const SizedBox.square(
+                        key: ValueKey('filterOff'),
+                        dimension: 17,
+                        child: CustomPaint(painter: _FilterOffIcon()),
+                      ),
               ),
             if (total != null)
               ConstrainedBox(
@@ -640,7 +655,12 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
       ));
       content = AsyncItems(
         value: ref.watch(provider),
-        placeholder: Column(children: [toolbar(null), const Expanded(child: LoadingView())]),
+        placeholder: Column(
+          children: [
+            toolbar(null),
+            const Expanded(child: LoadingView()),
+          ],
+        ),
         onRetry: () => ref.invalidate(provider),
         builder: (items) => items.isEmpty
             ? Column(
@@ -677,10 +697,11 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
       color: const Color(0xFF0C1117),
       child: LayoutBuilder(
         builder: (context, box) {
+          final widths = _tabWidths(l);
           final wide =
-              box.maxWidth >= 1060 &&
-              MediaQuery.textScalerOf(context).scale(14) <= 16;
-          final tabs = _tabs(l);
+              widths.reduce((a, b) => a + b) <=
+              WindowChromeBar.centerWidth(box.maxWidth);
+          final tabs = _tabs(l, widths);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -718,12 +739,28 @@ class _FilterOffIcon extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 20, size.height / 20);
-    final stroke = Paint()..color = SealColors.textPrimary..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5..strokeJoin = StrokeJoin.round..strokeCap = StrokeCap.round;
-    canvas.drawPath(Path()..moveTo(6.6,3)..lineTo(18,3)..lineTo(12.2,9.5)
-      ..moveTo(11,13.5)..lineTo(11,17)..lineTo(8,15.5)..lineTo(8,10)..lineTo(2.1,3.6)
-      ..moveTo(2,1.5)..lineTo(18,17.5), stroke);
+    final stroke = Paint()
+      ..color = SealColors.textPrimary
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(
+      Path()
+        ..moveTo(6.6, 3)
+        ..lineTo(18, 3)
+        ..lineTo(12.2, 9.5)
+        ..moveTo(11, 13.5)
+        ..lineTo(11, 17)
+        ..lineTo(8, 15.5)
+        ..lineTo(8, 10)
+        ..lineTo(2.1, 3.6)
+        ..moveTo(2, 1.5)
+        ..lineTo(18, 17.5),
+      stroke,
+    );
   }
+
   @override
   bool shouldRepaint(_FilterOffIcon oldDelegate) => false;
 }

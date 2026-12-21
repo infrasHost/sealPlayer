@@ -87,11 +87,6 @@ void VideoHost::SetFullscreen(bool on) {
     return;
   }
   fullscreen_ = on;
-  // Match the compositor clip on both top-level surfaces. Fullscreen is square.
-  const DWORD corners = on ? 1 : 2;  // DWMWCP_DONOTROUND / DWMWCP_ROUND
-  for (HWND hwnd : {parent_, window_}) {
-    if (hwnd) ::DwmSetWindowAttribute(hwnd, 33, &corners, sizeof(corners));
-  }
   if (on) {
     saved_style_ = ::GetWindowLongPtr(parent_, GWL_STYLE);
     saved_placement_.length = sizeof(saved_placement_);
@@ -113,6 +108,11 @@ void VideoHost::SetFullscreen(bool on) {
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
                        SWP_FRAMECHANGED);
   }
+  // Windows clips a maximized main HWND automatically. Preserve its
+  // normal preference for restore even after playback ends.
+  const DWORD corners = fullscreen_ ? 1 : 2;
+  ::DwmSetWindowAttribute(parent_, 33, &corners, sizeof(corners));
+  Sync();
 }
 
 VideoHost::~VideoHost() { Destroy(); }
@@ -136,8 +136,7 @@ HWND VideoHost::Create() {
   // shows through the transparent Flutter window even when maximized.
   const COLORREF no_border = 0xFFFFFFFE;  // DWMWA_COLOR_NONE (Windows 11)
   ::DwmSetWindowAttribute(window_, 34 /* DWMWA_BORDER_COLOR */, &no_border, sizeof(no_border));
-  const DWORD corners = fullscreen_ || ::IsZoomed(parent_) ? 1 : 2;
-  ::DwmSetWindowAttribute(window_, 33, &corners, sizeof(corners));
+  last_corners_ = 0;
   SetSeeThrough(parent_, true);
   SetInputMethodEnabled(parent_, false);
   Sync();
@@ -161,6 +160,12 @@ void VideoHost::Sync() {
   if (::IsIconic(parent_) || !::IsWindowVisible(parent_)) {
     ::ShowWindow(window_, SW_HIDE);
     return;
+  }
+  // The video popup is never maximized itself, so mirror the main HWND.
+  const DWORD corners = fullscreen_ || ::IsZoomed(parent_) ? 1 : 2;
+  if (corners != last_corners_) {
+    ::DwmSetWindowAttribute(window_, 33, &corners, sizeof(corners));
+    last_corners_ = corners;
   }
   RECT area;
   ::GetClientRect(parent_, &area);

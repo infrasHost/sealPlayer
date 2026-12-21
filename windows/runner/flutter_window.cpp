@@ -62,6 +62,12 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_GETMINMAXINFO) {
+    const int dpi = static_cast<int>(::GetDpiForWindow(hwnd));
+    auto* limits = reinterpret_cast<MINMAXINFO*>(lparam);
+    limits->ptMinTrackSize = {::MulDiv(520, dpi, 96), ::MulDiv(400, dpi, 96)};
+    return 0;
+  }
   if (message == WM_NCCALCSIZE) {
     if (wparam && ::IsZoomed(hwnd) &&
         (::GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_THICKFRAME)) {

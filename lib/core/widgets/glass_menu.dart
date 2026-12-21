@@ -141,6 +141,9 @@ class _GlassMenuState extends State<GlassMenu> {
     }
     final theme = FluentTheme.of(context);
     final size = MediaQuery.sizeOf(context);
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : theme.fastAnimationDuration;
     final opened = _opened;
     final twoColumns =
         overVideo &&
@@ -177,7 +180,7 @@ class _GlassMenuState extends State<GlassMenu> {
       child: ConstrainedBox(
         constraints: twoColumns
             ? BoxConstraints(
-                maxWidth: size.width - 24,
+                maxWidth: math.max(0.0, size.width - 24),
                 maxHeight: size.height * .7,
               )
             : widget.constraints,
@@ -191,10 +194,10 @@ class _GlassMenuState extends State<GlassMenu> {
             },
             // The surface holds its place while its content and size move over.
             child: AnimatedSize(
-              duration: theme.fastAnimationDuration,
+              duration: duration,
               curve: theme.animationCurve,
               child: AnimatedSwitcher(
-                duration: theme.fastAnimationDuration,
+                duration: duration,
                 layoutBuilder: (current, previous) => Stack(
                   fit: StackFit.passthrough,
                   alignment: Alignment.center,
@@ -208,7 +211,7 @@ class _GlassMenuState extends State<GlassMenu> {
                           constraints: BoxConstraints(
                             maxWidth: math.min(
                               widget.constraints.maxWidth,
-                              size.width - 24,
+                              math.max(0.0, size.width - 24),
                             ),
                             maxHeight: size.height * .7,
                           ),

@@ -171,6 +171,13 @@ std::optional<LRESULT> AppWindow::HandleMessage(UINT message, WPARAM wparam,
       const POINTS point = MAKEPOINTS(lparam);
       return HitTest(POINT{point.x, point.y});
     }
+    if (message == WM_MOUSEMOVE && chrome_down_ >= 0) {
+      const POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+      const bool inside = ButtonAt(point) == chrome_down_;
+      SetHover(inside ? chrome_down_ : -1);
+      SetPressed(inside);
+      return 0;
+    }
     if (message == WM_NCMOUSEMOVE) {
       const POINTS point = MAKEPOINTS(lparam);
       POINT client{point.x, point.y};
@@ -189,6 +196,7 @@ std::optional<LRESULT> AppWindow::HandleMessage(UINT message, WPARAM wparam,
         (wparam == HTMINBUTTON || wparam == HTMAXBUTTON || wparam == HTCLOSE)) {
       chrome_down_ = wparam == HTMINBUTTON ? 0 : wparam == HTMAXBUTTON ? 1 : 2;
       ::SetCapture(window_);
+      SetHover(chrome_down_);
       SetPressed(true);
       return 0;
     }

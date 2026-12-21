@@ -14,6 +14,9 @@ import '../../features/servers/server_avatar.dart';
 import '../../features/servers/server_editor.dart';
 import '../../features/servers/server_actions.dart';
 import '../../features/servers/login_page.dart';
+import '../../features/settings/network_notice.dart';
+import '../../features/settings/network_setup.dart';
+import '../net/network_boot.dart';
 import '../l10n/app_localizations.dart';
 import '../servers/servers.dart';
 import '../servers/account_scope.dart';
@@ -535,6 +538,15 @@ class _AppShellState extends ConsumerState<AppShell> {
                     ),
                   ),
                 ),
+                Positioned(
+                  top: stacked ? 114 : 66,
+                  left: inset,
+                  right: inset,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: box.maxHeight * .45),
+                    child: const _NetworkNotices(),
+                  ),
+                ),
                 const Positioned(
                   top: inset,
                   right: inset,
@@ -556,6 +568,45 @@ class _AppShellState extends ConsumerState<AppShell> {
           child: Icon(icon, size: 17),
         ),
       );
+}
+
+class _NetworkNotices extends ConsumerWidget {
+  const _NetworkNotices();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final owner = ref.watch(networkBootProvider);
+    if (owner == null) return const SizedBox.shrink();
+    final l = AppLocalizations.of(context);
+    return ListenableBuilder(
+      listenable: owner,
+      builder: (context, _) => SingleChildScrollView(
+        primary: false,
+        child: Column(
+          children: [
+            if (owner.systemWarning)
+              InfoBar.warning(
+                key: const Key('systemProxyWarning'),
+                title: Text(systemProxyWarning(l)),
+                action: Button(
+                  onPressed: () {
+                    owner.dismissSystemWarning();
+                    showNetworkSettingsDialog(context);
+                  },
+                  child: Text(l.netEdit),
+                ),
+                onClose: owner.dismissSystemWarning,
+              ),
+            if (owner.announcement.isNotEmpty)
+              InfoBar(
+                title: Text(networkNotice(l, owner.announcement)),
+                onClose: owner.dismissAnnouncement,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 Duration _feedbackDuration(BuildContext context) =>

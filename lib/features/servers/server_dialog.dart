@@ -43,12 +43,13 @@ class ServerDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final typography = FluentTheme.of(context).typography;
     final size = MediaQuery.sizeOf(context);
+    final width = (size.width - 48).clamp(0.0, maxWidth);
 
     // ContentDialog starts with a full-size Align. Give it loose height so
     // the filter clips to the actual panel, not to the dialog route.
     return Center(
       child: SizedBox(
-        width: math.min(maxWidth, size.width - 48),
+        width: width,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -58,7 +59,7 @@ class ServerDialog extends StatelessWidget {
                 filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                 child: ContentDialog(
                   constraints: BoxConstraints(
-                    maxWidth: math.min(maxWidth, size.width - 48),
+                    maxWidth: width,
                     maxHeight: math.max(240, size.height - 96),
                   ),
                   style: ContentDialogThemeData(

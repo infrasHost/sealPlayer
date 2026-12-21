@@ -33,6 +33,7 @@ class VideoHost {
   HWND parent_;
   HWND window_ = nullptr;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
+  DWORD last_corners_ = 0;
   bool fullscreen_ = false;
   LONG_PTR saved_style_ = 0;
   WINDOWPLACEMENT saved_placement_{};

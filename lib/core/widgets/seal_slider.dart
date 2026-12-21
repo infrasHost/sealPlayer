@@ -51,8 +51,11 @@ class _SealSliderState extends State<SealSlider> {
     if (next != widget.value) widget.onChanged(next);
   }
 
-  void _at(double dx, double width) =>
-      _set(widget.min + (dx - _thumbRadius) / (width - _thumbRadius * 2) * _range);
+  void _at(double dx, double width) {
+    final track = width - _thumbRadius * 2;
+    if (track <= 0 || _range <= 0) return;
+    _set(widget.min + (dx - _thumbRadius) / track * _range);
+  }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
@@ -113,6 +116,7 @@ class _SliderPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.width <= _thumbRadius * 2) return;
     final y = size.height / 2;
     final x = _thumbRadius + fraction * (size.width - _thumbRadius * 2);
     RRect track(double to) => RRect.fromLTRBR(_thumbRadius, y - 2, to, y + 2, const Radius.circular(2));

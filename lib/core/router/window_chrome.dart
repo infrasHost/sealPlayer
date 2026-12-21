@@ -141,10 +141,14 @@ class _WindowChromeHostState extends State<WindowChromeHost> {
   Widget build(BuildContext context) {
     final router = GoRouter.maybeOf(context);
     Widget shell(String? location) {
-      final standalone = location == null || location == '/login' || location == '/debug/player';
+      final standalone =
+          location == null ||
+          location == '/login' ||
+          location == '/debug/player';
       final owns = standalone
           ? widget.standalone
-          : !widget.standalone && location.startsWith('/play/') == widget.playback;
+          : !widget.standalone &&
+                location.startsWith('/play/') == widget.playback;
       final owner = owns ? (widget.playback ? location : 'browse') : null;
       _schedule(owner);
       // Snapshot the state: the inherited widget compares its own final fields,
@@ -182,7 +186,11 @@ class _WindowChromeHostState extends State<WindowChromeHost> {
 }
 
 class StandaloneWindow extends StatelessWidget {
-  const StandaloneWindow({super.key, this.extendBody = false, required this.child});
+  const StandaloneWindow({
+    super.key,
+    this.extendBody = false,
+    required this.child,
+  });
   final bool extendBody;
   final Widget child;
 
@@ -296,7 +304,9 @@ class WindowRoundButton extends StatelessWidget {
           child: SizedBox.square(
             dimension: browseChromeHeight,
             child: ColoredBox(
-              color: states.isHovered || states.isPressed
+              color: states.isPressed
+                  ? SealColors.glassSelected
+                  : states.isHovered
                   ? SealColors.glassHover
                   : Colors.transparent,
               child: Center(child: child),
@@ -345,35 +355,84 @@ class WindowChromeBar extends StatelessWidget {
   final Widget? leading, title, center, trailing;
   final bool overVideo;
 
+  // Reserve equal space for the title and window controls on either side.
+  static double centerWidth(double width) =>
+      (width - 450).clamp(0.0, double.infinity);
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 12, bottom: 8),
-    child: SizedBox(height: browseChromeHeight, child: WindowChromeDragArea(
-      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: Row(
-        spacing: SealSpace.sm,
-        children: center == null ? [
-          if (leading != null) ChromeControl(child: leading!),
-          Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: title)),
-          if (trailing != null) ChromeControl(child: trailing!),
-          _caption,
-        ] : [
-          Expanded(child: Row(spacing: SealSpace.sm, children: [
-            if (leading != null) ChromeControl(child: leading!), if (title != null) Flexible(child: title!),
-          ])),
-          ConstrainedBox(constraints: BoxConstraints(maxWidth: (MediaQuery.sizeOf(context).width - 450).clamp(0.0, double.infinity)),
-            child: ChromeControl(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: center!))),
-          Expanded(child: Row(mainAxisAlignment: MainAxisAlignment.end, spacing: SealSpace.sm, children: [
-            if (trailing != null) ChromeControl(child: trailing!), _caption,
-          ])),
-        ],
-      )),
-    )),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: browseChromeHeight),
+      child: WindowChromeDragArea(
+        child: Padding(
+          padding: const EdgeInsets.only(left: 24, right: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: SealSpace.sm,
+            children: center == null
+                ? [
+                    if (leading != null) ChromeControl(child: leading!),
+                    Expanded(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: browseChromeHeight,
+                        ),
+                        child: Align(
+                          heightFactor: 1,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: title,
+                        ),
+                      ),
+                    ),
+                    if (trailing != null) ChromeControl(child: trailing!),
+                    _caption,
+                  ]
+                : [
+                    Expanded(
+                      child: Row(
+                        spacing: SealSpace.sm,
+                        children: [
+                          if (leading != null) ChromeControl(child: leading!),
+                          if (title != null) Flexible(child: title!),
+                        ],
+                      ),
+                    ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: centerWidth(MediaQuery.sizeOf(context).width),
+                      ),
+                      child: ChromeControl(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: center!,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        spacing: SealSpace.sm,
+                        children: [
+                          if (trailing != null) ChromeControl(child: trailing!),
+                          _caption,
+                        ],
+                      ),
+                    ),
+                  ],
+          ),
+        ),
+      ),
+    ),
   );
 
   Widget get _caption => ChromeControl(
     child: overVideo
         ? const WindowChromeCapsule(overVideo: true)
-        : const SizedBox(width: browseChromeButtonsWidth, height: browseChromeHeight),
+        : const SizedBox(
+            width: browseChromeButtonsWidth,
+            height: browseChromeHeight,
+          ),
   );
 }
 
@@ -429,6 +488,7 @@ class ChromeControl extends SingleChildRenderObjectWidget {
   @override
   RenderProxyBox createRenderObject(BuildContext context) => _ControlBounds();
 }
+
 class _ControlBounds extends RenderProxyBox {}
 
 /// Reports the full caption row minus each control, in window coordinates.
@@ -453,6 +513,8 @@ class _WindowChromeDragAreaState extends State<WindowChromeDragArea> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // A const capsule can move on resize without rebuilding its child.
+    MediaQuery.sizeOf(context);
     final next = WindowChromeScope.maybeOf(context);
     // The runner clears its hit rectangle on resize, even when its logical
     // coordinates have not changed (height-only resize or a DPI transition).
@@ -460,7 +522,15 @@ class _WindowChromeDragAreaState extends State<WindowChromeDragArea> {
       _last = null;
     }
     final route = ModalRoute.of(context);
-    final visible = TickerMode.valuesOf(context).enabled && route?.isCurrent != false;
+    // Dialogs add a pageless route. The top page still owns its native
+    // caption while a modal is open, including after a resize or DPI change.
+    final pages = route?.navigator?.widget.pages;
+    final topPage =
+        route == null ||
+        route.isCurrent ||
+        (route.isActive &&
+            (pages?.isEmpty == true || pages?.lastOrNull == route.settings));
+    final visible = TickerMode.valuesOf(context).enabled && topPage;
     _track(visible ? route : null);
     if (!visible && _last != null && _scope != null) {
       unawaited(_clear(_scope!.token));
@@ -516,6 +586,7 @@ class _WindowChromeDragAreaState extends State<WindowChromeDragArea> {
         node.visitChildren(visit);
       }
     }
+
     if (!widget._buttons) box.visitChildren(visit);
     if (listEquals(_last, rects)) return;
     _last = rects;
@@ -528,7 +599,8 @@ class _WindowChromeDragAreaState extends State<WindowChromeDragArea> {
   @override
   Widget build(BuildContext context) {
     _schedule();
-    return SizedBox.expand(
+    return SizedBox(
+      width: double.infinity,
       child: KeyedSubtree(
         key: _key,
         child: widget.child ?? const SizedBox.shrink(),
