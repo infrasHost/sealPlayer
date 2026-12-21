@@ -8,7 +8,6 @@ import '../../core/emby/emby_client.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
-import 'login_page.dart' show ServerText;
 import 'server_dialog.dart';
 
 Future<void> showLibraryStats(BuildContext context, Server server) =>
@@ -117,7 +116,7 @@ class _StatsDialog extends ConsumerWidget {
             data.versions.length < _types.length;
     void close() => Navigator.pop(context);
     return ServerDialog(
-      title: context.text('媒体库统计', 'Library statistics'),
+      title: AppLocalizations.of(context).libraryStats,
       onClose: close,
       content: server == null
           ? Text(labels.accountUnavailable)
@@ -135,10 +134,7 @@ class _StatsDialog extends ConsumerWidget {
                 if (result.hasError || data?.failed == true)
                   InfoBar(
                     title: Text(
-                      context.text(
-                        '部分统计获取失败，请刷新重试。',
-                        'Some counts could not be loaded. Refresh to try again.',
-                      ),
+                      AppLocalizations.of(context).libraryStatsFailed,
                     ),
                     severity: InfoBarSeverity.warning,
                   ),
@@ -155,7 +151,7 @@ class _StatsDialog extends ConsumerWidget {
           Button(
             key: const Key('refreshLibraryStats'),
             onPressed: loading ? null : () => ref.invalidate(_stats(accountId)),
-            child: Text(context.text('刷新', 'Refresh')),
+            child: Text(AppLocalizations.of(context).statsRefresh),
           ),
         FilledButton(onPressed: close, child: Text(labels.close)),
       ],
@@ -235,12 +231,12 @@ class _StatsPanel extends StatelessWidget {
             children: [
               value(
                 'count',
-                context.text('不含多个版本', 'Without multiple versions'),
+                AppLocalizations.of(context).statsSingleVersion,
                 count,
               ),
               value(
                 'versions',
-                context.text('含多个版本', 'Including multiple versions'),
+                AppLocalizations.of(context).statsMultiVersion,
                 versions,
               ),
             ],

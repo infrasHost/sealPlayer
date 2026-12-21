@@ -15,8 +15,6 @@ import 'network_notice.dart';
 import 'settings_widgets.dart';
 
 extension on BuildContext {
-  String text(String zh, String en) =>
-      Localizations.localeOf(this).languageCode == 'zh' ? zh : en;
   AppLocalizations get labels => AppLocalizations.of(this);
 }
 
@@ -26,17 +24,9 @@ extension FeedResetDialog on BuildContext {
     final confirmed = await showDialog<bool>(
       context: this,
       builder: (dialog) => ServerDialog(
-        title: dialog.text('重置失效的分组选择？', 'Reset unavailable selections?'),
+        title: dialog.labels.netResetTitle,
         onClose: () => Navigator.pop(dialog),
-        content: Text(
-          [
-            dialog.text(
-              '以下策略组的手动选择已失效。继续更新会重置这些选择，可能改变当前出口。',
-              'Saved choices for these groups are unavailable. Updating will reset those choices and may change your route.',
-            ),
-            ...groups,
-          ].join('\n'),
-        ),
+        content: Text([dialog.labels.netResetHint, ...groups].join('\n')),
         actions: [
           Button(
             onPressed: () => Navigator.pop(dialog),
@@ -44,7 +34,7 @@ extension FeedResetDialog on BuildContext {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: Text(dialog.text('重置并更新', 'Reset and update')),
+            child: Text(dialog.labels.netResetUpdate),
           ),
         ],
       ),
@@ -62,14 +52,13 @@ String _route(BuildContext context, NetworkMode? via) => switch (via) {
 
 String _hours(BuildContext context, int hours) => switch (hours) {
   0 => context.labels.netNever,
-  1 => context.text('1 小时', '1 hour'),
   _ => context.labels.netHours(hours),
 };
 
 String _feedTitle(BuildContext context, NetworkFeed feed, int index) =>
     feed.label.isNotEmpty
     ? feed.label
-    : '${context.text(feed.local ? '本地配置' : '订阅', feed.local ? 'Local profile' : 'Subscription')} ${index + 1}';
+    : '${feed.local ? context.labels.netLocalProfile : context.labels.netFeed} ${index + 1}';
 
 String _size(int bytes) {
   for (final unit in const {
@@ -115,7 +104,7 @@ Widget _interval(
           value: hours,
           child: Text(
             hours == -1
-                ? '${context.text('默认', 'Default')} · ${_hours(context, inherited!)}'
+                ? '${context.labels.defaultLabel} · ${_hours(context, inherited!)}'
                 : _hours(context, hours),
           ),
         ),
@@ -173,10 +162,7 @@ class FeedPreview extends StatelessWidget {
       label: labels.netInactive,
       hint: [
         if (feeds.length == 1) _feedTitle(context, feed, 0),
-        context.text(
-          '$count 个节点 · $rules 条规则',
-          'Nodes: $count · Rules: $rules',
-        ),
+        context.labels.netFeedSummary(count, rules),
       ].join(' · '),
       controlWidth: feeds.length > 1 ? 474 : 260,
       child: Wrap(
@@ -306,11 +292,8 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
       if (profile.emby == NetworkRoute.subscription) labels.proxyEmby,
       if (profile.others == NetworkRoute.subscription) labels.proxyOthers,
       ...boot.serverOverrides(NetworkRoute.subscription),
-    ].join(context.text('、', ', '));
-    return context.text(
-      '$uses 正在使用此订阅，请先切换出口。',
-      'In use by $uses. Change the route before deleting this subscription.',
-    );
+    ].join(context.labels.listSeparator);
+    return context.labels.netFeedInUse(uses);
   }
 
   Future<void> remove(NetworkFeed feed, String name) async {
@@ -424,14 +407,14 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
               children: [
                 FilledButton(
                   onPressed: idle ? submit : null,
-                  child: Text(context.text('导入', 'Import')),
+                  child: Text(context.labels.netImport),
                 ),
                 Button(
                   onPressed: idle ? editor : null,
                   child: Text(labels.netAdd),
                 ),
                 Tooltip(
-                  message: context.text('从本地文件导入', 'Import a local file'),
+                  message: context.labels.netImportFile,
                   child: IconButton(
                     key: const Key('feedFile'),
                     icon: const Icon(FluentIcons.folder_open),
@@ -488,7 +471,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
                           ),
                         )
                       : null,
-                  child: Text(context.text('全部更新', 'Refresh all')),
+                  child: Text(context.labels.netRefreshAll),
                 ),
             ],
           ),
@@ -525,7 +508,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
           ),
           if (remote)
             SettingsRow(
-              label: context.text('默认更新间隔', 'Default refresh interval'),
+              label: context.labels.netDefaultInterval,
               controlWidth: settingsComboWidth,
               child: _interval(
                 context,
@@ -555,11 +538,10 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
     final selected = active ? profile.selected : feed.lastNode;
     final count = feed.nodes.length;
     final summary = [
-      if (feed.local) context.text('本地', 'Local'),
-      context.text('$count 个节点', count == 1 ? '1 node' : '$count nodes'),
-      if (feed.policy?.nodesOnly == true) context.text('仅节点', 'Nodes only'),
-      if (feed.skipped > 0)
-        context.text('跳过 ${feed.skipped} 个', '${feed.skipped} skipped'),
+      if (feed.local) context.labels.netLocal,
+      context.labels.netNodeCount(count),
+      if (feed.policy?.nodesOnly == true) context.labels.netNodesOnly,
+      if (feed.skipped > 0) context.labels.netSkipped(feed.skipped),
       if (selected.isNotEmpty) selected,
     ].join(' · ');
     void toggle(bool checked) => run(
@@ -665,10 +647,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
                         ),
                       ),
                       child: Tooltip(
-                        message: context.text(
-                          '拖动排序，或按 Alt + ↑ / ↓',
-                          'Drag to reorder or press Alt + ↑ / ↓',
-                        ),
+                        message: context.labels.netDragHint,
                         child: const MouseRegion(
                           cursor: SystemMouseCursors.grab,
                           child: SizedBox.square(
@@ -691,7 +670,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
               ),
               if (feed.updated > 0 && feed.updated <= 8640000000000000)
                 Text(
-                  '${context.text(feed.local ? '导入于' : '更新于', feed.local ? 'Imported' : 'Updated')} ${_date(feed.updated, time: true)}',
+                  '${feed.local ? context.labels.netImportedAt : context.labels.netUpdatedAt} ${_date(feed.updated, time: true)}',
                   style: const TextStyle(
                     fontSize: 13,
                     color: SealColors.textFaint,
@@ -705,7 +684,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
                   children: [
                     Expanded(
                       child: Text(
-                        '${_route(context, feed.via)} · ${context.text('自动更新', 'Auto-refresh')} ${enabled ? _hours(context, interval) : labels.netNever}',
+                        '${_route(context, feed.via)} · ${context.labels.netAutoRefresh} ${enabled ? _hours(context, interval) : labels.netNever}',
                         style: const TextStyle(color: SealColors.textSecondary),
                       ),
                     ),
@@ -736,7 +715,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
                         : () => run(() => boot.activate(feed)),
                     child: Text(
                       active
-                          ? context.text('管理节点', 'Manage nodes')
+                          ? context.labels.netManageNodes
                           : labels.netActivate,
                     ),
                   ),
@@ -799,7 +778,7 @@ Iterable<Widget> _usage(BuildContext context, NetworkFeed feed) sync* {
         ),
       if (dated)
         Text(
-          '${expired ? context.text('已到期', 'Expired') : context.text('到期', 'Expires')} ${_date(expires)}',
+          '${expired ? context.labels.netExpired : context.labels.netExpires} ${_date(expires)}',
           style: TextStyle(
             color: expired ? SealColors.star : SealColors.textSecondary,
             fontSize: 13,
@@ -912,7 +891,7 @@ class _FeedDialogState extends State<_FeedDialog> {
     final title = widget.previous != null
         ? labels.netEditSource
         : local
-        ? context.text('导入本地配置', 'Import local profile')
+        ? context.labels.netImportLocal
         : labels.netAdd;
     return PopScope(
       canPop: !saving,
@@ -935,12 +914,7 @@ class _FeedDialogState extends State<_FeedDialog> {
               ),
             ),
             if (local)
-              Hint(
-                context.text(
-                  '仅导入文件内容，不保存文件路径或自动更新。',
-                  'Only the file contents are imported. The file path is not saved and updates are manual.',
-                ),
-              )
+              Hint(context.labels.netImportHint)
             else ...[
               InfoLabel(
                 label: labels.netUrl,

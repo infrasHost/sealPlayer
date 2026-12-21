@@ -20,7 +20,6 @@ import '../../core/widgets/media.dart' show ErrorView, BackButton, episodeArtwor
 import '../../features/detail/detail_page.dart' show refreshPlaybackProgress;
 import '../../features/beacon/beacon.dart';
 import '../../features/beacon/beacon_panel.dart';
-import '../../features/detail/detail_text.dart';
 import '../../features/trakt/trakt.dart';
 import '../danmaku/dandanplay.dart';
 import '../danmaku/danmaku_overlay.dart';
@@ -475,12 +474,12 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                     right: SealSpace.lg, top: 58,
                     child: Button(
                       onPressed: () => _togglePanel(_Panel.room),
-                      child: Text(room.request != null ? detailText(context, '收到播放请求', 'Playback request') :
-                        !room.ready ? detailText(context, '正在重连', 'Reconnecting') :
-                        session.roomProblem != null ? detailText(context, '同步遇到问题，点此查看', 'Sync problem · View details') :
-                        session.requestSent ? detailText(context, '请求已发送', 'Request sent') :
-                        session.waitingForGroup ? detailText(context, '等待缓冲', 'Waiting for others') :
-                        '${detailText(context, '房间', 'Room')} ${room.code}'),
+                      child: Text(room.request != null ? l10n.roomRequest :
+                        !room.ready ? l10n.roomReconnecting :
+                        session.roomProblem != null ? l10n.roomSyncProblem :
+                        session.requestSent ? l10n.roomSent :
+                        session.waitingForGroup ? l10n.roomWaiting :
+                        '${l10n.roomLabel} ${room.code}'),
                     ),
                   ),
                 if (_panel != null && (_panel == _Panel.room ? room != null : !failed))
@@ -491,7 +490,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                     bottom: 140,
                     child: switch (_panel!) {
                       _Panel.room => SidePanel(
-                        title: detailText(context, '一起看', 'Watch together'),
+                        title: l10n.watchTogether,
                         onClose: () => _togglePanel(_Panel.room),
                         children: [BeaconPanel(player: session)],
                       ),

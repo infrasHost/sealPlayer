@@ -12,7 +12,6 @@ import '../../core/storage/watch_history.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/smooth_scroll.dart';
-import 'login_page.dart' show ServerText;
 
 Future<void> showWatchHistory(BuildContext context, Server server) =>
     showDialog<void>(
@@ -44,15 +43,12 @@ class _HistoryDialogState extends ConsumerState<_HistoryDialog> {
           .sync(widget.server.id);
       if (mounted) {
         _message = count == 0
-            ? context.text('没有更新的记录', 'History is up to date')
-            : context.text('已更新 $count 条记录', 'Updated $count');
+            ? AppLocalizations.of(context).historyCurrent
+            : AppLocalizations.of(context).historyUpdated(count);
       }
     } on Object {
       if (mounted) {
-        _message = context.text(
-          '同步失败，已保留本机记录',
-          'Sync failed. Local history is unchanged.',
-        );
+        _message = AppLocalizations.of(context).historySyncFailed;
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -67,18 +63,10 @@ class _HistoryDialogState extends ConsumerState<_HistoryDialog> {
       builder: (dialog) => ContentDialog(
         title: Text(
           clear
-              ? context.text(
-                  '清空此账号的本机观看历史？',
-                  'Clear local history for this account?',
-                )
-              : context.text('删除这条本机记录？', 'Delete this local entry?'),
+              ? AppLocalizations.of(context).historyClearConfirm
+              : AppLocalizations.of(context).historyDeleteConfirm,
         ),
-        content: Text(
-          context.text(
-            '不会更改 Emby 或 Trakt。下次手动同步时，Emby 上的记录会重新导入。',
-            'Emby and Trakt will stay unchanged. The next manual sync can restore entries from Emby.',
-          ),
-        ),
+        content: Text(AppLocalizations.of(context).historyDeleteHint),
         actions: [
           Button(
             onPressed: () => Navigator.pop(dialog),
@@ -88,8 +76,8 @@ class _HistoryDialogState extends ConsumerState<_HistoryDialog> {
             onPressed: () => Navigator.pop(dialog, true),
             child: Text(
               clear
-                  ? context.text('清空', 'Clear')
-                  : context.text('删除', 'Delete'),
+                  ? AppLocalizations.of(context).clear
+                  : AppLocalizations.of(context).delete,
             ),
           ),
         ],
@@ -107,10 +95,7 @@ class _HistoryDialogState extends ConsumerState<_HistoryDialog> {
     } on Object {
       if (mounted) {
         setState(
-          () => _message = context.text(
-            '删除失败，请重试',
-            'Could not delete. Try again.',
-          ),
+          () => _message = AppLocalizations.of(context).historyDeleteFailed,
         );
       }
     }
@@ -121,12 +106,10 @@ class _HistoryDialogState extends ConsumerState<_HistoryDialog> {
     final labels = AppLocalizations.of(context);
     final server = widget.server;
     final rows = ref.watch(accountHistoryProvider(server.id));
-    final title = context.text('观看历史', 'Watch history');
+    final title = AppLocalizations.of(context).watchHistory;
     void close() => Navigator.pop(context);
     final grid = rows.isEmpty
-        ? Center(
-            child: Text(context.text('暂无本机观看记录', 'No local watch history')),
-          )
+        ? Center(child: Text(AppLocalizations.of(context).historyEmpty))
         : LayoutBuilder(
             builder: (context, box) {
               final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -188,10 +171,7 @@ class _HistoryDialogState extends ConsumerState<_HistoryDialog> {
                     spacing: SealSpace.sm,
                     children: [
                       Tooltip(
-                        message: context.text(
-                          '清空本机观看历史',
-                          'Clear local history',
-                        ),
+                        message: AppLocalizations.of(context).historyClear,
                         child: IconButton(
                           icon: const Icon(FluentIcons.delete, size: 16),
                           onPressed: rows.isEmpty || _busy ? null : _remove,
@@ -208,7 +188,7 @@ class _HistoryDialogState extends ConsumerState<_HistoryDialog> {
                                     child: ProgressRing(strokeWidth: 2),
                                   )
                                 : Text(
-                                    context.text('同步', 'Sync'),
+                                    AppLocalizations.of(context).historySync,
                                     overflow: TextOverflow.ellipsis,
                                     maxLines: 1,
                                   ),
@@ -375,7 +355,7 @@ class _HistoryCard extends StatelessWidget {
               right: SealSpace.sm,
               top: SealSpace.sm,
               child: Tooltip(
-                message: context.text('删除本机记录', 'Delete local entry'),
+                message: AppLocalizations.of(context).historyDelete,
                 child: IconButton(
                   onPressed: onRemove,
                   icon: const Icon(FluentIcons.delete, size: 14),

@@ -25,7 +25,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String libraryItemCount(int count) {
-    return '$count 项目';
+    return '$count 项';
   }
 
   @override
@@ -728,7 +728,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get playerSlow => '加载较慢。可返回后在服务器页切换线路。';
+  String get playerSlow => '加载有点慢，可以在下方播放栏切换线路。';
 
   @override
   String playerNextIn(int seconds) {
@@ -853,7 +853,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String danmakuLoaded(String title, int count) {
-    return '$title · $count 条';
+    return '$title · $count 条弹幕';
   }
 
   @override
@@ -1184,7 +1184,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get traktBrowserTimeout => 'Trakt 长时间没有响应。请重试。';
 
   @override
-  String get traktFailed => '无法向 Trakt 申请验证码。请检查 Client ID 和网络后重试。';
+  String get traktFailed => '没能登录 Trakt，请检查网络连接后重试。';
 
   @override
   String get backupHint => '备份包含所有服务器（含私密服务器）、登录信息、应用设置和服务密钥，不包含本机观看历史。';
@@ -1331,4 +1331,1260 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get traktNeedsClientId => '此版本没有内置 Trakt Client ID，暂时无法登录。';
+
+  @override
+  String get roomPlaybackFailed => '暂时无法播放这部影片，请重试或切换线路。';
+
+  @override
+  String get watchTogether => '一起看';
+
+  @override
+  String get roomVersionMissing => '找不到房间里选的版本，请从下方选择其他版本。';
+
+  @override
+  String versionNumber(Object number) {
+    return '版本 $number';
+  }
+
+  @override
+  String get roomConfirmSite => '请确认登录网站';
+
+  @override
+  String get roomSite => '一起看网站';
+
+  @override
+  String get roomSignInHere => '你将在这里登录';
+
+  @override
+  String get roomGrantAccess => '登录后允许播放器访问';
+
+  @override
+  String get roomContinueBrowser => '在浏览器中继续';
+
+  @override
+  String get roomSwitchSite => '切换一起看网站';
+
+  @override
+  String roomSwitchSitePrompt(Object currentSite, Object site, Object code) {
+    return '要退出 $currentSite，改到以下网站登录吗？\n\n$site\n房间码 $code';
+  }
+
+  @override
+  String get roomSwitchConfirm => '退出并切换';
+
+  @override
+  String get roomSiteAddress => '一起看网站地址';
+
+  @override
+  String get roomManualSignIn => '手动设置登录方式';
+
+  @override
+  String get roomAppId => '播放器应用编号';
+
+  @override
+  String get roomCallback => '登录后返回播放器的地址';
+
+  @override
+  String get roomRegistration => '登记说明';
+
+  @override
+  String get roomBrowserLogin => '在浏览器中登录';
+
+  @override
+  String get roomBufferPolicy => '有人卡顿时怎么办';
+
+  @override
+  String get roomSeparate => '各自缓冲';
+
+  @override
+  String get roomWaitAll => '等待所有人';
+
+  @override
+  String get roomHostDecides => '房主决定';
+
+  @override
+  String get roomPassword => '房间密码（可选）';
+
+  @override
+  String get roomCreate => '创建 Emby 房间并播放';
+
+  @override
+  String get roomInvitationHint => '房间码或邀请链接';
+
+  @override
+  String get roomInvite => '邀请';
+
+  @override
+  String get roomSingleInvite => '一次性邀请';
+
+  @override
+  String get roomJoin => '加入房间';
+
+  @override
+  String get roomSwitchInvite => '切换到邀请中的网站';
+
+  @override
+  String roomWaitApproval(Object number) {
+    return '正在等房主同意。申请号 $number，可发给房主核对。';
+  }
+
+  @override
+  String get roomExportTitle => '导出连接诊断';
+
+  @override
+  String get roomSaveFile => '确认导出 JSON';
+
+  @override
+  String get roomPending => '等待测量';
+
+  @override
+  String get roomDiagnostics => '连接诊断';
+
+  @override
+  String roomConnection(Object transport) {
+    return '当前连接 $transport';
+  }
+
+  @override
+  String get roomHttpOnly => '仅使用 HTTP';
+
+  @override
+  String roomReconnects(Object reconnects, Object downgrades) {
+    return '重新连接 $reconnects 次 · 切换备用连接 $downgrades 次';
+  }
+
+  @override
+  String roomRetries(Object upgradeFailures, Object retries) {
+    return '切回主连接失败 $upgradeFailures 次 · 重新发送 $retries 次';
+  }
+
+  @override
+  String roomTiming(Object clockSamples, Object time) {
+    return '已核对时间 $clockSamples / 3 次 · 最短响应时间 $time';
+  }
+
+  @override
+  String roomDelay(Object delay) {
+    return '上次同步延迟 $delay';
+  }
+
+  @override
+  String roomEvents(Object applied, Object corrections) {
+    return '已同步 $applied 次 · 调整进度 $corrections 次';
+  }
+
+  @override
+  String get roomExport => '导出诊断';
+
+  @override
+  String get roomSaved => '已保存诊断文件';
+
+  @override
+  String get roomCopy => '复制房间码';
+
+  @override
+  String get roomReconnect => '连接断开了，正在重新连接…';
+
+  @override
+  String get roomRetryNow => '立即重试';
+
+  @override
+  String get roomChooseLead => '请选择主播放器，大家会跟着它的进度看。';
+
+  @override
+  String get roomWaitLead => '正在等房主选择主播放器。';
+
+  @override
+  String get roomLeadOffline => '主播放器已离线。可以等它回来，也可以请房主换一台。';
+
+  @override
+  String get roomLeading => '这台设备是主播放器，大家会跟着你的进度看。';
+
+  @override
+  String get roomWaitSync => '正在等主播放器同步进度…';
+
+  @override
+  String get roomFollowing => '正在跟随主播放器。';
+
+  @override
+  String get roomFallback => '已切换到备用连接，仍可一起看。网络恢复后会自动切回。';
+
+  @override
+  String get roomRenew => '登录即将过期，点此重新登录';
+
+  @override
+  String get roomShareHint => '去影片详情页点「一起看」，就能分享选片。';
+
+  @override
+  String get roomWaitVideo => '正在等大家选片。';
+
+  @override
+  String roomSharePlay(Object title) {
+    return '分享并播放 $title';
+  }
+
+  @override
+  String roomAcceptSeek(Object position) {
+    return '接受跳转至 $position';
+  }
+
+  @override
+  String get roomAcceptPause => '接受暂停请求';
+
+  @override
+  String get roomAcceptPlay => '接受播放请求';
+
+  @override
+  String roomWaitBuffer(int buffering) {
+    return '有 $buffering 台设备还在缓冲，等大家准备好再继续。';
+  }
+
+  @override
+  String roomHostBuffer(int buffering) {
+    return '$buffering 台设备正在缓冲，由房主决定是否暂停。';
+  }
+
+  @override
+  String roomContinueBuffer(int buffering) {
+    return '有 $buffering 台设备正在缓冲，其他人可以继续看。';
+  }
+
+  @override
+  String get roomHold => '保持暂停';
+
+  @override
+  String get roomLeave => '离开房间';
+
+  @override
+  String get roomCloseConfirm => '确认解散所有人的房间';
+
+  @override
+  String get roomClose => '解散房间';
+
+  @override
+  String get roomMissingAccount => '没有匹配的账号。请在服务器设置中登录房主使用的 Emby 服务器。';
+
+  @override
+  String get roomChooseAccount => '已选好 Emby 影片，请选择播放账号。';
+
+  @override
+  String get roomAccount => 'Emby 账号';
+
+  @override
+  String get roomRoute => '当前线路';
+
+  @override
+  String get roomMatch => '匹配并播放';
+
+  @override
+  String get roomThisDevice => '本机';
+
+  @override
+  String get roomWeb => '网页';
+
+  @override
+  String get roomPlayer => '播放器';
+
+  @override
+  String get roomOffline => '离线';
+
+  @override
+  String get roomLoading => '载入中';
+
+  @override
+  String get roomReady => '就绪';
+
+  @override
+  String get roomNoVideo => '还没找到片源';
+
+  @override
+  String roomBufferSeconds(int seconds) {
+    return '已缓冲 $seconds 秒';
+  }
+
+  @override
+  String get roomOnline => '在线';
+
+  @override
+  String get roomLead => '主播放器';
+
+  @override
+  String get roomMakeLead => '设为主播放器';
+
+  @override
+  String get roomErrorInvalidAddress =>
+      '请填写一起看网站的首页地址，例如 https://beacon.example.com。';
+
+  @override
+  String get roomErrorWebOnly => '这个网站只支持网页登录，请联系管理员开通播放器登录。';
+
+  @override
+  String get roomErrorNativeId => '没能自动设置登录方式，请向网站管理员索取播放器的应用编号，填在下方。';
+
+  @override
+  String get roomErrorLoginChanged => '网站的登录方式有变，请离开房间后重新登录。';
+
+  @override
+  String get roomErrorInvalidIssuer => '登录网站和之前确认的不一致。请核对网址，或联系网站管理员。';
+
+  @override
+  String get roomErrorPortBusy => '播放器暂时无法接收登录结果。请关闭其他登录窗口，稍后再试。';
+
+  @override
+  String get roomErrorTimeout => '登录还没完成，请重试并在浏览器中确认登录。';
+
+  @override
+  String get roomErrorInvalidAccess => '登录已过期，请重新登录。';
+
+  @override
+  String get roomErrorLeaveFirst => '请先离开当前房间。';
+
+  @override
+  String get roomErrorAccountRestricted => '这个账号暂时无法使用一起看，请联系网站管理员。';
+
+  @override
+  String get roomErrorApiScope => '这个账号还不能在播放器里使用一起看。请联系网站管理员开通后重新登录。';
+
+  @override
+  String get roomErrorInvalidSession => '这台设备已离开房间。若房间仍在，请重新加入。';
+
+  @override
+  String get roomErrorInvalidCode => '请输入八位房间码或邀请链接。';
+
+  @override
+  String get roomErrorDifferentInstance => '邀请来自另一个网站，请切换到邀请中的网站后再加入。';
+
+  @override
+  String get roomErrorInvalidPassword => '这个房间需要密码，请向房主确认后再输入。';
+
+  @override
+  String get roomErrorInvalidInvite => '一次性邀请无效或已过期，请向房主索取新链接。';
+
+  @override
+  String get roomErrorUnavailable => '暂时无法连接一起看服务，请检查网络后重试。';
+
+  @override
+  String get roomErrorDeniedJoin => '这次申请没有通过，请联系房主。';
+
+  @override
+  String get roomErrorRetryApproval => '刚才断开了连接，正在重新查看审批结果。';
+
+  @override
+  String get roomErrorRequestClosed => '申请已失效，请重新加入。';
+
+  @override
+  String get roomErrorExport => '保存诊断文件失败，请重试。';
+
+  @override
+  String get roomErrorLocked => '房间已锁定，请联系房主解锁。';
+
+  @override
+  String get roomErrorRoomFull => '房间人数或设备已满，请稍后再加入。';
+
+  @override
+  String get roomErrorNotFound => '找不到房间或入房申请，请核对房间码后重新加入。';
+
+  @override
+  String get roomErrorForbidden => '你没有这项权限，请联系房主。';
+
+  @override
+  String get roomErrorOwnerRequired => '请先转让房主或解散房间。';
+
+  @override
+  String get roomErrorMissingServer => '暂时无法确认是哪台 Emby 服务器，请检查所选账号和线路。';
+
+  @override
+  String get roomErrorWrongServer => '请回到房间，选择同一台 Emby 服务器上的账号。';
+
+  @override
+  String get roomErrorNoMedia => '这个账号无法播放这部影片。请换用同一台服务器上的其他账号，或请房主换片。';
+
+  @override
+  String get roomErrorUnsupportedRoom =>
+      '播放器暂时只能一起看 Emby 影片。请加入选片方式为「同一 Emby 服务器」的房间。';
+
+  @override
+  String get roomErrorUnsupported => '这个网站暂时无法连接播放器，请核对网址或联系网站管理员。';
+
+  @override
+  String get roomErrorStorage => '无法在这台设备上保存登录信息，请稍后重试。';
+
+  @override
+  String get roomErrorRateLimited => '操作过于频繁，请稍后重试。';
+
+  @override
+  String get roomErrorStaleSource => '房间已更新，请重新选择。';
+
+  @override
+  String get roomErrorFailed => '这次操作没能完成，请稍后再试。';
+
+  @override
+  String get playSeparator => '：';
+
+  @override
+  String get detailCached => '未能更新详情，仍显示已有资料。';
+
+  @override
+  String get detailSourceFailed => '未能载入片源信息。';
+
+  @override
+  String get trackSelected => '当前选择';
+
+  @override
+  String get trackType => '类型';
+
+  @override
+  String get trackIndex => '索引';
+
+  @override
+  String get trackDisplayTitle => '显示标题';
+
+  @override
+  String get trackDisplayLanguage => '显示语言';
+
+  @override
+  String get trackCodec => '编码器';
+
+  @override
+  String get trackBitrate => '码率';
+
+  @override
+  String get trackDynamicRange => '动态范围';
+
+  @override
+  String get trackBitDepth => '位深度';
+
+  @override
+  String get trackPixelFormat => '像素格式';
+
+  @override
+  String get trackWidth => '宽度';
+
+  @override
+  String get trackHeight => '高度';
+
+  @override
+  String get trackAspectRatio => '长宽比';
+
+  @override
+  String get trackFrameRate => '帧率';
+
+  @override
+  String get trackProfile => '配置';
+
+  @override
+  String get trackVideoType => '视频类型';
+
+  @override
+  String get trackColorSpace => '色彩空间';
+
+  @override
+  String get trackTransfer => '传递特性';
+
+  @override
+  String get trackPrimaries => '原色';
+
+  @override
+  String get trackChannels => '声道数';
+
+  @override
+  String get defaultLabel => '默认';
+
+  @override
+  String get trackExternal => '外部';
+
+  @override
+  String get trackForced => '强制';
+
+  @override
+  String get removeContinueFailed => '移除失败';
+
+  @override
+  String get removeContinue => '从继续观看中移除';
+
+  @override
+  String get removedContinue => '已从继续观看中移除';
+
+  @override
+  String get directLink => '播放直链';
+
+  @override
+  String get directLinkHint => '可在外部播放器中打开这个版本。默认只显示地址来源。';
+
+  @override
+  String get copied => '已复制';
+
+  @override
+  String get copy => '复制';
+
+  @override
+  String get directLinkWarning => '拿到链接的人可以直接播放，无需登录。服务器地址或登录信息变更后，链接可能失效。';
+
+  @override
+  String get hide => '隐藏';
+
+  @override
+  String get show => '显示';
+
+  @override
+  String chapterNumber(Object number) {
+    return '章节 $number';
+  }
+
+  @override
+  String get director => '导演';
+
+  @override
+  String get writer => '编剧';
+
+  @override
+  String get producer => '制片';
+
+  @override
+  String get castCrew => '演职员';
+
+  @override
+  String get studios => '工作室';
+
+  @override
+  String get linkFailed => '无法打开链接';
+
+  @override
+  String get externalLinks => '外部链接';
+
+  @override
+  String episodeMissing(Object number) {
+    return '找不到第 $number 集。';
+  }
+
+  @override
+  String get ok => '确定';
+
+  @override
+  String seasonCount(int count) {
+    return '季 ($count)';
+  }
+
+  @override
+  String get seasonsEmpty => '这部剧还没有季。';
+
+  @override
+  String get seasonEmpty => '这一季还没有剧集。';
+
+  @override
+  String get backToSeasons => '返回季列表';
+
+  @override
+  String get jumpToEpisode => '跳转到集数';
+
+  @override
+  String episodeCount(int count) {
+    return '$count 集';
+  }
+
+  @override
+  String get moreFromSeason => '本季其他剧集';
+
+  @override
+  String get episodeNumber => '集数';
+
+  @override
+  String get jump => '跳转';
+
+  @override
+  String get showPrivateServers => '显示私密服务器';
+
+  @override
+  String get libraryStats => '媒体库统计';
+
+  @override
+  String get libraryStatsFailed => '部分统计获取失败，请刷新重试。';
+
+  @override
+  String get statsRefresh => '刷新';
+
+  @override
+  String get statsSingleVersion => '不含多个版本';
+
+  @override
+  String get statsMultiVersion => '含多个版本';
+
+  @override
+  String get serverCertificateWarning =>
+      '仅此 HTTPS 线路将跳过证书验证。其他人可能冒充服务器并截获登录信息。';
+
+  @override
+  String get serverUsernameRequired => '请输入用户名。';
+
+  @override
+  String get serverTestError => '登录测试失败，请检查服务器地址和账号。';
+
+  @override
+  String get fieldRequired => '，必填';
+
+  @override
+  String get serverUseHttps => '使用 HTTPS';
+
+  @override
+  String get serverIgnoreCert => '忽略此线路的证书错误';
+
+  @override
+  String get serverKeepLogin => '留空保留当前登录';
+
+  @override
+  String get serverBlankPassword => '无密码账号可留空';
+
+  @override
+  String get serverVerifyRoute => '请使用该账号的密码验证新线路。';
+
+  @override
+  String get serverNote => '备注';
+
+  @override
+  String get serverPrivate => '私密服务器';
+
+  @override
+  String get serverTest => '测试';
+
+  @override
+  String get serverTestOk => '测试成功';
+
+  @override
+  String get serverTestFailed => '测试失败';
+
+  @override
+  String get add => '添加';
+
+  @override
+  String get editServerNote => '修改备注';
+
+  @override
+  String get passwordRequired => '请输入当前密码和新密码。';
+
+  @override
+  String get passwordMismatch => '两次输入的新密码不一致。';
+
+  @override
+  String get passwordIncorrect => '当前密码错误或登录已失效，请核对后重试。';
+
+  @override
+  String get passwordRejected => '服务器拒绝修改，请检查当前密码和新密码要求。';
+
+  @override
+  String get passwordUnavailable => '此服务器不支持在线修改密码。';
+
+  @override
+  String get passwordChangeFailed => '密码修改失败。请检查连接后再试。';
+
+  @override
+  String get changePassword => '修改密码';
+
+  @override
+  String get passwordChanged => '服务器密码已修改。';
+
+  @override
+  String get currentPassword => '当前密码';
+
+  @override
+  String get newPassword => '新密码';
+
+  @override
+  String get repeatPassword => '确认新密码';
+
+  @override
+  String get serverRemovalIncomplete => '未能完整移除账号';
+
+  @override
+  String get noVisibleServers => '暂无可见服务器';
+
+  @override
+  String get manualSort => '手动排序';
+
+  @override
+  String get lastWatched => '上次观看';
+
+  @override
+  String get hideWatchedDate => '隐藏上次观看日期';
+
+  @override
+  String get makePrivate => '设为私密';
+
+  @override
+  String get watchHistory => '观看历史';
+
+  @override
+  String get playStrmDirect => 'STRM 直链播放';
+
+  @override
+  String get disablePreload => '禁用图片预加载';
+
+  @override
+  String get watchedToday => '今天看过';
+
+  @override
+  String get watchedYesterday => '昨天看过';
+
+  @override
+  String watchedDaysAgo(int days) {
+    return '$days 天前看过';
+  }
+
+  @override
+  String get historyCurrent => '没有更新的记录';
+
+  @override
+  String historyUpdated(int count) {
+    return '已更新 $count 条记录';
+  }
+
+  @override
+  String get historySyncFailed => '同步失败，已保留本机记录';
+
+  @override
+  String get historyClearConfirm => '清空此账号的本机观看历史？';
+
+  @override
+  String get historyDeleteConfirm => '删除这条本机记录？';
+
+  @override
+  String get historyDeleteHint => '不会更改 Emby 或 Trakt。下次手动同步时，Emby 上的记录会重新导入。';
+
+  @override
+  String get clear => '清空';
+
+  @override
+  String get delete => '删除';
+
+  @override
+  String get historyDeleteFailed => '删除失败，请重试';
+
+  @override
+  String get historyEmpty => '暂无本机观看记录';
+
+  @override
+  String get historyClear => '清空本机观看历史';
+
+  @override
+  String get historySync => '同步';
+
+  @override
+  String get historyDelete => '删除本机记录';
+
+  @override
+  String get netManageCore => '内核管理';
+
+  @override
+  String get netStopped => '未运行';
+
+  @override
+  String get netRunningSince => '运行中 · 启动时间';
+
+  @override
+  String get netRestart => '重启内核';
+
+  @override
+  String get netConfiguration => '网络配置';
+
+  @override
+  String get netIpv6Hint => '允许内核解析和使用 IPv6 地址。';
+
+  @override
+  String get netDns => '内核 DNS';
+
+  @override
+  String get netDnsHint => '使用系统 DNS 解析，不开放本地 DNS 端口。';
+
+  @override
+  String get netRestartHint => '更改这些设置会重新连接网络。';
+
+  @override
+  String get netLatencyTests => '延迟测试';
+
+  @override
+  String get netTestOptions => '测试地址与超时';
+
+  @override
+  String get netTestSettings => '测速设置';
+
+  @override
+  String get netConcurrent => '并发数';
+
+  @override
+  String get netLogging => '日志';
+
+  @override
+  String get netLogLevel => '最低采集级别';
+
+  @override
+  String get netLogLimit => '保留条数';
+
+  @override
+  String get netLogRetention => '日志只在本次运行期间保留，重启网络服务时会清空。';
+
+  @override
+  String get netGeoData => '地理数据';
+
+  @override
+  String get netNotDownloaded => '尚未下载';
+
+  @override
+  String get netUpdated => '上次更新';
+
+  @override
+  String get netUpdateNow => '立即更新';
+
+  @override
+  String get netGeoHint => '点击更新后才会从 MetaCubeX 下载。更新完成后会重新连接网络。';
+
+  @override
+  String get netResetTitle => '重置失效的分组选择？';
+
+  @override
+  String get netResetHint => '以下策略组的手动选择已失效。继续更新会重置这些选择，可能改变当前出口。';
+
+  @override
+  String get netResetUpdate => '重置并更新';
+
+  @override
+  String get netLocalProfile => '本地配置';
+
+  @override
+  String get netFeed => '订阅';
+
+  @override
+  String netFeedSummary(int count, int rules) {
+    return '$count 个节点 · $rules 条规则';
+  }
+
+  @override
+  String get listSeparator => '、';
+
+  @override
+  String netFeedInUse(Object uses) {
+    return '$uses 正在使用此订阅，请先切换出口。';
+  }
+
+  @override
+  String get netImport => '导入';
+
+  @override
+  String get netImportFile => '从本地文件导入';
+
+  @override
+  String get netRefreshAll => '全部更新';
+
+  @override
+  String get netDefaultInterval => '默认更新间隔';
+
+  @override
+  String get netLocal => '本地';
+
+  @override
+  String netNodeCount(int count) {
+    return '$count 个节点';
+  }
+
+  @override
+  String get netNodesOnly => '仅节点';
+
+  @override
+  String netSkipped(int count) {
+    return '跳过 $count 个';
+  }
+
+  @override
+  String get netDragHint => '拖动排序，或按 Alt + ↑ / ↓';
+
+  @override
+  String get netImportedAt => '导入于';
+
+  @override
+  String get netUpdatedAt => '更新于';
+
+  @override
+  String get netAutoRefresh => '自动更新';
+
+  @override
+  String get netManageNodes => '管理节点';
+
+  @override
+  String get netExpired => '已到期';
+
+  @override
+  String get netExpires => '到期';
+
+  @override
+  String get netImportLocal => '导入本地配置';
+
+  @override
+  String get netImportHint => '仅导入文件内容，不保存文件路径或自动更新。';
+
+  @override
+  String get netTraffic => '网络流量';
+
+  @override
+  String get netTrafficError => '暂时无法读取流量';
+
+  @override
+  String get netDownloaded => '累计下载';
+
+  @override
+  String get netUploaded => '累计上传';
+
+  @override
+  String get netMemory => '代理占用的内存';
+
+  @override
+  String get netDisconnectTitle => '断开全部连接？';
+
+  @override
+  String get netDisconnectWarning => '这会中断正在播放的视频和其他网络请求。';
+
+  @override
+  String get netDisconnectConfirm => '确认断开';
+
+  @override
+  String get netAllServices => '全部服务';
+
+  @override
+  String get netThirdParty => '第三方服务';
+
+  @override
+  String get netActiveConnections => '活动连接';
+
+  @override
+  String get netSearchConnections => '搜索目标、规则或策略链';
+
+  @override
+  String get netDisconnectAll => '断开全部连接';
+
+  @override
+  String get netDisconnectError => '部分连接未能断开，请重试。';
+
+  @override
+  String get netConnectionsError => '暂时无法读取连接';
+
+  @override
+  String get netConnectionsEmpty => '没有符合条件的连接';
+
+  @override
+  String get netDisconnect => '断开连接';
+
+  @override
+  String get netExported => '已导出';
+
+  @override
+  String get netActionFailed => '操作失败，请重试。';
+
+  @override
+  String get netLiveLogs => '实时日志';
+
+  @override
+  String get netSearchLogs => '搜索日志';
+
+  @override
+  String get netAllLevels => '全部级别';
+
+  @override
+  String get netResume => '继续';
+
+  @override
+  String get netNewest => '最新在前';
+
+  @override
+  String get netOldest => '最早在前';
+
+  @override
+  String get netExport => '导出';
+
+  @override
+  String get netLogHint => '仅在此页采集。复制或导出当前筛选结果，可能包含域名与 IP 地址。';
+
+  @override
+  String get netLogsDisabled => '已在高级设置中关闭日志';
+
+  @override
+  String get netLogsOffline => '日志连接已断开';
+
+  @override
+  String get netLogsEmpty => '暂无匹配的日志';
+
+  @override
+  String get netCoreTimeout => '网络连接准备时间过长。请重试或更改连接方式。';
+
+  @override
+  String get netGeoRequired => '此规则需要地理数据，请先在「高级」中更新 GeoIP 和 GeoSite。';
+
+  @override
+  String get netRuleRejected => '当前规则拒绝访问测速地址。请更换测速地址或调整规则后重试。';
+
+  @override
+  String get netRuleProbe => '按当前规则无法访问测速地址。请检查分流路径或更换测速地址。';
+
+  @override
+  String get netStaleSelection => '正在使用的策略组选择已失效。请在「订阅」中手动更新并确认重置。';
+
+  @override
+  String get netManualSelect => '手动选择';
+
+  @override
+  String get netAutoTest => '自动测速';
+
+  @override
+  String get netFallback => '故障转移';
+
+  @override
+  String get netBalance => '负载均衡';
+
+  @override
+  String netRulesEnabled(int rules) {
+    return '已启用 $rules 条订阅规则';
+  }
+
+  @override
+  String netGlobalProxy(Object selected) {
+    return '全局出口 · $selected';
+  }
+
+  @override
+  String get netRule => '规则';
+
+  @override
+  String get netGlobal => '全局';
+
+  @override
+  String get netGlobalOnly => '当前订阅没有可用的规则，仅支持全局模式。';
+
+  @override
+  String get netSearchNodes => '搜索分组或节点';
+
+  @override
+  String get clearSearch => '清除搜索';
+
+  @override
+  String get netFeedOrder => '订阅顺序';
+
+  @override
+  String get netSortName => '按名称排序';
+
+  @override
+  String get netSortLatency => '按延迟排序';
+
+  @override
+  String get netTestAll => '全部测速';
+
+  @override
+  String get netExpandAll => '全部展开';
+
+  @override
+  String get netCollapseAll => '全部收起';
+
+  @override
+  String netTesting(int remaining) {
+    return '正在测速，还剩 $remaining 个';
+  }
+
+  @override
+  String get netCurrentGlobal => '当前全局出口';
+
+  @override
+  String get netSetGlobal => '设为全局出口';
+
+  @override
+  String netTestGroup(Object title) {
+    return '分组测速 · $title';
+  }
+
+  @override
+  String netShowMore(int remaining) {
+    return '显示更多（剩余 $remaining 个）';
+  }
+
+  @override
+  String get netUdpHint => '订阅声明支持 UDP';
+
+  @override
+  String get netTestFailed => '失败';
+
+  @override
+  String get netTestUrl => '测试地址（HTTPS）';
+
+  @override
+  String get netTestTimeout => '超时（1000–30000 毫秒）';
+
+  @override
+  String get netRulesUnsupported => '订阅包含不支持的策略，仅导入了节点。';
+
+  @override
+  String get netNoRules => '此订阅不含可用规则。';
+
+  @override
+  String get netRulesOff => '已停用 · 当前为全局模式';
+
+  @override
+  String get netRulesUnused => '已选择规则模式，当前没有业务使用内置代理。';
+
+  @override
+  String get netRulesActive => '已启用 · 仅分流使用内置代理的请求';
+
+  @override
+  String get netRulesHint => '默认出口和应用分流可在概览中修改。';
+
+  @override
+  String get netGoOverview => '前往概览';
+
+  @override
+  String get netFeedRules => '订阅规则';
+
+  @override
+  String netRulesSummary(int count, int sets) {
+    return '$count 条规则 · $sets 个规则集';
+  }
+
+  @override
+  String get netProxyMode => '代理模式';
+
+  @override
+  String netMatchHint(Object selected) {
+    return '按订阅顺序匹配，首条命中的规则生效。未命中时使用全局出口 $selected。';
+  }
+
+  @override
+  String get previousPage => '上一页';
+
+  @override
+  String get nextPage => '下一页';
+
+  @override
+  String get netSearchRules => '搜索类型、内容或目标';
+
+  @override
+  String get netRulesEmpty => '未找到匹配的规则。';
+
+  @override
+  String get netAllRequests => '全部请求';
+
+  @override
+  String get netCheckFailed => '检测失败';
+
+  @override
+  String get netByRules => '按订阅规则分流';
+
+  @override
+  String get netActiveFeed => '当前订阅';
+
+  @override
+  String get netNoQuota => '未提供套餐流量';
+
+  @override
+  String get netRuleMode => '按规则分流';
+
+  @override
+  String get netNodeOrGroup => '全局节点或策略组';
+
+  @override
+  String get netSwitchProxy => '切换代理';
+
+  @override
+  String get netChecks => '网络检测';
+
+  @override
+  String get netChecksHint => '按需检测默认出口。查询 IP 会访问 api.ipify.org。';
+
+  @override
+  String get netCore => '网络内核';
+
+  @override
+  String get netStarted => '启动时间';
+
+  @override
+  String get netOverview => '概览';
+
+  @override
+  String get netProxies => '代理';
+
+  @override
+  String get netSubscriptions => '订阅';
+
+  @override
+  String get netConnections => '连接';
+
+  @override
+  String get netRules => '规则';
+
+  @override
+  String get netAdvanced => '高级';
+
+  @override
+  String get netWindowsWarning => '无法使用 Windows 代理设置。只有使用系统代理的连接会受影响。';
+
+  @override
+  String get netGeoRecovery =>
+      '地理数据缺失或损坏。点击「更改连接方式」，再点击「确认并连接」，可暂时停用订阅规则并保留节点。';
+
+  @override
+  String get netDisableRules => '地理数据缺失或损坏。确认后将暂时停用订阅规则，保留订阅与已选节点。';
+
+  @override
+  String get netDeactivateHint => '停用当前订阅并保留列表。单独使用内置代理的服务器将在重新激活前暂停连接。';
+
+  @override
+  String get startupReading => '正在读取本地数据…';
+
+  @override
+  String get startupFailed => '无法读取本地数据或登录信息。请检查磁盘空间和访问权限后重试。';
+
+  @override
+  String get roomRequest => '收到播放请求';
+
+  @override
+  String get roomReconnecting => '正在重连';
+
+  @override
+  String get roomSyncProblem => '同步遇到问题，点此查看';
+
+  @override
+  String get roomSent => '请求已发送';
+
+  @override
+  String get roomWaiting => '等待缓冲';
+
+  @override
+  String get roomLabel => '房间';
+
+  @override
+  String netGroupSummary(int nodes, int groups) {
+    return '$nodes 个节点 · $groups 个分组';
+  }
+
+  @override
+  String netRuleCount(int count) {
+    return '$count 条规则';
+  }
+
+  @override
+  String get roomLoginComplete => '请返回 Seal Player 查看登录结果。';
+
+  @override
+  String get roomLoginInvalid => '登录链接无效，请回到 Seal Player 重新登录。';
+
+  @override
+  String get roomSignInToJoin => '可以先粘贴邀请链接，登录后再加入房间。';
+
+  @override
+  String get roomIgnore => '忽略';
+
+  @override
+  String get roomCopyFailed => '复制失败，请选中房间码手动复制。';
+
+  @override
+  String get playerPosition => '播放进度';
+
+  @override
+  String get episodeInvalid => '请输入有效的集数。';
+
+  @override
+  String unwatchedCount(int count) {
+    return '$count 项未看';
+  }
 }

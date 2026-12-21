@@ -28,7 +28,6 @@ import '../../player/playback_logic.dart'
     show PlaybackSelection, chooseSource, formatPosition;
 import '../home/home_page.dart' show resumeProvider;
 import 'detail_summary.dart';
-import 'detail_text.dart';
 import 'detail_sections.dart';
 import 'detail_playback.dart';
 import 'detail_series.dart';
@@ -635,7 +634,7 @@ class _DetailState extends ConsumerState<_Detail> {
                 child: Text(
                   selectedEpisodeTitle.isEmpty
                       ? l10n.play
-                      : '${l10n.play}${detailText(context, '：', ':')} $selectedEpisodeTitle',
+                      : '${l10n.play}${l10n.playSeparator} $selectedEpisodeTitle',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -666,15 +665,22 @@ class _DetailState extends ConsumerState<_Detail> {
         ),
       if (resume > 0 && canWrite)
         RemoveFromContinueWatchingButton(key: ValueKey(item.id), item: item),
-      if (canWrite && target != null && target.type != 'TvChannel' && !seasonOpen)
+      if (canWrite &&
+          target != null &&
+          target.type != 'TvChannel' &&
+          !seasonOpen)
         Button(
           key: const ValueKey('watch-together'),
           onPressed: () => showBeacon(
-            context, ref, target,
-            series ? PlaybackSelection.none : ref.read(detailSelectionProvider(item.id)),
+            context,
+            ref,
+            target,
+            series
+                ? PlaybackSelection.none
+                : ref.read(detailSelectionProvider(item.id)),
             source?.id,
           ),
-          child: Text(detailText(context, '一起看', 'Watch together')),
+          child: Text(AppLocalizations.of(context).watchTogether),
         ),
       if (!series)
         DirectLinkButton(
@@ -703,13 +709,7 @@ class _DetailState extends ConsumerState<_Detail> {
               child: InfoBar(
                 severity: InfoBarSeverity.warning,
                 isLong: true,
-                title: Text(
-                  detailText(
-                    context,
-                    '未能更新详情，仍显示已有资料。',
-                    'Could not refresh details. Showing the available information.',
-                  ),
-                ),
+                title: Text(AppLocalizations.of(context).detailCached),
                 action: Button(
                   onPressed: () => ref.invalidate(itemProvider(item.id)),
                   child: Text(l10n.retry),
@@ -861,13 +861,7 @@ class _DetailState extends ConsumerState<_Detail> {
           if (preview?.hasError == true)
             InfoBar(
               severity: InfoBarSeverity.warning,
-              title: Text(
-                detailText(
-                  context,
-                  '未能载入片源信息。',
-                  'Could not load media sources.',
-                ),
-              ),
+              title: Text(AppLocalizations.of(context).detailSourceFailed),
               action: Button(
                 onPressed: () => ref.invalidate(_previewSources(item.id)),
                 child: Text(AppLocalizations.of(context).retry),

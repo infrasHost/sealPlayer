@@ -5,16 +5,12 @@ import 'package:file_selector/file_selector.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/l10n/app_localizations.dart';
 import '../../core/net/network_monitor.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/smooth_scroll.dart';
 import '../../player/playback_logic.dart' show formatPosition;
 import 'settings_widgets.dart';
-
-extension on BuildContext {
-  String text(String zh, String en) =>
-      Localizations.localeOf(this).languageCode == 'zh' ? zh : en;
-}
 
 String _bytes(int bytes) {
   for (final unit in const {
@@ -80,10 +76,10 @@ class NetworkTraffic extends StatelessWidget {
     final rate = monitor.history.lastOrNull;
     final total = monitor.total;
     return SettingsSection(
-      title: context.text('网络流量', 'Network traffic'),
+      title: AppLocalizations.of(context).netTraffic,
       children: [
         if (!monitor.online || monitor.unavailable)
-          Hint(context.text('暂时无法读取流量', 'Traffic unavailable'))
+          Hint(AppLocalizations.of(context).netTrafficError)
         else if (total == null || rate == null)
           const ProgressBar()
         else
@@ -122,13 +118,13 @@ class NetworkTraffic extends StatelessWidget {
                 runSpacing: SealSpace.xs,
                 children: [
                   Hint(
-                    '${context.text('累计下载', 'Downloaded')}  ${_bytes(total.down)}',
+                    '${AppLocalizations.of(context).netDownloaded}  ${_bytes(total.down)}',
                   ),
                   Hint(
-                    '${context.text('累计上传', 'Uploaded')}  ${_bytes(total.up)}',
+                    '${AppLocalizations.of(context).netUploaded}  ${_bytes(total.up)}',
                   ),
                   Hint(
-                    '${context.text('内核内存', 'Memory')}  ${_bytes(monitor.memory)}',
+                    '${AppLocalizations.of(context).netMemory}  ${_bytes(monitor.memory)}',
                   ),
                 ],
               ),
@@ -206,21 +202,16 @@ class _NetworkConnectionsState extends State<NetworkConnections> {
       await showDialog<bool>(
         context: context,
         builder: (context) => ContentDialog(
-          title: Text(context.text('断开全部连接？', 'Disconnect all connections?')),
-          content: Text(
-            context.text(
-              '这会中断正在播放的视频和其他网络请求。',
-              'This will interrupt playback and other active requests.',
-            ),
-          ),
+          title: Text(AppLocalizations.of(context).netDisconnectTitle),
+          content: Text(AppLocalizations.of(context).netDisconnectWarning),
           actions: [
             Button(
               onPressed: () => Navigator.pop(context, false),
-              child: Text(context.text('取消', 'Cancel')),
+              child: Text(AppLocalizations.of(context).cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: Text(context.text('确认断开', 'Disconnect all')),
+              child: Text(AppLocalizations.of(context).netDisconnectConfirm),
             ),
           ],
         ),
@@ -231,9 +222,9 @@ class _NetworkConnectionsState extends State<NetworkConnections> {
   Widget build(BuildContext context) {
     final monitor = widget.monitor;
     final categories = {
-      '': context.text('全部服务', 'All services'),
+      '': AppLocalizations.of(context).netAllServices,
       'Emby': 'Emby',
-      'Other': context.text('第三方服务', 'Third-party services'),
+      'Other': AppLocalizations.of(context).netThirdParty,
     };
     return _Observe(monitor, (context) {
       final rates = monitor.rates;
@@ -250,17 +241,14 @@ class _NetworkConnectionsState extends State<NetworkConnections> {
           monitor.online && !monitor.unavailable && !monitor.disconnecting;
       return SettingsSection(
         title:
-            '${context.text('活动连接', 'Active connections')} · ${rows.length} / ${monitor.connections.length}',
+            '${AppLocalizations.of(context).netActiveConnections} · ${rows.length} / ${monitor.connections.length}',
         children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: SealSpace.sm,
             children: [
               TextBox(
-                placeholder: context.text(
-                  '搜索目标、规则或策略链',
-                  'Search host, rule or proxy chain',
-                ),
+                placeholder: AppLocalizations.of(context).netSearchConnections,
                 onChanged: (value) =>
                     setState(() => _query = value.trim().toLowerCase()),
               ),
@@ -287,25 +275,20 @@ class _NetworkConnectionsState extends State<NetworkConnections> {
                             confirm: _confirm,
                           )
                         : null,
-                    child: Text(context.text('断开全部连接', 'Disconnect all')),
+                    child: Text(AppLocalizations.of(context).netDisconnectAll),
                   ),
                 ],
               ),
             ],
           ),
           if (monitor.disconnectFailed)
-            Hint(
-              context.text(
-                '部分连接未能断开，请重试。',
-                'Some connections could not be closed. Try again.',
-              ),
-            ),
+            Hint(AppLocalizations.of(context).netDisconnectError),
           if (!monitor.online || monitor.unavailable)
-            Hint(context.text('暂时无法读取连接', 'Connections unavailable'))
+            Hint(AppLocalizations.of(context).netConnectionsError)
           else if (monitor.total == null)
             const ProgressBar()
           else if (rows.isEmpty)
-            Hint(context.text('没有符合条件的连接', 'No matching connections'))
+            Hint(AppLocalizations.of(context).netConnectionsEmpty)
           else
             _rows(context, rows.length, (context, index) {
               final row = rows[index], speed = rates[row.id]!;
@@ -334,7 +317,7 @@ class _NetworkConnectionsState extends State<NetworkConnections> {
                   onPressed: enabled
                       ? () => monitor.disconnect([row.id])
                       : null,
-                  child: Text(context.text('断开连接', 'Disconnect')),
+                  child: Text(AppLocalizations.of(context).netDisconnect),
                 ),
               );
             }),
@@ -377,17 +360,12 @@ class _NetworkLogsState extends State<NetworkLogs> {
       if (!mounted) return;
       setState(
         () => _result = export
-            ? context.text('已导出', 'Exported')
-            : context.text('已复制', 'Copied'),
+            ? AppLocalizations.of(context).netExported
+            : AppLocalizations.of(context).copied,
       );
     } on Object {
       if (mounted) {
-        setState(
-          () => _result = context.text(
-            '操作失败，请重试。',
-            'Operation failed. Try again.',
-          ),
-        );
+        setState(() => _result = AppLocalizations.of(context).netActionFailed);
       }
     }
   }
@@ -406,14 +384,14 @@ class _NetworkLogsState extends State<NetworkLogs> {
       final rows = _newest ? filtered.reversed.toList() : filtered;
       final paused = monitor.paused || monitor.logError;
       return SettingsSection(
-        title: '${context.text('实时日志', 'Live logs')} · ${rows.length}',
+        title: '${AppLocalizations.of(context).netLiveLogs} · ${rows.length}',
         children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: SealSpace.sm,
             children: [
               TextBox(
-                placeholder: context.text('搜索日志', 'Search logs'),
+                placeholder: AppLocalizations.of(context).netSearchLogs,
                 onChanged: (value) =>
                     setState(() => _query = value.trim().toLowerCase()),
               ),
@@ -435,7 +413,7 @@ class _NetworkLogsState extends State<NetworkLogs> {
                           value: level,
                           child: Text(
                             level.isEmpty
-                                ? context.text('全部级别', 'All levels')
+                                ? AppLocalizations.of(context).netAllLevels
                                 : level,
                           ),
                         ),
@@ -448,56 +426,46 @@ class _NetworkLogsState extends State<NetworkLogs> {
                         : null,
                     child: Text(
                       paused
-                          ? context.text('继续', 'Resume')
-                          : context.text('暂停', 'Pause'),
+                          ? AppLocalizations.of(context).netResume
+                          : AppLocalizations.of(context).playerPause,
                     ),
                   ),
                   Button(
                     onPressed: () => setState(() => _newest = !_newest),
                     child: Text(
                       _newest
-                          ? context.text('最新在前', 'Newest first')
-                          : context.text('最早在前', 'Oldest first'),
+                          ? AppLocalizations.of(context).netNewest
+                          : AppLocalizations.of(context).netOldest,
                     ),
                   ),
                   Button(
                     onPressed: rows.isEmpty
                         ? null
                         : () => _share(rows, export: false),
-                    child: Text(context.text('复制', 'Copy')),
+                    child: Text(AppLocalizations.of(context).copy),
                   ),
                   Button(
                     onPressed: rows.isEmpty
                         ? null
                         : () => _share(rows, export: true),
-                    child: Text(context.text('导出', 'Export')),
+                    child: Text(AppLocalizations.of(context).netExport),
                   ),
                   Button(
                     onPressed: monitor.logs.isEmpty ? null : monitor.clearLogs,
-                    child: Text(context.text('清空', 'Clear')),
+                    child: Text(AppLocalizations.of(context).clear),
                   ),
                 ],
               ),
               if (_result case final result?) Hint(result),
             ],
           ),
-          Hint(
-            context.text(
-              '仅在此页采集。复制或导出当前筛选结果，可能包含域名与 IP 地址。',
-              'Collected only on this page. Copy and export use filtered entries, which may contain domains and IP addresses.',
-            ),
-          ),
+          Hint(AppLocalizations.of(context).netLogHint),
           if (monitor.logLevel == 'silent')
-            Hint(
-              context.text(
-                '已在高级设置中关闭日志',
-                'Logging is disabled in Advanced settings.',
-              ),
-            )
+            Hint(AppLocalizations.of(context).netLogsDisabled)
           else if (!monitor.online || monitor.logError)
-            Hint(context.text('日志连接已断开', 'Log stream disconnected')),
+            Hint(AppLocalizations.of(context).netLogsOffline),
           if (rows.isEmpty)
-            Hint(context.text('暂无匹配的日志', 'No matching logs'))
+            Hint(AppLocalizations.of(context).netLogsEmpty)
           else
             _rows(context, rows.length, (context, index) {
               final row = rows[index];

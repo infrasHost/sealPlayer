@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/app.dart';
+import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/log/app_log.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
@@ -27,6 +28,17 @@ void main() {
     addTearDown(c.dispose);
     return c;
   }
+
+  test('English counts use the singular only for one', () {
+    final l = lookupAppLocalizations(const Locale('en'));
+    expect(l.libraryItemCount(1), '1 item');
+    expect(l.libraryItemCount(0), '0 items');
+    expect(l.danmakuLoaded('Film', 1), 'Film · 1 comment');
+    expect(l.onlineSubDownloads(2), '2 downloads');
+    expect(l.settingsFontsHint(1), contains('1 file in'));
+    expect(l.traktPending(1), '1 watched item waiting to sync');
+    expect(l.netGroupSummary(1, 2), '1 node · 2 groups');
+  });
 
   test('Pref falls back, persists, and ignores a stored value of the wrong type', () {
     final pref = Pref<int>('volume', 100);

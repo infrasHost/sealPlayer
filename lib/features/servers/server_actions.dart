@@ -7,7 +7,6 @@ import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart' show describeError;
 import '../../core/widgets/windows_ime.dart';
-import 'login_page.dart' show ServerText;
 import 'server_editor.dart';
 import 'server_dialog.dart';
 
@@ -29,7 +28,7 @@ Future<void> editServerNote(BuildContext context, Server server) {
         }
 
         return ServerDialog(
-          title: context.text('修改备注', 'Edit note'),
+          title: AppLocalizations.of(context).editServerNote,
           onClose: close,
           content: saved == null
               ? Text(labels.accountUnavailable)
@@ -40,7 +39,7 @@ Future<void> editServerNote(BuildContext context, Server server) {
                     initialValue: server.note,
                     autofocus: true,
                     decoration: serverFieldDecoration,
-                    placeholder: context.text('备注', 'Note'),
+                    placeholder: AppLocalizations.of(context).serverNote,
                     onChanged: (value) => note = value,
                     onFieldSubmitted: (_) => save(),
                   ),
@@ -102,13 +101,11 @@ class _PasswordDialogState extends ConsumerState<_PasswordDialog> {
     if (_busy || _done) return;
     final labels = AppLocalizations.of(context);
     if (_current.text.isEmpty || _next.text.isEmpty) {
-      _warn(
-        context.text('请输入当前密码和新密码。', 'Enter your current and new passwords.'),
-      );
+      _warn(AppLocalizations.of(context).passwordRequired);
       return;
     }
     if (_next.text != _repeat.text) {
-      _warn(context.text('两次输入的新密码不一致。', 'The new passwords do not match.'));
+      _warn(AppLocalizations.of(context).passwordMismatch);
       return;
     }
     final client = ref.read(accountClientProvider(widget.server.id));
@@ -137,23 +134,17 @@ class _PasswordDialogState extends ConsumerState<_PasswordDialog> {
     } on Object catch (error) {
       if (!mounted) return;
       _warn(switch (error) {
-        EmbyApiException(statusCode: 401 || 403) => context.text(
-          '当前密码错误或登录已失效，请核对后重试。',
-          'Check your current password or sign in again.',
-        ),
-        EmbyApiException(statusCode: 400) => context.text(
-          '服务器拒绝修改，请检查当前密码和新密码要求。',
-          'The server rejected the change. Check your current password and the new password requirements.',
-        ),
-        EmbyApiException(statusCode: 404 || 405) => context.text(
-          '此服务器不支持在线修改密码。',
-          'This server does not support changing passwords here.',
-        ),
+        EmbyApiException(statusCode: 401 || 403) => AppLocalizations.of(
+          context,
+        ).passwordIncorrect,
+        EmbyApiException(statusCode: 400) => AppLocalizations.of(
+          context,
+        ).passwordRejected,
+        EmbyApiException(statusCode: 404 || 405) => AppLocalizations.of(
+          context,
+        ).passwordUnavailable,
         EmbyApiException() => describeError(labels, error),
-        _ => context.text(
-          '密码修改失败。请检查连接后再试。',
-          'Password change failed. Check your connection and try again.',
-        ),
+        _ => AppLocalizations.of(context).passwordChangeFailed,
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -165,7 +156,7 @@ class _PasswordDialogState extends ConsumerState<_PasswordDialog> {
     final server = widget.server;
     final labels = AppLocalizations.of(context);
     final client = ref.watch(accountClientProvider(server.id));
-    final title = context.text('修改密码', 'Change password');
+    final title = AppLocalizations.of(context).changePassword;
     void close() => Navigator.pop(context);
     Widget field(String label, TextEditingController controller) => InfoLabel(
       label: label,
@@ -191,17 +182,15 @@ class _PasswordDialogState extends ConsumerState<_PasswordDialog> {
             Text('${server.displayName} · ${server.username}'),
             if (_done)
               InfoBar(
-                title: Text(
-                  context.text('服务器密码已修改。', 'Server password changed.'),
-                ),
+                title: Text(AppLocalizations.of(context).passwordChanged),
                 severity: InfoBarSeverity.success,
               )
             else if (client == null)
               Text(labels.accountUnavailable)
             else ...[
-              field(context.text('当前密码', 'Current password'), _current),
-              field(context.text('新密码', 'New password'), _next),
-              field(context.text('确认新密码', 'Confirm new password'), _repeat),
+              field(AppLocalizations.of(context).currentPassword, _current),
+              field(AppLocalizations.of(context).newPassword, _next),
+              field(AppLocalizations.of(context).repeatPassword, _repeat),
               if (_error != null)
                 InfoBar(
                   key: _warning,
@@ -266,9 +255,7 @@ Future<void> removeServer(
       await showDialog<void>(
         context: context,
         builder: (dialog) => ContentDialog(
-          title: Text(
-            context.text('未能完整移除账号', 'Could not fully remove account'),
-          ),
+          title: Text(AppLocalizations.of(context).serverRemovalIncomplete),
           content: Text(describeError(l10n, error)),
           actions: [
             Button(

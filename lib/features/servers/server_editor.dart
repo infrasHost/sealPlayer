@@ -136,10 +136,9 @@ class _SignInAgainDialogState extends ConsumerState<_SignInAgainDialog> {
                         controller: _password,
                         enabled: !_busy,
                         autofocus: true,
-                        placeholder: context.text(
-                          '无密码账号可留空',
-                          'Blank if passwordless',
-                        ),
+                        placeholder: AppLocalizations.of(
+                          context,
+                        ).serverBlankPassword,
                         decoration: serverFieldDecoration,
                         foregroundDecoration: serverFieldForegroundDecoration,
                         onSubmitted: (_) => _submit(),

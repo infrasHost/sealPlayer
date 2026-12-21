@@ -9,6 +9,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../core/emby/emby_client.dart';
 import '../../core/emby/models/media_source_info.dart';
+import '../../core/l10n/app_localizations.dart';
+import '../../core/l10n/app_localizations_zh.dart';
 import '../../core/net/business_http.dart';
 import '../../core/net/core_process.dart';
 import '../../core/net/proxy.dart';
@@ -152,7 +154,12 @@ Future<void> _openBrowser(Uri uri) async {
   if (result.exitCode != 0) throw const BeaconError('browser');
 }
 
-Future<String> _callback(HttpServer server, String state, String issuer) async {
+Future<String> _callback(
+  HttpServer server,
+  String state,
+  String issuer,
+  AppLocalizations labels,
+) async {
   await for (final request in server) {
     final params = request.uri.queryParametersAll;
     final valid =
@@ -166,11 +173,7 @@ Future<String> _callback(HttpServer server, String state, String issuer) async {
       ..statusCode = valid ? 200 : 400
       ..headers.set('Cache-Control', 'no-store')
       ..headers.contentType = ContentType.text
-      ..write(
-        valid
-            ? '请返回 Seal Player 查看登录结果。\nReturn to Seal Player to check your sign-in.'
-            : '登录链接无效，请回到 Seal Player 重新登录。\nThis link is invalid. Return to Seal Player and sign in again.',
-      );
+      ..write(valid ? labels.roomLoginComplete : labels.roomLoginInvalid);
     await request.response.close();
     if (!valid) continue;
     final code = params['code']?.singleOrNull;
@@ -289,6 +292,7 @@ class Beacon extends ChangeNotifier {
     confirm,
     Future<void> Function(Uri) open = _openBrowser,
     int port = beaconPort,
+    AppLocalizations? labels,
   }) => _run((cancel) async {
     final instance = beaconOrigin(address);
     final active = room;
@@ -367,7 +371,7 @@ class Beacon extends ChangeNotifier {
       code =
           await Future.any<String>([
             Future.wait<dynamic>([
-              _callback(server, state, issuer),
+              _callback(server, state, issuer, labels ?? AppLocalizationsZh()),
               open(url),
             ], eagerError: true).then((values) => values.first as String),
             cancel.whenCancel.then<String>(

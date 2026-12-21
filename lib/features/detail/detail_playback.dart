@@ -16,7 +16,6 @@ import '../../core/widgets/media.dart' show SectionTitle, pageInset;
 import '../../player/playback_logic.dart';
 import '../../player/player_prefs.dart' show versionKey;
 import '../../core/servers/servers.dart';
-import 'detail_text.dart';
 
 /// The selection for one item, read by the play buttons. Persists only the version;
 /// audio and subtitles start from the source's defaults on every visit.
@@ -418,7 +417,7 @@ String _sourceTitle(BuildContext context, MediaSourceInfo source, int index) {
     if (video?.codec != null) video!.codec!.toUpperCase(),
   ];
   return facts.isEmpty
-      ? detailText(context, '版本 ${index + 1}', 'Version ${index + 1}')
+      ? AppLocalizations.of(context).versionNumber(index + 1)
       : facts.join(' ');
 }
 
@@ -435,7 +434,7 @@ Widget _selectionBadge(BuildContext context) => DecoratedBox(
       children: [
         const Icon(FluentIcons.check_mark, size: 10),
         Text(
-          detailText(context, '当前选择', 'Current selection'),
+          AppLocalizations.of(context).trackSelected,
           style: const TextStyle(fontSize: 12),
         ),
       ],
@@ -519,41 +518,40 @@ List<String> _sourceFacts(AppLocalizations l10n, MediaSourceInfo source) => [
 /// Only presentation fields belong here, never raw JSON, paths or URLs.
 String _trackDetails(BuildContext context, MediaStream s) {
   final fps = s.averageFrameRate ?? s.realFrameRate;
+  final labels = AppLocalizations.of(context);
   final rows = [
-    ('类型', 'Type', s.type.wire),
-    ('索引', 'Index', s.index >= 0 ? s.index : null),
-    ('显示标题', 'Display title', s.displayTitle),
-    ('标题', 'Title', s.title),
-    ('显示语言', 'Display language', s.displayLanguage),
-    ('语言', 'Language', s.language),
-    ('编码器', 'Codec', s.codec),
+    (labels.trackType, s.type.wire),
+    (labels.trackIndex, s.index >= 0 ? s.index : null),
+    (labels.trackDisplayTitle, s.displayTitle),
+    (labels.sortName, s.title),
+    (labels.trackDisplayLanguage, s.displayLanguage),
+    (labels.settingsLanguage, s.language),
+    (labels.trackCodec, s.codec),
     (
-      '码率',
-      'Bitrate',
+      labels.trackBitrate,
       s.bitRate == null
           ? null
           : '${(s.bitRate! / 1e6).toStringAsFixed(1)} Mbps',
     ),
-    ('动态范围', 'Dynamic range', s.videoRange),
-    ('位深度', 'Bit depth', s.bitDepth),
-    ('像素格式', 'Pixel format', s.pixelFormat),
-    ('宽度', 'Width', s.width),
-    ('高度', 'Height', s.height),
-    ('长宽比', 'Aspect ratio', s.aspectRatio),
-    ('帧率', 'Frame rate', fps),
-    ('配置', 'Profile', s.profile),
-    ('视频类型', 'Video type', s.videoType != s.videoRange ? s.videoType : null),
-    ('色彩空间', 'Color space', s.colorSpace),
-    ('传递特性', 'Transfer', s.colorTransfer),
-    ('原色', 'Primaries', s.colorPrimaries),
-    ('声道数', 'Channels', s.channels),
-    ('默认', 'Default', s.isDefault),
-    ('外部', 'External', s.isExternal),
-    if (s.isSubtitle && s.isForced) ('强制', 'Forced', true),
+    (labels.trackDynamicRange, s.videoRange),
+    (labels.trackBitDepth, s.bitDepth),
+    (labels.trackPixelFormat, s.pixelFormat),
+    (labels.trackWidth, s.width),
+    (labels.trackHeight, s.height),
+    (labels.trackAspectRatio, s.aspectRatio),
+    (labels.trackFrameRate, fps),
+    (labels.trackProfile, s.profile),
+    (labels.trackVideoType, s.videoType != s.videoRange ? s.videoType : null),
+    (labels.trackColorSpace, s.colorSpace),
+    (labels.trackTransfer, s.colorTransfer),
+    (labels.trackPrimaries, s.colorPrimaries),
+    (labels.trackChannels, s.channels),
+    (labels.defaultLabel, s.isDefault),
+    (labels.trackExternal, s.isExternal),
+    if (s.isSubtitle && s.isForced) (labels.trackForced, true),
   ];
   return [
-    for (final (zh, en, value) in rows)
-      if (value != null && '$value'.trim().isNotEmpty)
-        '${detailText(context, zh, en)}: $value',
+    for (final (label, value) in rows)
+      if (value != null && '$value'.trim().isNotEmpty) '$label: $value',
   ].join('\n');
 }

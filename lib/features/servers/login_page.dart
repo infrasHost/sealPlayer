@@ -35,7 +35,7 @@ Future<bool> confirmServerCertificate(
         builder: (ctx) => ContentDialog(
           title: Text(l.certificatesConfirmTitle),
           content: Text(
-            '$server\n\n${context.text('仅此 HTTPS 线路将跳过证书验证。其他人可能冒充服务器并截获登录信息。', 'Only this HTTPS route will skip certificate verification. Someone could impersonate the server and intercept your sign-in.')}',
+            '$server\n\n${AppLocalizations.of(context).serverCertificateWarning}',
           ),
           actions: [
             Button(
@@ -104,9 +104,8 @@ class ServerExitField extends ConsumerWidget {
         final hint = switch (mode) {
           NetworkMode.subscription when profile.active == null =>
             labels.netNeedNode,
-          NetworkMode.system when boot.systemUnavailable => systemProxyWarning(
-            labels,
-          ),
+          NetworkMode.system when boot.systemUnavailable =>
+            labels.netWindowsWarning,
           NetworkMode.system when boot.systemOff => labels.netSystemOff,
           _ => null,
         };
@@ -145,11 +144,6 @@ class ServerPrivateProxyField extends StatelessWidget {
         ? null
         : (checked) => onChanged!(checked == true),
   );
-}
-
-extension ServerText on BuildContext {
-  String text(String zh, String en) =>
-      Localizations.localeOf(this).languageCode == 'zh' ? zh : en;
 }
 
 class ServerLoginForm extends ConsumerStatefulWidget {
@@ -305,7 +299,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
       reportError(
         endpoint == null
             ? labels.serverUrlInvalid
-            : context.text('请输入用户名。', 'Enter a username.'),
+            : labels.serverUsernameRequired,
       );
       return;
     }
@@ -379,10 +373,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
           EmbyApiException(badCertificate: true) => labels.loginCertificate,
           EmbyApiException() ||
           SubscriptionFailure() => describeLoginError(labels, error),
-          _ => context.text(
-            '登录测试失败，请检查服务器地址和账号。',
-            'Test failed. Check the server address and account.',
-          ),
+          _ => labels.serverTestError,
         });
       } else if (error is EmbyApiException &&
           error.badCertificate &&
@@ -440,7 +431,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
         if (mandatory)
           TextSpan(
             text: ' *',
-            semanticsLabel: context.text('，必填', ', required'),
+            semanticsLabel: l10n.fieldRequired,
             style: const TextStyle(color: SealColors.star),
           ),
       ],
@@ -536,9 +527,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
               child: Checkbox(
                 key: const Key('serverHttps'),
                 checked: _address.https,
-                content: Flexible(
-                  child: Text(context.text('使用 HTTPS', 'Use HTTPS')),
-                ),
+                content: Flexible(child: Text(l10n.serverUseHttps)),
                 onChanged: _busy
                     ? null
                     : (checked) {
@@ -552,14 +541,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
               child: Checkbox(
                 key: const Key('serverTrust'),
                 checked: _trusted,
-                content: Flexible(
-                  child: Text(
-                    context.text(
-                      '忽略此线路的证书错误',
-                      'Ignore certificate errors for this route',
-                    ),
-                  ),
-                ),
+                content: Flexible(child: Text(l10n.serverIgnoreCert)),
                 onChanged:
                     _busy ||
                         !_address.https ||
@@ -584,8 +566,8 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
             child: PasswordImeScope(
               child: PasswordBox(
                 placeholder: sameLogin
-                    ? context.text('留空保留当前登录', 'Keep current sign-in')
-                    : context.text('无密码账号可留空', 'Blank if passwordless'),
+                    ? l10n.serverKeepLogin
+                    : l10n.serverBlankPassword,
                 decoration: serverFieldDecoration,
                 foregroundDecoration: serverFieldForegroundDecoration,
                 controller: _password,
@@ -598,25 +580,18 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
         ),
         if (old != null)
           Text(
-            addRoute
-                ? context.text(
-                    '请使用该账号的密码验证新线路。',
-                    'Use this account’s password to verify the new route.',
-                  )
-                : l10n.serverLoginHint,
+            addRoute ? l10n.serverVerifyRoute : l10n.serverLoginHint,
             style: const TextStyle(color: SealColors.textSecondary),
           ),
         if (!addRoute) ...[
           pair(
             field('serverAlias', l10n.serverAlias, _alias, hint: old?.name),
-            field('serverNote', context.text('备注', 'Note'), _note),
+            field('serverNote', l10n.serverNote, _note),
           ),
           Checkbox(
             key: const Key('serverPrivate'),
             checked: _private ?? saved?.isPrivate ?? false,
-            content: Flexible(
-              child: Text(context.text('私密服务器', 'Private server')),
-            ),
+            content: Flexible(child: Text(l10n.serverPrivate)),
             onChanged: _busy
                 ? null
                 : (checked) => setState(() => _private = checked == true),
@@ -681,14 +656,12 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
           index: !testing && passed == null ? 0 : 1,
           alignment: Alignment.center,
           children: [
-            Text(context.text('测试', 'Test')),
+            Text(l10n.serverTest),
             if (testing) spinner,
             if (passed != null)
               Semantics(
                 liveRegion: true,
-                label: passed
-                    ? context.text('测试成功', 'Test succeeded')
-                    : context.text('测试失败', 'Test failed'),
+                label: passed ? l10n.serverTestOk : l10n.serverTestFailed,
                 child: Icon(
                   passed ? FluentIcons.check_mark : FluentIcons.chrome_close,
                   color: SealColors.backgroundDeep,
@@ -708,7 +681,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
               !widget.dialog
                   ? l10n.loginAction
                   : old == null || addRoute
-                  ? context.text('添加', 'Add')
+                  ? l10n.add
                   : l10n.netSave,
             ),
     );

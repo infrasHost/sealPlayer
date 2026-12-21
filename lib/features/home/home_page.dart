@@ -131,9 +131,7 @@ class HomePage extends ConsumerWidget {
         child: Button(
           key: const Key('revealPrivateServers'),
           onPressed: () => ref.read(showPrivateServersProvider.notifier).set(true),
-          child: Text(l10n.localeName.startsWith('zh')
-              ? '显示私密服务器'
-              : 'Show private servers'),
+          child: Text(l10n.showPrivateServers),
         ),
       );
     }

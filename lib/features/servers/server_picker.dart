@@ -11,7 +11,6 @@ import '../../core/storage/watch_history.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/glass_menu.dart';
 import 'library_stats.dart';
-import 'login_page.dart' show ServerText;
 import 'server_actions.dart';
 import 'server_avatar.dart';
 import 'watch_history_dialog.dart';
@@ -128,7 +127,7 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
                         vertical: SealSpace.sm,
                       ),
                       child: Text(
-                        context.text('暂无可见服务器', 'No visible servers'),
+                        AppLocalizations.of(context).noVisibleServers,
                         style: const TextStyle(color: SealColors.textSecondary),
                       ),
                     );
@@ -246,13 +245,13 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
     return [
       order(
         'listManual',
-        menu.text('手动排序', 'Manual order'),
+        AppLocalizations.of(menu).manualSort,
         FluentIcons.gripper_dots_vertical,
         ServerSort.manual,
       ),
       order(
         'listRecent',
-        menu.text('上次观看', 'Last watched'),
+        AppLocalizations.of(menu).lastWatched,
         FluentIcons.history,
         ServerSort.recent,
       ),
@@ -271,14 +270,14 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
       const MenuFlyoutSeparator(),
       _item(
         'listHideWatchDate',
-        menu.text('隐藏上次观看日期', 'Hide last watched date'),
+        AppLocalizations.of(menu).hideWatchedDate,
         FluentIcons.calendar,
         () => ref.read(prefHideWatchDate.provider.notifier).set(!hideDate),
         checked: hideDate,
       ),
       _item(
         'listShowPrivate',
-        menu.text('显示私密服务器', 'Show private servers'),
+        AppLocalizations.of(menu).showPrivateServers,
         FluentIcons.view,
         () => ref.read(showPrivateServersProvider.notifier).set(!showPrivate),
         checked: showPrivate,
@@ -315,14 +314,14 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
       ),
       _item(
         'serverNote',
-        menu.text('修改备注', 'Edit note'),
+        AppLocalizations.of(menu).editServerNote,
         FluentIcons.memo,
         () => editServerNote(context, server),
         leave: menu,
       ),
       _item(
         'serverPrivate',
-        menu.text('设为私密', 'Make private'),
+        AppLocalizations.of(menu).makePrivate,
         FluentIcons.lock,
         () => update((saved) => saved.copyWith(isPrivate: !saved.isPrivate)),
         checked: server.isPrivate,
@@ -330,14 +329,14 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
       const MenuFlyoutSeparator(),
       _item(
         'serverStats',
-        menu.text('媒体库统计', 'Library statistics'),
+        AppLocalizations.of(menu).libraryStats,
         FluentIcons.chart,
         () => showLibraryStats(context, server),
         leave: menu,
       ),
       _item(
         'serverHistory',
-        menu.text('观看历史', 'Watch history'),
+        AppLocalizations.of(menu).watchHistory,
         FluentIcons.history,
         () => showWatchHistory(context, server),
         leave: menu,
@@ -345,14 +344,14 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
       const MenuFlyoutSeparator(),
       _item(
         'serverStrmDirect',
-        menu.text('STRM 直链播放', 'Play STRM directly'),
+        AppLocalizations.of(menu).playStrmDirect,
         FluentIcons.link,
         () => update((saved) => saved.copyWith(strmDirect: !saved.strmDirect)),
         checked: server.strmDirect,
       ),
       _item(
         'serverDisableImagePreload',
-        menu.text('禁用图片预加载', 'Disable image preloading'),
+        AppLocalizations.of(menu).disablePreload,
         FluentIcons.picture,
         () => update(
           (saved) =>
@@ -363,7 +362,7 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
       const MenuFlyoutSeparator(),
       _item(
         'serverPassword',
-        menu.text('修改密码', 'Change password'),
+        AppLocalizations.of(menu).changePassword,
         FluentIcons.password_field,
         () => changeServerPassword(context, server),
         leave: menu,
@@ -507,9 +506,9 @@ String _watched(BuildContext context, DateTime date) {
       DateTime.utc(local.year, local.month, local.day);
   final days = day(DateTime.now()).difference(day(date.toLocal())).inDays;
   return switch (days) {
-    <= 0 => context.text('今天看过', 'Watched today'),
-    1 => context.text('昨天看过', 'Watched yesterday'),
-    _ => context.text('$days 天前看过', 'Watched $days days ago'),
+    <= 0 => AppLocalizations.of(context).watchedToday,
+    1 => AppLocalizations.of(context).watchedYesterday,
+    _ => AppLocalizations.of(context).watchedDaysAgo(days),
   };
 }
 

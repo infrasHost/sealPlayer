@@ -25,7 +25,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String libraryItemCount(int count) {
-    return '$count items';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items',
+      one: '1 item',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -145,7 +151,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String netHours(int hours) {
-    return '$hours hours';
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours hours',
+      one: '1 hour',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -171,7 +183,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String netSummary(int count, int skipped) {
-    return '$count nodes available · $skipped unsupported or over the limit';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nodes available',
+      one: '1 node available',
+    );
+    return '$_temp0 · $skipped unsupported or over the limit';
   }
 
   @override
@@ -771,7 +789,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerSlow =>
-      'Loading is slow. Go back and switch routes on the Servers page.';
+      'Loading is taking a while. Try switching routes in the playback controls.';
 
   @override
   String playerNextIn(int seconds) {
@@ -832,7 +850,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String onlineSubDownloads(int count) {
-    return '$count downloads';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count downloads',
+      one: '1 download',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -899,7 +923,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String danmakuLoaded(String title, int count) {
-    return '$title · $count comments';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count comments',
+      one: '1 comment',
+    );
+    return '$title · $_temp0';
   }
 
   @override
@@ -982,7 +1012,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String settingsFontsHint(int count) {
-    return 'Put .ttf, .otf or .ttc files in this folder; they are used from the next playback. $count files now.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files in this folder.',
+      one: '1 file in this folder.',
+    );
+    return 'Put .ttf, .otf or .ttc files in this folder. They will be available the next time you play a video. $_temp0';
   }
 
   @override
@@ -1198,7 +1234,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String traktPending(int count) {
-    return '$count watched items waiting to sync';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count watched items waiting to sync',
+      one: '1 watched item waiting to sync',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1246,7 +1288,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get traktFailed =>
-      'Could not get a code from Trakt. Check the Client ID and your network, then try again.';
+      'Could not sign in to Trakt. Check your connection and try again.';
 
   @override
   String get backupHint =>
@@ -1408,4 +1450,1380 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get traktNeedsClientId =>
       'This build has no Trakt Client ID, so sign-in is unavailable.';
+
+  @override
+  String get roomPlaybackFailed =>
+      'Cannot play this video right now. Try again or switch routes.';
+
+  @override
+  String get watchTogether => 'Watch together';
+
+  @override
+  String get roomVersionMissing =>
+      'The selected version is unavailable. Choose another version below.';
+
+  @override
+  String versionNumber(Object number) {
+    return 'Version $number';
+  }
+
+  @override
+  String get roomConfirmSite => 'Check the sign-in site';
+
+  @override
+  String get roomSite => 'Watch party site';
+
+  @override
+  String get roomSignInHere => 'You will sign in here';
+
+  @override
+  String get roomGrantAccess => 'The player will get access to';
+
+  @override
+  String get roomContinueBrowser => 'Continue in browser';
+
+  @override
+  String get roomSwitchSite => 'Switch watch party site';
+
+  @override
+  String roomSwitchSitePrompt(Object currentSite, Object site, Object code) {
+    return 'Sign out of $currentSite and sign in here instead?\n\n$site\nRoom code $code';
+  }
+
+  @override
+  String get roomSwitchConfirm => 'Sign out and switch';
+
+  @override
+  String get roomSiteAddress => 'Watch party website address';
+
+  @override
+  String get roomManualSignIn => 'Set up sign-in manually';
+
+  @override
+  String get roomAppId => 'Player app ID';
+
+  @override
+  String get roomCallback => 'Return address after sign-in';
+
+  @override
+  String get roomRegistration => 'Registration';
+
+  @override
+  String get roomBrowserLogin => 'Sign in with browser';
+
+  @override
+  String get roomBufferPolicy => 'When someone is buffering';
+
+  @override
+  String get roomSeparate => 'Others keep watching';
+
+  @override
+  String get roomWaitAll => 'Wait for everyone';
+
+  @override
+  String get roomHostDecides => 'Host decides';
+
+  @override
+  String get roomPassword => 'Room password (optional)';
+
+  @override
+  String get roomCreate => 'Create Emby room and play';
+
+  @override
+  String get roomInvitationHint => 'Room code or invitation link';
+
+  @override
+  String get roomInvite => 'Invitation';
+
+  @override
+  String get roomSingleInvite => 'One-time invitation';
+
+  @override
+  String get roomJoin => 'Join room';
+
+  @override
+  String get roomSwitchInvite => 'Switch to the invited site';
+
+  @override
+  String roomWaitApproval(Object number) {
+    return 'Waiting for approval. Share request number $number with the host.';
+  }
+
+  @override
+  String get roomExportTitle => 'Export connection diagnostics';
+
+  @override
+  String get roomSaveFile => 'Save JSON';
+
+  @override
+  String get roomPending => 'Waiting for a measurement';
+
+  @override
+  String get roomDiagnostics => 'Connection diagnostics';
+
+  @override
+  String roomConnection(Object transport) {
+    return 'Connection: $transport';
+  }
+
+  @override
+  String get roomHttpOnly => 'HTTP only';
+
+  @override
+  String roomReconnects(Object reconnects, Object downgrades) {
+    return 'Reconnects $reconnects · Fallbacks $downgrades';
+  }
+
+  @override
+  String roomRetries(Object upgradeFailures, Object retries) {
+    return 'Failed switches to the main connection: $upgradeFailures · Retries: $retries';
+  }
+
+  @override
+  String roomTiming(Object clockSamples, Object time) {
+    return 'Time checks: $clockSamples / 3 · Fastest response: $time';
+  }
+
+  @override
+  String roomDelay(Object delay) {
+    return 'Last sync delay: $delay';
+  }
+
+  @override
+  String roomEvents(Object applied, Object corrections) {
+    return 'Updates received: $applied · Playback adjustments: $corrections';
+  }
+
+  @override
+  String get roomExport => 'Export diagnostics';
+
+  @override
+  String get roomSaved => 'Diagnostics saved';
+
+  @override
+  String get roomCopy => 'Copy room code';
+
+  @override
+  String get roomReconnect => 'Connection lost. Reconnecting…';
+
+  @override
+  String get roomRetryNow => 'Retry now';
+
+  @override
+  String get roomChooseLead => 'Choose a player for everyone to follow.';
+
+  @override
+  String get roomWaitLead => 'Waiting for the host to choose a lead player.';
+
+  @override
+  String get roomLeadOffline =>
+      'The lead player is offline. Wait for it to reconnect or ask the host to choose another.';
+
+  @override
+  String get roomLeading => 'Everyone follows playback on this device.';
+
+  @override
+  String get roomWaitSync => 'Waiting for the lead player to catch up…';
+
+  @override
+  String get roomFollowing => 'Following the lead player.';
+
+  @override
+  String get roomFallback =>
+      'You can keep watching on the backup connection. We’ll switch back automatically.';
+
+  @override
+  String get roomRenew => 'Sign in again to keep watching';
+
+  @override
+  String get roomShareHint =>
+      'Open a video and select Watch together to share it.';
+
+  @override
+  String get roomWaitVideo => 'Waiting for someone to choose a video.';
+
+  @override
+  String roomSharePlay(Object title) {
+    return 'Share and play $title';
+  }
+
+  @override
+  String roomAcceptSeek(Object position) {
+    return 'Seek to $position';
+  }
+
+  @override
+  String get roomAcceptPause => 'Accept pause';
+
+  @override
+  String get roomAcceptPlay => 'Accept play';
+
+  @override
+  String roomWaitBuffer(int buffering) {
+    return 'Waiting for everyone to be ready. Devices buffering: $buffering.';
+  }
+
+  @override
+  String roomHostBuffer(int buffering) {
+    String _temp0 = intl.Intl.pluralLogic(
+      buffering,
+      locale: localeName,
+      other: '$buffering devices are buffering.',
+      one: '1 device is buffering.',
+    );
+    return '$_temp0 The host decides when to pause.';
+  }
+
+  @override
+  String roomContinueBuffer(int buffering) {
+    return 'Devices buffering: $buffering. Everyone else can keep watching.';
+  }
+
+  @override
+  String get roomHold => 'Keep paused';
+
+  @override
+  String get roomLeave => 'Leave room';
+
+  @override
+  String get roomCloseConfirm => 'Confirm closing for everyone';
+
+  @override
+  String get roomClose => 'Close room';
+
+  @override
+  String get roomMissingAccount =>
+      'Sign in to the same Emby server in server settings.';
+
+  @override
+  String get roomChooseAccount =>
+      'Choose an Emby account to play the selected video.';
+
+  @override
+  String get roomAccount => 'Emby account';
+
+  @override
+  String get roomRoute => 'Route';
+
+  @override
+  String get roomMatch => 'Match and play';
+
+  @override
+  String get roomThisDevice => 'This device';
+
+  @override
+  String get roomWeb => 'Web';
+
+  @override
+  String get roomPlayer => 'Player';
+
+  @override
+  String get roomOffline => 'Offline';
+
+  @override
+  String get roomLoading => 'Loading';
+
+  @override
+  String get roomReady => 'Ready';
+
+  @override
+  String get roomNoVideo => 'Video not found';
+
+  @override
+  String roomBufferSeconds(int seconds) {
+    return 'Buffering for ${seconds}s';
+  }
+
+  @override
+  String get roomOnline => 'Online';
+
+  @override
+  String get roomLead => 'Lead player';
+
+  @override
+  String get roomMakeLead => 'Make lead player';
+
+  @override
+  String get roomErrorInvalidAddress =>
+      'Enter the home page address of your watch party site, such as https://beacon.example.com.';
+
+  @override
+  String get roomErrorWebOnly =>
+      'This site only supports web sign-in. Ask the site administrator to enable player sign-in.';
+
+  @override
+  String get roomErrorNativeId =>
+      'Automatic setup failed. Ask the site administrator for the player app ID and enter it below.';
+
+  @override
+  String get roomErrorLoginChanged =>
+      'Sign-in settings changed. Leave the room and sign in again.';
+
+  @override
+  String get roomErrorInvalidIssuer =>
+      'The sign-in site differs from the one you confirmed. Check the address or contact the site administrator.';
+
+  @override
+  String get roomErrorPortBusy =>
+      'The player cannot receive the sign-in result right now. Close other sign-in windows and try again.';
+
+  @override
+  String get roomErrorTimeout =>
+      'Sign-in did not finish. Try again and confirm in your browser.';
+
+  @override
+  String get roomErrorInvalidAccess => 'Sign in again to renew your access.';
+
+  @override
+  String get roomErrorLeaveFirst => 'Please leave the current room first.';
+
+  @override
+  String get roomErrorAccountRestricted =>
+      'Contact the site administrator to restore access to watch parties.';
+
+  @override
+  String get roomErrorApiScope =>
+      'Ask the site administrator to enable watch parties for your account, then sign in again.';
+
+  @override
+  String get roomErrorInvalidSession =>
+      'This device has left the room. Join again if the room is still open.';
+
+  @override
+  String get roomErrorInvalidCode =>
+      'Enter an eight-character room code or an invitation link.';
+
+  @override
+  String get roomErrorDifferentInstance =>
+      'Switch to the site in the invitation before joining.';
+
+  @override
+  String get roomErrorInvalidPassword =>
+      'Check the room password with the host and try again.';
+
+  @override
+  String get roomErrorInvalidInvite =>
+      'This invitation is invalid or expired. Ask the host for a new link.';
+
+  @override
+  String get roomErrorUnavailable =>
+      'Cannot reach the watch party service. Check your connection and try again.';
+
+  @override
+  String get roomErrorDeniedJoin =>
+      'Your request was declined. Contact the host.';
+
+  @override
+  String get roomErrorRetryApproval => 'Reconnecting to check this request.';
+
+  @override
+  String get roomErrorRequestClosed => 'This request expired. Join again.';
+
+  @override
+  String get roomErrorExport => 'Could not save diagnostics. Try again.';
+
+  @override
+  String get roomErrorLocked => 'Ask the host to unlock the room.';
+
+  @override
+  String get roomErrorRoomFull => 'The room is full. Try joining later.';
+
+  @override
+  String get roomErrorNotFound => 'Check the room code and try joining again.';
+
+  @override
+  String get roomErrorForbidden => 'Ask the host for permission to do this.';
+
+  @override
+  String get roomErrorOwnerRequired =>
+      'Transfer ownership or close the room first.';
+
+  @override
+  String get roomErrorMissingServer =>
+      'Could not identify the Emby server. Check your account and connection.';
+
+  @override
+  String get roomErrorWrongServer =>
+      'Return to the room and select an account on the same Emby server.';
+
+  @override
+  String get roomErrorNoMedia =>
+      'No playable version. Try another account on this server or ask the host to change media.';
+
+  @override
+  String get roomErrorUnsupportedRoom =>
+      'This player supports Emby videos. Join a room that uses the same Emby server.';
+
+  @override
+  String get roomErrorUnsupported =>
+      'Check the website address or ask its administrator about player support.';
+
+  @override
+  String get roomErrorStorage =>
+      'Could not save your sign-in on this device. Try again later.';
+
+  @override
+  String get roomErrorRateLimited => 'Too many attempts. Try again later.';
+
+  @override
+  String get roomErrorStaleSource => 'The room changed. Choose again.';
+
+  @override
+  String get roomErrorFailed => 'That did not work. Please try again later.';
+
+  @override
+  String get playSeparator => ':';
+
+  @override
+  String get detailCached =>
+      'Could not refresh details. Showing the available information.';
+
+  @override
+  String get detailSourceFailed => 'Could not load media sources.';
+
+  @override
+  String get trackSelected => 'Current selection';
+
+  @override
+  String get trackType => 'Type';
+
+  @override
+  String get trackIndex => 'Index';
+
+  @override
+  String get trackDisplayTitle => 'Display title';
+
+  @override
+  String get trackDisplayLanguage => 'Display language';
+
+  @override
+  String get trackCodec => 'Codec';
+
+  @override
+  String get trackBitrate => 'Bitrate';
+
+  @override
+  String get trackDynamicRange => 'Dynamic range';
+
+  @override
+  String get trackBitDepth => 'Bit depth';
+
+  @override
+  String get trackPixelFormat => 'Pixel format';
+
+  @override
+  String get trackWidth => 'Width';
+
+  @override
+  String get trackHeight => 'Height';
+
+  @override
+  String get trackAspectRatio => 'Aspect ratio';
+
+  @override
+  String get trackFrameRate => 'Frame rate';
+
+  @override
+  String get trackProfile => 'Profile';
+
+  @override
+  String get trackVideoType => 'Video type';
+
+  @override
+  String get trackColorSpace => 'Color space';
+
+  @override
+  String get trackTransfer => 'Transfer';
+
+  @override
+  String get trackPrimaries => 'Primaries';
+
+  @override
+  String get trackChannels => 'Channels';
+
+  @override
+  String get defaultLabel => 'Default';
+
+  @override
+  String get trackExternal => 'External';
+
+  @override
+  String get trackForced => 'Forced';
+
+  @override
+  String get removeContinueFailed => 'Could not remove';
+
+  @override
+  String get removeContinue => 'Remove from Continue Watching';
+
+  @override
+  String get removedContinue => 'Removed from Continue Watching';
+
+  @override
+  String get directLink => 'Playback direct link';
+
+  @override
+  String get directLinkHint =>
+      'This version can be opened in an external player. Only the address origin is shown by default.';
+
+  @override
+  String get copied => 'Copied';
+
+  @override
+  String get copy => 'Copy';
+
+  @override
+  String get directLinkWarning =>
+      'Anyone with this link can play the video without signing in. The link may stop working if the server address or sign-in details change.';
+
+  @override
+  String get hide => 'Hide';
+
+  @override
+  String get show => 'Show';
+
+  @override
+  String chapterNumber(Object number) {
+    return 'Chapter $number';
+  }
+
+  @override
+  String get director => 'Director';
+
+  @override
+  String get writer => 'Writer';
+
+  @override
+  String get producer => 'Producer';
+
+  @override
+  String get castCrew => 'Cast & crew';
+
+  @override
+  String get studios => 'Studios';
+
+  @override
+  String get linkFailed => 'Could not open link';
+
+  @override
+  String get externalLinks => 'External links';
+
+  @override
+  String episodeMissing(Object number) {
+    return 'Episode $number was not found.';
+  }
+
+  @override
+  String get ok => 'OK';
+
+  @override
+  String seasonCount(int count) {
+    return 'Seasons ($count)';
+  }
+
+  @override
+  String get seasonsEmpty => 'This series has no seasons.';
+
+  @override
+  String get seasonEmpty => 'This season has no episodes.';
+
+  @override
+  String get backToSeasons => 'Back to seasons';
+
+  @override
+  String get jumpToEpisode => 'Jump to episode';
+
+  @override
+  String episodeCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count episodes',
+      one: '1 episode',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get moreFromSeason => 'More from this season';
+
+  @override
+  String get episodeNumber => 'Episode number';
+
+  @override
+  String get jump => 'Jump';
+
+  @override
+  String get showPrivateServers => 'Show private servers';
+
+  @override
+  String get libraryStats => 'Library statistics';
+
+  @override
+  String get libraryStatsFailed =>
+      'Some counts could not be loaded. Refresh to try again.';
+
+  @override
+  String get statsRefresh => 'Refresh';
+
+  @override
+  String get statsSingleVersion => 'Without multiple versions';
+
+  @override
+  String get statsMultiVersion => 'Including multiple versions';
+
+  @override
+  String get serverCertificateWarning =>
+      'Only this HTTPS route will skip certificate verification. Someone could impersonate the server and intercept your sign-in.';
+
+  @override
+  String get serverUsernameRequired => 'Enter a username.';
+
+  @override
+  String get serverTestError =>
+      'Test failed. Check the server address and account.';
+
+  @override
+  String get fieldRequired => ', required';
+
+  @override
+  String get serverUseHttps => 'Use HTTPS';
+
+  @override
+  String get serverIgnoreCert => 'Ignore certificate errors for this route';
+
+  @override
+  String get serverKeepLogin => 'Keep current sign-in';
+
+  @override
+  String get serverBlankPassword => 'Blank if passwordless';
+
+  @override
+  String get serverVerifyRoute =>
+      'Use this account’s password to verify the new route.';
+
+  @override
+  String get serverNote => 'Note';
+
+  @override
+  String get serverPrivate => 'Private server';
+
+  @override
+  String get serverTest => 'Test';
+
+  @override
+  String get serverTestOk => 'Test succeeded';
+
+  @override
+  String get serverTestFailed => 'Test failed';
+
+  @override
+  String get add => 'Add';
+
+  @override
+  String get editServerNote => 'Edit note';
+
+  @override
+  String get passwordRequired => 'Enter your current and new passwords.';
+
+  @override
+  String get passwordMismatch => 'The new passwords do not match.';
+
+  @override
+  String get passwordIncorrect =>
+      'Check your current password or sign in again.';
+
+  @override
+  String get passwordRejected =>
+      'The server rejected the change. Check your current password and the new password requirements.';
+
+  @override
+  String get passwordUnavailable =>
+      'This server does not support changing passwords here.';
+
+  @override
+  String get passwordChangeFailed =>
+      'Password change failed. Check your connection and try again.';
+
+  @override
+  String get changePassword => 'Change password';
+
+  @override
+  String get passwordChanged => 'Server password changed.';
+
+  @override
+  String get currentPassword => 'Current password';
+
+  @override
+  String get newPassword => 'New password';
+
+  @override
+  String get repeatPassword => 'Confirm new password';
+
+  @override
+  String get serverRemovalIncomplete => 'Could not fully remove account';
+
+  @override
+  String get noVisibleServers => 'No visible servers';
+
+  @override
+  String get manualSort => 'Manual order';
+
+  @override
+  String get lastWatched => 'Last watched';
+
+  @override
+  String get hideWatchedDate => 'Hide last watched date';
+
+  @override
+  String get makePrivate => 'Make private';
+
+  @override
+  String get watchHistory => 'Watch history';
+
+  @override
+  String get playStrmDirect => 'Play STRM directly';
+
+  @override
+  String get disablePreload => 'Disable image preloading';
+
+  @override
+  String get watchedToday => 'Watched today';
+
+  @override
+  String get watchedYesterday => 'Watched yesterday';
+
+  @override
+  String watchedDaysAgo(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Watched $days days ago',
+      one: 'Watched yesterday',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get historyCurrent => 'History is up to date';
+
+  @override
+  String historyUpdated(int count) {
+    return 'Updated $count';
+  }
+
+  @override
+  String get historySyncFailed => 'Sync failed. Local history is unchanged.';
+
+  @override
+  String get historyClearConfirm => 'Clear local history for this account?';
+
+  @override
+  String get historyDeleteConfirm => 'Delete this local entry?';
+
+  @override
+  String get historyDeleteHint =>
+      'Emby and Trakt will stay unchanged. The next manual sync can restore entries from Emby.';
+
+  @override
+  String get clear => 'Clear';
+
+  @override
+  String get delete => 'Delete';
+
+  @override
+  String get historyDeleteFailed => 'Could not delete. Try again.';
+
+  @override
+  String get historyEmpty => 'No local watch history';
+
+  @override
+  String get historyClear => 'Clear local history';
+
+  @override
+  String get historySync => 'Sync';
+
+  @override
+  String get historyDelete => 'Delete local entry';
+
+  @override
+  String get netManageCore => 'Network core';
+
+  @override
+  String get netStopped => 'Stopped';
+
+  @override
+  String get netRunningSince => 'Running since';
+
+  @override
+  String get netRestart => 'Restart core';
+
+  @override
+  String get netConfiguration => 'Networking';
+
+  @override
+  String get netIpv6Hint => 'Allow the core to resolve and use IPv6 addresses.';
+
+  @override
+  String get netDns => 'Core DNS';
+
+  @override
+  String get netDnsHint => 'Use system DNS without opening a local DNS port.';
+
+  @override
+  String get netRestartHint =>
+      'Changing these settings will restart the network connection.';
+
+  @override
+  String get netLatencyTests => 'Latency checks';
+
+  @override
+  String get netTestOptions => 'Test URL and timeout';
+
+  @override
+  String get netTestSettings => 'Test settings';
+
+  @override
+  String get netConcurrent => 'Concurrent checks';
+
+  @override
+  String get netLogging => 'Logging';
+
+  @override
+  String get netLogLevel => 'Minimum level';
+
+  @override
+  String get netLogLimit => 'Entries to keep';
+
+  @override
+  String get netLogRetention =>
+      'Logs stay in memory and clear on core restart.';
+
+  @override
+  String get netGeoData => 'Geo data';
+
+  @override
+  String get netNotDownloaded => 'Not downloaded';
+
+  @override
+  String get netUpdated => 'Updated';
+
+  @override
+  String get netUpdateNow => 'Update now';
+
+  @override
+  String get netGeoHint =>
+      'Downloads from MetaCubeX only when requested. The core restarts after updating.';
+
+  @override
+  String get netResetTitle => 'Reset unavailable selections?';
+
+  @override
+  String get netResetHint =>
+      'Saved choices for these groups are unavailable. Updating will reset those choices and may change your route.';
+
+  @override
+  String get netResetUpdate => 'Reset and update';
+
+  @override
+  String get netLocalProfile => 'Local profile';
+
+  @override
+  String get netFeed => 'Subscription';
+
+  @override
+  String netFeedSummary(int count, int rules) {
+    return 'Nodes: $count · Rules: $rules';
+  }
+
+  @override
+  String get listSeparator => ', ';
+
+  @override
+  String netFeedInUse(Object uses) {
+    return 'In use by $uses. Change the route before deleting this subscription.';
+  }
+
+  @override
+  String get netImport => 'Import';
+
+  @override
+  String get netImportFile => 'Import a local file';
+
+  @override
+  String get netRefreshAll => 'Refresh all';
+
+  @override
+  String get netDefaultInterval => 'Default refresh interval';
+
+  @override
+  String get netLocal => 'Local';
+
+  @override
+  String netNodeCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count nodes',
+      one: '1 node',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get netNodesOnly => 'Nodes only';
+
+  @override
+  String netSkipped(int count) {
+    return '$count skipped';
+  }
+
+  @override
+  String get netDragHint => 'Drag to reorder or press Alt + ↑ / ↓';
+
+  @override
+  String get netImportedAt => 'Imported';
+
+  @override
+  String get netUpdatedAt => 'Updated';
+
+  @override
+  String get netAutoRefresh => 'Auto-refresh';
+
+  @override
+  String get netManageNodes => 'Manage nodes';
+
+  @override
+  String get netExpired => 'Expired';
+
+  @override
+  String get netExpires => 'Expires';
+
+  @override
+  String get netImportLocal => 'Import local profile';
+
+  @override
+  String get netImportHint =>
+      'Only the file contents are imported. The file path is not saved and updates are manual.';
+
+  @override
+  String get netTraffic => 'Network traffic';
+
+  @override
+  String get netTrafficError => 'Traffic unavailable';
+
+  @override
+  String get netDownloaded => 'Downloaded';
+
+  @override
+  String get netUploaded => 'Uploaded';
+
+  @override
+  String get netMemory => 'Memory';
+
+  @override
+  String get netDisconnectTitle => 'Disconnect all connections?';
+
+  @override
+  String get netDisconnectWarning =>
+      'This will interrupt playback and other active requests.';
+
+  @override
+  String get netDisconnectConfirm => 'Disconnect all';
+
+  @override
+  String get netAllServices => 'All services';
+
+  @override
+  String get netThirdParty => 'Third-party services';
+
+  @override
+  String get netActiveConnections => 'Active connections';
+
+  @override
+  String get netSearchConnections => 'Search host, rule or proxy chain';
+
+  @override
+  String get netDisconnectAll => 'Disconnect all';
+
+  @override
+  String get netDisconnectError =>
+      'Some connections could not be closed. Try again.';
+
+  @override
+  String get netConnectionsError => 'Connections unavailable';
+
+  @override
+  String get netConnectionsEmpty => 'No matching connections';
+
+  @override
+  String get netDisconnect => 'Disconnect';
+
+  @override
+  String get netExported => 'Exported';
+
+  @override
+  String get netActionFailed => 'Operation failed. Try again.';
+
+  @override
+  String get netLiveLogs => 'Live logs';
+
+  @override
+  String get netSearchLogs => 'Search logs';
+
+  @override
+  String get netAllLevels => 'All levels';
+
+  @override
+  String get netResume => 'Resume';
+
+  @override
+  String get netNewest => 'Newest first';
+
+  @override
+  String get netOldest => 'Oldest first';
+
+  @override
+  String get netExport => 'Export';
+
+  @override
+  String get netLogHint =>
+      'Collected only on this page. Copy and export use filtered entries, which may contain domains and IP addresses.';
+
+  @override
+  String get netLogsDisabled => 'Logging is disabled in Advanced settings.';
+
+  @override
+  String get netLogsOffline => 'Log stream disconnected';
+
+  @override
+  String get netLogsEmpty => 'No matching logs';
+
+  @override
+  String get netCoreTimeout =>
+      'The network connection took too long to start. Try again or change how you connect.';
+
+  @override
+  String get netGeoRequired =>
+      'Update GeoIP and GeoSite in Advanced before using this policy.';
+
+  @override
+  String get netRuleRejected =>
+      'The policy rejected the test URL. Change the URL or policy and retry.';
+
+  @override
+  String get netRuleProbe =>
+      'The test URL is unreachable under this policy. Check the route or change the URL.';
+
+  @override
+  String get netStaleSelection =>
+      'A selection in use is no longer available. Refresh in Subscriptions to review the reset.';
+
+  @override
+  String get netManualSelect => 'Manual';
+
+  @override
+  String get netAutoTest => 'Auto test';
+
+  @override
+  String get netFallback => 'Fallback';
+
+  @override
+  String get netBalance => 'Load balance';
+
+  @override
+  String netRulesEnabled(int rules) {
+    String _temp0 = intl.Intl.pluralLogic(
+      rules,
+      locale: localeName,
+      other: '$rules subscription rules enabled',
+      one: '1 subscription rule enabled',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String netGlobalProxy(Object selected) {
+    return 'Global proxy · $selected';
+  }
+
+  @override
+  String get netRule => 'Rule';
+
+  @override
+  String get netGlobal => 'Global';
+
+  @override
+  String get netGlobalOnly =>
+      'No usable rules in this subscription. Only Global mode is available.';
+
+  @override
+  String get netSearchNodes => 'Search groups or nodes';
+
+  @override
+  String get clearSearch => 'Clear search';
+
+  @override
+  String get netFeedOrder => 'Subscription order';
+
+  @override
+  String get netSortName => 'Sort by name';
+
+  @override
+  String get netSortLatency => 'Sort by latency';
+
+  @override
+  String get netTestAll => 'Test all';
+
+  @override
+  String get netExpandAll => 'Expand all';
+
+  @override
+  String get netCollapseAll => 'Collapse all';
+
+  @override
+  String netTesting(int remaining) {
+    return 'Testing · $remaining remaining';
+  }
+
+  @override
+  String get netCurrentGlobal => 'Current global proxy';
+
+  @override
+  String get netSetGlobal => 'Set as global proxy';
+
+  @override
+  String netTestGroup(Object title) {
+    return 'Test group · $title';
+  }
+
+  @override
+  String netShowMore(int remaining) {
+    return 'Show more ($remaining remaining)';
+  }
+
+  @override
+  String get netUdpHint => 'UDP reported by subscription';
+
+  @override
+  String get netTestFailed => 'Failed';
+
+  @override
+  String get netTestUrl => 'Test URL (HTTPS)';
+
+  @override
+  String get netTestTimeout => 'Timeout (1000–30000 ms)';
+
+  @override
+  String get netRulesUnsupported =>
+      'Unsupported policy. Only nodes were imported.';
+
+  @override
+  String get netNoRules => 'This subscription has no usable rules.';
+
+  @override
+  String get netRulesOff => 'Inactive · Global mode';
+
+  @override
+  String get netRulesUnused =>
+      'Rule mode is selected. No services use the built-in proxy.';
+
+  @override
+  String get netRulesActive =>
+      'Active · Applies only to requests using the built-in proxy';
+
+  @override
+  String get netRulesHint =>
+      'Change the default route and app routing in Overview.';
+
+  @override
+  String get netGoOverview => 'Go to Overview';
+
+  @override
+  String get netFeedRules => 'Subscription rules';
+
+  @override
+  String netRulesSummary(int count, int sets) {
+    return 'Rules: $count · Rule sets: $sets';
+  }
+
+  @override
+  String get netProxyMode => 'Proxy mode';
+
+  @override
+  String netMatchHint(Object selected) {
+    return 'The first matching rule wins. Unmatched requests use the global proxy $selected.';
+  }
+
+  @override
+  String get previousPage => 'Previous page';
+
+  @override
+  String get nextPage => 'Next page';
+
+  @override
+  String get netSearchRules => 'Search type, value or target';
+
+  @override
+  String get netRulesEmpty => 'No matching rules.';
+
+  @override
+  String get netAllRequests => 'All requests';
+
+  @override
+  String get netCheckFailed => 'Failed';
+
+  @override
+  String get netByRules => 'Subscription rules';
+
+  @override
+  String get netActiveFeed => 'Active subscription';
+
+  @override
+  String get netNoQuota => 'Quota unavailable';
+
+  @override
+  String get netRuleMode => 'Rule mode';
+
+  @override
+  String get netNodeOrGroup => 'Global node or group';
+
+  @override
+  String get netSwitchProxy => 'Proxies';
+
+  @override
+  String get netChecks => 'Network checks';
+
+  @override
+  String get netChecksHint =>
+      'Tests use the default route. IP lookup contacts api.ipify.org.';
+
+  @override
+  String get netCore => 'Network core';
+
+  @override
+  String get netStarted => 'Started';
+
+  @override
+  String get netOverview => 'Overview';
+
+  @override
+  String get netProxies => 'Proxies';
+
+  @override
+  String get netSubscriptions => 'Subscriptions';
+
+  @override
+  String get netConnections => 'Connections';
+
+  @override
+  String get netRules => 'Rules';
+
+  @override
+  String get netAdvanced => 'Advanced';
+
+  @override
+  String get netWindowsWarning =>
+      'Seal Player cannot use the Windows proxy settings. Only requests that follow the system proxy are blocked.';
+
+  @override
+  String get netGeoRecovery =>
+      'GeoData is missing or damaged. Choose “Change connection”, then “Confirm and connect” to temporarily disable rules and keep your nodes.';
+
+  @override
+  String get netDisableRules =>
+      'GeoData is missing or damaged. Confirm to disable rules while keeping the subscription and selected node.';
+
+  @override
+  String get netDeactivateHint =>
+      'Deactivate the subscription and keep the list. Servers using the built-in proxy will wait for reactivation.';
+
+  @override
+  String get startupReading => 'Reading local data…';
+
+  @override
+  String get startupFailed =>
+      'Cannot read local data or sign-in information. Check disk space and permissions, then retry.';
+
+  @override
+  String get roomRequest => 'Playback request';
+
+  @override
+  String get roomReconnecting => 'Reconnecting';
+
+  @override
+  String get roomSyncProblem => 'Sync problem · View details';
+
+  @override
+  String get roomSent => 'Request sent';
+
+  @override
+  String get roomWaiting => 'Waiting for others';
+
+  @override
+  String get roomLabel => 'Room';
+
+  @override
+  String netGroupSummary(int nodes, int groups) {
+    String _temp0 = intl.Intl.pluralLogic(
+      nodes,
+      locale: localeName,
+      other: '$nodes nodes',
+      one: '1 node',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      groups,
+      locale: localeName,
+      other: '$groups groups',
+      one: '1 group',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
+  String netRuleCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count rules',
+      one: '1 rule',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get roomLoginComplete =>
+      'Return to Seal Player to check your sign-in.';
+
+  @override
+  String get roomLoginInvalid =>
+      'This link is invalid. Return to Seal Player and sign in again.';
+
+  @override
+  String get roomSignInToJoin =>
+      'You can paste an invitation link here before signing in. Sign in to join the room.';
+
+  @override
+  String get roomIgnore => 'Ignore';
+
+  @override
+  String get roomCopyFailed =>
+      'Could not copy the room code. Select it and copy it manually.';
+
+  @override
+  String get playerPosition => 'Playback position';
+
+  @override
+  String get episodeInvalid => 'Enter a valid episode number.';
+
+  @override
+  String unwatchedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unwatched items',
+      one: '1 unwatched item',
+    );
+    return '$_temp0';
+  }
 }

@@ -54,7 +54,7 @@ enum _Category {
     playback => l10n.settingsPlayback,
     subtitles => l10n.settingsSubtitlesDanmaku,
     network => l10n.settingsNetwork,
-    beacon => l10n.localeName.startsWith('zh') ? '一起看' : 'Watch together',
+    beacon => l10n.watchTogether,
     trakt => l10n.settingsTrakt,
     backup => l10n.settingsBackup,
     about => l10n.settingsAbout,

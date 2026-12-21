@@ -22,7 +22,6 @@ import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/section_rail.dart';
 import '../home/home_page.dart' show resumeProvider;
-import 'detail_text.dart';
 
 // --- Continue Watching -----------------------------------------------------
 
@@ -85,12 +84,12 @@ class _RemoveFromContinueWatchingButtonState
       await showDialog<void>(
         context: context,
         builder: (context) => ContentDialog(
-          title: Text(detailText(context, '移除失败', 'Could not remove')),
+          title: Text(AppLocalizations.of(context).removeContinueFailed),
           content: Text(message),
           actions: [
             Button(
               onPressed: () => Navigator.pop(context),
-              child: Text(detailText(context, '关闭', 'Close')),
+              child: Text(AppLocalizations.of(context).close),
             ),
           ],
         ),
@@ -100,11 +99,7 @@ class _RemoveFromContinueWatchingButtonState
 
   @override
   Widget build(BuildContext context) {
-    final label = detailText(
-      context,
-      '从继续观看中移除',
-      'Remove from Continue Watching',
-    );
+    final label = AppLocalizations.of(context).removeContinue;
     if (_done) {
       return Tooltip(
         message: label,
@@ -119,13 +114,7 @@ class _RemoveFromContinueWatchingButtonState
                 size: 14,
                 color: SealColors.success,
               ),
-              Text(
-                detailText(
-                  context,
-                  '已从继续观看中移除',
-                  'Removed from Continue Watching',
-                ),
-              ),
+              Text(AppLocalizations.of(context).removedContinue),
             ],
           ),
         ),
@@ -226,9 +215,7 @@ class _DirectLinkDialogState extends State<_DirectLinkDialog> {
 
   @override
   Widget build(BuildContext context) => ContentDialog(
-    title: Text(
-      widget.title ?? detailText(context, '播放直链', 'Playback direct link'),
-    ),
+    title: Text(widget.title ?? AppLocalizations.of(context).directLink),
     content: SizedBox(
       width: 520,
       child: Column(
@@ -237,11 +224,7 @@ class _DirectLinkDialogState extends State<_DirectLinkDialog> {
         spacing: SealSpace.md,
         children: [
           Text(
-            detailText(
-              context,
-              '可在外部播放器中打开这个版本。默认只显示地址来源。',
-              'This version can be opened in an external player. Only the address origin is shown by default.',
-            ),
+            AppLocalizations.of(context).directLinkHint,
             style: const TextStyle(color: SealColors.textSecondary),
           ),
           Row(
@@ -253,8 +236,8 @@ class _DirectLinkDialogState extends State<_DirectLinkDialog> {
               ),
               Tooltip(
                 message: _copied
-                    ? detailText(context, '已复制', 'Copied')
-                    : detailText(context, '复制', 'Copy'),
+                    ? AppLocalizations.of(context).copied
+                    : AppLocalizations.of(context).copy,
                 child: IconButton(
                   icon: Icon(
                     _copied ? FluentIcons.check_mark : FluentIcons.copy,
@@ -266,14 +249,7 @@ class _DirectLinkDialogState extends State<_DirectLinkDialog> {
             ],
           ),
           InfoBar.warning(
-            title: Text(
-              detailText(
-                context,
-                '链接内含访问令牌或签名，拿到它的人无需登录即可访问；服务器地址或令牌变化后链接失效。',
-                'The link contains an access token or signature. Anyone who has it can open the file without '
-                    'signing in, and it stops working when the server address or token changes.',
-              ),
-            ),
+            title: Text(AppLocalizations.of(context).directLinkWarning),
           ),
         ],
       ),
@@ -288,15 +264,15 @@ class _DirectLinkDialogState extends State<_DirectLinkDialog> {
             Icon(_revealed ? FluentIcons.hide : FluentIcons.view, size: 14),
             Text(
               _revealed
-                  ? detailText(context, '隐藏', 'Hide')
-                  : detailText(context, '显示', 'Show'),
+                  ? AppLocalizations.of(context).hide
+                  : AppLocalizations.of(context).show,
             ),
           ],
         ),
       ),
       Button(
         onPressed: () => Navigator.pop(context),
-        child: Text(detailText(context, '关闭', 'Close')),
+        child: Text(AppLocalizations.of(context).close),
       ),
     ],
   );
@@ -314,7 +290,7 @@ class DirectLinkButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = url;
     return Tooltip(
-      message: detailText(context, '播放直链', 'Playback direct link'),
+      message: AppLocalizations.of(context).directLink,
       child: IconButton(
         icon: const Icon(FluentIcons.link, size: 16),
         onPressed: value == null
@@ -361,7 +337,7 @@ class ChaptersSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionTitle(detailText(context, '章节', 'Chapters')),
+        SectionTitle(AppLocalizations.of(context).playerChapters),
         SizedBox(
           height: 196,
           child: SectionRail(
@@ -425,11 +401,9 @@ class ChaptersSection extends StatelessWidget {
                           ),
                           Text(
                             chapter.name.isEmpty
-                                ? detailText(
+                                ? AppLocalizations.of(
                                     context,
-                                    '章节 ${index + 1}',
-                                    'Chapter ${index + 1}',
-                                  )
+                                  ).chapterNumber(index + 1)
                                 : chapter.name,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -458,9 +432,9 @@ String? _roleOf(BuildContext context, Person person) {
   final role = person.role?.trim();
   if (role != null && role.isNotEmpty) return role;
   return switch (person.type) {
-    'Director' => detailText(context, '导演', 'Director'),
-    'Writer' => detailText(context, '编剧', 'Writer'),
-    'Producer' => detailText(context, '制片', 'Producer'),
+    'Director' => AppLocalizations.of(context).director,
+    'Writer' => AppLocalizations.of(context).writer,
+    'Producer' => AppLocalizations.of(context).producer,
     _ => null,
   };
 }
@@ -486,7 +460,7 @@ class PeopleSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionTitle(detailText(context, '演职员', 'Cast & crew')),
+        SectionTitle(AppLocalizations.of(context).castCrew),
         SizedBox(
           height: 166,
           child: SectionRail(
@@ -514,9 +488,7 @@ class PeopleSection extends StatelessWidget {
                         children: [
                           SizedBox.square(
                             dimension: 90,
-                            child: ClipOval(
-                              child: personArtwork(person),
-                            ),
+                            child: ClipOval(child: personArtwork(person)),
                           ),
                           Text(
                             person.name,
@@ -529,7 +501,8 @@ class PeopleSection extends StatelessWidget {
                           ),
                           if (role != null)
                             Text(
-                              role, textAlign: TextAlign.center,
+                              role,
+                              textAlign: TextAlign.center,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -568,7 +541,7 @@ class StudiosSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionTitle(detailText(context, '工作室', 'Studios')),
+        SectionTitle(AppLocalizations.of(context).studios),
         Padding(
           padding: const EdgeInsets.fromLTRB(
             pageInset,
@@ -581,10 +554,15 @@ class StudiosSection extends StatelessWidget {
             runSpacing: SealSpace.sm,
             children: [
               for (final name in names)
-                WindowGlass(child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: SealSpace.lg, vertical: SealSpace.sm),
-                  child: Text(name),
-                )),
+                WindowGlass(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: SealSpace.lg,
+                      vertical: SealSpace.sm,
+                    ),
+                    child: Text(name),
+                  ),
+                ),
             ],
           ),
         ),
@@ -634,12 +612,12 @@ class ExternalLinksSection extends StatelessWidget {
     await showDialog<void>(
       context: context,
       builder: (context) => ContentDialog(
-        title: Text(detailText(context, '无法打开链接', 'Could not open link')),
+        title: Text(AppLocalizations.of(context).linkFailed),
         content: SelectableText(url),
         actions: [
           Button(
             onPressed: () => Navigator.pop(context),
-            child: Text(detailText(context, '关闭', 'Close')),
+            child: Text(AppLocalizations.of(context).close),
           ),
         ],
       ),
@@ -661,7 +639,7 @@ class ExternalLinksSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionTitle(detailText(context, '外部链接', 'External links')),
+        SectionTitle(AppLocalizations.of(context).externalLinks),
         Padding(
           padding: const EdgeInsets.fromLTRB(
             pageInset,

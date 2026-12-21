@@ -85,7 +85,6 @@ class _ControlsState extends State<_Controls> {
 
   Record? checkRoute;
   var checks = <String, String>{};
-  String text(String zh, String en) => l.localeName.startsWith('zh') ? zh : en;
   void select(int index) {
     setState(() => tab = index);
     final scroll = Scrollable.maybeOf(context)?.position;
@@ -102,7 +101,7 @@ class _ControlsState extends State<_Controls> {
       result = null;
     }
     if (mounted && identical(owner, checks)) {
-      setState(() => checks[site] = result ?? text('检测失败', 'Failed'));
+      setState(() => checks[site] = result ?? l.netCheckFailed);
     }
   }
 
@@ -110,10 +109,7 @@ class _ControlsState extends State<_Controls> {
     String effective(NetworkMode mode) => switch (mode) {
       NetworkMode.system when b.systemUnavailable => l.netSystemError,
       NetworkMode.system when b.systemOff => l.netSystemOff,
-      NetworkMode.subscription when p.ruleMode => text(
-        '按订阅规则分流',
-        'Subscription rules',
-      ),
+      NetworkMode.subscription when p.ruleMode => l.netByRules,
       NetworkMode.subscription =>
         p.selected.isEmpty ? l.netNeedNode : p.selected,
       _ => modeName(mode),
@@ -164,7 +160,7 @@ class _ControlsState extends State<_Controls> {
     String size(int count) => '${(count / (1 << 30)).toStringAsFixed(2)} GB';
     final quota = used != null && total != null && total > 0;
     return SettingsSection(
-      title: text('当前订阅', 'Active subscription'),
+      title: l.netActiveFeed,
       children: [
         SettingsRow(
           label: feed == null
@@ -172,11 +168,11 @@ class _ControlsState extends State<_Controls> {
               : feed.label.isNotEmpty
               ? feed.label
               : feed.local
-              ? text('本地配置', 'Local profile')
+              ? l.netLocalProfile
               : Uri.parse(feed.url).host,
           hint: feed == null
               ? null
-              : '${feed.nodes.length} ${text('个节点', feed.nodes.length == 1 ? 'node' : 'nodes')} · ${feed.groups.length} ${text('个分组', feed.groups.length == 1 ? 'group' : 'groups')}',
+              : l.netGroupSummary(feed.nodes.length, feed.groups.length),
           keepInline: true,
           controlWidth: 126,
           child: Button(onPressed: () => select(2), child: Text(l.netSources)),
@@ -194,21 +190,19 @@ class _ControlsState extends State<_Controls> {
                     if (quota)
                       '${size(used)} / ${size(total)}'
                     else
-                      text('未提供套餐流量', 'Quota unavailable'),
+                      l.netNoQuota,
                     if (expires != null)
-                      '${text('到期', 'Expires')} ${DateTime.fromMillisecondsSinceEpoch(expires).toString().split(' ').first}',
+                      '${l.netExpires} ${DateTime.fromMillisecondsSinceEpoch(expires).toString().split(' ').first}',
                   ].join(' · '),
                 ),
               ],
             ),
           ),
           SettingsRow(
-            label: profile.ruleMode
-                ? text('按规则分流', 'Rule mode')
-                : profile.selected,
+            label: profile.ruleMode ? l.netRuleMode : profile.selected,
             hint: profile.ruleMode
-                ? '${feed.policy?.rules.length ?? 0} ${text('条规则', 'rules')}'
-                : text('全局节点或策略组', 'Global node or group'),
+                ? l.netRuleCount(feed.policy?.rules.length ?? 0)
+                : l.netNodeOrGroup,
             keepInline: true,
             controlWidth: 148,
             child: Wrap(
@@ -231,7 +225,7 @@ class _ControlsState extends State<_Controls> {
                   ),
                 Button(
                   onPressed: () => select(1),
-                  child: Text(text('切换代理', 'Proxies')),
+                  child: Text(l.netSwitchProxy),
                 ),
               ],
             ),
@@ -243,14 +237,9 @@ class _ControlsState extends State<_Controls> {
 
   Widget overview(NetworkProfile profile) {
     final status = SettingsSection(
-      title: text('网络检测', 'Network checks'),
+      title: l.netChecks,
       children: [
-        Hint(
-          text(
-            '按需检测默认出口。查询 IP 会访问 api.ipify.org。',
-            'Tests use the default route. IP lookup contacts api.ipify.org.',
-          ),
-        ),
+        Hint(l.netChecksHint),
         Wrap(
           spacing: SealSpace.sm,
           runSpacing: SealSpace.sm,
@@ -265,7 +254,7 @@ class _ControlsState extends State<_Controls> {
       ],
     );
     final core = SettingsSection(
-      title: text('网络内核', 'Network core'),
+      title: l.netCore,
       children: [
         SettingsRow(
           icon: FluentIcons.globe,
@@ -275,9 +264,7 @@ class _ControlsState extends State<_Controls> {
           child: const SizedBox.shrink(),
         ),
         if (b.startedAt != null)
-          Hint(
-            '${text('启动时间', 'Started')}  ${b.startedAt.toString().split('.').first}',
-          ),
+          Hint('${l.netStarted}  ${b.startedAt.toString().split('.').first}'),
       ],
     );
     return LayoutBuilder(
@@ -322,13 +309,13 @@ class _ControlsState extends State<_Controls> {
         .where((feed) => feed.url == previewUrl)
         .firstOrNull;
     final labels = [
-      text('概览', 'Overview'),
-      text('代理', 'Proxies'),
-      text('订阅', 'Subscriptions'),
-      text('连接', 'Connections'),
-      text('规则', 'Rules'),
-      text('日志', 'Logs'),
-      text('高级', 'Advanced'),
+      l.netOverview,
+      l.netProxies,
+      l.netSubscriptions,
+      l.netConnections,
+      l.netRules,
+      l.settingsLogs,
+      l.netAdvanced,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

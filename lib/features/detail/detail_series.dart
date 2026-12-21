@@ -14,7 +14,6 @@ import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/section_rail.dart';
 import 'detail_page.dart' show episodesProvider, formatRuntime, nextUpProvider;
-import 'detail_text.dart';
 
 /// Seasons of one series, shared by the overview cards.
 final seriesSeasonsProvider = FutureProvider.autoDispose
@@ -291,17 +290,11 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
       showDialog<void>(
         context: context,
         builder: (context) => ContentDialog(
-          content: Text(
-            detailText(
-              context,
-              '找不到第 $number 集。',
-              'Episode $number was not found.',
-            ),
-          ),
+          content: Text(AppLocalizations.of(context).episodeMissing(number)),
           actions: [
             FilledButton(
               onPressed: () => Navigator.pop(context),
-              child: Text(detailText(context, '确定', 'OK')),
+              child: Text(AppLocalizations.of(context).ok),
             ),
           ],
         ),
@@ -432,17 +425,9 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
   }
 
   List<Widget> _seasonCards(BuildContext context, List<BaseItem> seasons) {
-    final title = detailText(
-      context,
-      '季 (${seasons.length})',
-      'Seasons (${seasons.length})',
-    );
+    final title = AppLocalizations.of(context).seasonCount(seasons.length);
     if (seasons.isEmpty) {
-      final message = detailText(
-        context,
-        '这部剧还没有季。',
-        'This series has no seasons.',
-      );
+      final message = AppLocalizations.of(context).seasonsEmpty;
       return [
         SectionTitle(title),
         SizedBox(
@@ -514,11 +499,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
               SizedBox(
                 height: height,
                 child: EmptyView(
-                  message: detailText(
-                    context,
-                    '这一季还没有剧集。',
-                    'This season has no episodes.',
-                  ),
+                  message: AppLocalizations.of(context).seasonEmpty,
                   icon: FluentIcons.video,
                 ),
               )
@@ -596,7 +577,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
                     spacing: SealSpace.xs,
                     children: [
                       const Icon(FluentIcons.back, size: 14),
-                      Text(detailText(context, '返回季列表', 'Back to seasons')),
+                      Text(AppLocalizations.of(context).backToSeasons),
                     ],
                   ),
                 ),
@@ -610,7 +591,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
                       spacing: SealSpace.xs,
                       children: [
                         const Icon(FluentIcons.tag, size: 14),
-                        Text(detailText(context, '跳转到集数', 'Jump to episode')),
+                        Text(AppLocalizations.of(context).jumpToEpisode),
                       ],
                     ),
                   ),
@@ -653,11 +634,7 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
             SizedBox(
               height: 220,
               child: EmptyView(
-                message: detailText(
-                  context,
-                  '这一季还没有剧集。',
-                  'This season has no episodes.',
-                ),
+                message: AppLocalizations.of(context).seasonEmpty,
                 icon: FluentIcons.video,
               ),
             ),
@@ -666,11 +643,8 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
     );
   }
 
-  String _episodeCount(BuildContext context, int count) => detailText(
-    context,
-    '$count 集',
-    count == 1 ? '1 episode' : '$count episodes',
-  );
+  String _episodeCount(BuildContext context, int count) =>
+      AppLocalizations.of(context).episodeCount(count);
 }
 
 /// Same-season episodes other than [episode], for the bottom of an episode's page.
@@ -701,7 +675,7 @@ class SeasonSiblingsRow extends ConsumerWidget {
         if (sibling.id != episode.id) sibling,
     ];
     return MediaRow(
-      title: detailText(context, '本季其他剧集', 'More from this season'),
+      title: AppLocalizations.of(context).moreFromSeason,
       items: siblings,
       wide: true,
       episodeOverview: true,
@@ -925,7 +899,7 @@ class _EpisodeTile extends StatelessWidget {
                               episode.runTimeTicks!,
                             ),
                           if (data?.played ?? false)
-                            detailText(context, '已看', 'Watched'),
+                            AppLocalizations.of(context).filterPlayed,
                         ].join('  ·  '),
                         style: const TextStyle(
                           fontSize: 12,
@@ -981,23 +955,23 @@ class _JumpToEpisodeDialogState extends State<_JumpToEpisodeDialog> {
 
   @override
   Widget build(BuildContext context) => ContentDialog(
-    title: Text(detailText(context, '跳转到集数', 'Jump to episode')),
+    title: Text(AppLocalizations.of(context).jumpToEpisode),
     content: TextBox(
       key: const ValueKey('jump-episode-input'),
       controller: _controller,
       autofocus: true,
       onSubmitted: (_) => _submit(),
-      placeholder: detailText(context, '集数', 'Episode number'),
+      placeholder: AppLocalizations.of(context).episodeNumber,
     ),
     actions: [
       Button(
         onPressed: () => Navigator.pop(context),
-        child: Text(detailText(context, '取消', 'Cancel')),
+        child: Text(AppLocalizations.of(context).cancel),
       ),
       FilledButton(
         key: const ValueKey('jump-episode-go'),
         onPressed: _submit,
-        child: Text(detailText(context, '跳转', 'Jump')),
+        child: Text(AppLocalizations.of(context).jump),
       ),
     ],
   );

@@ -131,7 +131,7 @@ abstract class AppLocalizations {
   /// No description provided for @libraryItemCount.
   ///
   /// In zh, this message translates to:
-  /// **'{count} 项目'**
+  /// **'{count} 项'**
   String libraryItemCount(int count);
 
   /// No description provided for @serverListPrefs.
@@ -1481,7 +1481,7 @@ abstract class AppLocalizations {
   /// No description provided for @playerSlow.
   ///
   /// In zh, this message translates to:
-  /// **'加载较慢。可返回后在服务器页切换线路。'**
+  /// **'加载有点慢，可以在下方播放栏切换线路。'**
   String get playerSlow;
 
   /// No description provided for @playerNextIn.
@@ -1715,7 +1715,7 @@ abstract class AppLocalizations {
   /// No description provided for @danmakuLoaded.
   ///
   /// In zh, this message translates to:
-  /// **'{title} · {count} 条'**
+  /// **'{title} · {count} 条弹幕'**
   String danmakuLoaded(String title, int count);
 
   /// No description provided for @danmakuNotFound.
@@ -2345,7 +2345,7 @@ abstract class AppLocalizations {
   /// No description provided for @traktFailed.
   ///
   /// In zh, this message translates to:
-  /// **'无法向 Trakt 申请验证码。请检查 Client ID 和网络后重试。'**
+  /// **'没能登录 Trakt，请检查网络连接后重试。'**
   String get traktFailed;
 
   /// No description provided for @backupHint.
@@ -2605,6 +2605,2370 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'此版本没有内置 Trakt Client ID，暂时无法登录。'**
   String get traktNeedsClientId;
+
+  /// No description provided for @roomPlaybackFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法播放这部影片，请重试或切换线路。'**
+  String get roomPlaybackFailed;
+
+  /// No description provided for @watchTogether.
+  ///
+  /// In zh, this message translates to:
+  /// **'一起看'**
+  String get watchTogether;
+
+  /// No description provided for @roomVersionMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到房间里选的版本，请从下方选择其他版本。'**
+  String get roomVersionMissing;
+
+  /// No description provided for @versionNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'版本 {number}'**
+  String versionNumber(Object number);
+
+  /// No description provided for @roomConfirmSite.
+  ///
+  /// In zh, this message translates to:
+  /// **'请确认登录网站'**
+  String get roomConfirmSite;
+
+  /// No description provided for @roomSite.
+  ///
+  /// In zh, this message translates to:
+  /// **'一起看网站'**
+  String get roomSite;
+
+  /// No description provided for @roomSignInHere.
+  ///
+  /// In zh, this message translates to:
+  /// **'你将在这里登录'**
+  String get roomSignInHere;
+
+  /// No description provided for @roomGrantAccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录后允许播放器访问'**
+  String get roomGrantAccess;
+
+  /// No description provided for @roomContinueBrowser.
+  ///
+  /// In zh, this message translates to:
+  /// **'在浏览器中继续'**
+  String get roomContinueBrowser;
+
+  /// No description provided for @roomSwitchSite.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换一起看网站'**
+  String get roomSwitchSite;
+
+  /// No description provided for @roomSwitchSitePrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'要退出 {currentSite}，改到以下网站登录吗？\n\n{site}\n房间码 {code}'**
+  String roomSwitchSitePrompt(Object currentSite, Object site, Object code);
+
+  /// No description provided for @roomSwitchConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出并切换'**
+  String get roomSwitchConfirm;
+
+  /// No description provided for @roomSiteAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'一起看网站地址'**
+  String get roomSiteAddress;
+
+  /// No description provided for @roomManualSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动设置登录方式'**
+  String get roomManualSignIn;
+
+  /// No description provided for @roomAppId.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放器应用编号'**
+  String get roomAppId;
+
+  /// No description provided for @roomCallback.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录后返回播放器的地址'**
+  String get roomCallback;
+
+  /// No description provided for @roomRegistration.
+  ///
+  /// In zh, this message translates to:
+  /// **'登记说明'**
+  String get roomRegistration;
+
+  /// No description provided for @roomBrowserLogin.
+  ///
+  /// In zh, this message translates to:
+  /// **'在浏览器中登录'**
+  String get roomBrowserLogin;
+
+  /// No description provided for @roomBufferPolicy.
+  ///
+  /// In zh, this message translates to:
+  /// **'有人卡顿时怎么办'**
+  String get roomBufferPolicy;
+
+  /// No description provided for @roomSeparate.
+  ///
+  /// In zh, this message translates to:
+  /// **'各自缓冲'**
+  String get roomSeparate;
+
+  /// No description provided for @roomWaitAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待所有人'**
+  String get roomWaitAll;
+
+  /// No description provided for @roomHostDecides.
+  ///
+  /// In zh, this message translates to:
+  /// **'房主决定'**
+  String get roomHostDecides;
+
+  /// No description provided for @roomPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'房间密码（可选）'**
+  String get roomPassword;
+
+  /// No description provided for @roomCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'创建 Emby 房间并播放'**
+  String get roomCreate;
+
+  /// No description provided for @roomInvitationHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'房间码或邀请链接'**
+  String get roomInvitationHint;
+
+  /// No description provided for @roomInvite.
+  ///
+  /// In zh, this message translates to:
+  /// **'邀请'**
+  String get roomInvite;
+
+  /// No description provided for @roomSingleInvite.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次性邀请'**
+  String get roomSingleInvite;
+
+  /// No description provided for @roomJoin.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入房间'**
+  String get roomJoin;
+
+  /// No description provided for @roomSwitchInvite.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换到邀请中的网站'**
+  String get roomSwitchInvite;
+
+  /// No description provided for @roomWaitApproval.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在等房主同意。申请号 {number}，可发给房主核对。'**
+  String roomWaitApproval(Object number);
+
+  /// No description provided for @roomExportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出连接诊断'**
+  String get roomExportTitle;
+
+  /// No description provided for @roomSaveFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认导出 JSON'**
+  String get roomSaveFile;
+
+  /// No description provided for @roomPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待测量'**
+  String get roomPending;
+
+  /// No description provided for @roomDiagnostics.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接诊断'**
+  String get roomDiagnostics;
+
+  /// No description provided for @roomConnection.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前连接 {transport}'**
+  String roomConnection(Object transport);
+
+  /// No description provided for @roomHttpOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅使用 HTTP'**
+  String get roomHttpOnly;
+
+  /// No description provided for @roomReconnects.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新连接 {reconnects} 次 · 切换备用连接 {downgrades} 次'**
+  String roomReconnects(Object reconnects, Object downgrades);
+
+  /// No description provided for @roomRetries.
+  ///
+  /// In zh, this message translates to:
+  /// **'切回主连接失败 {upgradeFailures} 次 · 重新发送 {retries} 次'**
+  String roomRetries(Object upgradeFailures, Object retries);
+
+  /// No description provided for @roomTiming.
+  ///
+  /// In zh, this message translates to:
+  /// **'已核对时间 {clockSamples} / 3 次 · 最短响应时间 {time}'**
+  String roomTiming(Object clockSamples, Object time);
+
+  /// No description provided for @roomDelay.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次同步延迟 {delay}'**
+  String roomDelay(Object delay);
+
+  /// No description provided for @roomEvents.
+  ///
+  /// In zh, this message translates to:
+  /// **'已同步 {applied} 次 · 调整进度 {corrections} 次'**
+  String roomEvents(Object applied, Object corrections);
+
+  /// No description provided for @roomExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出诊断'**
+  String get roomExport;
+
+  /// No description provided for @roomSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存诊断文件'**
+  String get roomSaved;
+
+  /// No description provided for @roomCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制房间码'**
+  String get roomCopy;
+
+  /// No description provided for @roomReconnect.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接断开了，正在重新连接…'**
+  String get roomReconnect;
+
+  /// No description provided for @roomRetryNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即重试'**
+  String get roomRetryNow;
+
+  /// No description provided for @roomChooseLead.
+  ///
+  /// In zh, this message translates to:
+  /// **'请选择主播放器，大家会跟着它的进度看。'**
+  String get roomChooseLead;
+
+  /// No description provided for @roomWaitLead.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在等房主选择主播放器。'**
+  String get roomWaitLead;
+
+  /// No description provided for @roomLeadOffline.
+  ///
+  /// In zh, this message translates to:
+  /// **'主播放器已离线。可以等它回来，也可以请房主换一台。'**
+  String get roomLeadOffline;
+
+  /// No description provided for @roomLeading.
+  ///
+  /// In zh, this message translates to:
+  /// **'这台设备是主播放器，大家会跟着你的进度看。'**
+  String get roomLeading;
+
+  /// No description provided for @roomWaitSync.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在等主播放器同步进度…'**
+  String get roomWaitSync;
+
+  /// No description provided for @roomFollowing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在跟随主播放器。'**
+  String get roomFollowing;
+
+  /// No description provided for @roomFallback.
+  ///
+  /// In zh, this message translates to:
+  /// **'已切换到备用连接，仍可一起看。网络恢复后会自动切回。'**
+  String get roomFallback;
+
+  /// No description provided for @roomRenew.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录即将过期，点此重新登录'**
+  String get roomRenew;
+
+  /// No description provided for @roomShareHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'去影片详情页点「一起看」，就能分享选片。'**
+  String get roomShareHint;
+
+  /// No description provided for @roomWaitVideo.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在等大家选片。'**
+  String get roomWaitVideo;
+
+  /// No description provided for @roomSharePlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'分享并播放 {title}'**
+  String roomSharePlay(Object title);
+
+  /// No description provided for @roomAcceptSeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'接受跳转至 {position}'**
+  String roomAcceptSeek(Object position);
+
+  /// No description provided for @roomAcceptPause.
+  ///
+  /// In zh, this message translates to:
+  /// **'接受暂停请求'**
+  String get roomAcceptPause;
+
+  /// No description provided for @roomAcceptPlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'接受播放请求'**
+  String get roomAcceptPlay;
+
+  /// No description provided for @roomWaitBuffer.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {buffering} 台设备还在缓冲，等大家准备好再继续。'**
+  String roomWaitBuffer(int buffering);
+
+  /// No description provided for @roomHostBuffer.
+  ///
+  /// In zh, this message translates to:
+  /// **'{buffering} 台设备正在缓冲，由房主决定是否暂停。'**
+  String roomHostBuffer(int buffering);
+
+  /// No description provided for @roomContinueBuffer.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {buffering} 台设备正在缓冲，其他人可以继续看。'**
+  String roomContinueBuffer(int buffering);
+
+  /// No description provided for @roomHold.
+  ///
+  /// In zh, this message translates to:
+  /// **'保持暂停'**
+  String get roomHold;
+
+  /// No description provided for @roomLeave.
+  ///
+  /// In zh, this message translates to:
+  /// **'离开房间'**
+  String get roomLeave;
+
+  /// No description provided for @roomCloseConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认解散所有人的房间'**
+  String get roomCloseConfirm;
+
+  /// No description provided for @roomClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'解散房间'**
+  String get roomClose;
+
+  /// No description provided for @roomMissingAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有匹配的账号。请在服务器设置中登录房主使用的 Emby 服务器。'**
+  String get roomMissingAccount;
+
+  /// No description provided for @roomChooseAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选好 Emby 影片，请选择播放账号。'**
+  String get roomChooseAccount;
+
+  /// No description provided for @roomAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'Emby 账号'**
+  String get roomAccount;
+
+  /// No description provided for @roomRoute.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前线路'**
+  String get roomRoute;
+
+  /// No description provided for @roomMatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'匹配并播放'**
+  String get roomMatch;
+
+  /// No description provided for @roomThisDevice.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机'**
+  String get roomThisDevice;
+
+  /// No description provided for @roomWeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'网页'**
+  String get roomWeb;
+
+  /// No description provided for @roomPlayer.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放器'**
+  String get roomPlayer;
+
+  /// No description provided for @roomOffline.
+  ///
+  /// In zh, this message translates to:
+  /// **'离线'**
+  String get roomOffline;
+
+  /// No description provided for @roomLoading.
+  ///
+  /// In zh, this message translates to:
+  /// **'载入中'**
+  String get roomLoading;
+
+  /// No description provided for @roomReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'就绪'**
+  String get roomReady;
+
+  /// No description provided for @roomNoVideo.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没找到片源'**
+  String get roomNoVideo;
+
+  /// No description provided for @roomBufferSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'已缓冲 {seconds} 秒'**
+  String roomBufferSeconds(int seconds);
+
+  /// No description provided for @roomOnline.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线'**
+  String get roomOnline;
+
+  /// No description provided for @roomLead.
+  ///
+  /// In zh, this message translates to:
+  /// **'主播放器'**
+  String get roomLead;
+
+  /// No description provided for @roomMakeLead.
+  ///
+  /// In zh, this message translates to:
+  /// **'设为主播放器'**
+  String get roomMakeLead;
+
+  /// No description provided for @roomErrorInvalidAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'请填写一起看网站的首页地址，例如 https://beacon.example.com。'**
+  String get roomErrorInvalidAddress;
+
+  /// No description provided for @roomErrorWebOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个网站只支持网页登录，请联系管理员开通播放器登录。'**
+  String get roomErrorWebOnly;
+
+  /// No description provided for @roomErrorNativeId.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能自动设置登录方式，请向网站管理员索取播放器的应用编号，填在下方。'**
+  String get roomErrorNativeId;
+
+  /// No description provided for @roomErrorLoginChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'网站的登录方式有变，请离开房间后重新登录。'**
+  String get roomErrorLoginChanged;
+
+  /// No description provided for @roomErrorInvalidIssuer.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录网站和之前确认的不一致。请核对网址，或联系网站管理员。'**
+  String get roomErrorInvalidIssuer;
+
+  /// No description provided for @roomErrorPortBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放器暂时无法接收登录结果。请关闭其他登录窗口，稍后再试。'**
+  String get roomErrorPortBusy;
+
+  /// No description provided for @roomErrorTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录还没完成，请重试并在浏览器中确认登录。'**
+  String get roomErrorTimeout;
+
+  /// No description provided for @roomErrorInvalidAccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录已过期，请重新登录。'**
+  String get roomErrorInvalidAccess;
+
+  /// No description provided for @roomErrorLeaveFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先离开当前房间。'**
+  String get roomErrorLeaveFirst;
+
+  /// No description provided for @roomErrorAccountRestricted.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个账号暂时无法使用一起看，请联系网站管理员。'**
+  String get roomErrorAccountRestricted;
+
+  /// No description provided for @roomErrorApiScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个账号还不能在播放器里使用一起看。请联系网站管理员开通后重新登录。'**
+  String get roomErrorApiScope;
+
+  /// No description provided for @roomErrorInvalidSession.
+  ///
+  /// In zh, this message translates to:
+  /// **'这台设备已离开房间。若房间仍在，请重新加入。'**
+  String get roomErrorInvalidSession;
+
+  /// No description provided for @roomErrorInvalidCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入八位房间码或邀请链接。'**
+  String get roomErrorInvalidCode;
+
+  /// No description provided for @roomErrorDifferentInstance.
+  ///
+  /// In zh, this message translates to:
+  /// **'邀请来自另一个网站，请切换到邀请中的网站后再加入。'**
+  String get roomErrorDifferentInstance;
+
+  /// No description provided for @roomErrorInvalidPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个房间需要密码，请向房主确认后再输入。'**
+  String get roomErrorInvalidPassword;
+
+  /// No description provided for @roomErrorInvalidInvite.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次性邀请无效或已过期，请向房主索取新链接。'**
+  String get roomErrorInvalidInvite;
+
+  /// No description provided for @roomErrorUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法连接一起看服务，请检查网络后重试。'**
+  String get roomErrorUnavailable;
+
+  /// No description provided for @roomErrorDeniedJoin.
+  ///
+  /// In zh, this message translates to:
+  /// **'这次申请没有通过，请联系房主。'**
+  String get roomErrorDeniedJoin;
+
+  /// No description provided for @roomErrorRetryApproval.
+  ///
+  /// In zh, this message translates to:
+  /// **'刚才断开了连接，正在重新查看审批结果。'**
+  String get roomErrorRetryApproval;
+
+  /// No description provided for @roomErrorRequestClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'申请已失效，请重新加入。'**
+  String get roomErrorRequestClosed;
+
+  /// No description provided for @roomErrorExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存诊断文件失败，请重试。'**
+  String get roomErrorExport;
+
+  /// No description provided for @roomErrorLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'房间已锁定，请联系房主解锁。'**
+  String get roomErrorLocked;
+
+  /// No description provided for @roomErrorRoomFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'房间人数或设备已满，请稍后再加入。'**
+  String get roomErrorRoomFull;
+
+  /// No description provided for @roomErrorNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到房间或入房申请，请核对房间码后重新加入。'**
+  String get roomErrorNotFound;
+
+  /// No description provided for @roomErrorForbidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'你没有这项权限，请联系房主。'**
+  String get roomErrorForbidden;
+
+  /// No description provided for @roomErrorOwnerRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先转让房主或解散房间。'**
+  String get roomErrorOwnerRequired;
+
+  /// No description provided for @roomErrorMissingServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法确认是哪台 Emby 服务器，请检查所选账号和线路。'**
+  String get roomErrorMissingServer;
+
+  /// No description provided for @roomErrorWrongServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'请回到房间，选择同一台 Emby 服务器上的账号。'**
+  String get roomErrorWrongServer;
+
+  /// No description provided for @roomErrorNoMedia.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个账号无法播放这部影片。请换用同一台服务器上的其他账号，或请房主换片。'**
+  String get roomErrorNoMedia;
+
+  /// No description provided for @roomErrorUnsupportedRoom.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放器暂时只能一起看 Emby 影片。请加入选片方式为「同一 Emby 服务器」的房间。'**
+  String get roomErrorUnsupportedRoom;
+
+  /// No description provided for @roomErrorUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个网站暂时无法连接播放器，请核对网址或联系网站管理员。'**
+  String get roomErrorUnsupported;
+
+  /// No description provided for @roomErrorStorage.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法在这台设备上保存登录信息，请稍后重试。'**
+  String get roomErrorStorage;
+
+  /// No description provided for @roomErrorRateLimited.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作过于频繁，请稍后重试。'**
+  String get roomErrorRateLimited;
+
+  /// No description provided for @roomErrorStaleSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'房间已更新，请重新选择。'**
+  String get roomErrorStaleSource;
+
+  /// No description provided for @roomErrorFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'这次操作没能完成，请稍后再试。'**
+  String get roomErrorFailed;
+
+  /// No description provided for @playSeparator.
+  ///
+  /// In zh, this message translates to:
+  /// **'：'**
+  String get playSeparator;
+
+  /// No description provided for @detailCached.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能更新详情，仍显示已有资料。'**
+  String get detailCached;
+
+  /// No description provided for @detailSourceFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能载入片源信息。'**
+  String get detailSourceFailed;
+
+  /// No description provided for @trackSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前选择'**
+  String get trackSelected;
+
+  /// No description provided for @trackType.
+  ///
+  /// In zh, this message translates to:
+  /// **'类型'**
+  String get trackType;
+
+  /// No description provided for @trackIndex.
+  ///
+  /// In zh, this message translates to:
+  /// **'索引'**
+  String get trackIndex;
+
+  /// No description provided for @trackDisplayTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示标题'**
+  String get trackDisplayTitle;
+
+  /// No description provided for @trackDisplayLanguage.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示语言'**
+  String get trackDisplayLanguage;
+
+  /// No description provided for @trackCodec.
+  ///
+  /// In zh, this message translates to:
+  /// **'编码器'**
+  String get trackCodec;
+
+  /// No description provided for @trackBitrate.
+  ///
+  /// In zh, this message translates to:
+  /// **'码率'**
+  String get trackBitrate;
+
+  /// No description provided for @trackDynamicRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'动态范围'**
+  String get trackDynamicRange;
+
+  /// No description provided for @trackBitDepth.
+  ///
+  /// In zh, this message translates to:
+  /// **'位深度'**
+  String get trackBitDepth;
+
+  /// No description provided for @trackPixelFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'像素格式'**
+  String get trackPixelFormat;
+
+  /// No description provided for @trackWidth.
+  ///
+  /// In zh, this message translates to:
+  /// **'宽度'**
+  String get trackWidth;
+
+  /// No description provided for @trackHeight.
+  ///
+  /// In zh, this message translates to:
+  /// **'高度'**
+  String get trackHeight;
+
+  /// No description provided for @trackAspectRatio.
+  ///
+  /// In zh, this message translates to:
+  /// **'长宽比'**
+  String get trackAspectRatio;
+
+  /// No description provided for @trackFrameRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'帧率'**
+  String get trackFrameRate;
+
+  /// No description provided for @trackProfile.
+  ///
+  /// In zh, this message translates to:
+  /// **'配置'**
+  String get trackProfile;
+
+  /// No description provided for @trackVideoType.
+  ///
+  /// In zh, this message translates to:
+  /// **'视频类型'**
+  String get trackVideoType;
+
+  /// No description provided for @trackColorSpace.
+  ///
+  /// In zh, this message translates to:
+  /// **'色彩空间'**
+  String get trackColorSpace;
+
+  /// No description provided for @trackTransfer.
+  ///
+  /// In zh, this message translates to:
+  /// **'传递特性'**
+  String get trackTransfer;
+
+  /// No description provided for @trackPrimaries.
+  ///
+  /// In zh, this message translates to:
+  /// **'原色'**
+  String get trackPrimaries;
+
+  /// No description provided for @trackChannels.
+  ///
+  /// In zh, this message translates to:
+  /// **'声道数'**
+  String get trackChannels;
+
+  /// No description provided for @defaultLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认'**
+  String get defaultLabel;
+
+  /// No description provided for @trackExternal.
+  ///
+  /// In zh, this message translates to:
+  /// **'外部'**
+  String get trackExternal;
+
+  /// No description provided for @trackForced.
+  ///
+  /// In zh, this message translates to:
+  /// **'强制'**
+  String get trackForced;
+
+  /// No description provided for @removeContinueFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除失败'**
+  String get removeContinueFailed;
+
+  /// No description provided for @removeContinue.
+  ///
+  /// In zh, this message translates to:
+  /// **'从继续观看中移除'**
+  String get removeContinue;
+
+  /// No description provided for @removedContinue.
+  ///
+  /// In zh, this message translates to:
+  /// **'已从继续观看中移除'**
+  String get removedContinue;
+
+  /// No description provided for @directLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放直链'**
+  String get directLink;
+
+  /// No description provided for @directLinkHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'可在外部播放器中打开这个版本。默认只显示地址来源。'**
+  String get directLinkHint;
+
+  /// No description provided for @copied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已复制'**
+  String get copied;
+
+  /// No description provided for @copy.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制'**
+  String get copy;
+
+  /// No description provided for @directLinkWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'拿到链接的人可以直接播放，无需登录。服务器地址或登录信息变更后，链接可能失效。'**
+  String get directLinkWarning;
+
+  /// No description provided for @hide.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏'**
+  String get hide;
+
+  /// No description provided for @show.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示'**
+  String get show;
+
+  /// No description provided for @chapterNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'章节 {number}'**
+  String chapterNumber(Object number);
+
+  /// No description provided for @director.
+  ///
+  /// In zh, this message translates to:
+  /// **'导演'**
+  String get director;
+
+  /// No description provided for @writer.
+  ///
+  /// In zh, this message translates to:
+  /// **'编剧'**
+  String get writer;
+
+  /// No description provided for @producer.
+  ///
+  /// In zh, this message translates to:
+  /// **'制片'**
+  String get producer;
+
+  /// No description provided for @castCrew.
+  ///
+  /// In zh, this message translates to:
+  /// **'演职员'**
+  String get castCrew;
+
+  /// No description provided for @studios.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作室'**
+  String get studios;
+
+  /// No description provided for @linkFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法打开链接'**
+  String get linkFailed;
+
+  /// No description provided for @externalLinks.
+  ///
+  /// In zh, this message translates to:
+  /// **'外部链接'**
+  String get externalLinks;
+
+  /// No description provided for @episodeMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到第 {number} 集。'**
+  String episodeMissing(Object number);
+
+  /// No description provided for @ok.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定'**
+  String get ok;
+
+  /// No description provided for @seasonCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'季 ({count})'**
+  String seasonCount(int count);
+
+  /// No description provided for @seasonsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'这部剧还没有季。'**
+  String get seasonsEmpty;
+
+  /// No description provided for @seasonEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一季还没有剧集。'**
+  String get seasonEmpty;
+
+  /// No description provided for @backToSeasons.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回季列表'**
+  String get backToSeasons;
+
+  /// No description provided for @jumpToEpisode.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳转到集数'**
+  String get jumpToEpisode;
+
+  /// No description provided for @episodeCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 集'**
+  String episodeCount(int count);
+
+  /// No description provided for @moreFromSeason.
+  ///
+  /// In zh, this message translates to:
+  /// **'本季其他剧集'**
+  String get moreFromSeason;
+
+  /// No description provided for @episodeNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'集数'**
+  String get episodeNumber;
+
+  /// No description provided for @jump.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳转'**
+  String get jump;
+
+  /// No description provided for @showPrivateServers.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示私密服务器'**
+  String get showPrivateServers;
+
+  /// No description provided for @libraryStats.
+  ///
+  /// In zh, this message translates to:
+  /// **'媒体库统计'**
+  String get libraryStats;
+
+  /// No description provided for @libraryStatsFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分统计获取失败，请刷新重试。'**
+  String get libraryStatsFailed;
+
+  /// No description provided for @statsRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新'**
+  String get statsRefresh;
+
+  /// No description provided for @statsSingleVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'不含多个版本'**
+  String get statsSingleVersion;
+
+  /// No description provided for @statsMultiVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'含多个版本'**
+  String get statsMultiVersion;
+
+  /// No description provided for @serverCertificateWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅此 HTTPS 线路将跳过证书验证。其他人可能冒充服务器并截获登录信息。'**
+  String get serverCertificateWarning;
+
+  /// No description provided for @serverUsernameRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入用户名。'**
+  String get serverUsernameRequired;
+
+  /// No description provided for @serverTestError.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录测试失败，请检查服务器地址和账号。'**
+  String get serverTestError;
+
+  /// No description provided for @fieldRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'，必填'**
+  String get fieldRequired;
+
+  /// No description provided for @serverUseHttps.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用 HTTPS'**
+  String get serverUseHttps;
+
+  /// No description provided for @serverIgnoreCert.
+  ///
+  /// In zh, this message translates to:
+  /// **'忽略此线路的证书错误'**
+  String get serverIgnoreCert;
+
+  /// No description provided for @serverKeepLogin.
+  ///
+  /// In zh, this message translates to:
+  /// **'留空保留当前登录'**
+  String get serverKeepLogin;
+
+  /// No description provided for @serverBlankPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'无密码账号可留空'**
+  String get serverBlankPassword;
+
+  /// No description provided for @serverVerifyRoute.
+  ///
+  /// In zh, this message translates to:
+  /// **'请使用该账号的密码验证新线路。'**
+  String get serverVerifyRoute;
+
+  /// No description provided for @serverNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'备注'**
+  String get serverNote;
+
+  /// No description provided for @serverPrivate.
+  ///
+  /// In zh, this message translates to:
+  /// **'私密服务器'**
+  String get serverPrivate;
+
+  /// No description provided for @serverTest.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试'**
+  String get serverTest;
+
+  /// No description provided for @serverTestOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试成功'**
+  String get serverTestOk;
+
+  /// No description provided for @serverTestFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试失败'**
+  String get serverTestFailed;
+
+  /// No description provided for @add.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加'**
+  String get add;
+
+  /// No description provided for @editServerNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改备注'**
+  String get editServerNote;
+
+  /// No description provided for @passwordRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入当前密码和新密码。'**
+  String get passwordRequired;
+
+  /// No description provided for @passwordMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'两次输入的新密码不一致。'**
+  String get passwordMismatch;
+
+  /// No description provided for @passwordIncorrect.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前密码错误或登录已失效，请核对后重试。'**
+  String get passwordIncorrect;
+
+  /// No description provided for @passwordRejected.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器拒绝修改，请检查当前密码和新密码要求。'**
+  String get passwordRejected;
+
+  /// No description provided for @passwordUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'此服务器不支持在线修改密码。'**
+  String get passwordUnavailable;
+
+  /// No description provided for @passwordChangeFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码修改失败。请检查连接后再试。'**
+  String get passwordChangeFailed;
+
+  /// No description provided for @changePassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改密码'**
+  String get changePassword;
+
+  /// No description provided for @passwordChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器密码已修改。'**
+  String get passwordChanged;
+
+  /// No description provided for @currentPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前密码'**
+  String get currentPassword;
+
+  /// No description provided for @newPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'新密码'**
+  String get newPassword;
+
+  /// No description provided for @repeatPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认新密码'**
+  String get repeatPassword;
+
+  /// No description provided for @serverRemovalIncomplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能完整移除账号'**
+  String get serverRemovalIncomplete;
+
+  /// No description provided for @noVisibleServers.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无可见服务器'**
+  String get noVisibleServers;
+
+  /// No description provided for @manualSort.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动排序'**
+  String get manualSort;
+
+  /// No description provided for @lastWatched.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次观看'**
+  String get lastWatched;
+
+  /// No description provided for @hideWatchedDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏上次观看日期'**
+  String get hideWatchedDate;
+
+  /// No description provided for @makePrivate.
+  ///
+  /// In zh, this message translates to:
+  /// **'设为私密'**
+  String get makePrivate;
+
+  /// No description provided for @watchHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'观看历史'**
+  String get watchHistory;
+
+  /// No description provided for @playStrmDirect.
+  ///
+  /// In zh, this message translates to:
+  /// **'STRM 直链播放'**
+  String get playStrmDirect;
+
+  /// No description provided for @disablePreload.
+  ///
+  /// In zh, this message translates to:
+  /// **'禁用图片预加载'**
+  String get disablePreload;
+
+  /// No description provided for @watchedToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天看过'**
+  String get watchedToday;
+
+  /// No description provided for @watchedYesterday.
+  ///
+  /// In zh, this message translates to:
+  /// **'昨天看过'**
+  String get watchedYesterday;
+
+  /// No description provided for @watchedDaysAgo.
+  ///
+  /// In zh, this message translates to:
+  /// **'{days} 天前看过'**
+  String watchedDaysAgo(int days);
+
+  /// No description provided for @historyCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有更新的记录'**
+  String get historyCurrent;
+
+  /// No description provided for @historyUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'已更新 {count} 条记录'**
+  String historyUpdated(int count);
+
+  /// No description provided for @historySyncFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步失败，已保留本机记录'**
+  String get historySyncFailed;
+
+  /// No description provided for @historyClearConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空此账号的本机观看历史？'**
+  String get historyClearConfirm;
+
+  /// No description provided for @historyDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除这条本机记录？'**
+  String get historyDeleteConfirm;
+
+  /// No description provided for @historyDeleteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'不会更改 Emby 或 Trakt。下次手动同步时，Emby 上的记录会重新导入。'**
+  String get historyDeleteHint;
+
+  /// No description provided for @clear.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空'**
+  String get clear;
+
+  /// No description provided for @delete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get delete;
+
+  /// No description provided for @historyDeleteFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除失败，请重试'**
+  String get historyDeleteFailed;
+
+  /// No description provided for @historyEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无本机观看记录'**
+  String get historyEmpty;
+
+  /// No description provided for @historyClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空本机观看历史'**
+  String get historyClear;
+
+  /// No description provided for @historySync.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步'**
+  String get historySync;
+
+  /// No description provided for @historyDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除本机记录'**
+  String get historyDelete;
+
+  /// No description provided for @netManageCore.
+  ///
+  /// In zh, this message translates to:
+  /// **'内核管理'**
+  String get netManageCore;
+
+  /// No description provided for @netStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'未运行'**
+  String get netStopped;
+
+  /// No description provided for @netRunningSince.
+  ///
+  /// In zh, this message translates to:
+  /// **'运行中 · 启动时间'**
+  String get netRunningSince;
+
+  /// No description provided for @netRestart.
+  ///
+  /// In zh, this message translates to:
+  /// **'重启内核'**
+  String get netRestart;
+
+  /// No description provided for @netConfiguration.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络配置'**
+  String get netConfiguration;
+
+  /// No description provided for @netIpv6Hint.
+  ///
+  /// In zh, this message translates to:
+  /// **'允许内核解析和使用 IPv6 地址。'**
+  String get netIpv6Hint;
+
+  /// No description provided for @netDns.
+  ///
+  /// In zh, this message translates to:
+  /// **'内核 DNS'**
+  String get netDns;
+
+  /// No description provided for @netDnsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用系统 DNS 解析，不开放本地 DNS 端口。'**
+  String get netDnsHint;
+
+  /// No description provided for @netRestartHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'更改这些设置会重新连接网络。'**
+  String get netRestartHint;
+
+  /// No description provided for @netLatencyTests.
+  ///
+  /// In zh, this message translates to:
+  /// **'延迟测试'**
+  String get netLatencyTests;
+
+  /// No description provided for @netTestOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试地址与超时'**
+  String get netTestOptions;
+
+  /// No description provided for @netTestSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'测速设置'**
+  String get netTestSettings;
+
+  /// No description provided for @netConcurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'并发数'**
+  String get netConcurrent;
+
+  /// No description provided for @netLogging.
+  ///
+  /// In zh, this message translates to:
+  /// **'日志'**
+  String get netLogging;
+
+  /// No description provided for @netLogLevel.
+  ///
+  /// In zh, this message translates to:
+  /// **'最低采集级别'**
+  String get netLogLevel;
+
+  /// No description provided for @netLogLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留条数'**
+  String get netLogLimit;
+
+  /// No description provided for @netLogRetention.
+  ///
+  /// In zh, this message translates to:
+  /// **'日志只在本次运行期间保留，重启网络服务时会清空。'**
+  String get netLogRetention;
+
+  /// No description provided for @netGeoData.
+  ///
+  /// In zh, this message translates to:
+  /// **'地理数据'**
+  String get netGeoData;
+
+  /// No description provided for @netNotDownloaded.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未下载'**
+  String get netNotDownloaded;
+
+  /// No description provided for @netUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次更新'**
+  String get netUpdated;
+
+  /// No description provided for @netUpdateNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即更新'**
+  String get netUpdateNow;
+
+  /// No description provided for @netGeoHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击更新后才会从 MetaCubeX 下载。更新完成后会重新连接网络。'**
+  String get netGeoHint;
+
+  /// No description provided for @netResetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'重置失效的分组选择？'**
+  String get netResetTitle;
+
+  /// No description provided for @netResetHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'以下策略组的手动选择已失效。继续更新会重置这些选择，可能改变当前出口。'**
+  String get netResetHint;
+
+  /// No description provided for @netResetUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'重置并更新'**
+  String get netResetUpdate;
+
+  /// No description provided for @netLocalProfile.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地配置'**
+  String get netLocalProfile;
+
+  /// No description provided for @netFeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅'**
+  String get netFeed;
+
+  /// No description provided for @netFeedSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个节点 · {rules} 条规则'**
+  String netFeedSummary(int count, int rules);
+
+  /// No description provided for @listSeparator.
+  ///
+  /// In zh, this message translates to:
+  /// **'、'**
+  String get listSeparator;
+
+  /// No description provided for @netFeedInUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'{uses} 正在使用此订阅，请先切换出口。'**
+  String netFeedInUse(Object uses);
+
+  /// No description provided for @netImport.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入'**
+  String get netImport;
+
+  /// No description provided for @netImportFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'从本地文件导入'**
+  String get netImportFile;
+
+  /// No description provided for @netRefreshAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部更新'**
+  String get netRefreshAll;
+
+  /// No description provided for @netDefaultInterval.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认更新间隔'**
+  String get netDefaultInterval;
+
+  /// No description provided for @netLocal.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地'**
+  String get netLocal;
+
+  /// No description provided for @netNodeCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个节点'**
+  String netNodeCount(int count);
+
+  /// No description provided for @netNodesOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅节点'**
+  String get netNodesOnly;
+
+  /// No description provided for @netSkipped.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳过 {count} 个'**
+  String netSkipped(int count);
+
+  /// No description provided for @netDragHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖动排序，或按 Alt + ↑ / ↓'**
+  String get netDragHint;
+
+  /// No description provided for @netImportedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入于'**
+  String get netImportedAt;
+
+  /// No description provided for @netUpdatedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新于'**
+  String get netUpdatedAt;
+
+  /// No description provided for @netAutoRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动更新'**
+  String get netAutoRefresh;
+
+  /// No description provided for @netManageNodes.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理节点'**
+  String get netManageNodes;
+
+  /// No description provided for @netExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'已到期'**
+  String get netExpired;
+
+  /// No description provided for @netExpires.
+  ///
+  /// In zh, this message translates to:
+  /// **'到期'**
+  String get netExpires;
+
+  /// No description provided for @netImportLocal.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入本地配置'**
+  String get netImportLocal;
+
+  /// No description provided for @netImportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅导入文件内容，不保存文件路径或自动更新。'**
+  String get netImportHint;
+
+  /// No description provided for @netTraffic.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络流量'**
+  String get netTraffic;
+
+  /// No description provided for @netTrafficError.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法读取流量'**
+  String get netTrafficError;
+
+  /// No description provided for @netDownloaded.
+  ///
+  /// In zh, this message translates to:
+  /// **'累计下载'**
+  String get netDownloaded;
+
+  /// No description provided for @netUploaded.
+  ///
+  /// In zh, this message translates to:
+  /// **'累计上传'**
+  String get netUploaded;
+
+  /// No description provided for @netMemory.
+  ///
+  /// In zh, this message translates to:
+  /// **'代理占用的内存'**
+  String get netMemory;
+
+  /// No description provided for @netDisconnectTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'断开全部连接？'**
+  String get netDisconnectTitle;
+
+  /// No description provided for @netDisconnectWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'这会中断正在播放的视频和其他网络请求。'**
+  String get netDisconnectWarning;
+
+  /// No description provided for @netDisconnectConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认断开'**
+  String get netDisconnectConfirm;
+
+  /// No description provided for @netAllServices.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部服务'**
+  String get netAllServices;
+
+  /// No description provided for @netThirdParty.
+  ///
+  /// In zh, this message translates to:
+  /// **'第三方服务'**
+  String get netThirdParty;
+
+  /// No description provided for @netActiveConnections.
+  ///
+  /// In zh, this message translates to:
+  /// **'活动连接'**
+  String get netActiveConnections;
+
+  /// No description provided for @netSearchConnections.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索目标、规则或策略链'**
+  String get netSearchConnections;
+
+  /// No description provided for @netDisconnectAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'断开全部连接'**
+  String get netDisconnectAll;
+
+  /// No description provided for @netDisconnectError.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分连接未能断开，请重试。'**
+  String get netDisconnectError;
+
+  /// No description provided for @netConnectionsError.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法读取连接'**
+  String get netConnectionsError;
+
+  /// No description provided for @netConnectionsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有符合条件的连接'**
+  String get netConnectionsEmpty;
+
+  /// No description provided for @netDisconnect.
+  ///
+  /// In zh, this message translates to:
+  /// **'断开连接'**
+  String get netDisconnect;
+
+  /// No description provided for @netExported.
+  ///
+  /// In zh, this message translates to:
+  /// **'已导出'**
+  String get netExported;
+
+  /// No description provided for @netActionFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作失败，请重试。'**
+  String get netActionFailed;
+
+  /// No description provided for @netLiveLogs.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时日志'**
+  String get netLiveLogs;
+
+  /// No description provided for @netSearchLogs.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索日志'**
+  String get netSearchLogs;
+
+  /// No description provided for @netAllLevels.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部级别'**
+  String get netAllLevels;
+
+  /// No description provided for @netResume.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续'**
+  String get netResume;
+
+  /// No description provided for @netNewest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新在前'**
+  String get netNewest;
+
+  /// No description provided for @netOldest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最早在前'**
+  String get netOldest;
+
+  /// No description provided for @netExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出'**
+  String get netExport;
+
+  /// No description provided for @netLogHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅在此页采集。复制或导出当前筛选结果，可能包含域名与 IP 地址。'**
+  String get netLogHint;
+
+  /// No description provided for @netLogsDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已在高级设置中关闭日志'**
+  String get netLogsDisabled;
+
+  /// No description provided for @netLogsOffline.
+  ///
+  /// In zh, this message translates to:
+  /// **'日志连接已断开'**
+  String get netLogsOffline;
+
+  /// No description provided for @netLogsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无匹配的日志'**
+  String get netLogsEmpty;
+
+  /// No description provided for @netCoreTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络连接准备时间过长。请重试或更改连接方式。'**
+  String get netCoreTimeout;
+
+  /// No description provided for @netGeoRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'此规则需要地理数据，请先在「高级」中更新 GeoIP 和 GeoSite。'**
+  String get netGeoRequired;
+
+  /// No description provided for @netRuleRejected.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前规则拒绝访问测速地址。请更换测速地址或调整规则后重试。'**
+  String get netRuleRejected;
+
+  /// No description provided for @netRuleProbe.
+  ///
+  /// In zh, this message translates to:
+  /// **'按当前规则无法访问测速地址。请检查分流路径或更换测速地址。'**
+  String get netRuleProbe;
+
+  /// No description provided for @netStaleSelection.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在使用的策略组选择已失效。请在「订阅」中手动更新并确认重置。'**
+  String get netStaleSelection;
+
+  /// No description provided for @netManualSelect.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动选择'**
+  String get netManualSelect;
+
+  /// No description provided for @netAutoTest.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动测速'**
+  String get netAutoTest;
+
+  /// No description provided for @netFallback.
+  ///
+  /// In zh, this message translates to:
+  /// **'故障转移'**
+  String get netFallback;
+
+  /// No description provided for @netBalance.
+  ///
+  /// In zh, this message translates to:
+  /// **'负载均衡'**
+  String get netBalance;
+
+  /// No description provided for @netRulesEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已启用 {rules} 条订阅规则'**
+  String netRulesEnabled(int rules);
+
+  /// No description provided for @netGlobalProxy.
+  ///
+  /// In zh, this message translates to:
+  /// **'全局出口 · {selected}'**
+  String netGlobalProxy(Object selected);
+
+  /// No description provided for @netRule.
+  ///
+  /// In zh, this message translates to:
+  /// **'规则'**
+  String get netRule;
+
+  /// No description provided for @netGlobal.
+  ///
+  /// In zh, this message translates to:
+  /// **'全局'**
+  String get netGlobal;
+
+  /// No description provided for @netGlobalOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前订阅没有可用的规则，仅支持全局模式。'**
+  String get netGlobalOnly;
+
+  /// No description provided for @netSearchNodes.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索分组或节点'**
+  String get netSearchNodes;
+
+  /// No description provided for @clearSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除搜索'**
+  String get clearSearch;
+
+  /// No description provided for @netFeedOrder.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅顺序'**
+  String get netFeedOrder;
+
+  /// No description provided for @netSortName.
+  ///
+  /// In zh, this message translates to:
+  /// **'按名称排序'**
+  String get netSortName;
+
+  /// No description provided for @netSortLatency.
+  ///
+  /// In zh, this message translates to:
+  /// **'按延迟排序'**
+  String get netSortLatency;
+
+  /// No description provided for @netTestAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部测速'**
+  String get netTestAll;
+
+  /// No description provided for @netExpandAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部展开'**
+  String get netExpandAll;
+
+  /// No description provided for @netCollapseAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部收起'**
+  String get netCollapseAll;
+
+  /// No description provided for @netTesting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在测速，还剩 {remaining} 个'**
+  String netTesting(int remaining);
+
+  /// No description provided for @netCurrentGlobal.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前全局出口'**
+  String get netCurrentGlobal;
+
+  /// No description provided for @netSetGlobal.
+  ///
+  /// In zh, this message translates to:
+  /// **'设为全局出口'**
+  String get netSetGlobal;
+
+  /// No description provided for @netTestGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'分组测速 · {title}'**
+  String netTestGroup(Object title);
+
+  /// No description provided for @netShowMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示更多（剩余 {remaining} 个）'**
+  String netShowMore(int remaining);
+
+  /// No description provided for @netUdpHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅声明支持 UDP'**
+  String get netUdpHint;
+
+  /// No description provided for @netTestFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'失败'**
+  String get netTestFailed;
+
+  /// No description provided for @netTestUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试地址（HTTPS）'**
+  String get netTestUrl;
+
+  /// No description provided for @netTestTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'超时（1000–30000 毫秒）'**
+  String get netTestTimeout;
+
+  /// No description provided for @netRulesUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅包含不支持的策略，仅导入了节点。'**
+  String get netRulesUnsupported;
+
+  /// No description provided for @netNoRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'此订阅不含可用规则。'**
+  String get netNoRules;
+
+  /// No description provided for @netRulesOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'已停用 · 当前为全局模式'**
+  String get netRulesOff;
+
+  /// No description provided for @netRulesUnused.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选择规则模式，当前没有业务使用内置代理。'**
+  String get netRulesUnused;
+
+  /// No description provided for @netRulesActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'已启用 · 仅分流使用内置代理的请求'**
+  String get netRulesActive;
+
+  /// No description provided for @netRulesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认出口和应用分流可在概览中修改。'**
+  String get netRulesHint;
+
+  /// No description provided for @netGoOverview.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往概览'**
+  String get netGoOverview;
+
+  /// No description provided for @netFeedRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅规则'**
+  String get netFeedRules;
+
+  /// No description provided for @netRulesSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 条规则 · {sets} 个规则集'**
+  String netRulesSummary(int count, int sets);
+
+  /// No description provided for @netProxyMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'代理模式'**
+  String get netProxyMode;
+
+  /// No description provided for @netMatchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按订阅顺序匹配，首条命中的规则生效。未命中时使用全局出口 {selected}。'**
+  String netMatchHint(Object selected);
+
+  /// No description provided for @previousPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一页'**
+  String get previousPage;
+
+  /// No description provided for @nextPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一页'**
+  String get nextPage;
+
+  /// No description provided for @netSearchRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索类型、内容或目标'**
+  String get netSearchRules;
+
+  /// No description provided for @netRulesEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到匹配的规则。'**
+  String get netRulesEmpty;
+
+  /// No description provided for @netAllRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部请求'**
+  String get netAllRequests;
+
+  /// No description provided for @netCheckFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'检测失败'**
+  String get netCheckFailed;
+
+  /// No description provided for @netByRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'按订阅规则分流'**
+  String get netByRules;
+
+  /// No description provided for @netActiveFeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前订阅'**
+  String get netActiveFeed;
+
+  /// No description provided for @netNoQuota.
+  ///
+  /// In zh, this message translates to:
+  /// **'未提供套餐流量'**
+  String get netNoQuota;
+
+  /// No description provided for @netRuleMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'按规则分流'**
+  String get netRuleMode;
+
+  /// No description provided for @netNodeOrGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'全局节点或策略组'**
+  String get netNodeOrGroup;
+
+  /// No description provided for @netSwitchProxy.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换代理'**
+  String get netSwitchProxy;
+
+  /// No description provided for @netChecks.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络检测'**
+  String get netChecks;
+
+  /// No description provided for @netChecksHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按需检测默认出口。查询 IP 会访问 api.ipify.org。'**
+  String get netChecksHint;
+
+  /// No description provided for @netCore.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络内核'**
+  String get netCore;
+
+  /// No description provided for @netStarted.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动时间'**
+  String get netStarted;
+
+  /// No description provided for @netOverview.
+  ///
+  /// In zh, this message translates to:
+  /// **'概览'**
+  String get netOverview;
+
+  /// No description provided for @netProxies.
+  ///
+  /// In zh, this message translates to:
+  /// **'代理'**
+  String get netProxies;
+
+  /// No description provided for @netSubscriptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅'**
+  String get netSubscriptions;
+
+  /// No description provided for @netConnections.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接'**
+  String get netConnections;
+
+  /// No description provided for @netRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'规则'**
+  String get netRules;
+
+  /// No description provided for @netAdvanced.
+  ///
+  /// In zh, this message translates to:
+  /// **'高级'**
+  String get netAdvanced;
+
+  /// No description provided for @netWindowsWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法使用 Windows 代理设置。只有使用系统代理的连接会受影响。'**
+  String get netWindowsWarning;
+
+  /// No description provided for @netGeoRecovery.
+  ///
+  /// In zh, this message translates to:
+  /// **'地理数据缺失或损坏。点击「更改连接方式」，再点击「确认并连接」，可暂时停用订阅规则并保留节点。'**
+  String get netGeoRecovery;
+
+  /// No description provided for @netDisableRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'地理数据缺失或损坏。确认后将暂时停用订阅规则，保留订阅与已选节点。'**
+  String get netDisableRules;
+
+  /// No description provided for @netDeactivateHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'停用当前订阅并保留列表。单独使用内置代理的服务器将在重新激活前暂停连接。'**
+  String get netDeactivateHint;
+
+  /// No description provided for @startupReading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在读取本地数据…'**
+  String get startupReading;
+
+  /// No description provided for @startupFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读取本地数据或登录信息。请检查磁盘空间和访问权限后重试。'**
+  String get startupFailed;
+
+  /// No description provided for @roomRequest.
+  ///
+  /// In zh, this message translates to:
+  /// **'收到播放请求'**
+  String get roomRequest;
+
+  /// No description provided for @roomReconnecting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在重连'**
+  String get roomReconnecting;
+
+  /// No description provided for @roomSyncProblem.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步遇到问题，点此查看'**
+  String get roomSyncProblem;
+
+  /// No description provided for @roomSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'请求已发送'**
+  String get roomSent;
+
+  /// No description provided for @roomWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待缓冲'**
+  String get roomWaiting;
+
+  /// No description provided for @roomLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'房间'**
+  String get roomLabel;
+
+  /// No description provided for @netGroupSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'{nodes} 个节点 · {groups} 个分组'**
+  String netGroupSummary(int nodes, int groups);
+
+  /// No description provided for @netRuleCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 条规则'**
+  String netRuleCount(int count);
+
+  /// No description provided for @roomLoginComplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'请返回 Seal Player 查看登录结果。'**
+  String get roomLoginComplete;
+
+  /// No description provided for @roomLoginInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录链接无效，请回到 Seal Player 重新登录。'**
+  String get roomLoginInvalid;
+
+  /// No description provided for @roomSignInToJoin.
+  ///
+  /// In zh, this message translates to:
+  /// **'可以先粘贴邀请链接，登录后再加入房间。'**
+  String get roomSignInToJoin;
+
+  /// No description provided for @roomIgnore.
+  ///
+  /// In zh, this message translates to:
+  /// **'忽略'**
+  String get roomIgnore;
+
+  /// No description provided for @roomCopyFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制失败，请选中房间码手动复制。'**
+  String get roomCopyFailed;
+
+  /// No description provided for @playerPosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放进度'**
+  String get playerPosition;
+
+  /// No description provided for @episodeInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入有效的集数。'**
+  String get episodeInvalid;
+
+  /// No description provided for @unwatchedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 项未看'**
+  String unwatchedCount(int count);
 }
 
 class _AppLocalizationsDelegate

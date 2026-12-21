@@ -10,11 +10,6 @@ import '../../core/theme/tokens.dart';
 import 'network_feeds.dart';
 import 'settings_widgets.dart';
 
-extension on BuildContext {
-  String text(String zh, String en) =>
-      Localizations.localeOf(this).languageCode == 'zh' ? zh : en;
-}
-
 class NetworkRules extends ConsumerWidget {
   const NetworkRules({
     super.key,
@@ -56,27 +51,14 @@ class NetworkRules extends ConsumerWidget {
     final sets = policy?.ruleProviders.length ?? 0;
     final status = switch (policy) {
       null when feed == null => labels.netEmpty,
-      SubscriptionPolicy(nodesOnly: true) => context.text(
-        '订阅包含不支持的策略，仅导入了节点。',
-        'Unsupported policy. Only nodes were imported.',
-      ),
-      _ when count == 0 => context.text(
-        '此订阅不含可用规则。',
-        'This subscription has no usable rules.',
-      ),
+      SubscriptionPolicy(nodesOnly: true) => AppLocalizations.of(
+        context,
+      ).netRulesUnsupported,
+      _ when count == 0 => AppLocalizations.of(context).netNoRules,
       _ when active == null => null,
-      _ when !profile.ruleMode => context.text(
-        '已停用 · 当前为全局模式',
-        'Inactive · Global mode',
-      ),
-      _ when !inUse => context.text(
-        '已选择规则模式，当前没有业务使用内置代理。',
-        'Rule mode is selected. No services use the built-in proxy.',
-      ),
-      _ => context.text(
-        '已启用 · 仅分流使用内置代理的请求',
-        'Active · Applies only to requests using the built-in proxy',
-      ),
+      _ when !profile.ruleMode => AppLocalizations.of(context).netRulesOff,
+      _ when !inUse => AppLocalizations.of(context).netRulesUnused,
+      _ => AppLocalizations.of(context).netRulesActive,
     };
     return SettingsColumn(
       children: [
@@ -85,20 +67,15 @@ class NetworkRules extends ConsumerWidget {
           runSpacing: SealSpace.sm,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Hint(
-              context.text(
-                '默认出口和应用分流可在概览中修改。',
-                'Change the default route and app routing in Overview.',
-              ),
-            ),
+            Hint(AppLocalizations.of(context).netRulesHint),
             Button(
               onPressed: onOverview,
-              child: Text(context.text('前往概览', 'Go to Overview')),
+              child: Text(AppLocalizations.of(context).netGoOverview),
             ),
           ],
         ),
         SettingsSection(
-          title: context.text('订阅规则', 'Subscription rules'),
+          title: AppLocalizations.of(context).netFeedRules,
           children: [
             if (active == null && feed != null) ...[
               FeedPreview(
@@ -115,10 +92,9 @@ class NetworkRules extends ConsumerWidget {
                     ? null
                     : [
                         if (feed.label.isNotEmpty) feed.label,
-                        context.text(
-                          '$count 条规则 · $sets 个规则集',
-                          'Rules: $count · Rule sets: $sets',
-                        ),
+                        AppLocalizations.of(
+                          context,
+                        ).netRulesSummary(count, sets),
                       ].join(' · '),
                 child: Wrap(
                   spacing: SealSpace.sm,
@@ -127,7 +103,7 @@ class NetworkRules extends ConsumerWidget {
                     if (feed != null)
                       Button(
                         onPressed: onProxies,
-                        child: Text(context.text('代理模式', 'Proxy mode')),
+                        child: Text(AppLocalizations.of(context).netProxyMode),
                       ),
                     Button(onPressed: onFeeds, child: Text(labels.netSources)),
                     if (feed != null && !feed.local)
@@ -144,12 +120,7 @@ class NetworkRules extends ConsumerWidget {
                 ),
               ),
             if (profile.ruleMode && inUse && count > 0)
-              Hint(
-                context.text(
-                  '按订阅顺序匹配，首条命中的规则生效。未命中时使用全局出口 ${profile.selected}。',
-                  'The first matching rule wins. Unmatched requests use the global proxy ${profile.selected}.',
-                ),
-              ),
+              Hint(AppLocalizations.of(context).netMatchHint(profile.selected)),
             if (policy != null && (count > 0 || sets > 0))
               _RulesTable(key: ObjectKey(policy), policy: policy),
           ],
@@ -203,7 +174,7 @@ class _RulesTableState extends State<_RulesTable> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Tooltip(
-          message: context.text('上一页', 'Previous page'),
+          message: AppLocalizations.of(context).previousPage,
           child: IconButton(
             onPressed: page == 0 ? null : () => changePage(page - 1),
             icon: const Icon(FluentIcons.chevron_left, size: 12),
@@ -211,7 +182,7 @@ class _RulesTableState extends State<_RulesTable> {
         ),
         Text('${page + 1} / $pages'),
         Tooltip(
-          message: context.text('下一页', 'Next page'),
+          message: AppLocalizations.of(context).nextPage,
           child: IconButton(
             onPressed: page + 1 >= pages ? null : () => changePage(page + 1),
             icon: const Icon(FluentIcons.chevron_right, size: 12),
@@ -234,7 +205,7 @@ class _RulesTableState extends State<_RulesTable> {
                 items: [
                   ComboBoxItem(
                     value: '',
-                    child: Text(context.text('订阅规则', 'Subscription rules')),
+                    child: Text(AppLocalizations.of(context).netFeedRules),
                   ),
                   for (final name in policy.ruleProviders.keys)
                     ComboBoxItem(
@@ -256,15 +227,12 @@ class _RulesTableState extends State<_RulesTable> {
               width: 290,
               child: TextBox(
                 controller: search,
-                placeholder: context.text(
-                  '搜索类型、内容或目标',
-                  'Search type, value or target',
-                ),
+                placeholder: AppLocalizations.of(context).netSearchRules,
                 onChanged: (_) => setState(() => page = 0),
                 suffix: query.isEmpty
                     ? null
                     : Tooltip(
-                        message: context.text('清除搜索', 'Clear search'),
+                        message: AppLocalizations.of(context).clearSearch,
                         child: IconButton(
                           icon: const Icon(FluentIcons.clear, size: 12),
                           onPressed: () => setState(() {
@@ -279,7 +247,7 @@ class _RulesTableState extends State<_RulesTable> {
         ),
         if (provider != null) Text('$source · ${provider['behavior']}'),
         if (matching.isEmpty)
-          Hint(context.text('未找到匹配的规则。', 'No matching rules.'))
+          Hint(AppLocalizations.of(context).netRulesEmpty)
         else ...[
           Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -306,7 +274,7 @@ class _RulesTableState extends State<_RulesTable> {
     final value = literal
         ? rule
         : catchAll
-        ? context.text('全部请求', 'All requests')
+        ? AppLocalizations.of(context).netAllRequests
         : fields[1];
     final target = behavior == null ? fields[catchAll ? 1 : 2] : null;
     final noResolve =

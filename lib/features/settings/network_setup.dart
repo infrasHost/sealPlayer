@@ -13,11 +13,6 @@ import '../startup/startup.dart';
 import 'network_notice.dart';
 import 'network_settings.dart';
 
-String systemProxyWarning(AppLocalizations labels) =>
-    labels.localeName.startsWith('zh')
-    ? '无法读取或应用 Windows 代理设置。仅跟随系统代理的请求会被阻止。'
-    : 'Seal Player cannot read or apply the Windows proxy settings. Only requests that follow the system proxy are blocked.';
-
 Future<void> showNetworkSettingsDialog(BuildContext context) =>
     showDialog<void>(
       context: context,
@@ -64,9 +59,7 @@ class NetworkGate extends ConsumerWidget {
     final labels = AppLocalizations.of(context);
     final message = boot.issue != 'geo'
         ? networkNotice(labels, boot.issue, fallback: labels.netError)
-        : labels.localeName.startsWith('zh')
-        ? '地理数据缺失或损坏。点击「更改连接方式」，再点击「确认并连接」，可暂时停用订阅规则并保留节点。'
-        : 'GeoData is missing or damaged. Choose “Change connection”, then “Confirm and connect” to temporarily disable rules and keep your nodes.';
+        : labels.netGeoRecovery;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,11 +246,7 @@ class _SetupFormState extends State<_SetupForm> {
           Text(l.netSetupIntro, style: hint),
           if (b.issue == 'geo')
             InfoBar(
-              title: Text(
-                l.localeName.startsWith('zh')
-                    ? '地理数据缺失或损坏。确认后将暂时停用订阅规则，保留订阅与已选节点。'
-                    : 'GeoData is missing or damaged. Confirm to disable rules while keeping the subscription and selected node.',
-              ),
+              title: Text(l.netDisableRules),
               severity: InfoBarSeverity.warning,
             ),
           if (b.issue == 'profile')
@@ -311,7 +300,7 @@ class _SetupFormState extends State<_SetupForm> {
             route(l.proxyOthers, others, (value) => others = value),
           ),
           if (usesSystem && b.systemUnavailable)
-            InfoBar.warning(title: Text(systemProxyWarning(l)))
+            InfoBar.warning(title: Text(l.netWindowsWarning))
           else if (usesSystem && b.systemOff)
             InfoBar.info(title: Text(l.netSystemOff)),
           if (!needsNode && previous.active != null)
@@ -319,13 +308,7 @@ class _SetupFormState extends State<_SetupForm> {
               key: const Key('deactivateNetworkFeed'),
               checked: deactivateFeed,
               onChanged: (value) => setState(() => deactivateFeed = value!),
-              content: Flexible(
-                child: Text(
-                  l.localeName.startsWith('zh')
-                      ? '停用当前订阅并保留列表。单独使用内置代理的服务器将在重新激活前暂停连接。'
-                      : 'Deactivate the subscription and keep the list. Servers using the built-in proxy will wait for reactivation.',
-                ),
-              ),
+              content: Flexible(child: Text(l.netDeactivateHint)),
             ),
           if (needsNode) ...[
             InfoLabel(

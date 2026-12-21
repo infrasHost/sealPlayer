@@ -53,23 +53,14 @@ class _StartupState extends State<Startup> {
       StartupWindow(
         builder: (context, quit) {
           final labels = AppLocalizations.of(context);
-          final chinese = labels.localeName.startsWith('zh');
           if (!_failed) {
-            return StartupProgress(
-              chinese ? '正在读取本地数据…' : 'Reading local data…',
-            );
+            return StartupProgress(labels.startupReading);
           }
           return Column(
             mainAxisSize: MainAxisSize.min,
             spacing: SealSpace.lg,
             children: [
-              InfoBar.error(
-                title: Text(
-                  chinese
-                      ? '无法读取本地数据或登录信息。请检查磁盘空间和访问权限后重试。'
-                      : 'Cannot read local data or sign-in information. Check disk space and permissions, then retry.',
-                ),
-              ),
+              InfoBar.error(title: Text(labels.startupFailed)),
               Wrap(
                 spacing: SealSpace.sm,
                 children: [

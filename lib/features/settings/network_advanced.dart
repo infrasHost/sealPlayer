@@ -31,8 +31,6 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
     });
   }
 
-  String text(String zh, String en) =>
-      Localizations.localeOf(context).languageCode == 'zh' ? zh : en;
   String stamp(DateTime value) =>
       DateFormat('yyyy-MM-dd HH:mm').format(value.toLocal());
 
@@ -125,6 +123,7 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
 
   @override
   Widget build(BuildContext context) {
+    final labels = AppLocalizations.of(context);
     final profile = boot.profile!;
     final monitor = boot.monitor;
     final started = boot.startedAt;
@@ -156,64 +155,56 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
             severity: InfoBarSeverity.warning,
           ),
         SettingsSection(
-          title: text('内核管理', 'Network core'),
+          title: labels.netManageCore,
           children: [
             SettingsRow(
               label: 'mihomo · $coreVersion',
               hint: started == null
-                  ? text('未运行', 'Stopped')
-                  : '${text('运行中 · 启动于', 'Running since')} ${stamp(started)}',
+                  ? labels.netStopped
+                  : '${labels.netRunningSince} ${stamp(started)}',
               controlWidth: 152,
               child: Button(
                 onPressed: boot.busy
                     ? null
                     : () => _run(boot.restartCore, restart: true),
-                child: Text(text('重启内核', 'Restart core')),
+                child: Text(labels.netRestart),
               ),
             ),
           ],
         ),
         SettingsSection(
-          title: text('网络配置', 'Networking'),
+          title: labels.netConfiguration,
           children: [
             _switch(
               'IPv6',
-              text(
-                '允许内核解析和使用 IPv6 地址。',
-                'Allow the core to resolve and use IPv6 addresses.',
-              ),
+              labels.netIpv6Hint,
               profile.ipv6,
               (value) => profile.withSettings(ipv6: value),
             ),
             _switch(
-              text('内核 DNS', 'Core DNS'),
-              text(
-                '使用系统 DNS 解析，不开放本地 DNS 端口。',
-                'Use system DNS without opening a local DNS port.',
-              ),
+              labels.netDns,
+              labels.netDnsHint,
               profile.dns,
               (value) => profile.withSettings(dns: value),
             ),
-            Hint(
-              text('修改网络配置会重启内核。', 'Changing these options restarts the core.'),
-            ),
+            Hint(labels.netRestartHint),
           ],
         ),
         SettingsSection(
-          title: text('延迟测试', 'Latency checks'),
+          title: labels.netLatencyTests,
           children: [
             SettingsRow(
-              label: text('测试地址与超时', 'Test URL and timeout'),
+              label: labels.netTestOptions,
               hint:
                   '${Uri.parse(profile.probeUrl).host} · ${profile.timeout} ms',
               controlWidth: 160,
               child: Button(
                 onPressed: boot.busy ? null : editProbe,
-                child: Text(text('测速设置', 'Test settings')),
+                child: Text(labels.netTestSettings),
               ),
             ),
             _pick(
-              text('并发数', 'Concurrent checks'),
+              labels.netConcurrent,
               profile.parallelism,
               {for (var count = 1; count <= 12; count++) count: '$count'},
               (value) => _run(
@@ -223,22 +214,22 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
           ],
         ),
         SettingsSection(
-          title: text('日志', 'Logging'),
+          title: labels.netLogging,
           children: [
             _pick(
-              text('最低采集级别', 'Minimum level'),
+              labels.netLogLevel,
               monitor.logLevel,
               {
                 'debug': 'Debug',
                 'info': 'Info',
                 'warning': 'Warning',
                 'error': 'Error',
-                'silent': text('关闭', 'Off'),
+                'silent': labels.netNever,
               },
               (value) => _saveLog(level: value),
             ),
             _pick(
-              text('保留条数', 'Entries to keep'),
+              labels.netLogLimit,
               monitor.logLimit,
               {
                 for (final limit in ({
@@ -252,15 +243,12 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
                   limit: '$limit',
               },
               (value) => _saveLog(limit: value),
-              hint: text(
-                '日志仅保存在内存中，内核重启时清空。',
-                'Logs stay in memory and clear on core restart.',
-              ),
+              hint: labels.netLogRetention,
             ),
           ],
         ),
         SettingsSection(
-          title: text('地理数据', 'Geo data'),
+          title: labels.netGeoData,
           children: [
             FutureBuilder<DateTime?>(
               future: _updated,
@@ -269,8 +257,8 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
                 return SettingsRow(
                   label: 'GeoIP · GeoSite',
                   hint: updated == null
-                      ? text('尚未下载', 'Not downloaded')
-                      : '${text('上次更新', 'Updated')} ${stamp(updated)}',
+                      ? labels.netNotDownloaded
+                      : '${labels.netUpdated} ${stamp(updated)}',
                   controlWidth: 160,
                   child: Button(
                     onPressed: boot.busy
@@ -281,17 +269,12 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
                               setState(() => _updated = boot.geo.updated());
                             }
                           }, restart: true),
-                    child: Text(text('立即更新', 'Update now')),
+                    child: Text(labels.netUpdateNow),
                   ),
                 );
               },
             ),
-            Hint(
-              text(
-                '仅在手动更新时从 MetaCubeX 下载。更新完成后会重启内核。',
-                'Downloads from MetaCubeX only when requested. The core restarts after updating.',
-              ),
-            ),
+            Hint(labels.netGeoHint),
           ],
         ),
       ],

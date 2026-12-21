@@ -10,11 +10,6 @@ import '../../core/theme/tokens.dart';
 import 'network_feeds.dart';
 import 'settings_widgets.dart';
 
-extension on BuildContext {
-  String text(String zh, String en) =>
-      Localizations.localeOf(this).languageCode == 'zh' ? zh : en;
-}
-
 class NetworkProxies extends StatelessWidget {
   const NetworkProxies({
     super.key,
@@ -180,10 +175,10 @@ class _ProxiesState extends State<_Proxies> {
   }
 
   String typeName(String type) => switch (type) {
-    'select' => context.text('手动选择', 'Manual'),
-    'url-test' => context.text('自动测速', 'Auto test'),
-    'fallback' => context.text('故障转移', 'Fallback'),
-    'load-balance' => context.text('负载均衡', 'Load balance'),
+    'select' => AppLocalizations.of(context).netManualSelect,
+    'url-test' => AppLocalizations.of(context).netAutoTest,
+    'fallback' => AppLocalizations.of(context).netFallback,
+    'load-balance' => AppLocalizations.of(context).netBalance,
     _ => type.toUpperCase(),
   };
 
@@ -279,20 +274,16 @@ class _ProxiesState extends State<_Proxies> {
                       ? feed.label
                       : labels.netSubscription,
                   hint: profile.ruleMode
-                      ? context.text(
-                          '已启用 $rules 条订阅规则',
-                          '$rules subscription rules enabled',
-                        )
-                      : context.text(
-                          '全局出口 · ${profile.selected}',
-                          'Global proxy · ${profile.selected}',
-                        ),
+                      ? AppLocalizations.of(context).netRulesEnabled(rules)
+                      : AppLocalizations.of(
+                          context,
+                        ).netGlobalProxy(profile.selected),
                   child: Wrap(
                     spacing: SealSpace.sm,
                     runSpacing: SealSpace.sm,
                     children: [
-                      mode(true, context.text('规则', 'Rule')),
-                      mode(false, context.text('全局', 'Global')),
+                      mode(true, AppLocalizations.of(context).netRule),
+                      mode(false, AppLocalizations.of(context).netGlobal),
                       _action(
                         labels.netSources,
                         FluentIcons.link,
@@ -302,12 +293,7 @@ class _ProxiesState extends State<_Proxies> {
                   ),
                 ),
             if (live && rules == 0)
-              Hint(
-                context.text(
-                  '当前订阅没有可用的规则，仅支持全局模式。',
-                  'No usable rules in this subscription. Only Global mode is available.',
-                ),
-              ),
+              Hint(AppLocalizations.of(context).netGlobalOnly),
             LayoutBuilder(
               builder: (context, box) {
                 final wide = box.maxWidth >= 640;
@@ -322,15 +308,14 @@ class _ProxiesState extends State<_Proxies> {
                           : box.maxWidth,
                       child: TextBox(
                         controller: search,
-                        placeholder: context.text(
-                          '搜索分组或节点',
-                          'Search groups or nodes',
-                        ),
+                        placeholder: AppLocalizations.of(
+                          context,
+                        ).netSearchNodes,
                         onChanged: filter,
                         suffix: search.text.isEmpty
                             ? null
                             : _action(
-                                context.text('清除搜索', 'Clear search'),
+                                AppLocalizations.of(context).clearSearch,
                                 FluentIcons.clear,
                                 () {
                                   search.clear();
@@ -347,18 +332,18 @@ class _ProxiesState extends State<_Proxies> {
                         ComboBoxItem(
                           value: _Sort.original,
                           child: Text(
-                            context.text('订阅顺序', 'Subscription order'),
+                            AppLocalizations.of(context).netFeedOrder,
                           ),
                         ),
                         ComboBoxItem(
                           value: _Sort.name,
-                          child: Text(context.text('按名称排序', 'Sort by name')),
+                          child: Text(AppLocalizations.of(context).netSortName),
                         ),
                         if (live)
                           ComboBoxItem(
                             value: _Sort.delay,
                             child: Text(
-                              context.text('按延迟排序', 'Sort by latency'),
+                              AppLocalizations.of(context).netSortLatency,
                             ),
                           ),
                       ],
@@ -368,16 +353,16 @@ class _ProxiesState extends State<_Proxies> {
                         onPressed: idle
                             ? () => run(() => boot.measure(nodes.keys))
                             : null,
-                        child: Text(context.text('全部测速', 'Test all')),
+                        child: Text(AppLocalizations.of(context).netTestAll),
                       ),
                     if (live)
                       _action(
-                        context.text('测速设置', 'Test settings'),
+                        AppLocalizations.of(context).netTestSettings,
                         FluentIcons.settings,
                         idle ? editTest : null,
                       ),
                     _action(
-                      context.text('全部展开', 'Expand all'),
+                      AppLocalizations.of(context).netExpandAll,
                       FluentIcons.expand_all,
                       visible.keys.every(expanded.containsKey)
                           ? null
@@ -390,7 +375,7 @@ class _ProxiesState extends State<_Proxies> {
                             }),
                     ),
                     _action(
-                      context.text('全部收起', 'Collapse all'),
+                      AppLocalizations.of(context).netCollapseAll,
                       FluentIcons.collapse_all,
                       expanded.isEmpty ? null : () => setState(expanded.clear),
                     ),
@@ -400,10 +385,7 @@ class _ProxiesState extends State<_Proxies> {
             ),
             if (live && boot.measuring.isNotEmpty)
               Hint(
-                context.text(
-                  '正在测速，还剩 ${boot.measuring.length} 个',
-                  'Testing · ${boot.measuring.length} remaining',
-                ),
+                AppLocalizations.of(context).netTesting(boot.measuring.length),
               ),
           ],
         ),
@@ -497,8 +479,8 @@ class _ProxiesState extends State<_Proxies> {
             if (live && group != null && !profile.ruleMode)
               _action(
                 global
-                    ? context.text('当前全局出口', 'Current global proxy')
-                    : context.text('设为全局出口', 'Set as global proxy'),
+                    ? AppLocalizations.of(context).netCurrentGlobal
+                    : AppLocalizations.of(context).netSetGlobal,
                 global ? FluentIcons.check_mark : FluentIcons.globe,
                 idle && !global
                     ? () => run(() => boot.choose(feed, name, ''))
@@ -506,7 +488,7 @@ class _ProxiesState extends State<_Proxies> {
               ),
             if (live && leaves.isNotEmpty)
               _action(
-                context.text('分组测速 · $title', 'Test group · $title'),
+                AppLocalizations.of(context).netTestGroup(title),
                 FluentIcons.speed_high,
                 idle ? () => run(() => boot.measure(leaves)) : null,
               ),
@@ -520,10 +502,9 @@ class _ProxiesState extends State<_Proxies> {
                 onPressed: () =>
                     setState(() => expanded[name] = limit + _batchSize),
                 child: Text(
-                  context.text(
-                    '显示更多（剩余 ${visible.length - limit} 个）',
-                    'Show more (${visible.length - limit} remaining)',
-                  ),
+                  AppLocalizations.of(
+                    context,
+                  ).netShowMore(visible.length - limit),
                 ),
               ),
             ),
@@ -618,17 +599,16 @@ class _ProxiesState extends State<_Proxies> {
             if (type is String) _badge(typeName(type)),
             if (feed.policy?.udpNodes.contains(name) ?? false)
               Tooltip(
-                message: context.text(
-                  '订阅声明支持 UDP',
-                  'UDP reported by subscription',
-                ),
+                message: AppLocalizations.of(context).netUdpHint,
                 child: _badge('UDP'),
               ),
             if (measuring)
               _badge('…')
             else if (delay != null)
               _badge(
-                delay < 0 ? context.text('失败', 'Failed') : '$delay ms',
+                delay < 0
+                    ? AppLocalizations.of(context).netTestFailed
+                    : '$delay ms',
                 delay < 0 ? SealColors.textSecondary : SealColors.success,
               ),
           ],
@@ -737,24 +717,21 @@ class _TestDialogState extends State<NetworkTestDialog> {
     final valid = validSubscriptionUrl(address) && ms >= 1000 && ms <= 30000;
     void save() => Navigator.pop(context, (url: address, timeout: ms));
     return ContentDialog(
-      title: Text(context.text('测速设置', 'Test settings')),
+      title: Text(AppLocalizations.of(context).netTestSettings),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           spacing: SealSpace.md,
           children: [
             InfoLabel(
-              label: context.text('测试地址（HTTPS）', 'Test URL (HTTPS)'),
+              label: AppLocalizations.of(context).netTestUrl,
               child: TextBox(
                 controller: url,
                 onChanged: (_) => setState(() {}),
               ),
             ),
             InfoLabel(
-              label: context.text(
-                '超时（1000–30000 毫秒）',
-                'Timeout (1000–30000 ms)',
-              ),
+              label: AppLocalizations.of(context).netTestTimeout,
               child: TextBox(
                 controller: timeout,
                 keyboardType: TextInputType.number,

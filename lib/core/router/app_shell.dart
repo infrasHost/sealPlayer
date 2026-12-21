@@ -587,7 +587,7 @@ class _NetworkNotices extends ConsumerWidget {
             if (owner.systemWarning)
               InfoBar.warning(
                 key: const Key('systemProxyWarning'),
-                title: Text(systemProxyWarning(l)),
+                title: Text(l.netWindowsWarning),
                 action: Button(
                   onPressed: () {
                     owner.dismissSystemWarning();

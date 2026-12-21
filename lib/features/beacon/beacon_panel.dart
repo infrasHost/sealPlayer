@@ -20,130 +20,47 @@ import '../../core/widgets/glass_menu.dart';
 import '../../core/widgets/media.dart' show describeError;
 import '../../player/playback_logic.dart';
 import '../../player/playback_session.dart';
-import '../detail/detail_text.dart';
 import 'beacon.dart';
 
 String beaconMessage(BuildContext context, String code) {
-  final (zh, en) = switch (code) {
-    'invalid_address' => (
-      '请填写一起看网站的首页地址，例如 https://beacon.example.com。',
-      'Enter the home page address of your watch party site, such as https://beacon.example.com.',
-    ),
-    'web_only' => (
-      '这个网站只支持网页登录，请联系管理员开通播放器登录。',
-      'This site only supports web sign-in. Ask the site administrator to enable player sign-in.',
-    ),
-    'native_id' => (
-      '没能自动设置登录方式，请向网站管理员索取播放器的应用编号，填在下方。',
-      'Automatic setup failed. Ask the site administrator for the player app ID and enter it below.',
-    ),
-    'login_changed' => (
-      '网站的登录方式有变，请离开房间后重新登录。',
-      'Sign-in settings changed. Leave the room and sign in again.',
-    ),
-    'invalid_issuer' => (
-      '登录网站和之前确认的不一致。请核对网址，或联系网站管理员。',
-      'The sign-in site differs from the one you confirmed. Check the address or contact the site administrator.',
-    ),
-    'port_busy' => (
-      '播放器暂时无法接收登录结果。请关闭其他登录窗口，稍后再试。',
-      'The player cannot receive the sign-in result right now. Close other sign-in windows and try again.',
-    ),
-    'browser' || 'denied' || 'timeout' => (
-      '登录还没完成，请重试并在浏览器中确认登录。',
-      'Sign-in did not finish. Try again and confirm in your browser.',
-    ),
-    'invalid_access' => ('登录已过期，请重新登录。', 'Sign in again to renew your access.'),
-    'leave_first' => ('请先离开当前房间。', 'Please leave the current room first.'),
-    'account_restricted' => (
-      '这个账号暂时无法使用一起看，请联系网站管理员。',
-      'Contact the site administrator to restore access to watch parties.',
-    ),
-    'api_scope' => (
-      '这个账号还不能在播放器里使用一起看。请联系网站管理员开通后重新登录。',
-      'Ask the site administrator to enable watch parties for your account, then sign in again.',
-    ),
-    'invalid_session' => (
-      '这台设备已离开房间。若房间仍在，请重新加入。',
-      'This device has left the room. Join again if the room is still open.',
-    ),
-    'invalid_code' => (
-      '请输入八位房间码或邀请链接。',
-      'Enter an eight-character room code or an invitation link.',
-    ),
-    'different_instance' => (
-      '邀请来自另一个网站，请切换到邀请中的网站后再加入。',
-      'Switch to the site in the invitation before joining.',
-    ),
-    'invalid_password' => (
-      '这个房间需要密码，请向房主确认后再输入。',
-      'Check the room password with the host and try again.',
-    ),
-    'invalid_invite' => (
-      '一次性邀请无效或已过期，请向房主索取新链接。',
-      'This invitation is invalid or expired. Ask the host for a new link.',
-    ),
-    'network' || 'unavailable' => (
-      '暂时无法连接一起看服务，请检查网络后重试。',
-      'Cannot reach the watch party service. Check your connection and try again.',
-    ),
-    'denied_join' => (
-      '这次申请没有通过，请联系房主。',
-      'Your request was declined. Contact the host.',
-    ),
-    'retry_approval' => (
-      '刚才断开了连接，正在重新查看审批结果。',
-      'Reconnecting to check this request.',
-    ),
-    'request_closed' => ('申请已失效，请重新加入。', 'This request expired. Join again.'),
-    'export' => ('保存诊断文件失败，请重试。', 'Could not save diagnostics. Try again.'),
-    'locked' => ('房间已锁定，请联系房主解锁。', 'Ask the host to unlock the room.'),
-    'room_full' => (
-      '房间人数或设备已满，请稍后再加入。',
-      'The room is full. Try joining later.',
-    ),
-    'not_found' => (
-      '找不到房间或入房申请，请核对房间码后重新加入。',
-      'Check the room code and try joining again.',
-    ),
-    'forbidden' => (
-      '你没有这项权限，请联系房主。',
-      'Ask the host for permission to do this.',
-    ),
-    'owner_required' => (
-      '请先转让房主或解散房间。',
-      'Transfer ownership or close the room first.',
-    ),
-    'missing_server' => (
-      '暂时无法确认是哪台 Emby 服务器，请检查所选账号和线路。',
-      'Could not identify the Emby server. Check your account and connection.',
-    ),
-    'wrong_server' => (
-      '请回到房间，选择同一台 Emby 服务器上的账号。',
-      'Return to the room and select an account on the same Emby server.',
-    ),
-    'bad_item' || 'no_media' => (
-      '这个账号无法播放这部影片。请换用同一台服务器上的其他账号，或请房主换片。',
-      'No playable version. Try another account on this server or ask the host to change media.',
-    ),
-    'unsupported_room' => (
-      '播放器暂时只能一起看 Emby 影片。请加入选片方式为「同一 Emby 服务器」的房间。',
-      'This player supports Emby videos. Join a room that uses the same Emby server.',
-    ),
-    'unsupported' => (
-      '这个网站暂时无法连接播放器，请核对网址或联系网站管理员。',
-      'Check the website address or ask its administrator about player support.',
-    ),
-    'storage' => (
-      '无法在这台设备上保存登录信息，请稍后重试。',
-      'Could not save your sign-in on this device. Try again later.',
-    ),
-    'rate_limited' => ('操作过于频繁，请稍后重试。', 'Too many attempts. Try again later.'),
-    'stale_media' ||
-    'stale_source' => ('房间已更新，请重新选择。', 'The room changed. Choose again.'),
-    _ => ('这次操作没能完成，请稍后再试。', 'That did not work. Please try again later.'),
+  final labels = AppLocalizations.of(context);
+  return switch (code) {
+    'invalid_address' => labels.roomErrorInvalidAddress,
+    'web_only' => labels.roomErrorWebOnly,
+    'native_id' => labels.roomErrorNativeId,
+    'login_changed' => labels.roomErrorLoginChanged,
+    'invalid_issuer' => labels.roomErrorInvalidIssuer,
+    'port_busy' => labels.roomErrorPortBusy,
+    'browser' || 'denied' || 'timeout' => labels.roomErrorTimeout,
+    'invalid_access' => labels.roomErrorInvalidAccess,
+    'leave_first' => labels.roomErrorLeaveFirst,
+    'account_restricted' => labels.roomErrorAccountRestricted,
+    'api_scope' => labels.roomErrorApiScope,
+    'invalid_session' => labels.roomErrorInvalidSession,
+    'invalid_code' => labels.roomErrorInvalidCode,
+    'different_instance' => labels.roomErrorDifferentInstance,
+    'invalid_password' => labels.roomErrorInvalidPassword,
+    'invalid_invite' => labels.roomErrorInvalidInvite,
+    'network' || 'unavailable' => labels.roomErrorUnavailable,
+    'denied_join' => labels.roomErrorDeniedJoin,
+    'retry_approval' => labels.roomErrorRetryApproval,
+    'request_closed' => labels.roomErrorRequestClosed,
+    'export' => labels.roomErrorExport,
+    'locked' => labels.roomErrorLocked,
+    'room_full' => labels.roomErrorRoomFull,
+    'not_found' => labels.roomErrorNotFound,
+    'forbidden' => labels.roomErrorForbidden,
+    'owner_required' => labels.roomErrorOwnerRequired,
+    'missing_server' => labels.roomErrorMissingServer,
+    'wrong_server' => labels.roomErrorWrongServer,
+    'bad_item' || 'no_media' => labels.roomErrorNoMedia,
+    'unsupported_room' => labels.roomErrorUnsupportedRoom,
+    'unsupported' => labels.roomErrorUnsupported,
+    'storage' => labels.roomErrorStorage,
+    'rate_limited' => labels.roomErrorRateLimited,
+    'stale_media' || 'stale_source' => labels.roomErrorStaleSource,
+    _ => labels.roomErrorFailed,
   };
-  return detailText(context, zh, en);
 }
 
 String roomPlaybackMessage(BuildContext context, Object error) {
@@ -157,11 +74,7 @@ String roomPlaybackMessage(BuildContext context, Object error) {
       return describeError(AppLocalizations.of(context), error);
     }
   }
-  return detailText(
-    context,
-    '暂时无法播放这部影片，请重试或切换线路。',
-    'Cannot play this video right now. Try again or switch routes.',
-  );
+  return AppLocalizations.of(context).roomPlaybackFailed;
 }
 
 typedef BeaconPick = ({
@@ -191,7 +104,7 @@ Future<void> showBeacon(
   await showDialog<void>(
     context: context,
     builder: (dialog) => ContentDialog(
-      title: Text(detailText(context, '一起看', 'Watch together')),
+      title: Text(AppLocalizations.of(context).watchTogether),
       content: SingleChildScrollView(child: BeaconPanel(pick: pick)),
       actions: [
         Button(
@@ -220,24 +133,14 @@ class VersionPicker extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: SealSpace.sm,
         children: [
-          Text(
-            detailText(
-              context,
-              '找不到房间里选的版本，请从下方选择其他版本。',
-              'The selected version is unavailable. Choose another version below.',
-            ),
-          ),
+          Text(AppLocalizations.of(context).roomVersionMissing),
           for (final (index, option) in missing.versions.indexed)
             Button(
               onPressed: onSelected == null ? null : () => onSelected!(option),
               child: Text(
                 option.name?.isNotEmpty == true
                     ? option.name!
-                    : detailText(
-                        context,
-                        '版本 ${index + 1}',
-                        'Version ${index + 1}',
-                      ),
+                    : AppLocalizations.of(context).versionNumber(index + 1),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -269,7 +172,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
   bool _exported = false;
   String? _closing;
   (int, String, VersionMissing)? _missing;
-  String t(String zh, String en) => detailText(context, zh, en);
+  AppLocalizations get labels => AppLocalizations.of(context);
 
   @override
   void initState() {
@@ -422,11 +325,11 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
 
   Future<bool> _confirmLogin(String instance, String issuer, String audience) =>
       _confirm(
-        t('请确认登录网站', 'Check the sign-in site'),
-        '${t('一起看网站', 'Watch party site')}\n$instance\n\n'
-        '${t('你将在这里登录', 'You will sign in here')}\n$issuer\n\n'
-        '${t('登录后允许播放器访问', 'The player will get access to')}\n$audience',
-        t('在浏览器中继续', 'Continue in browser'),
+        labels.roomConfirmSite,
+        '${labels.roomSite}\n$instance\n\n'
+        '${labels.roomSignInHere}\n$issuer\n\n'
+        '${labels.roomGrantAccess}\n$audience',
+        labels.roomContinueBrowser,
       );
 
   Future<bool> _confirm(String title, String text, String action) async {
@@ -486,12 +389,13 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
         beacon.signedIn && invite != null && invite.origin != beacon.origin;
     if (switching &&
         !await _confirm(
-          t('切换一起看网站', 'Switch watch party site'),
-          t(
-            '要退出 ${beacon.origin}，改到以下网站登录吗？\n\n${invite.origin}\n房间码 ${invite.code}',
-            'Sign out of ${beacon.origin} and sign in here instead?\n\n${invite.origin}\nRoom code ${invite.code}',
+          labels.roomSwitchSite,
+          labels.roomSwitchSitePrompt(
+            beacon.origin,
+            invite.origin,
+            invite.code,
           ),
-          t('退出并切换', 'Sign out and switch'),
+          labels.roomSwitchConfirm,
         )) {
       return;
     }
@@ -512,7 +416,6 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
       return ListenableBuilder(
         listenable: room ?? beacon,
         builder: (context, _) {
-          final labels = AppLocalizations.of(context);
           final busy = _busy || beacon.busy;
           final invite = _invitation;
           final switching =
@@ -548,7 +451,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                         _invitation = null;
                         _resetClient();
                       }),
-                      placeholder: t('一起看网站地址', 'Watch party website address'),
+                      placeholder: labels.roomSiteAddress,
                     ),
                     Checkbox(
                       checked: _customClient,
@@ -558,24 +461,21 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                               _customClient = value == true;
                               _error = null;
                             }),
-                      content: Text(t('手动设置登录方式', 'Set up sign-in manually')),
+                      content: Text(labels.roomManualSignIn),
                     ),
                     if (_customClient) ...[
                       TextBox(
                         enabled: !busy,
                         controller: _client,
                         onChanged: (_) => setState(() => _error = null),
-                        placeholder: t(
-                          '播放器应用编号（Client ID）',
-                          'Player app ID (Client ID)',
-                        ),
+                        placeholder: labels.roomAppId,
                       ),
                       SelectableText(
-                        '${t('回调地址', 'Callback URL')}  http://127.0.0.1:$beaconPort/callback',
+                        '${labels.roomCallback}  http://127.0.0.1:$beaconPort/callback',
                         style: FluentTheme.of(context).typography.caption,
                       ),
                       if (_registrationUrl case final url?)
-                        SelectableText('${t('登记说明', 'Registration')}  $url'),
+                        SelectableText('${labels.roomRegistration}  $url'),
                     ],
                     FilledButton(
                       onPressed:
@@ -586,9 +486,10 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                                 _instance.text,
                                 _customClient ? _client.text : '',
                                 confirm: _confirmLogin,
+                                labels: labels,
                               ),
                             ),
-                      child: Text(t('在浏览器中登录', 'Sign in with browser')),
+                      child: Text(labels.roomBrowserLogin),
                     ),
                   ] else ...[
                     Text(
@@ -601,22 +502,22 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      Text(t('有人卡顿时怎么办', 'When someone is buffering')),
+                      Text(labels.roomBufferPolicy),
                       GlassCombo<String>(
                         value: _buffer,
                         isExpanded: true,
                         items: [
                           ComboBoxItem(
                             value: 'independent',
-                            child: Text(t('各自缓冲', 'Others keep watching')),
+                            child: Text(labels.roomSeparate),
                           ),
                           ComboBoxItem(
                             value: 'wait_all',
-                            child: Text(t('等待所有人', 'Wait for everyone')),
+                            child: Text(labels.roomWaitAll),
                           ),
                           ComboBoxItem(
                             value: 'host_decides',
-                            child: Text(t('房主决定', 'Host decides')),
+                            child: Text(labels.roomHostDecides),
                           ),
                         ],
                         onChanged: busy
@@ -628,40 +529,38 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                       enabled: !busy,
                       controller: _password,
                       obscureText: true,
-                      placeholder: t('房间密码（可选）', 'Room password (optional)'),
+                      placeholder: labels.roomPassword,
                     ),
                     if (widget.pick != null && beacon.supportsEmby)
                       FilledButton(
                         onPressed: busy ? null : () => _run(() => _enter(true)),
-                        child: Text(
-                          t('创建 Emby 房间并播放', 'Create Emby room and play'),
-                        ),
+                        child: Text(labels.roomCreate),
                       ),
                   ],
                   TextBox(
                     enabled: !busy,
                     controller: _code,
-                    placeholder: t('房间码或邀请链接', 'Room code or invitation link'),
+                    placeholder: labels.roomInvitationHint,
                     onChanged: _paste,
                   ),
                   if (invite != null)
                     Text(
-                      '${invite.invite == null ? t('邀请', 'Invitation') : t('一次性邀请', 'One-time invitation')} · ${invite.origin}',
+                      '${invite.invite == null ? labels.roomInvite : labels.roomSingleInvite} · ${invite.origin}',
                     ),
                   if (beacon.signedIn && !switching)
                     Button(
                       onPressed: busy || _code.text.trim().isEmpty
                           ? null
                           : () => _run(() => _enter(false)),
-                      child: Text(t('加入房间', 'Join room')),
+                      child: Text(labels.roomJoin),
                     ),
                   if (beacon.configured)
                     HyperlinkButton(
                       onPressed: busy ? null : () => _run(_logout),
                       child: Text(
                         switching
-                            ? t('切换到邀请中的网站', 'Switch to the invited site')
-                            : t('退出登录', 'Sign out'),
+                            ? labels.roomSwitchInvite
+                            : labels.traktSignOut,
                       ),
                     ),
                 ] else
@@ -676,12 +575,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                         child: ProgressRing(),
                       ),
                       if (beacon.approvalNumber case final number?)
-                        Text(
-                          t(
-                            '正在等房主同意。申请号 $number，可发给房主核对。',
-                            'Waiting for approval. Share request number $number with the host.',
-                          ),
-                        ),
+                        Text(labels.roomWaitApproval(number)),
                       if (beacon.busy)
                         Button(
                           onPressed: beacon.cancel,
@@ -700,11 +594,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
   Future<void> _export(BeaconRoom room) async {
     _exported = false;
     final json = const JsonEncoder.withIndent('  ').convert(room.diagnostics);
-    if (!await _confirm(
-          t('导出连接诊断', 'Export connection diagnostics'),
-          json,
-          t('确认导出 JSON', 'Save JSON'),
-        ) ||
+    if (!await _confirm(labels.roomExportTitle, json, labels.roomSaveFile) ||
         !mounted) {
       return;
     }
@@ -726,59 +616,32 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
   Widget _diagnostics(BeaconRoom room, bool busy) {
     final data = room.diagnostics;
     String ms(String key) =>
-        data[key] == null ? t('待采样', 'Pending') : '${data[key]} ms';
+        data[key] == null ? labels.roomPending : '${data[key]} ms';
     return Expander(
-      header: Text(t('连接诊断', 'Connection diagnostics')),
+      header: Text(labels.roomDiagnostics),
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: SealSpace.sm,
         children: [
-          Text(
-            t('当前连接 ${data['transport']}', 'Connection: ${data['transport']}'),
-          ),
+          Text(labels.roomConnection(data['transport'])),
           if ((room.caps['transports'] as List).contains('websocket'))
             Checkbox(
               checked: room.httpOnly,
-              content: Text(t('仅使用 HTTP', 'HTTP only')),
+              content: Text(labels.roomHttpOnly),
               onChanged: busy
                   ? null
                   : (v) => room.reconnect(onlyHttp: v == true),
             ),
-          Text(
-            t(
-              '恢复连接 ${data['reconnects']} 次 · 自动降级 ${data['downgrades']} 次',
-              'Reconnects ${data['reconnects']} · Fallbacks ${data['downgrades']}',
-            ),
-          ),
-          Text(
-            t(
-              '升级失败 ${data['upgradeFailures']} 次 · 写入重试 ${data['retries']} 次',
-              'Failed upgrades ${data['upgradeFailures']} · Retries ${data['retries']}',
-            ),
-          ),
-          Text(
-            t(
-              '校时采样 ${data['clockSamples']} / 3 · 最短往返 ${ms('clockRttMs')}',
-              'Clock samples ${data['clockSamples']} / 3 · Best RTT ${ms('clockRttMs')}',
-            ),
-          ),
-          Text(
-            t(
-              '最近事件时差 ${ms('lastDelayMs')}',
-              'Last event delay ${ms('lastDelayMs')}',
-            ),
-          ),
-          Text(
-            t(
-              '已应用 ${data['applied']} 条事件 · 纠偏 ${data['corrections']} 次',
-              'Events ${data['applied']} · Corrections ${data['corrections']}',
-            ),
-          ),
+          Text(labels.roomReconnects(data['reconnects'], data['downgrades'])),
+          Text(labels.roomRetries(data['upgradeFailures'], data['retries'])),
+          Text(labels.roomTiming(data['clockSamples'], ms('clockRttMs'))),
+          Text(labels.roomDelay(ms('lastDelayMs'))),
+          Text(labels.roomEvents(data['applied'], data['corrections'])),
           Button(
             onPressed: busy ? null : () => _run(() => _export(room)),
-            child: Text(t('导出诊断', 'Export diagnostics')),
+            child: Text(labels.roomExport),
           ),
-          if (_exported) Text(t('已保存诊断文件', 'Diagnostics saved')),
+          if (_exported) Text(labels.roomSaved),
         ],
       ),
     );
@@ -817,7 +680,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
             ),
           ),
           Tooltip(
-            message: t('复制房间码', 'Copy room code'),
+            message: labels.roomCopy,
             child: IconButton(
               icon: const Icon(FluentIcons.copy),
               onPressed: () =>
@@ -827,48 +690,22 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
         ],
       ),
       if (!room.ready) ...[
-        Text(t('连接断开了，正在重新连接…', 'Connection lost. Reconnecting…')),
+        Text(labels.roomReconnect),
         Button(
           onPressed: busy ? null : () => room.reconnect(),
-          child: Text(t('立即重试', 'Retry now')),
+          child: Text(labels.roomRetryNow),
         ),
       ] else if (room.source == null)
-        Text(
-          owner
-              ? t(
-                  '请选择主播放器，大家会跟着它的进度看。',
-                  'Choose a player for everyone to follow.',
-                )
-              : t(
-                  '正在等房主选择主播放器。',
-                  'Waiting for the host to choose a lead player.',
-                ),
-        )
+        Text(owner ? labels.roomChooseLead : labels.roomWaitLead)
       else if (!room.sourceOnline)
-        Text(
-          t(
-            '主播放器已离线。可以等它回来，也可以请房主换一台。',
-            'The lead player is offline. Wait for it to reconnect or ask the host to choose another.',
-          ),
-        )
+        Text(labels.roomLeadOffline)
       else if (leader)
-        Text(
-          t(
-            '这台设备是主播放器，大家会跟着你的进度看。',
-            'Everyone follows playback on this device.',
-          ),
-        )
+        Text(labels.roomLeading)
       else if (room.snapshot['awaitingPlayback'] == true)
-        Text(t('正在等主播放器同步进度…', 'Waiting for the lead player to catch up…'))
+        Text(labels.roomWaitSync)
       else if (player != null)
-        Text(t('正在跟随主播放器。', 'Following the lead player.')),
-      if (room.ready && room.upgradeFailed)
-        Text(
-          t(
-            '已切换到备用连接，仍可一起看。网络恢复后会自动切回。',
-            'You can keep watching on the backup connection. We’ll switch back automatically.',
-          ),
-        ),
+        Text(labels.roomFollowing),
+      if (room.ready && room.upgradeFailed) Text(labels.roomFallback),
       if (error != null && (room.ready || error == 'rate_limited'))
         Text(beaconMessage(context, error)),
       if (room.expires - room.now < 300000)
@@ -876,9 +713,13 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
           onPressed: busy
               ? null
               : () => _run(
-                  () => beacon.login(beacon.origin, beacon.customClientId),
+                  () => beacon.login(
+                    beacon.origin,
+                    beacon.customClientId,
+                    labels: labels,
+                  ),
                 ),
-          child: Text(t('登录即将过期，点此重新登录', 'Sign in again to keep watching')),
+          child: Text(labels.roomRenew),
         ),
       if (!emby && room.ready) Text(beaconMessage(context, 'unsupported_room')),
       if (emby && player == null) ...[
@@ -888,11 +729,8 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
             widget.pick == null)
           Text(
             leader && room.can('media.update')
-                ? t(
-                    '去影片详情页点「一起看」，就能分享选片。',
-                    'Open a video and select Watch together to share it.',
-                  )
-                : t('正在等大家选片。', 'Waiting for someone to choose a video.'),
+                ? labels.roomShareHint
+                : labels.roomWaitVideo,
           ),
         if (room.media != null)
           Consumer(
@@ -906,10 +744,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                 ? null
                 : () => _run(() => _open(room, pick.server, share: true)),
             child: Text(
-              t(
-                '分享并播放 ${pick.item.displayTitle}',
-                'Share and play ${pick.item.displayTitle}',
-              ),
+              labels.roomSharePlay(pick.item.displayTitle),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -922,41 +757,31 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
               : null,
           child: Text(
             action['positionMs'] != null
-                ? t(
-                    '接受跳转至 ${formatPosition(action['positionMs'] / 1000)}',
-                    'Seek to ${formatPosition(action['positionMs'] / 1000)}',
+                ? labels.roomAcceptSeek(
+                    formatPosition(action['positionMs'] / 1000),
                   )
                 : action['paused'] == true
-                ? t('接受暂停请求', 'Accept pause')
-                : t('接受播放请求', 'Accept play'),
+                ? labels.roomAcceptPause
+                : labels.roomAcceptPlay,
           ),
         ),
       if (buffering > 0)
         Text(switch (room.policy) {
-          'wait_all' => t(
-            '有 $buffering 台设备还在缓冲，等大家准备好再继续。',
-            'Waiting for everyone to be ready. Devices buffering: $buffering.',
-          ),
-          'host_decides' => t(
-            '$buffering 台设备正在缓冲，由房主决定是否暂停。',
-            '$buffering devices buffering. The host decides when to pause.',
-          ),
-          _ => t(
-            '有 $buffering 台设备正在缓冲，其他人可以继续看。',
-            'Devices buffering: $buffering. Everyone else can keep watching.',
-          ),
+          'wait_all' => labels.roomWaitBuffer(buffering),
+          'host_decides' => labels.roomHostBuffer(buffering),
+          _ => labels.roomContinueBuffer(buffering),
         }),
       if (player?.waitingForGroup == true)
         Button(
           onPressed: disabled ? null : player!.togglePause,
-          child: Text(t('保持暂停', 'Keep paused')),
+          child: Text(labels.roomHold),
         ),
       for (final device in room.devices) _device(room, device, disabled),
       _diagnostics(room, busy),
       if (mayLeave)
         Button(
           onPressed: busy ? null : () => _run(() => beacon.leave()),
-          child: Text(t('离开房间', 'Leave room')),
+          child: Text(labels.roomLeave),
         ),
       if (owner)
         Button(
@@ -965,11 +790,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
               : () => closing
                     ? _run(() => beacon.leave(close: true))
                     : setState(() => _closing = room.id),
-          child: Text(
-            closing
-                ? t('确认解散所有人的房间', 'Confirm closing for everyone')
-                : t('解散房间', 'Close room'),
-          ),
+          child: Text(closing ? labels.roomCloseConfirm : labels.roomClose),
         ),
       if (owner && closing)
         Button(
@@ -985,12 +806,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
         .where((s) => s.nativeId == null || s.nativeId == media['serverId'])
         .toList();
     if (accounts.isEmpty) {
-      return Text(
-        t(
-          '没有匹配的账号。请在服务器设置中登录房主使用的 Emby 服务器。',
-          'Sign in to the same Emby server in server settings.',
-        ),
-      );
+      return Text(labels.roomMissingAccount);
     }
     final selected =
         accounts.where((s) => s.id == _account).firstOrNull ??
@@ -1002,15 +818,11 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
       spacing: SealSpace.sm,
       children: [
         Text(
-          media['title'] ??
-              t(
-                '已选好 Emby 影片，请选择播放账号。',
-                'Choose an Emby account to play the selected video.',
-              ),
+          media['title'] ?? labels.roomChooseAccount,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
-        Text(t('Emby 账号', 'Emby account')),
+        Text(labels.roomAccount),
         GlassCombo<String>(
           value: selected.id,
           isExpanded: true,
@@ -1035,7 +847,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
         ),
         if (selected.routes.length > 1)
           Text(
-            '${t('当前线路', 'Route')} · ${route.isEmpty ? selected.route + 1 : route}',
+            '${labels.roomRoute} · ${route.isEmpty ? selected.route + 1 : route}',
           ),
         if (_missing case (
           final revision,
@@ -1053,7 +865,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
             onPressed: disabled
                 ? null
                 : () => _run(() => _open(room, selected)),
-            child: Text(t('匹配并播放', 'Match and play')),
+            child: Text(labels.roomMatch),
           ),
       ],
     );
@@ -1066,38 +878,33 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
     final online = device['online'] == true;
     final since = device['bufferingSinceMs'] as int? ?? room.now;
     final who = id == room.id
-        ? t('本机', 'This device')
+        ? labels.roomThisDevice
         : manager
-        ? t('网页', 'Web')
-        : t('播放器', 'Player');
+        ? labels.roomWeb
+        : labels.roomPlayer;
     final number = id.substring(0, id.length.clamp(0, 4));
     final status = !online
-        ? t('离线', 'Offline')
+        ? labels.roomOffline
         : switch (device['status']) {
-            'loading' => t('载入中', 'Loading'),
-            'ready' => t('就绪', 'Ready'),
-            'unmatched' => t('还没找到片源', 'Video not found'),
-            'buffering' => t(
-              '已缓冲 ${max(0, room.now - since) ~/ 1000} 秒',
-              'Buffering for ${max(0, room.now - since) ~/ 1000}s',
+            'loading' => labels.roomLoading,
+            'ready' => labels.roomReady,
+            'unmatched' => labels.roomNoVideo,
+            'buffering' => labels.roomBufferSeconds(
+              max(0, room.now - since) ~/ 1000,
             ),
-            _ => t('在线', 'Online'),
+            _ => labels.roomOnline,
           };
     return Row(
       children: [
         Expanded(
           child: Text(
-            [
-              '$who #$number',
-              if (source) t('主播放器', 'Lead player'),
-              status,
-            ].join(' · '),
+            ['$who #$number', if (source) labels.roomLead, status].join(' · '),
           ),
         ),
         if (!source && online && !manager && room.can('source.assign'))
           HyperlinkButton(
             onPressed: disabled ? null : () => _run(() => room.assign(id)),
-            child: Text(t('设为主播放器', 'Make lead player')),
+            child: Text(labels.roomMakeLead),
           ),
       ],
     );
