@@ -191,6 +191,17 @@ void main() {
     }
 
     await choose(labels.subStyleTitle);
+    final panel = find.byType(SidePanel);
+    final glass = t.widget<WindowGlass>(
+      find.descendant(of: panel, matching: find.byType(WindowGlass)).first,
+    );
+    expect(glass.radius, 14);
+    expect(glass.blur, isFalse);
+    expect(
+      find.descendant(of: panel, matching: find.byType(BackdropFilter)),
+      findsNothing,
+    );
+    expect(t.getRect(panel).right, 1012);
     final field = find.byType(EditableText);
     await t.enterText(field, 'Mi Sans');
     await t.pump();
@@ -210,6 +221,10 @@ void main() {
     await t.drag(find.byType(ListView), const Offset(0, -430));
     await t.pumpAndSettle();
     await t.ensureVisible(reset);
+    expect(
+      t.getRect(reset).bottom,
+      lessThanOrEqualTo(t.getRect(panel).bottom - 16),
+    );
     await t.tap(reset);
     await t.pumpAndSettle();
     expect(t.widget<EditableText>(field).controller.text, prefSubFont.fallback);

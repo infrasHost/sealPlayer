@@ -4,9 +4,12 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_localizations.dart';
+import '../../core/router/window_chrome.dart';
 import '../../core/storage/pref.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/seal_slider.dart';
+import '../../features/servers/server_dialog.dart';
+import '../../features/settings/settings_widgets.dart';
 import '../danmaku/dandanplay.dart';
 import '../danmaku/danmaku_overlay.dart';
 import '../playback_session.dart';
@@ -25,53 +28,59 @@ class SidePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Container(
-      width: 340,
-      decoration: const BoxDecoration(
-        color: Color(0xF21C1C1C),
-        border: Border(left: BorderSide(color: SealColors.divider)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              SealSpace.lg,
-              SealSpace.md,
-              SealSpace.sm,
-              SealSpace.sm,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: FluentTheme.of(context).typography.bodyStrong,
+    return WindowGlass(
+      radius: SealRadius.menu,
+      blur: false,
+      child: SizedBox(
+        width: 340,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+              child: Row(
+                spacing: SealSpace.sm,
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: FluentTheme.of(context).typography.bodyStrong,
+                    ),
                   ),
-                ),
-                Tooltip(
-                  message: l10n.close,
-                  child: IconButton(
-                    icon: const Icon(FluentIcons.chrome_close, size: 12),
-                    onPressed: onClose,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                SealSpace.lg,
-                0,
-                SealSpace.lg,
-                SealSpace.xl,
+                  PanelCloseButton(onPressed: onClose),
+                ],
               ),
-              children: children,
             ),
-          ),
-        ],
+            const Divider(),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: SealSpace.sm),
+                // Fade only the scrolling content. The last row clears the fade at rest.
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (bounds) =>
+                      const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [SealColors.accent, Colors.transparent],
+                      ).createShader(
+                        Rect.fromLTWH(
+                          0,
+                          bounds.bottom - SealSpace.lg,
+                          bounds.width,
+                          SealSpace.lg,
+                        ),
+                      ),
+                  child: ListView(
+                    primary: false,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    children: children,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -110,6 +119,12 @@ class _PrefTextState extends ConsumerState<_PrefText> {
       child: TextBox(
         controller: _controller,
         maxLines: widget.maxLines,
+        decoration: WidgetStateProperty.resolveWith(
+          (states) => serverFieldDecoration
+              .resolve(states)
+              .copyWith(borderRadius: BorderRadius.circular(SealRadius.md)),
+        ),
+        foregroundDecoration: serverFieldForegroundDecoration,
         placeholder: widget.placeholder,
         onChanged: ref.read(widget.pref.provider.notifier).set,
       ),
@@ -184,7 +199,8 @@ class PrefSwitch extends ConsumerWidget {
     child: Row(
       children: [
         Expanded(child: Text(label)),
-        ToggleSwitch(
+        SettingsSwitch(
+          semanticLabel: label,
           checked: ref.watch(pref.provider),
           onChanged: (v) => ref.read(pref.provider.notifier).set(v),
         ),

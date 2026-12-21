@@ -668,9 +668,11 @@ class _PlayerPageState extends ConsumerState<_Player> {
                       (_panel == _Panel.room ? room != null : !failed))
                     Positioned(
                       top: 60,
-                      right: 0,
-                      width: size.width.clamp(0, 340).toDouble(),
-                      bottom: size.height >= 320 ? 140 : 0,
+                      right: SealSpace.md,
+                      width: (size.width - 2 * SealSpace.md)
+                          .clamp(0, 340)
+                          .toDouble(),
+                      bottom: size.height >= 320 ? 140 : SealSpace.md,
                       child: switch (_panel!) {
                         _Panel.room => SidePanel(
                           title: l10n.watchTogether,

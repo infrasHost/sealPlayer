@@ -114,7 +114,7 @@ class ServerDialog extends StatelessWidget {
                     spacing: SealSpace.sm,
                     children: [
                       Expanded(child: Text(title)),
-                      _CloseButton(onPressed: onClose),
+                      PanelCloseButton(onPressed: onClose),
                     ],
                   ),
                   content: scrollable
@@ -175,8 +175,8 @@ const serverFieldForegroundDecoration = WidgetStatePropertyAll(
   BoxDecoration(border: Border()),
 );
 
-class _CloseButton extends StatelessWidget {
-  const _CloseButton({required this.onPressed});
+class PanelCloseButton extends StatelessWidget {
+  const PanelCloseButton({super.key, required this.onPressed});
 
   final VoidCallback? onPressed;
 

@@ -30,6 +30,7 @@ extension GlassChoices on FlyoutController {
   void showChoices(List<MenuFlyoutItemBase> items, {bool compact = false}) {
     if (isOpen) return;
     final context = attachState.context;
+    final overVideo = WindowChromeScope.maybeOf(context)?.overVideo == true;
     final target = context.findRenderObject()! as RenderBox;
     final navigator = Navigator.of(context).context.findRenderObject();
     final width = MatrixUtils.transformRect(
@@ -40,6 +41,7 @@ extension GlassChoices on FlyoutController {
       placementMode: FlyoutPlacementMode.bottomLeft,
       margin: 0,
       builder: (_) => GlassMenu(
+        overVideo: overVideo,
         constraints: compact
             ? GlassMenu._defaultConstraints
             : BoxConstraints.tightFor(width: width),
@@ -175,7 +177,7 @@ class _GlassMenuState extends State<GlassMenu> {
           : IntrinsicWidth(child: column(items, 0)),
     );
     return WindowGlass(
-      radius: 14,
+      radius: SealRadius.menu,
       blur: !overVideo,
       child: ConstrainedBox(
         constraints: twoColumns
