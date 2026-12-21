@@ -767,7 +767,8 @@ class _EpisodeCard extends StatelessWidget {
         ),
       ),
       Positioned(
-        right: SealSpace.sm,
+        // Leave the opposite corner free for the optional rating.
+        left: SealSpace.sm,
         bottom:
             MediaCard.textHeight(context, episodeOverview: true) + SealSpace.sm,
         child: Row(

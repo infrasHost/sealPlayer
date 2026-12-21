@@ -7,55 +7,57 @@ import 'detail_page.dart' show HeroHeader;
 
 /// Use the same authenticated image for the clear hero and its blurred continuation.
 Widget detailArtwork(BaseItem item, {bool preferSeries = false}) {
-  if (item.type == 'Episode') {
-    final parentId = item.parentBackdropItemId ?? item.seriesId;
-    final hasStill = item.hasBackdrop || item.hasPrimaryImage;
-    if (parentId != null && (preferSeries || !hasStill)) {
-      return EmbyImage(
-        itemId: parentId,
-        tag: '',
-        type: 'Backdrop',
-        width: 1920,
-        alignment: Alignment.topCenter,
-        placeholder: const ColoredBox(color: SealColors.backgroundDeep),
-        fallback: hasStill
-            ? detailArtwork(item)
-            : const ColoredBox(color: SealColors.backgroundDeep),
-      );
-    }
-    if (!item.hasBackdrop && item.hasPrimaryImage) {
-      return EmbyImage(
-        itemId: item.id,
-        tag: item.primaryImageTag,
-        width: 1920,
-        alignment: Alignment.topCenter,
-        placeholder: const ColoredBox(color: SealColors.backgroundDeep),
-      );
-    }
-  }
-  final inherited = !item.hasBackdrop && item.parentBackdropItemId != null;
-  final wide = item.hasBackdrop || inherited;
-  final seriesPoster =
-      !wide && !item.hasPrimaryImage && item.seriesPrimaryImageTag != null;
-  return EmbyImage(
-    itemId: inherited
-        ? item.parentBackdropItemId
-        : seriesPoster
-        ? item.seriesId
-        : item.id,
-    tag: inherited
-        ? ''
-        : wide
-        ? item.backdropImageTag
-        : seriesPoster
-        ? item.seriesPrimaryImageTag
-        : item.primaryImageTag,
-    type: wide ? 'Backdrop' : 'Primary',
-    width: wide ? 1920 : 640,
+  const background = ColoredBox(color: SealColors.backgroundDeep);
+  EmbyImage image(
+    String? id,
+    String? tag, {
+    bool backdrop = false,
+    int width = 1920,
+    Widget fallback = background,
+  }) => EmbyImage(
+    itemId: id,
+    tag: tag,
+    type: backdrop ? 'Backdrop' : 'Primary',
+    width: width,
     alignment: Alignment.topCenter,
-    placeholder: const ColoredBox(color: SealColors.backgroundDeep),
-    fallback: const ColoredBox(color: SealColors.backgroundDeep),
+    placeholder: background,
+    fallback: fallback,
   );
+
+  if (item.type == 'Episode') {
+    final parent = item.parentBackdropItemId ?? item.seriesId;
+    Widget series(Widget fallback) => parent == null
+        ? fallback
+        : image(parent, '', backdrop: true, fallback: fallback);
+    Widget episode(Widget fallback) {
+      final still = item.hasPrimaryImage
+          ? image(item.id, item.primaryImageTag, fallback: fallback)
+          : fallback;
+      return item.hasBackdrop
+          ? image(
+              item.id,
+              item.backdropImageTag,
+              backdrop: true,
+              fallback: still,
+            )
+          : still;
+    }
+
+    final poster = item.seriesPrimaryImageTag == null
+        ? background
+        : image(item.seriesId, item.seriesPrimaryImageTag, width: 640);
+    return preferSeries ? series(episode(poster)) : episode(series(poster));
+  }
+  if (item.hasBackdrop) {
+    return image(item.id, item.backdropImageTag, backdrop: true);
+  }
+  if (item.parentBackdropItemId != null) {
+    return image(item.parentBackdropItemId, '', backdrop: true);
+  }
+  if (!item.hasPrimaryImage && item.seriesPrimaryImageTag != null) {
+    return image(item.seriesId, item.seriesPrimaryImageTag, width: 640);
+  }
+  return image(item.id, item.primaryImageTag, width: 640);
 }
 
 /// The summary can grow past the artwork at narrow widths or large text scales.

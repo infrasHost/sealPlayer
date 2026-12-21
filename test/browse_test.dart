@@ -22,6 +22,9 @@ import 'package:sealplayer2/features/beacon/beacon_panel.dart';
 import 'package:sealplayer2/features/network/network_panel.dart';
 import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/storage/library_prefs.dart';
+import 'package:sealplayer2/core/widgets/media_title.dart';
+import 'package:sealplayer2/features/detail/detail_sections.dart' show ChaptersSection;
 import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/widgets/media.dart' show BackButton;
 import 'package:sealplayer2/core/widgets/windows_ime.dart';
@@ -719,6 +722,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('A rabbit has a bad day.'), findsOneWidget);
       expect(find.text('播放'), findsOneWidget);
+    });
+
+    testWidgets('detail title and chapters honor the library settings', (tester) async {
+      await state.putAll({'detail.logo': false, 'detail.chapters': false});
+      await pumpApp(tester, respond: (request) => request.path.endsWith('/Items/m1') ? {
+        'Id': 'm1', 'Name': 'Big Buck Bunny', 'Type': 'Movie',
+        'ImageTags': {'Logo': 'logo'},
+        'Chapters': [{'StartPositionTicks': 0, 'Name': 'Opening'}],
+        'MediaSources': [{'Id': 'source1', 'Container': 'mkv'}],
+      } : _fakeServer(request.path));
+      await tester.tap(find.text('Big Buck Bunny').first);
+      await tester.pumpAndSettle();
+      final title = find.byType(MediaTitle);
+      expect(tester.widget<MediaTitle>(title).useLogo, isFalse);
+      expect(find.byType(ChaptersSection), findsNothing);
+      final scope = ProviderScope.containerOf(tester.element(title), listen: false);
+      scope.read(prefDetailChapters.provider.notifier).set(true);
+      await tester.pumpAndSettle();
+      expect(find.byType(ChaptersSection), findsOneWidget);
     });
 
     testWidgets('narrow detail shows tagline, every genre, and an exact resume position', (tester) async {

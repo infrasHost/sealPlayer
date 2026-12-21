@@ -103,11 +103,12 @@ void main() {
         {'Type': 'Video', 'Height': 2160, 'VideoRange': 'DolbyVision'},
       ],
     });
-    expect((detailArtwork(item) as EmbyImage).itemId, 'e');
-    expect(
-      (detailArtwork(item, preferSeries: true) as EmbyImage).itemId,
-      'parent',
-    );
+    final episode = detailArtwork(item) as EmbyImage;
+    final series = detailArtwork(item, preferSeries: true) as EmbyImage;
+    expect(episode.itemId, 'e');
+    expect((episode.fallback as EmbyImage).itemId, 'parent');
+    expect(series.itemId, 'parent');
+    expect((series.fallback as EmbyImage).itemId, 'e');
     expect(videoBadge(item), '2160p · Dolby Vision');
   });
 }

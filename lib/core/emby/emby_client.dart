@@ -360,7 +360,7 @@ class EmbyClient {
       'Limit': limit,
       'SeriesId': ?seriesId,
       'Fields': 'Overview,PrimaryImageAspectRatio,SeriesId,'
-          'SeriesPrimaryImageTag,ParentLogoItemId,ParentLogoImageTag',
+          'SeriesPrimaryImageTag,CommunityRating,ParentLogoItemId,ParentLogoImageTag',
       'EnableImageTypes': 'Primary,Logo,Backdrop',
     });
     return ItemsResult.fromJson(_asMap(resp.data));
@@ -370,7 +370,7 @@ class EmbyClient {
   Future<ItemsResult> getSeasons(String seriesId) async {
     final resp = await _get('/Shows/$seriesId/Seasons', queryParameters: {
       'UserId': _credentials.userId,
-      'Fields': 'Overview,PrimaryImageAspectRatio',
+      'Fields': 'Overview,PrimaryImageAspectRatio,CommunityRating',
     });
     return ItemsResult.fromJson(_asMap(resp.data));
   }
@@ -380,7 +380,7 @@ class EmbyClient {
     final query = <String, dynamic>{
       'UserId': _credentials.userId,
       'Fields':
-          'Overview,PrimaryImageAspectRatio,RunTimeTicks,IndexNumber,'
+          'Overview,PrimaryImageAspectRatio,RunTimeTicks,IndexNumber,CommunityRating,'
           'ParentLogoItemId,ParentLogoImageTag',
       'EnableImageTypes': 'Primary,Logo,Backdrop',
     };

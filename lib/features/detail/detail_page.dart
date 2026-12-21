@@ -294,6 +294,7 @@ class _DetailState extends ConsumerState<_Detail> {
     final item = widget.item;
     bool isCurrent() => widget.item == item;
     warmEmbyImages(ref, item.people.map(personArtwork), isCurrent: isCurrent);
+    if (!ref.read(prefDetailChapters.provider)) return;
     warmEmbyImages(
       ref,
       item.chapters.indexed.map((entry) => chapterArtwork(item, entry.$1)),

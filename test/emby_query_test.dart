@@ -52,7 +52,7 @@ void main() {
     await stubClient(adapter).getEpisodes('series');
     expect(
       adapter.requests.single.queryParameters['Fields'],
-      'Overview,PrimaryImageAspectRatio,RunTimeTicks,IndexNumber,ParentLogoItemId,ParentLogoImageTag',
+      'Overview,PrimaryImageAspectRatio,RunTimeTicks,IndexNumber,CommunityRating,ParentLogoItemId,ParentLogoImageTag',
     );
   });
 

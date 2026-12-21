@@ -43,6 +43,7 @@ Map<String, Object?> _items(List<Map<String, Object?>> items) => {
 Map<String, Object?> _episode(int number, {bool image = true}) => {
   'Id': 'e$number',
   'Name': 'Episode $number',
+  'CommunityRating': 8.2,
   'Type': 'Episode',
   'SeriesId': 's1',
   'SeriesName': 'Show',
@@ -121,7 +122,10 @@ Widget _app(
   retry: (_, _) => null,
   overrides: [
     prefHideCount.provider.overrideWithBuild((_, _) => prefHideCount.fallback),
-    prefImageQuality.provider.overrideWithBuild((_, _) => prefImageQuality.fallback),
+    prefShowRating.provider.overrideWithBuild((_, _) => true),
+    prefImageQuality.provider.overrideWithBuild(
+      (_, _) => prefImageQuality.fallback,
+    ),
     embyProvider.overrideWithValue(client ?? _client()),
     currentServerProvider.overrideWithValue(_server),
   ],
@@ -462,6 +466,12 @@ void main() {
 
     expect(find.byKey(const ValueKey('episode-play-e3')), findsOneWidget);
     expect(_cardDecoration(tester, 'e3').color, SealColors.glassSelected);
+    final rating = find.descendant(
+      of: find.byKey(const ValueKey('rail-episode-e3')),
+      matching: find.text('★ 8.2'),
+    );
+    final info = find.byKey(const ValueKey('episode-details-e3'));
+    expect(tester.getRect(rating).overlaps(tester.getRect(info)), isFalse);
     await tester.tap(find.byKey(const ValueKey('rail-episode-e1')));
     await _advance(tester);
     expect(find.byKey(const ValueKey('episode-play-e1')), findsOneWidget);

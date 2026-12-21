@@ -340,8 +340,9 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final fullscreen = <bool>[];
       messenger.setMockMethodCallHandler(host, (call) async {
-        if (call.method == 'setFullscreen')
+        if (call.method == 'setFullscreen') {
           fullscreen.add(call.arguments as bool);
+        }
         return call.method == 'create' ? 0 : null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(host, null));
