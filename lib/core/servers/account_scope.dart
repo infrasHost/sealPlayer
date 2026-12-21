@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../l10n/app_localizations.dart';
+import '../router/router.dart';
+import '../router/window_chrome.dart';
 import 'servers.dart';
 
 final appContainerProvider = Provider<ProviderContainer>(
@@ -35,25 +37,38 @@ class AccountScope extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final server = ref.watch(savedAccountProvider(accountId));
-    if (server == null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(AppLocalizations.of(context).accountUnavailable),
-            if (context.canPop())
-              Button(
-                onPressed: context.pop,
-                child: Text(AppLocalizations.of(context).back),
-              ),
-          ],
-        ),
-      );
-    }
+    if (server == null) return const AccountUnavailable();
     return UncontrolledProviderScope(
       key: ValueKey(accountId),
       container: ref.watch(accountContainerProvider(accountId)),
       child: MediaOrigin(id: accountId, child: child),
+    );
+  }
+}
+
+class AccountUnavailable extends StatelessWidget {
+  const AccountUnavailable({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = AppLocalizations.of(context);
+    final message = Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          Text(labels.accountUnavailable, textAlign: TextAlign.center),
+          Button(onPressed: context.backOrHome, child: Text(labels.back)),
+        ],
+      ),
+    );
+    if (WindowChromeScope.maybeOf(context) != null ||
+        GoRouter.maybeOf(context) == null) {
+      return message;
+    }
+    return WindowChromeHost(
+      playback: true,
+      child: Stack(children: [const WindowChromeBar(overVideo: true), message]),
     );
   }
 }
@@ -66,6 +81,8 @@ class MediaOrigin extends InheritedWidget {
 }
 
 extension MediaNavigation on BuildContext {
+  void backOrHome() => canPop() ? pop() : go(AppDestination.home.path);
+
   String _mediaPath(String path, {String? returnToSeries}) {
     final id = getInheritedWidgetOfExactType<MediaOrigin>()?.id;
     final uri = Uri.parse(path);

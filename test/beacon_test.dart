@@ -13,6 +13,7 @@ import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
+import 'package:sealplayer2/core/widgets/windows_ime.dart';
 import 'package:sealplayer2/features/backup/backup.dart';
 import 'package:sealplayer2/features/beacon/beacon.dart';
 import 'package:sealplayer2/features/beacon/beacon_panel.dart';
@@ -503,6 +504,13 @@ void main() {
       addTearDown(beacon.dispose);
       await tester.pumpWidget(panel(beacon));
       await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(PasswordImeScope),
+          matching: find.byType(PasswordBox),
+        ),
+        findsOneWidget,
+      );
       await tester.enterText(
         find.byType(EditableText).last,
         'https://next.test/join/K7M3X9PA#invite=one_use',
@@ -732,6 +740,18 @@ void main() {
     expect(find.textContaining('HTTP').hitTestable(), findsNothing);
     expect(find.textContaining('WebSocket').hitTestable(), findsNothing);
     expect(find.textContaining('This device #loca'), findsOneWidget);
+    String? copied;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.tap(find.byIcon(FluentIcons.copy));
+    await tester.pumpAndSettle();
+    expect(copied, beacon.room!.code);
+    expect(find.text('Copied'), findsOneWidget);
     final context = tester.element(find.byType(BeaconPanel));
     expect(
       roomPlaybackMessage(

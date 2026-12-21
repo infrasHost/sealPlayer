@@ -1,4 +1,14 @@
+import 'dart:async';
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:sealplayer2/core/servers/servers.dart';
+import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/widgets/seal_slider.dart';
+import 'package:sealplayer2/player/player_prefs.dart';
+import 'package:sealplayer2/player/ui/player_page.dart';
+import 'package:sealplayer2/player/ui/search_dialogs.dart';
+import 'package:sealplayer2/player/ui/side_panels.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -94,6 +104,136 @@ void main() {
       isTrue,
     );
   }
+
+  testWidgets('player respects typing, nested menu focus and idle panels', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1024, 840);
+    addTearDown(t.view.reset);
+    final messenger = t.binding.defaultBinaryMessenger;
+    const channel = MethodChannel('sealplayer/video_host');
+    messenger.setMockMethodCallHandler(channel, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final router = GoRouter(
+      initialLocation: '/play/movie',
+      routes: [
+        GoRoute(
+          path: '/play/movie',
+          builder: (_, _) => const PlayerPage(itemId: 'movie'),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    final pending = Completer<Object?>();
+    final box = Hive.box<Object?>('controls');
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          stateBoxProvider.overrideWithValue(box),
+          supportDirProvider.overrideWithValue('build'),
+          embyProvider.overrideWithValue(
+            stubClient(StubHttpAdapter((_) => pending.future)),
+          ),
+        ],
+        child: FluentApp.router(
+          routerConfig: router,
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            FluentLocalizations.delegate,
+          ],
+        ),
+      ),
+    );
+    await t.pump();
+    final player = PlaybackSession.active!
+      ..loading = false
+      ..item = session.item;
+    player.setVolume(80);
+    await t.pumpAndSettle();
+    final labels = AppLocalizations.of(t.element(find.byType(PlayerPage)));
+    Future<void> choose(String label) async {
+      await t.tap(find.byKey(const ValueKey('playerSubtitles')));
+      await t.pumpAndSettle();
+      await t.tap(find.text(label));
+      await t.pumpAndSettle();
+    }
+
+    await choose(labels.subStyleTitle);
+    final field = find.byType(EditableText);
+    await t.enterText(field, 'Mi Sans');
+    await t.pump();
+    for (final key in [
+      LogicalKeyboardKey.keyF,
+      LogicalKeyboardKey.keyM,
+      LogicalKeyboardKey.bracketRight,
+    ]) {
+      await t.sendKeyEvent(key);
+    }
+    await t.pump(const Duration(seconds: 4));
+    expect(player.fullscreen, isFalse);
+    expect(player.muted, isFalse);
+    expect(player.speed, 1);
+    expect(find.byType(WindowChromeBar), findsOneWidget);
+    final reset = find.text(labels.subStyleReset);
+    await t.drag(find.byType(ListView), const Offset(0, -430));
+    await t.pumpAndSettle();
+    await t.ensureVisible(reset);
+    await t.tap(reset);
+    await t.pumpAndSettle();
+    expect(t.widget<EditableText>(field).controller.text, prefSubFont.fallback);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.byType(SubtitleStylePanel), findsNothing);
+    await choose(labels.onlineSubTitle);
+    expect(find.byType(OnlineSubtitleDialog), findsOneWidget);
+    expect(t.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+    await t.tap(find.text(labels.close));
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.keyM);
+    expect(player.muted, isTrue);
+    await t.pump(const Duration(seconds: 4));
+    expect(find.byType(WindowChromeBar), findsNothing);
+    await t.pumpWidget(const SizedBox.shrink());
+    await player.close();
+  });
+
+  testWidgets(
+    'cancelled long seeks clear the preview and sliders handle tiny widths',
+    (t) async {
+      session.duration = 10800;
+      await show(t, 800);
+      final slider = find.byType(SeekBar);
+      final drag = await t.startGesture(t.getCenter(slider));
+      await drag.moveBy(const Offset(44, 0));
+      await t.pump();
+      final preview = find.descendant(of: slider, matching: find.byType(Text));
+      expect(t.widget<Text>(preview).maxLines, 1);
+      expect(t.widget<Text>(preview).data!.split(':'), hasLength(3));
+      await drag.cancel();
+      await t.pump();
+      expect(preview, findsNothing);
+      expect(find.bySemanticsLabel('Playback position'), findsOneWidget);
+      await t.pumpWidget(
+        FluentApp(
+          home: Center(
+            child: SizedBox(
+              width: 14,
+              child: SealSlider(
+                semanticLabel: 'test',
+                value: 10,
+                divisions: 10,
+                onChanged: (_) => fail('track has no length'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.byType(SealSlider));
+    },
+  );
 
   testWidgets(
     'player pin is round, sends its owner token and reflects native state',

@@ -20,6 +20,8 @@ import '../../core/widgets/glass_menu.dart';
 import '../../core/widgets/media.dart' show describeError;
 import '../../player/playback_logic.dart';
 import '../../player/playback_session.dart';
+import '../../core/widgets/windows_ime.dart';
+import '../servers/server_dialog.dart';
 import 'beacon.dart';
 
 String beaconMessage(BuildContext context, String code) {
@@ -103,9 +105,11 @@ Future<void> showBeacon(
   );
   await showDialog<void>(
     context: context,
-    builder: (dialog) => ContentDialog(
-      title: Text(AppLocalizations.of(context).watchTogether),
-      content: SingleChildScrollView(child: BeaconPanel(pick: pick)),
+    builder: (dialog) => ServerDialog(
+      title: AppLocalizations.of(dialog).watchTogether,
+      onClose: () => Navigator.pop(dialog),
+      maxWidth: 560,
+      content: BeaconPanel(pick: pick),
       actions: [
         Button(
           onPressed: () => Navigator.pop(dialog),
@@ -126,27 +130,25 @@ class VersionPicker extends StatelessWidget {
   final ValueChanged<MediaSourceInfo>? onSelected;
   @override
   Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 420, maxHeight: 280),
-    child: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: SealSpace.sm,
-        children: [
-          Text(AppLocalizations.of(context).roomVersionMissing),
-          for (final (index, option) in missing.versions.indexed)
-            Button(
-              onPressed: onSelected == null ? null : () => onSelected!(option),
-              child: Text(
-                option.name?.isNotEmpty == true
-                    ? option.name!
-                    : AppLocalizations.of(context).versionNumber(index + 1),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
+    constraints: const BoxConstraints(maxWidth: 420),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: SealSpace.sm,
+      children: [
+        Text(AppLocalizations.of(context).roomVersionMissing),
+        for (final (index, option) in missing.versions.indexed)
+          Button(
+            onPressed: onSelected == null ? null : () => onSelected!(option),
+            child: Text(
+              option.name?.isNotEmpty == true
+                  ? option.name!
+                  : AppLocalizations.of(context).versionNumber(index + 1),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
-        ],
-      ),
+          ),
+      ],
     ),
   );
 }
@@ -170,6 +172,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
   bool _customClient = false;
   bool _busy = false;
   bool _exported = false;
+  String? _copiedCode;
   String? _closing;
   (int, String, VersionMissing)? _missing;
   AppLocalizations get labels => AppLocalizations.of(context);
@@ -336,9 +339,10 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
     if (!mounted) return false;
     return await showDialog<bool>(
           context: context,
-          builder: (dialog) => ContentDialog(
-            title: Text(title),
-            content: SingleChildScrollView(child: SelectableText(text)),
+          builder: (dialog) => ServerDialog(
+            title: title,
+            onClose: () => Navigator.pop(dialog),
+            content: SelectableText(text),
             actions: [
               Button(
                 onPressed: () => Navigator.pop(dialog),
@@ -441,17 +445,20 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                   ),
                 if (room == null) ...[
                   if (!beacon.signedIn) ...[
-                    TextBox(
-                      enabled: !busy,
-                      controller: _instance,
-                      onChanged: (_) => setState(() {
-                        if (_invitation != null || _code.text.contains('://')) {
-                          _code.clear();
-                        }
-                        _invitation = null;
-                        _resetClient();
-                      }),
-                      placeholder: labels.roomSiteAddress,
+                    InfoLabel(
+                      label: labels.roomSiteAddress,
+                      child: TextBox(
+                        enabled: !busy,
+                        controller: _instance,
+                        onChanged: (_) => setState(() {
+                          if (_invitation != null ||
+                              _code.text.contains('://')) {
+                            _code.clear();
+                          }
+                          _invitation = null;
+                          _resetClient();
+                        }),
+                      ),
                     ),
                     Checkbox(
                       checked: _customClient,
@@ -464,11 +471,13 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                       content: Text(labels.roomManualSignIn),
                     ),
                     if (_customClient) ...[
-                      TextBox(
-                        enabled: !busy,
-                        controller: _client,
-                        onChanged: (_) => setState(() => _error = null),
-                        placeholder: labels.roomAppId,
+                      InfoLabel(
+                        label: labels.roomAppId,
+                        child: TextBox(
+                          enabled: !busy,
+                          controller: _client,
+                          onChanged: (_) => setState(() => _error = null),
+                        ),
                       ),
                       SelectableText(
                         '${labels.roomCallback}  http://127.0.0.1:$beaconPort/callback',
@@ -525,11 +534,15 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                             : (value) => setState(() => _buffer = value!),
                       ),
                     ],
-                    TextBox(
-                      enabled: !busy,
-                      controller: _password,
-                      obscureText: true,
-                      placeholder: labels.roomPassword,
+                    InfoLabel(
+                      label: labels.roomPassword,
+                      child: PasswordImeScope(
+                        child: PasswordBox(
+                          enabled: !busy,
+                          controller: _password,
+                          revealMode: PasswordRevealMode.peekAlways,
+                        ),
+                      ),
                     ),
                     if (widget.pick != null && beacon.supportsEmby)
                       FilledButton(
@@ -537,11 +550,14 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                         child: Text(labels.roomCreate),
                       ),
                   ],
-                  TextBox(
-                    enabled: !busy,
-                    controller: _code,
-                    placeholder: labels.roomInvitationHint,
-                    onChanged: _paste,
+                  if (!beacon.signedIn) Text(labels.roomSignInToJoin),
+                  InfoLabel(
+                    label: labels.roomInvitationHint,
+                    child: TextBox(
+                      enabled: !busy,
+                      controller: _code,
+                      onChanged: _paste,
+                    ),
                   ),
                   if (invite != null)
                     Text(
@@ -647,6 +663,15 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
     );
   }
 
+  Future<void> _copyCode(String code) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: code));
+      if (mounted) setState(() => _copiedCode = code);
+    } on Object {
+      if (mounted) setState(() => _error = labels.roomCopyFailed);
+    }
+  }
+
   List<Widget> _room(BeaconRoom room, bool busy) {
     final player = widget.player;
     final leader = room.publishing;
@@ -679,12 +704,13 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
               style: FluentTheme.of(context).typography.subtitle,
             ),
           ),
+          if (_copiedCode == room.code)
+            Semantics(liveRegion: true, child: Text(labels.copied)),
           Tooltip(
             message: labels.roomCopy,
             child: IconButton(
               icon: const Icon(FluentIcons.copy),
-              onPressed: () =>
-                  _run(() => Clipboard.setData(ClipboardData(text: room.code))),
+              onPressed: () => _copyCode(room.code),
             ),
           ),
         ],
@@ -707,7 +733,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
         Text(labels.roomFollowing),
       if (room.ready && room.upgradeFailed) Text(labels.roomFallback),
       if (error != null && (room.ready || error == 'rate_limited'))
-        Text(beaconMessage(context, error)),
+        InfoBar.error(title: Text(beaconMessage(context, error))),
       if (room.expires - room.now < 300000)
         Button(
           onPressed: busy
@@ -721,7 +747,10 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                 ),
           child: Text(labels.roomRenew),
         ),
-      if (!emby && room.ready) Text(beaconMessage(context, 'unsupported_room')),
+      if (!emby && room.ready)
+        InfoBar.warning(
+          title: Text(beaconMessage(context, 'unsupported_room')),
+        ),
       if (emby && player == null) ...[
         if (room.media == null &&
             room.ready &&
@@ -750,7 +779,8 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
             ),
           ),
       ],
-      if (room.request case final Json action when player != null && leader)
+      if (room.request case final Json action
+          when player != null && leader) ...[
         FilledButton(
           onPressed: !disabled && player.canAcceptRequest
               ? player.acceptRequest
@@ -765,6 +795,8 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                 : labels.roomAcceptPlay,
           ),
         ),
+        Button(onPressed: room.dismissRequest, child: Text(labels.roomIgnore)),
+      ],
       if (buffering > 0)
         Text(switch (room.policy) {
           'wait_all' => labels.roomWaitBuffer(buffering),
@@ -806,7 +838,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
         .where((s) => s.nativeId == null || s.nativeId == media['serverId'])
         .toList();
     if (accounts.isEmpty) {
-      return Text(labels.roomMissingAccount);
+      return InfoBar.warning(title: Text(labels.roomMissingAccount));
     }
     final selected =
         accounts.where((s) => s.id == _account).firstOrNull ??

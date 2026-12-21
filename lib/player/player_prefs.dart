@@ -53,7 +53,7 @@ String _color(int argb) => '#${argb.toRadixString(16).padLeft(8, '0').toUpperCas
 /// The subtitle style as mpv properties. Valid both as startup options and at run time.
 final subtitleStyleProvider = Provider<Map<String, String>>((ref) {
   T get<T>(Pref<T> pref) => ref.watch(pref.provider);
-  final font = get(prefSubFont);
+  final font = get(prefSubFont).trim();
   return {
     'sub-font-size': '${get(prefSubFontSize)}',
     'sub-scale': '${get(prefSubScale)}',

@@ -218,7 +218,7 @@ class _WatchParty {
   void accept() {
     final request = room.request;
     if (!canAccept || request == null) return;
-    room.request = null;
+    room.dismissRequest();
     if (request['paused'] case final bool paused) {
       waiting = false;
       player._pauseTo(paused);

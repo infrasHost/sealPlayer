@@ -139,8 +139,9 @@ class _OnlineSubtitleDialogState extends ConsumerState<OnlineSubtitleDialog> {
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
             spacing: SealSpace.sm,
+            runSpacing: SealSpace.sm,
             children: [
               GlassCombo<SubtitleProvider>(
                 value: provider,
@@ -159,8 +160,14 @@ class _OnlineSubtitleDialogState extends ConsumerState<OnlineSubtitleDialog> {
                   items: [for (final e in _languages.entries) ComboBoxItem(value: e.key, child: Text(e.value))],
                   onChanged: (value) => ref.read(prefSubtitleLanguage.provider.notifier).set(value!),
                 ),
+            ],
+          ),
+          const SizedBox(height: SealSpace.sm),
+          Row(
+            spacing: SealSpace.sm,
+            children: [
               Expanded(
-                child: TextBox(controller: _keyword, autofocus: true, onSubmitted: (_) => ready ? _search() : null),
+                child: TextBox(controller: _keyword, autofocus: true, onSubmitted: (_) => ready && !_busy ? _search() : null),
               ),
               FilledButton(onPressed: ready && !_busy ? _search : null, child: Text(l10n.navSearch)),
             ],

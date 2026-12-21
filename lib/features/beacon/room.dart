@@ -78,6 +78,13 @@ class BeaconRoom extends ChangeNotifier {
   VoidCallback? onExpired;
   Json? request;
   Timer? _requestExpiry;
+
+  void dismissRequest() {
+    _requestExpiry?.cancel();
+    request = null;
+    notifyListeners();
+  }
+
   final _clock = Stopwatch()..start();
   int _offset = DateTime.now().millisecondsSinceEpoch;
   int get now => _offset + _clock.elapsedMilliseconds;
@@ -449,10 +456,10 @@ class BeaconRoom extends ChangeNotifier {
       if (publishing && remaining > 0) {
         request = data;
         _requestExpiry?.cancel();
-        _requestExpiry = Timer(Duration(milliseconds: remaining), () {
-          request = null;
-          notifyListeners();
-        });
+        _requestExpiry = Timer(
+          Duration(milliseconds: remaining),
+          dismissRequest,
+        );
       }
     } else if (type.startsWith('playback.') && data['stateNo'] is int) {
       if (data['stateNo'] > (playback?['stateNo'] ?? 0)) {
