@@ -126,6 +126,7 @@ void main() {
       final video = rect('track-B-Video-0'), audio = rect('track-B-Audio-1');
       final sub = rect('track-B-Subtitle-2'), other = rect('track-B-Subtitle-3');
       expect([audio.size, sub.size, other.size], everyElement(video.size));
+      expect(video.height, lessThan(260));
       expect(audio.top, greaterThan(video.bottom)); expect(sub.top, greaterThan(audio.bottom));
       expect(other.top, sub.top); expect(other.left, greaterThan(sub.right));
       expect(find.textContaining('Codec: hevc'), findsNWidgets(2));

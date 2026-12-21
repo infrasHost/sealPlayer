@@ -2,6 +2,7 @@
 // season poster cards, and the episode list of one season with jump-to-episode.
 import '../../core/widgets/content_placeholder.dart';
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter/rendering.dart' show RenderSliverFixedExtentList;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,6 +14,7 @@ import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/section_rail.dart';
+import '../servers/server_dialog.dart';
 import 'detail_page.dart' show episodesProvider, formatRuntime, nextUpProvider;
 
 /// Seasons of one series, shared by the overview cards.
@@ -288,7 +290,9 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
     if (index < 0) {
       showDialog<void>(
         context: context,
-        builder: (context) => ContentDialog(
+        builder: (context) => ServerDialog(
+          title: AppLocalizations.of(context).jumpToEpisode,
+          onClose: () => Navigator.pop(context),
           content: Text(AppLocalizations.of(context).episodeMissing(number)),
           actions: [
             FilledButton(
@@ -567,7 +571,9 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: pageInset),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              runSpacing: SealSpace.xs,
               children: [
                 HyperlinkButton(
                   onPressed: _backToOverview,
@@ -576,11 +582,12 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
                     spacing: SealSpace.xs,
                     children: [
                       const Icon(FluentIcons.back, size: 14),
-                      Text(AppLocalizations.of(context).backToSeasons),
+                      Flexible(
+                        child: Text(AppLocalizations.of(context).backToSeasons),
+                      ),
                     ],
                   ),
                 ),
-                const Spacer(),
                 if (episodes.hasValue && episodes.requireValue.isNotEmpty)
                   HyperlinkButton(
                     key: const ValueKey('jump-episode'),
@@ -590,7 +597,11 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
                       spacing: SealSpace.xs,
                       children: [
                         const Icon(FluentIcons.tag, size: 14),
-                        Text(AppLocalizations.of(context).jumpToEpisode),
+                        Flexible(
+                          child: Text(
+                            AppLocalizations.of(context).jumpToEpisode,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -843,88 +854,95 @@ class _EpisodeTile extends StatelessWidget {
             ),
             borderRadius: BorderRadius.circular(SealRadius.md),
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: SealSpace.lg,
-            children: [
-              SizedBox(
-                width: 192,
-                height: 108,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(SealRadius.sm),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _episodeImage(episode, series, width: 480),
-                      if (progress > 0 && progress < 1)
-                        Align(
-                          alignment: Alignment.bottomLeft,
-                          child: FractionallySizedBox(
-                            widthFactor: progress,
-                            child: const ColoredBox(
-                              color: SealColors.accent,
-                              child: SizedBox(
-                                height: 3,
-                                width: double.infinity,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final width = (box.maxWidth * .34).clamp(0.0, 192.0);
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: SealSpace.md,
+                children: [
+                  SizedBox(
+                    width: width,
+                    height: width * 9 / 16,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(SealRadius.sm),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _episodeImage(episode, series, width: 480),
+                          if (progress > 0 && progress < 1)
+                            Align(
+                              alignment: Alignment.bottomLeft,
+                              child: FractionallySizedBox(
+                                widthFactor: progress,
+                                child: const ColoredBox(
+                                  color: SealColors.accent,
+                                  child: SizedBox(
+                                    height: 3,
+                                    width: double.infinity,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: SealSpace.xs,
-                  children: [
-                    Text(
-                      [
-                        if (episode.indexNumber != null)
-                          '${episode.indexNumber}.',
-                        episode.name,
-                      ].join(' '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: FluentTheme.of(context).typography.bodyStrong,
+                        ],
+                      ),
                     ),
-                    if (episode.runTimeTicks != null || (data?.played ?? false))
-                      Text(
-                        [
-                          if (episode.runTimeTicks != null)
-                            formatRuntime(
-                              AppLocalizations.of(context),
-                              episode.runTimeTicks!,
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: SealSpace.xs,
+                      children: [
+                        Text(
+                          [
+                            if (episode.indexNumber != null)
+                              '${episode.indexNumber}.',
+                            episode.name,
+                          ].join(' '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: FluentTheme.of(context).typography.bodyStrong,
+                        ),
+                        if (episode.runTimeTicks != null ||
+                            (data?.played ?? false))
+                          Text(
+                            [
+                              if (episode.runTimeTicks != null)
+                                formatRuntime(
+                                  AppLocalizations.of(context),
+                                  episode.runTimeTicks!,
+                                ),
+                              if (data?.played ?? false)
+                                AppLocalizations.of(context).filterPlayed,
+                            ].join('  ·  '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: SealColors.textSecondary,
                             ),
-                          if (data?.played ?? false)
-                            AppLocalizations.of(context).filterPlayed,
-                        ].join('  ·  '),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: SealColors.textSecondary,
-                        ),
-                      ),
-                    if (episode.overview?.isNotEmpty ?? false)
-                      Text(
-                        episode.overview!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: SealColors.textSecondary,
-                          height: 1.5,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: SealSpace.md),
-              const Icon(
-                FluentIcons.chevron_right,
-                size: 14,
-                color: SealColors.textFaint,
-              ),
-            ],
+                          ),
+                        if (episode.overview?.isNotEmpty ?? false)
+                          Text(
+                            episode.overview!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: SealColors.textSecondary,
+                              height: 1.5,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    FluentIcons.chevron_right,
+                    size: 14,
+                    color: SealColors.textFaint,
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -949,18 +967,42 @@ class _JumpToEpisodeDialogState extends State<_JumpToEpisodeDialog> {
     super.dispose();
   }
 
-  void _submit() =>
-      Navigator.pop(context, int.tryParse(_controller.text.trim()));
+  bool _invalid = false;
+
+  void _submit() {
+    final number = int.tryParse(_controller.text);
+    if (number == null) {
+      setState(() => _invalid = true);
+      return;
+    }
+    Navigator.pop(context, number);
+  }
 
   @override
-  Widget build(BuildContext context) => ContentDialog(
-    title: Text(AppLocalizations.of(context).jumpToEpisode),
-    content: TextBox(
-      key: const ValueKey('jump-episode-input'),
-      controller: _controller,
-      autofocus: true,
-      onSubmitted: (_) => _submit(),
-      placeholder: AppLocalizations.of(context).episodeNumber,
+  Widget build(BuildContext context) => ServerDialog(
+    title: AppLocalizations.of(context).jumpToEpisode,
+    onClose: () => Navigator.pop(context),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: SealSpace.sm,
+      children: [
+        TextBox(
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: (_) {
+            if (_invalid) setState(() => _invalid = false);
+          },
+          key: const ValueKey('jump-episode-input'),
+          controller: _controller,
+          autofocus: true,
+          onSubmitted: (_) => _submit(),
+          placeholder: AppLocalizations.of(context).episodeNumber,
+        ),
+        if (_invalid)
+          InfoBar.error(
+            title: Text(AppLocalizations.of(context).episodeInvalid),
+          ),
+      ],
     ),
     actions: [
       Button(

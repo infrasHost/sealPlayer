@@ -148,6 +148,51 @@ void main() {
     },
   );
 
+  testWidgets('large text fits narrow resume, chapter and person cards', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.view.physicalSize = const Size(520, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        Column(
+          children: [
+            SizedBox(
+              width: 236,
+              child: RemoveFromContinueWatchingButton(item: _item()),
+            ),
+            ChaptersSection(
+              item: _item(
+                chapters: [
+                  const ChapterInfo(
+                    startPositionTicks: 0,
+                    name:
+                        'An unusually long chapter title that needs two lines',
+                  ),
+                ],
+              ),
+            ),
+            const PeopleSection(
+              people: [
+                Person(
+                  id: 'p',
+                  name: 'Actor',
+                  role: 'Captain of the ship',
+                  type: 'Actor',
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('chapter click reports its start ticks', (tester) async {
     int? started;
     await tester.pumpWidget(

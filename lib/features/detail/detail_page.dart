@@ -411,9 +411,6 @@ class _DetailState extends ConsumerState<_Detail> {
         message: favorite ? l10n.favoriteRemove : l10n.favoriteAdd,
         child: WindowGlass(
           child: IconButton(
-            style: const ButtonStyle(
-              backgroundColor: WidgetStatePropertyAll(Colors.transparent),
-            ),
             icon: Icon(
               favorite ? FluentIcons.heart_fill : FluentIcons.heart,
               size: 16,
@@ -429,9 +426,6 @@ class _DetailState extends ConsumerState<_Detail> {
         message: played ? l10n.markUnplayed : l10n.markPlayed,
         child: WindowGlass(
           child: IconButton(
-            style: const ButtonStyle(
-              backgroundColor: WidgetStatePropertyAll(Colors.transparent),
-            ),
             icon: Icon(
               played
                   ? FluentIcons.status_circle_checkmark
@@ -471,6 +465,12 @@ class _DetailState extends ConsumerState<_Detail> {
         item.taglines.isNotEmpty && item.taglines.first.trim().isNotEmpty
         ? item.taglines.first
         : null;
+    final statusSize = BoxConstraints(
+      minHeight: (18 + MediaQuery.textScalerOf(context).scale(20)).clamp(
+        38.0,
+        double.infinity,
+      ),
+    );
     final identity = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: SealSpace.sm,
@@ -508,21 +508,20 @@ class _DetailState extends ConsumerState<_Detail> {
           spacing: SealSpace.sm,
           children: [
             for (final button in _statusButtons(context))
-              Expanded(child: SizedBox(height: 38, child: button)),
+              Expanded(
+                child: ConstrainedBox(constraints: statusSize, child: button),
+              ),
             if (item.type == 'Series')
               Expanded(
                 flex: 2,
-                child: SizedBox(
-                  height: 38,
+                child: ConstrainedBox(
+                  constraints: statusSize,
                   child: Tooltip(
                     message: l10n.episodeDetails,
                     child: WindowGlass(
                       child: Button(
                         key: const ValueKey('series-details'),
                         style: const ButtonStyle(
-                          backgroundColor: WidgetStatePropertyAll(
-                            Colors.transparent,
-                          ),
                           padding: WidgetStatePropertyAll(
                             EdgeInsets.symmetric(horizontal: 6),
                           ),
@@ -546,8 +545,8 @@ class _DetailState extends ConsumerState<_Detail> {
               ),
             if (actions.lastOrNull is DirectLinkButton)
               Expanded(
-                child: SizedBox(
-                  height: 38,
+                child: ConstrainedBox(
+                  constraints: statusSize,
                   child: WindowGlass(child: actions.last),
                 ),
               ),
@@ -563,7 +562,13 @@ class _DetailState extends ConsumerState<_Detail> {
                 .toList(),
           ),
         if (actions.isNotEmpty)
-          SizedBox(width: double.infinity, height: 44, child: actions.first),
+          ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: double.infinity,
+              minHeight: 44,
+            ),
+            child: actions.first,
+          ),
       ],
     );
     final facts = source == null ? '' : sourceSummary(source);
@@ -657,10 +662,13 @@ class _DetailState extends ConsumerState<_Detail> {
             spacing: SealSpace.sm,
             children: [
               const Icon(FluentIcons.play_solid, size: 12),
-              Text(
-                resume > 0
-                    ? '${l10n.resume} · ${formatPosition(ticksToSeconds(resume))}'
-                    : l10n.play,
+              Flexible(
+                child: Text(
+                  resume > 0
+                      ? '${l10n.resume} · ${formatPosition(ticksToSeconds(resume))}'
+                      : l10n.play,
+                  textAlign: TextAlign.center,
+                ),
               ),
             ],
           ),

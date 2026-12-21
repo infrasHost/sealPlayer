@@ -695,10 +695,12 @@ void main() {
     await _openSeason(tester, 'sea1');
     await tester.tap(find.byKey(const ValueKey('jump-episode')));
     await _advance(tester);
-    await tester.enterText(
-      find.byKey(const ValueKey('jump-episode-input')),
-      '99',
-    );
+    final input = find.byKey(const ValueKey('jump-episode-input'));
+    await tester.enterText(input, 'abc');
+    await tester.tap(find.byKey(const ValueKey('jump-episode-go')));
+    await _advance(tester);
+    expect(find.text('请输入有效的集数。'), findsOneWidget);
+    await tester.enterText(input, '99');
     await tester.tap(find.byKey(const ValueKey('jump-episode-go')));
     await _advance(tester);
     expect(find.text('找不到第 99 集。'), findsOneWidget);

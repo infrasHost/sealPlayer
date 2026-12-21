@@ -22,6 +22,7 @@ import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/section_rail.dart';
 import '../home/home_page.dart' show resumeProvider;
+import '../servers/server_dialog.dart';
 
 // --- Continue Watching -----------------------------------------------------
 
@@ -83,8 +84,9 @@ class _RemoveFromContinueWatchingButtonState
       final message = describeError(AppLocalizations.of(context), error);
       await showDialog<void>(
         context: context,
-        builder: (context) => ContentDialog(
-          title: Text(AppLocalizations.of(context).removeContinueFailed),
+        builder: (context) => ServerDialog(
+          onClose: () => Navigator.pop(context),
+          title: AppLocalizations.of(context).removeContinueFailed,
           content: Text(message),
           actions: [
             Button(
@@ -114,7 +116,9 @@ class _RemoveFromContinueWatchingButtonState
                 size: 14,
                 color: SealColors.success,
               ),
-              Text(AppLocalizations.of(context).removedContinue),
+              Flexible(
+                child: Text(AppLocalizations.of(context).removedContinue),
+              ),
             ],
           ),
         ),
@@ -129,7 +133,10 @@ class _RemoveFromContinueWatchingButtonState
           child: Row(
             mainAxisSize: MainAxisSize.min,
             spacing: SealSpace.sm,
-            children: [const Icon(FluentIcons.remove, size: 14), Text(label)],
+            children: [
+              const Icon(FluentIcons.remove, size: 14),
+              Flexible(child: Text(label)),
+            ],
           ),
         ),
       ),
@@ -214,45 +221,43 @@ class _DirectLinkDialogState extends State<_DirectLinkDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => ContentDialog(
-    title: Text(widget.title ?? AppLocalizations.of(context).directLink),
-    content: SizedBox(
-      width: 520,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: SealSpace.md,
-        children: [
-          Text(
-            AppLocalizations.of(context).directLinkHint,
-            style: const TextStyle(color: SealColors.textSecondary),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: SealSpace.sm,
-            children: [
-              Expanded(
-                child: TextBox(controller: _field, readOnly: true, maxLines: 3),
-              ),
-              Tooltip(
-                message: _copied
-                    ? AppLocalizations.of(context).copied
-                    : AppLocalizations.of(context).copy,
-                child: IconButton(
-                  icon: Icon(
-                    _copied ? FluentIcons.check_mark : FluentIcons.copy,
-                    size: 16,
-                  ),
-                  onPressed: _copy,
+  Widget build(BuildContext context) => ServerDialog(
+    title: widget.title ?? AppLocalizations.of(context).directLink,
+    onClose: () => Navigator.pop(context),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: SealSpace.md,
+      children: [
+        Text(
+          AppLocalizations.of(context).directLinkHint,
+          style: const TextStyle(color: SealColors.textSecondary),
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: SealSpace.sm,
+          children: [
+            Expanded(
+              child: TextBox(controller: _field, readOnly: true, maxLines: 3),
+            ),
+            Tooltip(
+              message: _copied
+                  ? AppLocalizations.of(context).copied
+                  : AppLocalizations.of(context).copy,
+              child: IconButton(
+                icon: Icon(
+                  _copied ? FluentIcons.check_mark : FluentIcons.copy,
+                  size: 16,
                 ),
+                onPressed: _copy,
               ),
-            ],
-          ),
-          InfoBar.warning(
-            title: Text(AppLocalizations.of(context).directLinkWarning),
-          ),
-        ],
-      ),
+            ),
+          ],
+        ),
+        InfoBar.warning(
+          title: Text(AppLocalizations.of(context).directLinkWarning),
+        ),
+      ],
     ),
     actions: [
       Button(
@@ -334,14 +339,15 @@ class ChaptersSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (item.chapters.isEmpty) return const SizedBox.shrink();
+    final height = 138 + MediaQuery.textScalerOf(context).scale(58);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionTitle(AppLocalizations.of(context).playerChapters),
         SizedBox(
-          height: 196,
+          height: height,
           child: SectionRail(
-            height: 196,
+            height: height,
             itemCount: item.chapters.length,
             itemBuilder: (context, index) {
               final chapter = item.chapters[index];
@@ -457,14 +463,15 @@ class PeopleSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (people.isEmpty) return const SizedBox.shrink();
+    final height = 90 + MediaQuery.textScalerOf(context).scale(76);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionTitle(AppLocalizations.of(context).castCrew),
         SizedBox(
-          height: 166,
+          height: height,
           child: SectionRail(
-            height: 166,
+            height: height,
             itemCount: people.length,
             itemBuilder: (context, index) {
               final person = people[index];
@@ -611,8 +618,9 @@ class ExternalLinksSection extends StatelessWidget {
     if (!context.mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (context) => ContentDialog(
-        title: Text(AppLocalizations.of(context).linkFailed),
+      builder: (context) => ServerDialog(
+        onClose: () => Navigator.pop(context),
+        title: AppLocalizations.of(context).linkFailed,
         content: SelectableText(url),
         actions: [
           Button(

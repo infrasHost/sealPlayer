@@ -295,8 +295,22 @@ class PlaybackTechCards extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, bounds) {
         final width = (bounds.maxWidth - 2 * pageInset).clamp(1.0, 288.0);
+        // Equal heights keep the rails aligned. Long parameter lists scroll inside.
+        final details = {
+          for (final option in item.mediaSources)
+            for (final stream in option.mediaStreams)
+              stream: _trackDetails(context, stream),
+        };
+        final lines = details.values.fold(4, (max, text) {
+          final count = text.split('\n').length;
+          return count > max ? count : max;
+        });
         final height =
-            68 + 19 * MediaQuery.textScalerOf(context).scale(14) * 1.43;
+            68 +
+            (lines.clamp(4, 9) *
+                    MediaQuery.textScalerOf(context).scale(14) *
+                    1.43)
+                .ceilToDouble();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -387,7 +401,7 @@ class PlaybackTechCards extends ConsumerWidget {
                                   child: _TrackCard(
                                     title: name,
                                     icon: icon,
-                                    stream: stream,
+                                    details: details[stream]!,
                                     selected: selected,
                                   ),
                                 );
@@ -446,12 +460,12 @@ class _TrackCard extends StatelessWidget {
   const _TrackCard({
     required this.title,
     required this.icon,
-    required this.stream,
+    required this.details,
     required this.selected,
   });
   final String title;
   final IconData icon;
-  final MediaStream stream;
+  final String details;
   final bool selected;
   @override
   Widget build(BuildContext context) => WindowGlass(
@@ -487,7 +501,7 @@ class _TrackCard extends StatelessWidget {
             child: SingleChildScrollView(
               primary: false,
               child: SelectableText(
-                _trackDetails(context, stream),
+                details,
                 style: const TextStyle(fontSize: 14, height: 1.43),
               ),
             ),
