@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/emby/emby_client.dart';
+import 'package:sealplayer2/core/emby/models/base_item.dart';
+import 'package:sealplayer2/features/home/home_page.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/widgets/windows_ime.dart';
@@ -697,6 +699,59 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(beacon.busy, isFalse);
     expect(api.requests, hasLength(1));
+  });
+
+  testWidgets('home starts with an empty room and offers three recent videos', (
+    tester,
+  ) async {
+    final beacon = Beacon(storage, saved());
+    addTearDown(beacon.dispose);
+    const server = Server(
+      id: 'home',
+      name: 'Home',
+      username: 'me',
+      userId: 'user',
+      routes: [ServerRoute(name: '', url: 'http://example.test')],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          beaconProvider.overrideWithValue(beacon),
+          currentServerProvider.overrideWithValue(server),
+          resumeProvider.overrideWith(
+            (ref) => Stream.value([
+              for (final id in ['One', 'Two', 'Three', 'Four'])
+                BaseItem.fromJson({'Id': id, 'Name': id, 'Type': 'Movie'}),
+            ]),
+          ),
+        ],
+        child: const FluentApp(
+          locale: Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: [
+            ...AppLocalizations.localizationsDelegates,
+            FluentLocalizations.delegate,
+          ],
+          home: ScaffoldPage(
+            content: Center(
+              child: SizedBox(
+                width: 320,
+                child: SingleChildScrollView(child: BeaconPanel(compact: true)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create room'), findsOneWidget);
+    expect(find.text('Three'), findsOneWidget);
+    expect(find.text('Four'), findsNothing);
+    await tester.tap(find.text('One'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create Emby room and play'), findsOneWidget);
   });
 
   testWidgets('creating a room starts empty by default', (tester) async {

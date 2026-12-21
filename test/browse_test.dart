@@ -17,6 +17,9 @@ import 'package:sealplayer2/core/net/network_boot.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/router/router.dart';
+import 'package:sealplayer2/core/router/panel_buttons.dart';
+import 'package:sealplayer2/features/beacon/beacon_panel.dart';
+import 'package:sealplayer2/features/network/network_panel.dart';
 import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/theme/tokens.dart';
@@ -380,15 +383,25 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await pumpApp(t);
-      for (final width in [1400.0, 900.0, 600.0, 380.0]) {
+      for (final width in [1400.0, 1020.0, 1019.0, 900.0, 800.0, 600.0, 520.0, 500.0, 480.0, 380.0, 360.0]) {
         t.view.physicalSize = Size(width, 800);
         await t.pumpAndSettle();
         final band = rects.first;
         final controls = rects.skip(1);
         final buttonRow = t.getRect(find.byKey(const Key('serverPicker')));
+        final network = t.getRect(find.byKey(const Key('networkButton')));
+        final together = t.getRect(find.byKey(const Key('beaconButton')));
+        expect(network.left - buttonRow.right, closeTo(8, .01));
+        expect(network.height, 40);
+        expect(together.size, const Size.square(40));
+        expect(together.center.dx - t.getCenter(find.byKey(const Key('refreshRotation'))).dx, closeTo(48, .01));
+        expect(t.getCenter(find.byIcon(FluentIcons.settings).first).dx - together.center.dx, closeTo(48, .01));
+        expect(network.width, width >= 1020 ? greaterThan(40) : equals(40));
+        expect(buttonRow.top, width < 500 ? 60 : 12);
         expect(band.bottom, buttonRow.bottom);
         expect(band.left, 0); expect(band.right, width);
         for (final widget in [find.byKey(const Key('serverPicker')), find.byKey(const Key('browseSearch')),
+          find.byKey(const Key('networkButton')), find.byKey(const Key('beaconButton')),
           find.byKey(const Key('refreshRotation')), find.byIcon(FluentIcons.settings), find.byType(WindowChromeButtons)]) {
           if (widget.evaluate().isEmpty) continue;
           expect(controls.any((rect) => rect.contains(t.getCenter(widget.first))), isTrue);
@@ -397,6 +410,63 @@ void main() {
         expect(band.contains(gap), isTrue);
         expect(controls.any((rect) => rect.contains(gap)), isFalse);
       }
+    });
+
+    testWidgets('toolbar panels share one open target and close on escape and tab changes', (t) async {
+      await pumpApp(t);
+      await t.tap(find.byKey(const Key('serverPicker')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serverPickerFlyout')), findsOneWidget);
+      t.widget<NetworkButton>(find.byType(NetworkButton)).onPressed();
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('serverPickerFlyout')), findsNothing);
+      expect(find.byType(NetworkPanel), findsOneWidget);
+      expect(t.getSize(find.byKey(const Key('networkFlyout'))).width, 380);
+      t.widget<BeaconButton>(find.byType(BeaconButton)).onPressed();
+      await t.pumpAndSettle();
+      expect(find.byType(NetworkPanel), findsNothing);
+      expect(find.byType(BeaconPanel), findsOneWidget);
+      expect(t.getSize(find.byKey(const Key('beaconFlyout'))).width, 384);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.byType(BeaconPanel), findsNothing);
+      await t.tap(find.byType(BeaconButton));
+      await t.pumpAndSettle();
+      final library = find.byKey(const ValueKey(AppDestination.library));
+      t.widget<HoverButton>(find.descendant(of: library, matching: find.byType(HoverButton))).onPressed!();
+      await t.pumpAndSettle();
+      expect(find.byType(BeaconPanel), findsNothing);
+      expect(find.byType(LibraryPage), findsOneWidget);
+    });
+
+    testWidgets('large text uses the compact network button and proxy preview opens subscription settings', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = 1.25;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final boot = NetworkBoot(state, () async => null, (_) async {}, Directory('.'))
+        ..phase = BootPhase.ready
+        ..profile = const NetworkProfile(NetworkMode.direct);
+      addTearDown(boot.shutdown);
+      await pumpApp(t, boot: boot);
+      expect(find.byKey(const Key('networkPill')), findsOneWidget);
+      t.view.physicalSize = const Size(1020, 800);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('networkPill')), findsNothing);
+      t.view.physicalSize = const Size(380, 640);
+      await t.pumpAndSettle();
+      await t.tap(find.byType(BeaconButton));
+      await t.pumpAndSettle();
+      expect(t.getRect(find.byType(BeaconPanel)).width, lessThan(380));
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      await t.tap(find.byType(NetworkButton));
+      await t.pumpAndSettle();
+      await t.tap(find.text('代理'));
+      await t.pumpAndSettle();
+      expect(boot.profile!.mode, NetworkMode.direct);
+      await t.tap(find.text('前往订阅管理'));
+      await t.pumpAndSettle();
+      expect(find.byType(NetworkPanel), findsNothing);
+      expect(find.byKey(const Key('feedFile')), findsOneWidget);
     });
 
     testWidgets('modal dialogs preserve native caption and drag targets through resize', (tester) async {

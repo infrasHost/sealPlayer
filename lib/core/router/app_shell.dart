@@ -6,7 +6,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/beacon/beacon_panel.dart';
 import '../../features/home/home_page.dart';
+import '../../features/network/network_panel.dart';
+import '../../features/servers/server_dialog.dart';
 import '../../features/library/library_page.dart';
 import '../../features/search/search_page.dart';
 import '../../features/servers/server_picker.dart';
@@ -23,8 +26,11 @@ import '../servers/account_scope.dart';
 import '../theme/tokens.dart';
 import '../widgets/content_motion.dart';
 import '../widgets/glass_menu.dart';
+import 'panel_buttons.dart';
 import 'router.dart';
 import 'window_chrome.dart';
+
+const browseStackedWidth = 500.0;
 
 const _tabs = [
   AppDestination.home,
@@ -44,7 +50,7 @@ class BrowsePane extends StatelessWidget {
     return MediaQuery(
       data: media.copyWith(
         padding: EdgeInsets.only(
-          top: media.size.width < 405 ? 114 : 66,
+          top: media.size.width < browseStackedWidth ? 114 : 66,
           bottom: 76,
         ),
       ),
@@ -64,6 +70,9 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
+  final _serverFlyout = FlyoutController();
+  final _networkFlyout = FlyoutController();
+  final _beaconFlyout = FlyoutController();
   final _input = TextEditingController();
   final _focus = FocusNode();
   Timer? _debounce;
@@ -78,8 +87,120 @@ class _AppShellState extends ConsumerState<AppShell> {
     _input.addListener(_changed);
   }
 
+  void _closePopovers({FlyoutController? except}) {
+    for (final controller in [_serverFlyout, _networkFlyout, _beaconFlyout]) {
+      if (controller != except && controller.isAttached && controller.isOpen) {
+        controller.forceClose();
+      }
+    }
+  }
+
+  Future<void> _openPanel(FlyoutController controller) async {
+    _closePopovers(except: controller);
+    if (controller.isOpen) {
+      controller.close();
+      return;
+    }
+    final network = controller == _networkFlyout;
+    final action = await controller.showFlyout<VoidCallback>(
+      placementMode: network
+          ? FlyoutPlacementMode.bottomLeft
+          : FlyoutPlacementMode.bottomRight,
+      margin: 12,
+      transitionDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : SealMotion.short,
+      transitionCurve: Curves.easeOutCubic,
+      builder: (flyout) {
+        final labels = AppLocalizations.of(flyout);
+        final size = MediaQuery.sizeOf(flyout);
+        final height =
+            (size.height - (size.width < browseStackedWidth ? 124 : 76)).clamp(
+              0.0,
+              network ? 580.0 : 560.0,
+            );
+        void leave(VoidCallback action) => Navigator.pop(flyout, action);
+        void settings(String path) => leave(() => context.push(path));
+        final title = FluentTheme.of(flyout).typography.bodyStrong;
+        return WindowGlass(
+          radius: 18,
+          child: Container(
+            key: network
+                ? const Key('networkFlyout')
+                : const Key('beaconFlyout'),
+            width: (size.width - 24).clamp(0.0, network ? 380.0 : 384.0),
+            constraints: BoxConstraints(maxHeight: height),
+            padding: const EdgeInsets.all(SealSpace.md),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: SealSpace.sm,
+              children: [
+                Row(
+                  spacing: SealSpace.sm,
+                  children: [
+                    Expanded(
+                      child: network
+                          ? Text(labels.netSwitchTitle, style: title)
+                          : BeaconStatus(
+                              builder: (label, color, _) => Tooltip(
+                                message: label,
+                                child: Text(
+                                  label,
+                                  style: title?.copyWith(color: color),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                    ),
+                    PanelCloseButton(onPressed: () => Navigator.pop(flyout)),
+                  ],
+                ),
+                Flexible(
+                  child: network
+                      ? NetworkPanel(
+                          onManageFeeds: () =>
+                              settings('/settings?tab=network&section=2'),
+                        )
+                      : SingleChildScrollView(
+                          primary: false,
+                          child: BeaconPanel(
+                            compact: true,
+                            dialogContext: context,
+                            onNavigate: leave,
+                          ),
+                        ),
+                ),
+                if (network)
+                  Button(
+                    onPressed: () => settings('/settings?tab=network'),
+                    child: Text(labels.netOpenFull),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted) return;
+    if (action != null) {
+      action();
+      return;
+    }
+    if (controller.isAttached &&
+        !_networkFlyout.isOpen &&
+        !_beaconFlyout.isOpen &&
+        !_serverFlyout.isOpen) {
+      final focus = Focus.maybeOf(controller.attachState.context);
+      focus?.requestFocus();
+      focus?.nextFocus();
+    }
+  }
+
   int _searchVisit = 0;
   void _openSearch() {
+    _closePopovers();
     if (widget.location == AppDestination.search.path) return;
     _compactInput = false;
     final visit = ++_searchVisit;
@@ -113,6 +234,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   void _endSearch() {
+    _closePopovers();
     _searchVisit++;
     if (_compactInput) setState(() => _compactInput = false);
     ref.read(searchAllProvider.notifier).state = false;
@@ -125,6 +247,9 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _serverFlyout.dispose();
+    _networkFlyout.dispose();
+    _beaconFlyout.dispose();
     _input.dispose();
     _focus.dispose();
     super.dispose();
@@ -156,6 +281,8 @@ class _AppShellState extends ConsumerState<AppShell> {
       child: WindowGlass(
         child: ServerPicker(
           key: const Key('serverPicker'),
+          controller: _serverFlyout,
+          onBeforeOpen: () => _closePopovers(except: _serverFlyout),
           buttonBuilder: (context, open, controller) => _Press(
             label: l.navServers,
             semanticLabel: current == null
@@ -352,12 +479,15 @@ class _AppShellState extends ConsumerState<AppShell> {
       child: LayoutBuilder(
         builder: (context, box) {
           const inset = 12.0, gap = 8.0;
-          const trailing = browseChromeButtonsWidth + 2 * 44 + 3 * gap;
+          const trailing =
+              browseChromeButtonsWidth + 3 * browseChromeHeight + 4 * gap;
           final inputWidth = math.min(
             450.0,
             box.maxWidth - 2 * (inset + trailing),
           );
           final compact = inputWidth < 176;
+          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          final pill = !compact && box.maxWidth >= 1020 * scale;
           final editing = compact && (_compactInput || _searching);
           void backFromSearch() {
             _endSearch();
@@ -369,7 +499,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             }
           }
 
-          final stacked = box.maxWidth < 405;
+          final stacked = box.maxWidth < browseStackedWidth;
           final captionSpace = stacked ? 0.0 : browseChromeButtonsWidth + gap;
           final tools = Row(
             mainAxisSize: MainAxisSize.min,
@@ -377,6 +507,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             children: [
               if (compact && !editing)
                 _tool(l.searchCurrent, FluentIcons.search, () {
+                  _closePopovers();
                   setState(() => _compactInput = true);
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (mounted) _focus.requestFocus();
@@ -402,24 +533,58 @@ class _AppShellState extends ConsumerState<AppShell> {
                   ),
                 ),
               ),
-              _tool(
-                l.navSettings,
-                FluentIcons.settings,
-                () => context.push(AppDestination.settings.path),
+              ChromeControl(
+                child: Focus(
+                  child: FlyoutTarget(
+                    controller: _beaconFlyout,
+                    child: BeaconButton(
+                      key: const Key('beaconButton'),
+                      onPressed: () => _openPanel(_beaconFlyout),
+                    ),
+                  ),
+                ),
               ),
+              _tool(l.navSettings, FluentIcons.settings, () {
+                _closePopovers();
+                context.push(AppDestination.settings.path);
+              }),
             ],
           );
           final leading = ContentMotion(
             index: _searching || editing ? 1 : 0,
             child: _searching || editing
                 ? _tool(l.back, FluentIcons.back, backFromSearch)
-                : _servers(
-                    l,
-                    (box.maxWidth -
-                            2 * inset -
-                            captionSpace -
-                            (compact ? 180 : 128))
-                        .clamp(12.0, 155.0),
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: gap,
+                    children: [
+                      _servers(
+                        l,
+                        compact
+                            ? (box.maxWidth - captionSpace - 292).clamp(
+                                48.0,
+                                155.0,
+                              )
+                            : ((box.maxWidth - inputWidth) / 2 -
+                                      inset -
+                                      26 -
+                                      2 * gap -
+                                      (pill ? 108 : 40))
+                                  .clamp(48.0, 155.0),
+                      ),
+                      ChromeControl(
+                        child: Focus(
+                          child: FlyoutTarget(
+                            controller: _networkFlyout,
+                            child: NetworkButton(
+                              key: const Key('networkButton'),
+                              pill: pill ? _networkFlyout : null,
+                              onPressed: () => _openPanel(_networkFlyout),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
           );
           final header = editing

@@ -25,6 +25,8 @@ class ServerPicker extends ConsumerStatefulWidget {
     required this.onRemove,
     required this.onAdd,
     this.onDebug,
+    this.controller,
+    this.onBeforeOpen,
   });
 
   final Widget Function(
@@ -38,19 +40,22 @@ class ServerPicker extends ConsumerStatefulWidget {
   final ValueChanged<Server> onRoutes;
   final ValueChanged<Server> onRemove;
   final VoidCallback onAdd;
-  final VoidCallback? onDebug;
+  final VoidCallback? onDebug, onBeforeOpen;
+  final FlyoutController? controller;
 
   @override
   ConsumerState<ServerPicker> createState() => _ServerPickerState();
 }
 
 class _ServerPickerState extends ConsumerState<ServerPicker> {
-  final _flyout = FlyoutController();
+  FlyoutController? _owned;
+  FlyoutController get _flyout =>
+      widget.controller ?? (_owned ??= FlyoutController());
   final _focus = FocusNode(debugLabel: 'serverPicker');
 
   @override
   void dispose() {
-    _flyout.dispose();
+    _owned?.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -60,7 +65,12 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
       _flyout.close();
       return;
     }
+    widget.onBeforeOpen?.call();
     final action = await _flyout.showFlyout<VoidCallback>(
+      transitionDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : SealMotion.short,
+      transitionCurve: Curves.easeOutCubic,
       placementMode: FlyoutPlacementMode.bottomRight,
       margin: 12,
       builder: (context) => _content(context),
