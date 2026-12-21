@@ -1,4 +1,10 @@
 import 'dart:async';
+import 'dart:io';
+import 'package:flutter/gestures.dart';
+import 'package:sealplayer2/core/net/network_boot.dart';
+import 'package:sealplayer2/core/net/network_profile.dart';
+import 'package:sealplayer2/features/network/network_panel.dart';
+import 'package:sealplayer2/features/beacon/beacon_panel.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -142,7 +148,11 @@ void main() {
     addTearDown(t.view.reset);
     final messenger = t.binding.defaultBinaryMessenger;
     const channel = MethodChannel('sealplayer/video_host');
-    messenger.setMockMethodCallHandler(channel, (_) async => null);
+    final ime = <bool>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'setInputMethod') ime.add(call.arguments as bool);
+      return null;
+    });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final router = GoRouter(
       initialLocation: '/play/movie',
@@ -156,11 +166,23 @@ void main() {
     addTearDown(router.dispose);
     final pending = Completer<Object?>();
     final box = Hive.box<Object?>('controls');
+    final boot =
+        NetworkBoot(
+            box,
+            () async => null,
+            (_) async {},
+            Directory('.'),
+            isPlaying: () => true,
+          )
+          ..phase = BootPhase.ready
+          ..profile = const NetworkProfile(NetworkMode.direct);
+    addTearDown(boot.shutdown);
     await t.pumpWidget(
       ProviderScope(
         overrides: [
           stateBoxProvider.overrideWithValue(box),
           supportDirProvider.overrideWithValue('build'),
+          networkBootProvider.overrideWithValue(boot),
           embyProvider.overrideWithValue(
             stubClient(StubHttpAdapter((_) => pending.future)),
           ),
@@ -190,7 +212,65 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    final network = find.byKey(const Key('networkButton'));
+    final beacon = find.byKey(const Key('beaconButton'));
+    final pin = find.byType(PlayerPinButton);
+    expect(t.getRect(beacon).left - t.getRect(network).right, 8);
+    expect(t.getRect(pin).left - t.getRect(beacon).right, 8);
+    expect(find.byIcon(FluentIcons.people), findsOneWidget);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: t.getCenter(beacon));
+    await mouse.moveTo(t.getCenter(network));
+    await t.pump(const Duration(seconds: 4));
+    expect(find.byType(WindowChromeBar), findsOneWidget);
+    await player.setFullscreen(true);
+    await t.pumpAndSettle();
+    expect(pin, findsNothing);
+    expect(network, findsOneWidget);
+    expect(beacon, findsOneWidget);
+    await mouse.removePointer();
+    await t.tap(beacon);
+    await t.pumpAndSettle();
+    expect(find.byType(BeaconPanel), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsNothing);
+    await t.enterText(find.byType(EditableText).first, 'https://example.test');
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.keyF);
+    expect(player.fullscreen, isTrue);
+    expect(ime.last, isTrue);
+    await t.tap(network);
+    await t.pumpAndSettle();
+    expect(ime.last, isFalse);
+    expect(find.byType(BeaconPanel), findsNothing);
+    expect(find.byType(NetworkPanel), findsOneWidget);
+    expect(find.byType(SidePanel), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsNothing);
+    await t.tap(find.text('Proxy'));
+    await t.pumpAndSettle();
+    expect(find.text('No subscriptions yet.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 4));
+    expect(beacon, findsOneWidget);
+    await player.setFullscreen(false);
+    await t.pumpAndSettle();
+    expect(pin, findsOneWidget);
+    expect(find.byType(NetworkPanel), findsOneWidget);
+    await t.tap(find.byIcon(FluentIcons.comment));
+    await t.pumpAndSettle();
+    expect(find.byType(NetworkPanel), findsNothing);
+    expect(find.byType(DanmakuPanel), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsNothing);
+    await t.drag(find.byType(ListView), const Offset(0, -800));
+    await t.pumpAndSettle();
+    final block = find.byType(EditableText);
+    expect(
+      t.getRect(block).bottom,
+      lessThan(t.getRect(find.byType(SidePanel)).bottom - 16),
+    );
+    await t.enterText(block, 'test');
+    await t.sendKeyEvent(LogicalKeyboardKey.keyM);
+    expect(player.muted, isFalse);
     await choose(labels.subStyleTitle);
+    expect(find.byType(DanmakuPanel), findsNothing);
     final panel = find.byType(SidePanel);
     final glass = t.widget<WindowGlass>(
       find.descendant(of: panel, matching: find.byType(WindowGlass)).first,

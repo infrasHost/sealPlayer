@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/emby/emby_client.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/log/app_log.dart';
+import '../../core/router/panel_buttons.dart';
 import '../../core/router/router.dart';
 import '../../core/router/window_chrome.dart';
 import '../../core/servers/servers.dart';
@@ -27,6 +28,7 @@ import '../../core/widgets/media.dart'
 import '../../features/detail/detail_page.dart' show refreshPlaybackProgress;
 import '../../features/beacon/beacon.dart';
 import '../../features/beacon/beacon_panel.dart';
+import '../../features/network/network_panel.dart';
 import '../../features/trakt/trakt.dart';
 import '../danmaku/dandanplay.dart';
 import '../danmaku/danmaku_overlay.dart';
@@ -42,7 +44,7 @@ import 'side_panels.dart';
 
 const _hideAfter = Duration(seconds: 3);
 
-enum _Panel { subtitleStyle, danmaku, room }
+enum _Panel { subtitleStyle, danmaku, room, network }
 
 class PlayerPage extends ConsumerWidget {
   const PlayerPage({
@@ -89,8 +91,10 @@ class _PlayerPageState extends ConsumerState<_Player> {
   bool _chrome = true;
   bool _leaving = false;
   bool _overCaption = false;
-  bool _overPin = false;
+  bool _overTools = false;
   bool _fullscreen = false;
+  Object? _roomAlert;
+  bool _typing = false;
   int _openMenus = 0;
   _Panel? _panel;
 
@@ -107,6 +111,7 @@ class _PlayerPageState extends ConsumerState<_Player> {
   void initState() {
     super.initState();
     CrtExit.prepare();
+    FocusManager.instance.addListener(_panelFocusChanged);
     _container = ProviderScope.containerOf(context, listen: false);
     final account = ref.read(currentServerProvider)?.id;
     _root = ref.read(appContainerProvider);
@@ -158,6 +163,7 @@ class _PlayerPageState extends ConsumerState<_Player> {
   void dispose() {
     _hideTimer?.cancel();
     _toastTimer?.cancel();
+    FocusManager.instance.removeListener(_panelFocusChanged);
     _focus.dispose();
     _session.removeListener(_changed);
     _danmaku.dispose();
@@ -186,11 +192,22 @@ class _PlayerPageState extends ConsumerState<_Player> {
     if (!mounted) return;
     if (_session.fullscreen != _fullscreen) {
       _fullscreen = _session.fullscreen;
-      _overPin = _overCaption = false;
+      _overTools = _overCaption = false;
       _wake();
     }
-    if (_panel == _Panel.room && _session.room == null) {
-      _togglePanel(_Panel.room);
+    final room = _session.room;
+    final alert =
+        room?.request ??
+        _session.roomProblem ??
+        switch (room) {
+          _ when room?.ready == false => 'reconnecting',
+          _ when _session.requestSent => 'sent',
+          _ when _session.waitingForGroup => 'waiting',
+          _ => null,
+        };
+    if (alert != _roomAlert) {
+      _roomAlert = alert;
+      if (alert != null) _wake();
     }
     // A new item (first load, or the next episode) needs its own comments.
     final item = _session.item;
@@ -268,9 +285,34 @@ class _PlayerPageState extends ConsumerState<_Player> {
     ref.read(serversProvider.notifier).put(server.copyWith(route: index));
   }
 
+  Widget _toolbarButton(Widget child) => MouseRegion(
+    onEnter: (_) {
+      _overTools = true;
+      _wake();
+    },
+    onExit: (_) {
+      _overTools = false;
+      _wake();
+    },
+    child: child,
+  );
+
+  bool get _editingText {
+    final focused = FocusManager.instance.primaryFocus?.context;
+    return focused?.widget is EditableText ||
+        focused?.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  void _panelFocusChanged() {
+    final typing = _panel != null && _focus.hasFocus && _editingText;
+    if (_typing == typing) return;
+    _typing = typing;
+    if (_openMenus == 0) unawaited(setInputMethod(typing));
+  }
+
   void _togglePanel(_Panel panel) {
     setState(() => _panel = _panel == panel ? null : panel);
-    if (_panel == null && _openMenus == 0) _focus.requestFocus();
+    if (_openMenus == 0) _focus.requestFocus();
     _wake();
   }
 
@@ -280,7 +322,7 @@ class _PlayerPageState extends ConsumerState<_Player> {
     _hideTimer = Timer(_hideAfter, () {
       if (mounted &&
           !_overCaption &&
-          !_overPin &&
+          !_overTools &&
           _openMenus == 0 &&
           _panel == null &&
           !_session.paused) {
@@ -350,10 +392,7 @@ class _PlayerPageState extends ConsumerState<_Player> {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final ctrl = HardwareKeyboard.instance.isControlPressed;
     final key = event.logicalKey;
-    final focused = FocusManager.instance.primaryFocus?.context;
-    if (key != LogicalKeyboardKey.escape &&
-        (focused?.widget is EditableText ||
-            focused?.findAncestorWidgetOfExactType<EditableText>() != null)) {
+    if (key != LogicalKeyboardKey.escape && _editingText) {
       return KeyEventResult.ignored;
     }
     if (key == LogicalKeyboardKey.space) {
@@ -422,6 +461,22 @@ class _PlayerPageState extends ConsumerState<_Player> {
       _shown = filterDanmaku(_danmaku.comments, filter);
     }
     final back = BackButton(onPressed: _leave);
+    final tools = [
+      _toolbarButton(
+        NetworkButton(
+          key: const Key('networkButton'),
+          onPressed: () => _togglePanel(_Panel.network),
+        ),
+      ),
+      _toolbarButton(
+        BeaconButton(
+          key: const Key('beaconButton'),
+          player: session,
+          onPressed: () => _togglePanel(_Panel.room),
+        ),
+      ),
+      if (!session.fullscreen) _toolbarButton(const PlayerPinButton()),
+    ];
     final player = WindowChromeHost(
       playback: true,
       fullscreen: session.fullscreen,
@@ -591,24 +646,14 @@ class _PlayerPageState extends ConsumerState<_Player> {
                             WindowChromeBar(
                               leading: back,
                               overVideo: true,
-                              trailing: MouseRegion(
-                                onEnter: (_) {
-                                  _overPin = true;
-                                  _wake();
-                                },
-                                onExit: (_) {
-                                  _overPin = false;
-                                  _wake();
-                                },
-                                child: const PlayerPinButton(),
-                              ),
+                              actions: tools,
                             )
-                          else
-                            Align(
-                              alignment: AlignmentDirectional.topStart,
-                              child: Padding(
-                                padding: const EdgeInsets.all(SealSpace.lg),
-                                child: back,
+                          else if (chrome)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                              child: Row(
+                                spacing: SealSpace.sm,
+                                children: [back, const Spacer(), ...tools],
                               ),
                             ),
                           const Spacer(),
@@ -635,37 +680,11 @@ class _PlayerPageState extends ConsumerState<_Player> {
                       ),
                     ),
                   ),
-                  if (room != null &&
-                      _panel == null &&
-                      (chrome ||
-                          room.request != null ||
-                          session.requestSent ||
-                          !room.ready ||
-                          session.roomProblem != null ||
-                          session.waitingForGroup))
-                    Positioned(
-                      right: SealSpace.lg,
-                      top: 68,
-                      child: Button(
-                        onPressed: () => _togglePanel(_Panel.room),
-                        child: Text(
-                          room.request != null
-                              ? l10n.roomRequest
-                              : !room.ready
-                              ? l10n.roomReconnecting
-                              : session.roomProblem != null
-                              ? l10n.roomSyncProblem
-                              : session.requestSent
-                              ? l10n.roomSent
-                              : session.waitingForGroup
-                              ? l10n.roomWaiting
-                              : '${l10n.roomLabel} ${room.code}',
-                        ),
-                      ),
-                    ),
                   if (size.height >= 160 &&
                       _panel != null &&
-                      (_panel == _Panel.room ? room != null : !failed))
+                      (_panel == _Panel.room ||
+                          _panel == _Panel.network ||
+                          !failed))
                     Positioned(
                       top: 60,
                       right: SealSpace.md,
@@ -674,10 +693,18 @@ class _PlayerPageState extends ConsumerState<_Player> {
                           .toDouble(),
                       bottom: size.height >= 320 ? 140 : SealSpace.md,
                       child: switch (_panel!) {
-                        _Panel.room => SidePanel(
-                          title: l10n.watchTogether,
-                          onClose: () => _togglePanel(_Panel.room),
-                          children: [BeaconPanel(player: session)],
+                        _Panel.room || _Panel.network => SidePanel(
+                          key: ValueKey(_panel),
+                          title: _panel == _Panel.room
+                              ? l10n.watchTogether
+                              : l10n.netSwitchTitle,
+                          onClose: _back,
+                          children: [
+                            if (_panel == _Panel.room)
+                              BeaconPanel(player: session)
+                            else
+                              const NetworkPanel(),
+                          ],
                         ),
                         _Panel.subtitleStyle => SubtitleStylePanel(
                           session: session,

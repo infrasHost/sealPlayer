@@ -112,22 +112,17 @@ class _PrefTextState extends ConsumerState<_PrefText> {
     ref.listen(widget.pref.provider, (_, value) {
       if (_controller.text != value) _controller.text = value;
     });
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: setInputMethod,
-      child: TextBox(
-        controller: _controller,
-        maxLines: widget.maxLines,
-        decoration: WidgetStateProperty.resolveWith(
-          (states) => serverFieldDecoration
-              .resolve(states)
-              .copyWith(borderRadius: BorderRadius.circular(SealRadius.md)),
-        ),
-        foregroundDecoration: serverFieldForegroundDecoration,
-        placeholder: widget.placeholder,
-        onChanged: ref.read(widget.pref.provider.notifier).set,
+    return TextBox(
+      controller: _controller,
+      maxLines: widget.maxLines,
+      decoration: WidgetStateProperty.resolveWith(
+        (states) => serverFieldDecoration
+            .resolve(states)
+            .copyWith(borderRadius: BorderRadius.circular(SealRadius.md)),
       ),
+      foregroundDecoration: serverFieldForegroundDecoration,
+      placeholder: widget.placeholder,
+      onChanged: ref.read(widget.pref.provider.notifier).set,
     );
   }
 }

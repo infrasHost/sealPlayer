@@ -350,9 +350,11 @@ class WindowChromeBar extends StatelessWidget {
     this.title,
     this.center,
     this.trailing,
+    this.actions = const [],
     this.overVideo = false,
   });
   final Widget? leading, title, center, trailing;
+  final List<Widget> actions;
   final bool overVideo;
 
   // Reserve equal space for the title and window controls on either side.
@@ -366,7 +368,9 @@ class WindowChromeBar extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: browseChromeHeight),
       child: WindowChromeDragArea(
         child: Padding(
-          padding: const EdgeInsets.only(left: 24, right: 12),
+          padding: overVideo && MediaQuery.sizeOf(context).width < 380
+              ? const EdgeInsets.symmetric(horizontal: SealSpace.sm)
+              : const EdgeInsets.only(left: 24, right: 12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: SealSpace.sm,
@@ -385,6 +389,7 @@ class WindowChromeBar extends StatelessWidget {
                         ),
                       ),
                     ),
+                    for (final action in actions) ChromeControl(child: action),
                     if (trailing != null) ChromeControl(child: trailing!),
                     _caption,
                   ]
@@ -414,6 +419,8 @@ class WindowChromeBar extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.end,
                         spacing: SealSpace.sm,
                         children: [
+                          for (final action in actions)
+                            ChromeControl(child: action),
                           if (trailing != null) ChromeControl(child: trailing!),
                           _caption,
                         ],
