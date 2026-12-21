@@ -60,6 +60,8 @@ abstract final class SealMotion {
   static const normal = Duration(milliseconds: 200);
   static const emphasis = Duration(milliseconds: 220);
   static const crt = Duration(milliseconds: 320);
+  static const refresh = Duration(milliseconds: 440);
+  static const pulse = Duration(milliseconds: 1200);
 
   static const offsetSmall = 8.0;
   static const offsetMedium = 16.0;

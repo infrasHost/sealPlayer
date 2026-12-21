@@ -215,6 +215,13 @@ void main() {
     final network = find.byKey(const Key('networkButton'));
     final beacon = find.byKey(const Key('beaconButton'));
     final pin = find.byType(PlayerPinButton);
+    t.view.physicalSize = const Size(360, 640);
+    await t.pumpAndSettle();
+    expect(t.getRect(find.byType(WindowChromeButtons)).right, 348);
+    expect(network.hitTestable(), findsOneWidget);
+    expect(beacon.hitTestable(), findsOneWidget);
+    t.view.physicalSize = const Size(1024, 840);
+    await t.pumpAndSettle();
     expect(t.getRect(beacon).left - t.getRect(network).right, 8);
     expect(t.getRect(pin).left - t.getRect(beacon).right, 8);
     expect(find.byIcon(FluentIcons.people), findsOneWidget);

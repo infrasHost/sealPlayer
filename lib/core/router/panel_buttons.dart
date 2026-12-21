@@ -50,10 +50,15 @@ class NetworkButton extends ConsumerWidget {
               button: true,
               label: label,
               excludeSemantics: true,
-              child: Container(
+              child: AnimatedContainer(
                 key: const Key('networkPill'),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : SealMotion.fast,
+                curve: Curves.easeOut,
                 height: browseChromeHeight,
-                constraints: const BoxConstraints(maxWidth: 108),
+                // Keep native drag exclusions stable as the mode changes.
+                width: 108,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(22),
@@ -69,7 +74,7 @@ class NetworkButton extends ConsumerWidget {
                       : Colors.transparent,
                 ),
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   spacing: 6,
                   children: [
                     if (boot?.busy == true &&
@@ -168,7 +173,7 @@ class BeaconStatus extends ConsumerWidget {
               status == l.roomOnline
                   ? SealColors.success
                   : SealColors.ratingStar,
-              false,
+              !room.ready,
             );
           },
         );
@@ -207,8 +212,10 @@ class _StatusIcon extends StatelessWidget {
             right: -4,
             child: pulse && !MediaQuery.disableAnimationsOf(context)
                 ? RepeatingAnimationBuilder<double>(
-                    animatable: Tween(begin: .45, end: 1),
-                    duration: const Duration(milliseconds: 900),
+                    animatable: Tween<double>(begin: .45, end: 1).chain(
+                      CurveTween(curve: Curves.easeInOut),
+                    ),
+                    duration: SealMotion.pulse,
                     repeatMode: RepeatMode.reverse,
                     builder: (context, value, child) =>
                         Opacity(opacity: value, child: child),

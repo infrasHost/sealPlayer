@@ -172,11 +172,20 @@ class _AppShellState extends ConsumerState<AppShell> {
                           ),
                         ),
                 ),
-                if (network)
+                if (network) ...[
+                  const Divider(),
                   Button(
                     onPressed: () => settings('/settings?tab=network'),
-                    child: Text(labels.netOpenFull),
+                    child: Row(
+                      spacing: SealSpace.sm,
+                      children: [
+                        const Icon(FluentIcons.settings, size: 14),
+                        Expanded(child: Text(labels.netOpenFull)),
+                        const Icon(FluentIcons.chevron_right, size: 12),
+                      ],
+                    ),
                   ),
+                ],
               ],
             ),
           ),
@@ -527,7 +536,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     turns: _refreshTurns,
                     duration: MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
-                        : const Duration(milliseconds: 440),
+                        : SealMotion.refresh,
                     curve: Curves.easeOutCubic,
                     child: const Icon(FluentIcons.refresh, size: 17),
                   ),

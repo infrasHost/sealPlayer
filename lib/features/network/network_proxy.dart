@@ -289,16 +289,9 @@ class _NodesState extends State<_Nodes> {
                               padding: const EdgeInsets.symmetric(
                                 horizontal: SealSpace.sm,
                               ),
-                              decoration: BoxDecoration(
-                                color:
-                                    active ||
-                                        states.isHovered ||
-                                        states.isFocused
-                                    ? SealColors.glassHover
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(
-                                  SealRadius.md,
-                                ),
+                              decoration: glassRowDecoration(
+                                selected: active,
+                                states: states,
                               ),
                               child: Row(
                                 spacing: SealSpace.xs,

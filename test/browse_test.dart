@@ -467,6 +467,15 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(NetworkPanel), findsNothing);
       expect(find.byKey(const Key('feedFile')), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('返回').first);
+      await t.pumpAndSettle();
+      await t.tap(find.byType(NetworkButton));
+      await t.pumpAndSettle();
+      await t.tap(find.text('打开完整网络设置'));
+      await t.pumpAndSettle();
+      expect(find.byType(NetworkPanel), findsNothing);
+      expect(find.byKey(const ValueKey('network-0')), findsOneWidget);
+      expect(find.byKey(const Key('feedFile')), findsNothing);
     });
 
     testWidgets('modal dialogs preserve native caption and drag targets through resize', (tester) async {

@@ -303,7 +303,11 @@ class WindowRoundButton extends StatelessWidget {
               : SealColors.glassBorder,
           child: SizedBox.square(
             dimension: browseChromeHeight,
-            child: ColoredBox(
+            child: AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : SealMotion.fast,
+              curve: Curves.easeOut,
               color: states.isPressed
                   ? SealColors.glassSelected
                   : states.isHovered
@@ -368,9 +372,12 @@ class WindowChromeBar extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: browseChromeHeight),
       child: WindowChromeDragArea(
         child: Padding(
-          padding: overVideo && MediaQuery.sizeOf(context).width < 380
-              ? const EdgeInsets.symmetric(horizontal: SealSpace.sm)
-              : const EdgeInsets.only(left: 24, right: 12),
+          padding: EdgeInsets.only(
+            left: overVideo && MediaQuery.sizeOf(context).width < 380
+                ? SealSpace.sm
+                : SealSpace.xl,
+            right: SealSpace.md,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: SealSpace.sm,
