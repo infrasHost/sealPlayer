@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:sealplayer2/core/emby/emby_client.dart';
+import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/emby/ticks.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -301,6 +302,7 @@ void main() {
                       'Type': 'Subtitle',
                       'IsExternal': true,
                       'Index': i,
+                      'Language': i == 1 ? 'eng' : 'zh-Hans',
                       'DeliveryUrl': i == 1 ? '/jump.srt' : '/foreign.srt',
                       'Codec': 'srt',
                     },
@@ -315,6 +317,12 @@ void main() {
             'Name': 'fixture',
             'Type': r.path.endsWith('/next') ? 'Episode' : 'Movie',
             if (!r.path.endsWith('/long')) 'RunTimeTicks': 40000000,
+            if (r.path.endsWith('/marked'))
+              'Chapters': [
+                {'MarkerType': 'IntroStart', 'StartPositionTicks': 5000000},
+                {'MarkerType': 'IntroEnd', 'StartPositionTicks': 15000000},
+                {'MarkerType': 'CreditsStart', 'StartPositionTicks': 23000000},
+              ],
           };
         }
         return <String, dynamic>{};
@@ -330,13 +338,21 @@ void main() {
       const host = MethodChannel('sealplayer/video_host');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(
-        host,
-        (c) async => c.method == 'create' ? 0 : null,
-      );
+      final fullscreen = <bool>[];
+      messenger.setMockMethodCallHandler(host, (call) async {
+        if (call.method == 'setFullscreen')
+          fullscreen.add(call.arguments as bool);
+        return call.method == 'create' ? 0 : null;
+      });
       addTearDown(() => messenger.setMockMethodCallHandler(host, null));
       final watched = <String>[];
-      await box.put(prefWatchedPercent.key, 70.0);
+      await box.putAll({
+        prefWatchedPercent.key: 70.0,
+        prefFullscreen.key: true,
+        prefCountdown.key: 15,
+        prefSecondary.key: true,
+        prefSecondaryLanguage.key: 'zh-CN',
+      });
       final session = PlaybackSession(
         sessionClient,
         box,
@@ -354,7 +370,7 @@ void main() {
       addTearDown(session.close);
       await session.open(
         'movie',
-        selection: const PlaybackSelection(subtitleIndex: 1, secondaryIndex: 2),
+        selection: const PlaybackSelection(subtitleIndex: 1),
       );
       await until(() => session.position > 0.3, 'session playback position');
       await until(
@@ -369,6 +385,8 @@ void main() {
       }
 
       await until(bothSelected, 'distinct native sid and secondary-sid');
+      expect(session.secondaryIndex, 2);
+      expect(fullscreen, [true]);
       final firstHandle = session.playbackHandle!;
       session.setLocalSubtitle(
         File('build/offline-media-fixtures/foreign.srt').absolute.path,
@@ -406,6 +424,8 @@ void main() {
       expect(session.localSubtitle, localSubtitle);
       expect(session.secondaryIndex, 2);
       await until(bothSelected, 'local and secondary subtitles after retry');
+      expect(box.get(versionKey(account, 'movie')), isNull);
+      await box.put(prefSecondary.key, false);
       final lastPosition = session.position;
       await session.open('next', startTicks: secondsToTicks(1));
       expect(session.localSubtitle, isNull);
@@ -417,9 +437,13 @@ void main() {
       expect(hits['missing-strm'], 1);
       expect(hits['stream'], greaterThanOrEqualTo(1));
       final secondHandle = session.playbackHandle!;
+      final following = BaseItem(id: 'following', name: 'Next episode');
+      session.episodes = [session.item!, following];
       await until(() => watched.contains('next'), 'watch threshold');
       expect(session.finished, isFalse);
       await until(() => session.finished, 'session EOF');
+      expect(session.countdown, 15);
+      session.cancelCountdown();
       expect(watched.where((id) => id == 'next'), hasLength(1));
       await history.pending;
       final latest = root.read(accountHistoryProvider(account)).firstOrNull;
@@ -439,6 +463,7 @@ void main() {
       expect(signed, greaterThan(signedBefore));
       expect(hits['stream'], fallbackCount);
       await Future.wait([session.close(), session.close()]);
+      expect(fullscreen, [true, false]);
       root.invalidate(watchHistoryProvider);
       final saved = root.read(accountHistoryProvider(account));
       final partial = saved.singleWhere((row) => row.id == 'valid-strm');
@@ -460,6 +485,47 @@ void main() {
       expect(positions[('movie', 'play-2')], secondsToTicks(lastPosition));
       expect(positions[('next', 'play-3')], 40000000);
       expect(signed, greaterThanOrEqualTo(2));
+
+      // A marked file jumps over the intro once, then stops at credits when
+      // autoplay is off. Rewinding deliberately allows the intro to play.
+      await box.putAll({
+        prefFullscreen.key: false,
+        prefAutoplay.key: false,
+        prefIntro.key: 'auto',
+        prefCredits.key: 'auto',
+      });
+      final marked = PlaybackSession(
+        alternate,
+        box,
+        options: {'vo': 'null', 'ao': 'null', 'hwdec': 'no'},
+        onWatched: (item) => watched.add(item.id),
+      );
+      addTearDown(marked.close);
+      final automaticSeeks = <double>[];
+      void recordSeek() {
+        if (marked.seeking) automaticSeeks.add(marked.position);
+      }
+
+      marked.addListener(recordSeek);
+      await marked.open('marked');
+      marked.episodes = [marked.item!, following];
+      await until(
+        () => automaticSeeks.contains(1.5) && !marked.seeking,
+        'automatic intro',
+      );
+      expect(marked.skippable, isNull);
+      marked.seek(.6);
+      await until(
+        () => !marked.seeking && marked.position > .7,
+        'intentional rewind',
+      );
+      expect(marked.position, lessThan(1.5));
+      await until(() => marked.finished, 'automatic credits');
+      expect(automaticSeeks, contains(marked.duration));
+      expect(marked.countdown, isNull);
+      expect(watched.where((id) => id == 'marked'), hasLength(1));
+      marked.removeListener(recordSeek);
+      await marked.close();
 
       // Real demuxer, proxy and range requests with a simulated room. The
       // origin omits the duration, so only the demuxer can supply it.

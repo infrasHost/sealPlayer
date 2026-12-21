@@ -70,6 +70,7 @@ void main() {
               },
               {
                 'Id': 'other',
+                'Name': '2160p HDR',
                 'Container': 'mkv',
                 'DefaultSubtitleStreamIndex': 4,
                 'MediaStreams': [
@@ -250,6 +251,17 @@ void main() {
         expect(box.get(versionKey('account', 'e1')), 'default');
       },
     );
+
+    test('an automatically chosen version stays automatic when reopening the tracks', () async {
+      await box.put(prefVersionRules.key, '2160p');
+      await session.open('movie');
+      expect(session.source?.id, 'other');
+      await session.open('movie', selection: session.currentSelection);
+      expect(box.get(versionKey('account', 'movie')), isNull);
+      await box.put(prefVersionRules.key, '1080p');
+      await session.open('movie');
+      expect(session.source?.id, 'default');
+    });
 
     test('a late response cannot replace the newer retry target', () async {
       final old = session.open('slow');

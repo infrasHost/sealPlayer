@@ -47,7 +47,7 @@ final prefScreenshotSubtitles = Pref<bool>('screenshotSubtitles', true);
 // (SHGetKnownFolderPath) if users with a relocated Pictures folder report it.
 String defaultScreenshotDir() => '${Platform.environment['USERPROFILE']}\\Pictures\\Seal Player';
 
-// Subtitle style. Applies to text subtitles; ASS subtitles keep their own styling.
+// Subtitle style. ASS/SSA overrides are configured for each line separately.
 final prefSubFontSize = Pref<double>('sub.fontSize', 40);
 final prefSubScale = Pref<double>('sub.scale', 1);
 final prefSubPos = Pref<double>('sub.pos', 100);

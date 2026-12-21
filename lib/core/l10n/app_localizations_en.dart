@@ -3300,13 +3300,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsDecode => 'Video decoding';
 
   @override
-  String get decodeSafe => 'Automatic hardware decoding';
+  String get decodeSafe => 'Automatic (hardware first)';
 
   @override
   String get decodeHardware => 'Use hardware decoding';
 
   @override
-  String get decodeCopy => 'Hardware with copy-back';
+  String get decodeCopy => 'Hardware (copy-back)';
 
   @override
   String get decodeSoftware => 'Software only';
@@ -3418,13 +3418,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get danmakuLayout => 'Lines and spacing';
 
   @override
-  String get danmakuMaxScroll => 'Scrolling lines';
+  String get danmakuMaxScroll => 'Maximum scrolling lines';
 
   @override
-  String get danmakuMaxTop => 'Top lines';
+  String get danmakuMaxTop => 'Maximum lines at the top';
 
   @override
-  String get danmakuMaxBottom => 'Bottom lines';
+  String get danmakuMaxBottom => 'Maximum lines at the bottom';
 
   @override
   String get danmakuSpacing => 'Line spacing';
@@ -3468,7 +3468,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get danmakuSourcesHint =>
-      'Enabled sources are tried from top to bottom. Use a dandanplay-compatible service.';
+      'Enabled sources are tried from top to bottom. Use a dandanplay-compatible service. Only the default source uses your keys.';
 
   @override
   String get danmakuSourceAddress => 'Service address';
@@ -3484,7 +3484,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get danmakuSourceInvalid =>
-      'Use a full HTTP or HTTPS address without login details, a query or a fragment.';
+      'Enter the full HTTP or HTTPS address. Remove any sign-in details and everything from the first ? or # onward.';
 
   @override
   String get danmakuNoSources => 'Enable a source in Settings > Danmaku first.';
@@ -3497,4 +3497,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get danmakuCredentials => 'dandanplay credentials';
+
+  @override
+  String get languageSimplifiedChinese => 'Simplified Chinese';
+
+  @override
+  String get languageTraditionalChinese => 'Traditional Chinese';
+
+  @override
+  String get languageEnglish => 'English';
+
+  @override
+  String get languageJapanese => 'Japanese';
+
+  @override
+  String get languageKorean => 'Korean';
+
+  @override
+  String get settingsOnlineLanguageHint =>
+      'OpenSubtitles searches in this language. ASSRT shows results in all languages.';
 }

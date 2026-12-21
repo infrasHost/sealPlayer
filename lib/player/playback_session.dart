@@ -376,7 +376,12 @@ class PlaybackSession extends ChangeNotifier {
       audioIndex = tracks.audio;
       subtitleIndex = tracks.subtitle;
       secondaryIndex = tracks.secondary;
-      if (_party == null && explicit != null && explicit.id != remembered) {
+      // Reconnecting and replaying use the current track IDs too. They must
+      // not turn an automatically chosen version into a manual preference.
+      if (_party == null &&
+          explicit != null &&
+          explicit.id != remembered &&
+          explicit.id != oldSource) {
         _state.put(key, explicit.id);
       }
       localSubtitle = request.localSubtitle;

@@ -218,6 +218,7 @@ class DanmakuLoader extends ChangeNotifier {
 
   void clear() {
     _generation++;
+    _item = null;
     comments = const [];
     matched = null;
     status = DanmakuStatus.off;
@@ -242,7 +243,7 @@ class DanmakuLoader extends ChangeNotifier {
     return (await client.searchAnime(item.seriesName ?? item.name)).firstOrNull;
   });
 
-  /// Uses [anime] for the current item and remembers it for the rest of the series.
+  /// Uses [anime] for this item, optionally saving it for the season.
   Future<void> choose(DanmakuAnime anime) async {
     final item = _item;
     if (item == null) return;

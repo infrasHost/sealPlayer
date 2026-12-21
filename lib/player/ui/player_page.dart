@@ -285,7 +285,9 @@ class _PlayerPageState extends ConsumerState<_Player>
     final anime = await _dialog<DanmakuAnime>(
       DanmakuMatchDialog(client: client, keyword: item.seriesName ?? item.name),
     );
-    if (anime != null) await _danmaku.choose(anime);
+    if (mounted && anime != null && _session.item?.id == item.id) {
+      await _danmaku.choose(anime);
+    }
   }
 
   void _switchRoute(int index) {

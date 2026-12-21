@@ -6101,7 +6101,7 @@ abstract class AppLocalizations {
   /// No description provided for @danmakuSourcesHint.
   ///
   /// In zh, this message translates to:
-  /// **'按从上到下的顺序尝试已启用的来源。自定义地址需兼容弹弹play。'**
+  /// **'按列表顺序尝试已启用的来源。自定义来源需兼容弹弹play，密钥仅供默认来源使用。'**
   String get danmakuSourcesHint;
 
   /// No description provided for @danmakuSourceAddress.
@@ -6157,6 +6157,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'弹弹play 密钥'**
   String get danmakuCredentials;
+
+  /// No description provided for @languageSimplifiedChinese.
+  ///
+  /// In zh, this message translates to:
+  /// **'简体中文'**
+  String get languageSimplifiedChinese;
+
+  /// No description provided for @languageTraditionalChinese.
+  ///
+  /// In zh, this message translates to:
+  /// **'繁体中文'**
+  String get languageTraditionalChinese;
+
+  /// No description provided for @languageEnglish.
+  ///
+  /// In zh, this message translates to:
+  /// **'英语'**
+  String get languageEnglish;
+
+  /// No description provided for @languageJapanese.
+  ///
+  /// In zh, this message translates to:
+  /// **'日语'**
+  String get languageJapanese;
+
+  /// No description provided for @languageKorean.
+  ///
+  /// In zh, this message translates to:
+  /// **'韩语'**
+  String get languageKorean;
+
+  /// No description provided for @settingsOnlineLanguageHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'OpenSubtitles 会按所选语言搜索。ASSRT 会列出所有语言的结果。'**
+  String get settingsOnlineLanguageHint;
 }
 
 class _AppLocalizationsDelegate

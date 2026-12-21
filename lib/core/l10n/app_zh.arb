@@ -1248,7 +1248,7 @@
   "danmakuSimplified": "转为简体",
   "danmakuTraditional": "转为繁体",
   "danmakuSources": "弹幕来源",
-  "danmakuSourcesHint": "按从上到下的顺序尝试已启用的来源。自定义地址需兼容弹弹play。",
+  "danmakuSourcesHint": "按列表顺序尝试已启用的来源。自定义来源需兼容弹弹play，密钥仅供默认来源使用。",
   "danmakuSourceAddress": "弹幕服务地址",
   "danmakuDefaultSource": "弹弹play（默认）",
   "danmakuRestoreSource": "添加默认来源",
@@ -1257,5 +1257,11 @@
   "danmakuNoSources": "请先在“设置 > 弹幕”中启用一个弹幕来源。",
   "danmakuMoveUp": "上移",
   "danmakuMoveDown": "下移",
-  "danmakuCredentials": "弹弹play 密钥"
+  "danmakuCredentials": "弹弹play 密钥",
+  "languageSimplifiedChinese": "简体中文",
+  "languageTraditionalChinese": "繁体中文",
+  "languageEnglish": "英语",
+  "languageJapanese": "日语",
+  "languageKorean": "韩语",
+  "settingsOnlineLanguageHint": "OpenSubtitles 会按所选语言搜索。ASSRT 会列出所有语言的结果。"
 }

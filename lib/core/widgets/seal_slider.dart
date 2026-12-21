@@ -20,6 +20,7 @@ class SealSlider extends StatefulWidget {
     this.min = 0,
     this.max = 100,
     this.divisions,
+    this.keyboardStep,
   });
 
   /// What the slider sets and its current value, for example "Volume 80".
@@ -32,6 +33,9 @@ class SealSlider extends StatefulWidget {
   /// Number of equal steps the value snaps to; null for a continuous slider.
   final int? divisions;
 
+  /// A fixed keyboard and accessibility increment for a continuous slider.
+  final double? keyboardStep;
+
   @override
   State<SealSlider> createState() => _SealSliderState();
 }
@@ -43,7 +47,9 @@ class _SealSliderState extends State<SealSlider> {
   bool _active = false;
 
   double get _range => widget.max - widget.min;
-  double get _step => _range / (widget.divisions ?? 20);
+  double get _step => widget.divisions == null
+      ? widget.keyboardStep ?? _range / 20
+      : _range / widget.divisions!;
 
   void _set(double value) {
     var next = value.clamp(widget.min, widget.max);

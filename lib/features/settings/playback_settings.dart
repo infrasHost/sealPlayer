@@ -124,7 +124,7 @@ class PlaybackSettings extends ConsumerWidget {
             if (ref.watch(prefSecondary.provider))
               PrefChoice(l10n.settingsSecondLanguage, prefSecondaryLanguage, {
                 '': l10n.playerSubtitleOff,
-                ...subtitleLanguages,
+                ...subtitleLanguages(l10n),
               }),
           ],
         ),
@@ -252,7 +252,8 @@ class SubtitleSettings extends ConsumerWidget {
             PrefChoice(
               l10n.settingsOnlineLanguage,
               prefSubtitleLanguage,
-              subtitleLanguages,
+              subtitleLanguages(l10n),
+              hint: l10n.settingsOnlineLanguageHint,
             ),
             Hint(l10n.settingsSecretsHint),
           ],

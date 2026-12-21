@@ -335,6 +335,11 @@ void main() {
     expect(player.holdingForward, isFalse);
     await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     expect(player.volume, 90);
+    await t.pump();
+    expect(
+      t.widget<SealSlider>(find.byType(SealSlider).first).keyboardStep,
+      10,
+    );
     await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     player.setSpeed(1);
     await t.pumpAndSettle();

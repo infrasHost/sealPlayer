@@ -3184,7 +3184,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get danmakuSources => '弹幕来源';
 
   @override
-  String get danmakuSourcesHint => '按从上到下的顺序尝试已启用的来源。自定义地址需兼容弹弹play。';
+  String get danmakuSourcesHint => '按列表顺序尝试已启用的来源。自定义来源需兼容弹弹play，密钥仅供默认来源使用。';
 
   @override
   String get danmakuSourceAddress => '弹幕服务地址';
@@ -3212,4 +3212,23 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get danmakuCredentials => '弹弹play 密钥';
+
+  @override
+  String get languageSimplifiedChinese => '简体中文';
+
+  @override
+  String get languageTraditionalChinese => '繁体中文';
+
+  @override
+  String get languageEnglish => '英语';
+
+  @override
+  String get languageJapanese => '日语';
+
+  @override
+  String get languageKorean => '韩语';
+
+  @override
+  String get settingsOnlineLanguageHint =>
+      'OpenSubtitles 会按所选语言搜索。ASSRT 会列出所有语言的结果。';
 }
