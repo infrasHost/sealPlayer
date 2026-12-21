@@ -7,8 +7,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/emby/models/base_item.dart';
 import '../../core/emby/models/media_source_info.dart';
-import '../../core/emby/models/device_profile.dart';
-import '../../core/emby/models/playback_info.dart';
 import '../../core/emby/ticks.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
@@ -24,6 +22,7 @@ import '../../core/router/window_chrome.dart';
 import '../../core/widgets/media_title.dart';
 import '../../core/widgets/smooth_scroll.dart';
 import '../trakt/trakt.dart';
+import '../beacon/beacon_panel.dart';
 import '../search/search_page.dart' show notifyFavoriteChanged;
 import '../../player/playback_logic.dart'
     show PlaybackSelection, chooseSource, formatPosition;
@@ -40,19 +39,10 @@ final itemProvider = FutureProvider.autoDispose.family<BaseItem, String>(
 );
 
 final _previewSources = FutureProvider.autoDispose
-    .family<List<MediaSourceInfo>, String>((ref, id) async {
-      final client = ref.watch(embyProvider)!;
-      final response = await client.getPlaybackInfo(
-        id,
-        PlaybackInfoRequest(
-          userId: client.credentials.userId,
-          deviceProfile: DeviceProfile.libmpvDefault(),
-          isPlayback: false,
-          autoOpenLiveStream: false,
-        ),
-      );
-      return response.mediaSources;
-    }, dependencies: [embyProvider]);
+    .family<List<MediaSourceInfo>, String>(
+      (ref, id) => ref.watch(embyProvider)!.previewSources(id),
+      dependencies: [embyProvider],
+    );
 
 final episodesProvider = FutureProvider.autoDispose
     .family<List<BaseItem>, ({String seriesId, String seasonId})>(
@@ -625,6 +615,7 @@ class _DetailState extends ConsumerState<_Detail> {
     final client = ref.watch(embyProvider);
     final seasonOpen = series && _series.isSeasonOpen;
     final selectedEpisode = series ? _series.selection : null;
+    final target = series ? selectedEpisode : item;
     final selectedEpisodeTitle = selectedEpisode == null
         ? ''
         : '${episodeCode(selectedEpisode)} ${selectedEpisode.name}'.trim();
@@ -675,6 +666,16 @@ class _DetailState extends ConsumerState<_Detail> {
         ),
       if (resume > 0 && canWrite)
         RemoveFromContinueWatchingButton(key: ValueKey(item.id), item: item),
+      if (canWrite && target != null && target.type != 'TvChannel' && !seasonOpen)
+        Button(
+          key: const ValueKey('watch-together'),
+          onPressed: () => showBeacon(
+            context, ref, target,
+            series ? PlaybackSelection.none : ref.read(detailSelectionProvider(item.id)),
+            source?.id,
+          ),
+          child: Text(detailText(context, '一起看', 'Watch together')),
+        ),
       if (!series)
         DirectLinkButton(
           url: !canWrite || source == null || client == null

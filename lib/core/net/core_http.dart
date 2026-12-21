@@ -10,9 +10,13 @@ import 'tls_endpoint.dart';
 HttpClient routeCoreHttp(
   HttpClient client,
   String Function() authority,
-  SecurityContext? context,
-) {
+  SecurityContext? context, {
+  Uri? origin,
+}) {
   client.findProxy = (uri) {
+    if (origin != null && !sameHttpOrigin(origin, uri)) {
+      throw const HttpException('cross-origin redirect');
+    }
     final endpoint = authority(); // Reject even pooled requests while offline.
     // DIRECT here means the SDK uses the socket returned by our mandatory factory
     // as-is. The factory only dials loopback; it never dials the URI's host.

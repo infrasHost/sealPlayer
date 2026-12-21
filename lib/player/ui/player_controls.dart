@@ -69,7 +69,7 @@ class PlayerBottomBar extends StatelessWidget {
         : item;
     final audio = source == null ? const <MediaStream>[] : audioStreams(source);
     final chapters = item?.chapters ?? const <ChapterInfo>[];
-    final episodes = session.episodes
+    final episodes = !session.canChangeMedia ? const <BaseItem>[] : session.episodes
         .where((e) => live || e.seasonId == item?.seasonId)
         .toList();
     final previous = live ? l.livePreviousChannel : l.playerPreviousEpisode;
@@ -148,13 +148,13 @@ class PlayerBottomBar extends StatelessWidget {
             l.playerSpeed,
             FluentIcons.play,
             () => [
-              for (final speed in speeds)
+              if (session.canSetSpeed) for (final speed in speeds)
                 _choice(
                   '$speed×',
                   speed == session.speed,
                   () => session.setSpeed(speed),
                 ),
-              const MenuFlyoutSeparator(),
+              if (session.canSetSpeed) const MenuFlyoutSeparator(),
               _choice(
                 session.hwdecCurrent.isEmpty || session.hwdecCurrent == 'no'
                     ? l.playerSoftwareDecoding
@@ -180,7 +180,7 @@ class PlayerBottomBar extends StatelessWidget {
             ],
           );
         }
-        if (!live && chapters.length > 1) {
+        if (!live && session.canSeek && chapters.length > 1) {
           group(l.playerChapters, FluentIcons.bulleted_list, () {
             final starts = [
               for (final chapter in chapters)
@@ -239,7 +239,7 @@ class PlayerBottomBar extends StatelessWidget {
             );
           }
         }
-        if (session.sources.length > 1) {
+        if (session.canChangeMedia && session.sources.length > 1) {
           group(
             l.playerVersion,
             FluentIcons.switch_widget,
@@ -296,7 +296,7 @@ class PlayerBottomBar extends StatelessWidget {
                 if (live)
                   Text(l.liveNow, style: digits)
                 else ...[
-                  SeekBar(session: session),
+                  IgnorePointer(ignoring: !session.canSeek, child: SeekBar(session: session)),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -325,7 +325,7 @@ class PlayerBottomBar extends StatelessWidget {
                       tooltip: session.paused || session.finished
                           ? l.play
                           : l.playerPause,
-                      onPressed: session.togglePause,
+                      onPressed: session.canPause ? session.togglePause : null,
                       size: 19,
                     ),
                     if (!narrow && episodes.isNotEmpty)

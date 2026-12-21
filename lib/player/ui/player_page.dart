@@ -18,6 +18,9 @@ import '../../core/storage/watch_history.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart' show ErrorView, BackButton, episodeArtworkBatch, episodeCode, warmEmbyImages;
 import '../../features/detail/detail_page.dart' show refreshPlaybackProgress;
+import '../../features/beacon/beacon.dart';
+import '../../features/beacon/beacon_panel.dart';
+import '../../features/detail/detail_text.dart';
 import '../../features/trakt/trakt.dart';
 import '../danmaku/dandanplay.dart';
 import '../danmaku/danmaku_overlay.dart';
@@ -32,10 +35,11 @@ import 'side_panels.dart';
 
 const _hideAfter = Duration(seconds: 3);
 
-enum _Panel { subtitleStyle, danmaku }
+enum _Panel { subtitleStyle, danmaku, room }
 
 class PlayerPage extends ConsumerStatefulWidget {
-  const PlayerPage({super.key, required this.itemId, this.startTicks = 0, this.selection = PlaybackSelection.none});
+  const PlayerPage({super.key, required this.itemId, this.startTicks = 0, this.selection = PlaybackSelection.none, this.launch});
+  final RoomLaunch? launch;
   final String itemId;
   final int startTicks;
 
@@ -92,9 +96,13 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       onWatched: (item) => ref.read(traktProvider.notifier).watched(item, source: ref.read(embyProvider)),
     );
     // After the assignment: opening notifies at once, and the listener reads `_session`.
-    _session
-      ..addListener(_changed)
-      ..open(widget.itemId, startTicks: widget.startTicks, selection: widget.selection);
+    _session.addListener(_changed);
+    final launch = widget.launch;
+    if (launch == null) {
+      _session.open(widget.itemId, startTicks: widget.startTicks, selection: widget.selection);
+    } else {
+      _session.openRoom(launch, widget.itemId, widget.selection, widget.startTicks);
+    }
     _danmaku.addListener(_changed);
     final appId = ref.read(secretDandanplayAppId.provider), appSecret = ref.read(secretDandanplayAppSecret.provider);
     if (appId.isNotEmpty && appSecret.isNotEmpty) {
@@ -127,6 +135,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
 
   void _changed() {
     if (!mounted) return;
+    if (_panel == _Panel.room && _session.room == null) _panel = null;
     // A new item (first load, or the next episode) needs its own comments.
     final item = _session.item;
     final target = (_session.episodes, item?.id);
@@ -227,6 +236,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   }
 
   void _speed(int step) {
+    if (!_session.canSetSpeed) return;
     final index = (speeds.indexOf(_session.speed) + step).clamp(0, speeds.length - 1);
     _session.setSpeed(speeds[index]);
     _say('${speeds[index]}×');
@@ -295,6 +305,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
     final l10n = AppLocalizations.of(context);
     final session = _session;
     final failed = session.error != null;
+    final room = session.room;
     final chrome = _chrome || session.paused || failed || session.finished;
     final next = session.next;
     final server = ref.watch(currentServerProvider);
@@ -350,8 +361,18 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                 ),
                 if (!failed && _shown.isNotEmpty && ref.watch(prefDanmakuOn.provider))
                   DanmakuOverlay(session: session, comments: _shown),
-                if (failed)
-                  ErrorView(error: session.error!, onRetry: session.retry)
+                if (session.error case final VersionMissing missing)
+                  Center(child: VersionPicker(
+                    missing: missing,
+                    onSelected: room?.ready == true ? session.chooseAlternative : null,
+                  ))
+                else if (session.error case final BeaconError e)
+                  Center(child: Text(beaconMessage(context, e.code)))
+                else if (failed)
+                  ErrorView(
+                    error: room == null ? session.error! : roomPlaybackMessage(context, session.error!),
+                    onRetry: session.retry,
+                  )
                 else if (session.loading || session.buffering)
                   IgnorePointer(
                     child: Center(
@@ -448,13 +469,32 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
                     ),
                   ),
                 ),
-                if (_panel != null && !failed)
+                if (room != null && _panel == null &&
+                    (chrome || room.request != null || session.requestSent || !room.ready || session.roomProblem != null || session.waitingForGroup))
+                  Positioned(
+                    right: SealSpace.lg, top: 58,
+                    child: Button(
+                      onPressed: () => _togglePanel(_Panel.room),
+                      child: Text(room.request != null ? detailText(context, '收到播放请求', 'Playback request') :
+                        !room.ready ? detailText(context, '正在重连', 'Reconnecting') :
+                        session.roomProblem != null ? detailText(context, '同步遇到问题，点此查看', 'Sync problem · View details') :
+                        session.requestSent ? detailText(context, '请求已发送', 'Request sent') :
+                        session.waitingForGroup ? detailText(context, '等待缓冲', 'Waiting for others') :
+                        '${detailText(context, '房间', 'Room')} ${room.code}'),
+                    ),
+                  ),
+                if (_panel != null && (_panel == _Panel.room ? room != null : !failed))
                   Positioned(
                     top: 56,
                     right: 0,
                     width: MediaQuery.sizeOf(context).width.clamp(0, 340).toDouble(),
                     bottom: 140,
                     child: switch (_panel!) {
+                      _Panel.room => SidePanel(
+                        title: detailText(context, '一起看', 'Watch together'),
+                        onClose: () => _togglePanel(_Panel.room),
+                        children: [BeaconPanel(player: session)],
+                      ),
                       _Panel.subtitleStyle => SubtitleStylePanel(session: session, onClose: () => _togglePanel(_panel!)),
                       _Panel.danmaku => DanmakuPanel(
                           loader: _danmaku,

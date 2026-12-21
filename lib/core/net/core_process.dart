@@ -87,8 +87,8 @@ String scopedAuthority(
       )
     : authority;
 
-HttpClient fixedProxyClient(String authority) =>
-    routeCoreHttp(_LocalHttp().client(), () => authority, null)
+HttpClient fixedProxyClient(String authority, {Uri? origin}) =>
+    routeCoreHttp(_LocalHttp().client(), () => authority, null, origin: origin)
       ..connectionTimeout = const Duration(seconds: 6);
 
 typedef NetworkConnection = ({

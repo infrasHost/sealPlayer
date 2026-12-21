@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/beacon/beacon.dart';
 import '../../features/detail/detail_page.dart';
 import '../../features/home/home_page.dart';
 import '../../features/library/library_page.dart';
@@ -65,10 +66,11 @@ String itemPath(String id) => '/item/$id';
 String playPath(
   String id, {
   int startTicks = 0,
+  String? accountId,
   PlaybackSelection selection = PlaybackSelection.none,
 }) => Uri(
   path: '/play/$id',
-  queryParameters: {'start': '$startTicks', ...selection.toQuery()},
+  queryParameters: {'start': '$startTicks', 'account': ?accountId, ...selection.toQuery()},
 ).toString();
 
 /// The live TV channels; [title] is the name the server gives its live TV library.
@@ -351,6 +353,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             state,
             PlayerPage(
               itemId: state.pathParameters['id']!,
+              launch: state.extra is RoomLaunch ? state.extra as RoomLaunch : null,
               startTicks:
                   int.tryParse(state.uri.queryParameters['start'] ?? '') ?? 0,
               selection: PlaybackSelection.fromQuery(state.uri.queryParameters),

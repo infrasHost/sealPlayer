@@ -3,14 +3,32 @@ part of 'playback_session.dart';
 
 extension PlaybackControls on PlaybackSession {
   void togglePause() {
+    if (!canPause) return;
+    if (_party case final party?) {
+      if (party.waiting) return party.hold();
+      if (!party.publishing) return party.request({'paused': !paused});
+    }
     if (finished) return seek(0);
-    _player?.setProperty('pause', paused ? 'no' : 'yes');
+    _pauseTo(!paused);
+  }
+
+  void _pauseTo(bool target) {
+    if (paused == target) return;
+    _player?.setProperty('pause', target ? 'yes' : 'no');
     unawaited(
-      _reporter?.event(paused ? ProgressEvent.unpause : ProgressEvent.pause),
+      _reporter?.event(target ? ProgressEvent.pause : ProgressEvent.unpause),
     );
   }
 
   void seek(double seconds) {
+    if (!canSeek) return;
+    if (_party case final party? when !party.publishing) {
+      return party.request({'positionMs': (seconds.clamp(0.0, duration) * 1000).round()});
+    }
+    _seekTo(seconds);
+  }
+
+  void _seekTo(double seconds) {
     final player = _player;
     if (player == null || !_fileLoaded || live) return;
     final target = seconds.clamp(
@@ -20,15 +38,17 @@ extension PlaybackControls on PlaybackSession {
     if (finished) {
       // Leaving the end: this play was already reported as stopped, so it starts again.
       unawaited(
-        open(
-          item!.id,
+        _open((
+          id: item!.id,
           startTicks: secondsToTicks(target),
           selection: currentSelection,
-        ),
+          localSubtitle: localSubtitle,
+        )),
       );
       return;
     }
     history?.suspend();
+    _party?.seeking();
     position = target;
     _notifiedPosition = target;
     player.commandAsync(['seek', '$target', 'absolute']);
@@ -68,6 +88,11 @@ extension PlaybackControls on PlaybackSession {
   }
 
   void setSpeed(double value) {
+    if (!canSetSpeed) return;
+    _speedTo(value);
+  }
+
+  void _speedTo(double value) {
     if (live) return;
     speed = value;
     _player?.setProperty('speed', '$value');
@@ -115,6 +140,7 @@ extension PlaybackControls on PlaybackSession {
 
   /// Plays another version of the same item from the current position, and remembers the choice.
   void setSource(MediaSourceInfo chosen) {
+    if (!canChangeMedia) return;
     final current = item;
     if (current == null || chosen.id == source?.id) return;
     unawaited(

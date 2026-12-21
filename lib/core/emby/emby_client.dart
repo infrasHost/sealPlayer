@@ -18,6 +18,7 @@ import '../net/proxy.dart';
 import 'emby_auth.dart';
 import 'models/authentication_result.dart';
 import 'models/base_item.dart';
+import 'models/device_profile.dart';
 import 'models/enums.dart';
 import 'models/media_source_info.dart';
 import 'models/media_stream.dart';
@@ -142,6 +143,19 @@ class EmbyClient {
   }
 
   // --- 2. Playback info ------------------------------------------------------
+
+  Future<List<MediaSourceInfo>> previewSources(String itemId) async {
+    final response = await getPlaybackInfo(
+      itemId,
+      PlaybackInfoRequest(
+        userId: credentials.userId,
+        deviceProfile: DeviceProfile.libmpvDefault(),
+        isPlayback: false,
+        autoOpenLiveStream: false,
+      ),
+    );
+    return response.mediaSources;
+  }
 
   /// POST /Items/{Id}/PlaybackInfo. Returns the chosen [MediaSourceInfo]s and
   /// the [PlaybackInfoResponse.playSessionId] to thread into reporting.

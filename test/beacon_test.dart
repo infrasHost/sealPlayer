@@ -1,0 +1,898 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:sealplayer2/core/emby/emby_client.dart';
+import 'package:sealplayer2/core/l10n/app_localizations.dart';
+import 'package:sealplayer2/core/servers/servers.dart';
+import 'package:sealplayer2/features/backup/backup.dart';
+import 'package:sealplayer2/features/beacon/beacon.dart';
+import 'package:sealplayer2/features/beacon/beacon_panel.dart';
+import 'package:sealplayer2/features/trakt/trakt.dart' show codeChallenge;
+import 'package:sealplayer2/player/playback_logic.dart';
+import 'package:sealplayer2/player/playback_session.dart';
+
+import 'support/fake_emby.dart';
+
+class _Loopback extends HttpOverrides {
+  HttpClient browser() =>
+      super.createHttpClient(null)..findProxy = (_) => 'DIRECT';
+}
+
+const origin = 'https://beacon.test';
+const caps = {
+  'version': 1,
+  'publicUrl': origin,
+  'roomPreferences': true,
+  'oidc': {
+    'flow': 'authorization_code_pkce',
+    'issuer': 'https://login.test/oidc',
+    'scope': 'rooms',
+    'audience': 'https://beacon.test/api',
+    'webClientId': 'web',
+  },
+  'mediaModes': ['emby'],
+  'transports': ['http-long-polling'],
+  'heartbeatMs': 15000,
+  'maxWaitMs': 25000,
+};
+const media = {
+  'serverId': 'native',
+  'itemId': 'e1',
+  'mediaSourceId': 'original',
+};
+const entry = {
+  'roomId': 'shared',
+  'code': 'K7M3-X9PA',
+  'sessionId': 'local',
+  'sessionToken': 'session',
+  'expiresAtMs': 4000000000000,
+  'snapshot': {
+    'seq': 10,
+    'sourceEpoch': 1,
+    'mediaRevision': 2,
+    'mode': 'emby',
+    'media': media,
+    'permissions': ['member.status', 'playback.request.pause'],
+    'sourceSessionId': 'remote',
+    'sessions': [
+      {
+        'sessionId': 'remote',
+        'online': true,
+        'client': 'player',
+        'status': 'ready',
+      },
+    ],
+  },
+};
+String saved() => jsonEncode({
+  'origin': origin,
+  'caps': caps,
+  'clientId': 'native',
+  'access': 'access',
+  'expires': 4000000000000,
+});
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const storage = FlutterSecureStorage();
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  test(
+    'an invitation targets only its own origin and keeps the secret in the request body',
+    () async {
+      final invite = parseInvitation(
+        '$origin/join/k7m3x9pa#invite=one_use',
+        'https://other.test',
+      );
+      expect(invite, (origin: origin, code: 'K7M3-X9PA', invite: 'one_use'));
+      for (final input in [
+        'http://outside.test',
+        'https://user@host.test',
+        'https://example.test/path',
+        'http://127.0.0.1.test',
+      ]) {
+        expect(() => beaconOrigin(input), throwsA(isA<BeaconError>()));
+      }
+      final poll = Completer<Object?>();
+      final api = StubHttpAdapter((r) {
+        expect(r.uri.origin, origin);
+        expect(r.uri.toString(), isNot(contains('one_use')));
+        if (r.uri.path.endsWith('/capabilities')) {
+          expect(r.headers.containsKey('Authorization'), false);
+          return {
+            ...caps,
+            'oidc': {...caps['oidc'] as Json, 'audience': 'other-resource'},
+          };
+        }
+        if (r.uri.path.endsWith('/join')) {
+          expect(r.headers['Authorization'], 'Bearer access');
+          expect(r.data['invite'], 'one_use');
+          return (201, entry);
+        }
+        if (r.uri.path.endsWith('/time')) return {'t1': 1, 't2': 1};
+        expect(r.headers['Authorization'], 'Bearer session');
+        if (r.method == 'GET') return poll.future;
+        return (204, null);
+      });
+      final beacon = Beacon(
+        storage,
+        saved(),
+        dio: Dio()..httpClientAdapter = api,
+      );
+      addTearDown(beacon.dispose);
+      await expectLater(
+        beacon.enter(
+          invitation: parseInvitation('K7M3-X9PA', 'https://other.test'),
+        ),
+        throwsA(isA<BeaconError>()),
+      );
+      expect(api.requests, isEmpty);
+      await beacon.enter(invitation: invite);
+      await expectLater(
+        beacon.login(origin, 'native'),
+        throwsA(
+          isA<BeaconError>().having((e) => e.code, 'code', 'login_changed'),
+        ),
+      );
+      await beacon.room!.write('member.status', {'status': 'ready'});
+      expect(
+        api.requests.any((r) => r.uri.queryParameters['after'] == '10'),
+        true,
+      );
+      final box = await Hive.openBox<Object?>(
+        'party-export',
+        bytes: Uint8List(0),
+      );
+      addTearDown(box.close);
+      final stored = await storage.readAll();
+      expect(stored[beaconKey], isNot(contains('one_use')));
+      expect(stored[beaconKey], isNot(contains('original')));
+      expect(collectBackup(box, stored)['secrets'], isEmpty);
+      await beacon.leave();
+      poll.complete({'events': []});
+      expect(beacon.room, isNull);
+      await beacon.logout();
+      expect(await storage.read(key: beaconKey), isNull);
+    },
+  );
+
+  testWidgets('approval retries the same application after an interruption', (
+    tester,
+  ) async {
+    var checks = 0;
+    final api = StubHttpAdapter((r) {
+      if (r.uri.path.endsWith('/join')) return (202, {'requestId': 'pending'});
+      return ++checks == 1
+          ? (503, {'code': 'unavailable'})
+          : (403, {'code': 'forbidden'});
+    });
+    final beacon = Beacon(
+      storage,
+      saved(),
+      dio: Dio()..httpClientAdapter = api,
+    );
+    addTearDown(beacon.dispose);
+    final result = expectLater(
+      beacon.enter(invitation: parseInvitation('K7M3X9PA', origin)),
+      throwsA(isA<BeaconError>().having((e) => e.code, 'code', 'denied_join')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(beacon.waiting, true);
+    expect(beacon.approvalNumber, 'ending');
+    expect(beacon.notice, 'retry_approval');
+    await tester.pump(const Duration(seconds: 2));
+    await result;
+    expect(beacon.waiting, false);
+    expect(beacon.notice, isNull);
+    expect(api.requests.map((r) => r.uri.path), [
+      '/api/v1/join',
+      '/api/v1/join-requests/pending',
+      '/api/v1/join-requests/pending',
+    ]);
+  });
+
+  testWidgets(
+    'reconnection keeps only technical diagnostics and reuses event IDs',
+    (tester) async {
+      final pending = Completer<Object?>();
+      final keys = <String>[];
+      final api = StubHttpAdapter((r) {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (r.uri.path.endsWith('/time')) return {'t1': now, 't2': now};
+        if (r.uri.path.endsWith('/snapshot')) return entry['snapshot'];
+        if (r.method == 'GET') return pending.future;
+        keys.add(r.data['requestId']);
+        if (keys.length == 1) throw DioException(requestOptions: r);
+        return {'seq': 11};
+      });
+      final room = BeaconRoom(
+        Dio()..httpClientAdapter = api,
+        origin,
+        caps,
+        entry,
+      );
+      room.connect();
+      await tester.pump(const Duration(milliseconds: 5));
+      room.reconnect(onlyHttp: true);
+      expect(room.diagnostics['transport'], 'reconnecting');
+      await tester.pump(const Duration(milliseconds: 5));
+      expect(room.ready, true);
+      final write = room.write('member.status', {'status': 'ready'});
+      await tester.pump(const Duration(milliseconds: 5));
+      await write;
+      expect(keys, [keys.first, keys.first]);
+      expect(room.diagnostics, {
+        'transport': 'HTTP',
+        'reconnects': 1,
+        'retries': 1,
+        'downgrades': 0,
+        'upgradeFailures': 0,
+        'applied': 0,
+        'lastDelayMs': null,
+        'clockSamples': 3,
+        'clockRttMs': greaterThanOrEqualTo(0),
+        'corrections': 0,
+      });
+      room.dispose();
+      pending.complete({'events': []});
+      await tester.pump();
+    },
+  );
+
+  test(
+    'refreshing a member snapshot preserves the next live request exactly once',
+    () async {
+      final pending = Completer<Object?>();
+      final caughtUp = Completer<void>();
+      final snapshot = {
+        ...entry['snapshot'] as Json,
+        'sourceSessionId': 'local',
+        'permissions': ['playback.publish'],
+      };
+      final api = StubHttpAdapter((r) {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (r.uri.path.endsWith('/time')) return {'t1': now, 't2': now};
+        if (r.uri.path.endsWith('/snapshot')) return {...snapshot, 'seq': 12};
+        if (r.uri.queryParameters['after'] == '12') {
+          caughtUp.complete();
+          return pending.future;
+        }
+        final request = {
+          'type': 'playback.request',
+          'seq': 12,
+          'mediaRevision': 2,
+          'sourceEpoch': 1,
+          'receivedAtMs': now,
+          'data': {'paused': true},
+        };
+        return {
+          'events': [
+            {'type': 'member.changed', 'seq': 11, 'sourceEpoch': 1},
+            request,
+            request,
+          ],
+        };
+      });
+      final room = BeaconRoom(Dio()..httpClientAdapter = api, origin, caps, {
+        ...entry,
+        'snapshot': snapshot,
+      });
+      addTearDown(room.dispose);
+      var count = 0;
+      room.addListener(() {
+        if (room.request == null) return;
+        count++;
+        room.request = null;
+      });
+      room.connect();
+      await caughtUp.future.timeout(const Duration(seconds: 2));
+      expect(count, 1);
+      expect(room.cursor, 12);
+      expect(room.diagnostics['applied'], 1);
+      expect(room.diagnostics['lastDelayMs'], isA<int>());
+      pending.complete({'events': []});
+    },
+  );
+
+  test(
+    'PKCE preserves issuer paths, releases the port and saves only authorized credentials',
+    () async {
+      var authorized = false;
+      var advertised = <String, dynamic>{};
+      final api = StubHttpAdapter(
+        (r) => switch (r.uri.path) {
+          '/api/v1/capabilities' => {
+            ...caps,
+            'oidc': {...caps['oidc'] as Json, ...advertised},
+          },
+          '/oidc/.well-known/openid-configuration' => {
+            'issuer': 'https://login.test/oidc',
+            'authorization_endpoint': 'https://login.test/auth',
+            'token_endpoint': 'https://login.test/token',
+          },
+          '/token' => {
+            'access_token': 'api',
+            'id_token': 'identity',
+            'token_type': 'Bearer',
+            'expires_in': 600,
+          },
+          '/api/v1/me/preferences' =>
+            authorized ? {} : (403, {'code': 'forbidden'}),
+          _ => (404, {}),
+        },
+      );
+      final beacon = Beacon(storage, null, dio: Dio()..httpClientAdapter = api);
+      addTearDown(beacon.dispose);
+      await expectLater(
+        beacon.login(origin, ''),
+        throwsA(isA<BeaconError>().having((e) => e.code, 'code', 'native_id')),
+      );
+      await expectLater(
+        beacon.login(origin, 'web'),
+        throwsA(isA<BeaconError>().having((e) => e.code, 'code', 'native_id')),
+      );
+      final occupied = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final port = occupied.port;
+      await expectLater(
+        beacon.login(origin, 'native', port: port),
+        throwsA(isA<BeaconError>().having((e) => e.code, 'code', 'port_busy')),
+      );
+      await occupied.close(force: true);
+      await expectLater(
+        beacon.login(
+          origin,
+          'native',
+          port: port,
+          open: (_) async => beacon.cancel(),
+        ),
+        throwsA(isA<BeaconError>().having((e) => e.code, 'code', 'cancelled')),
+      );
+      late String challenge;
+      Future<void> signIn([String id = 'native']) => beacon.login(
+        origin,
+        id,
+        port: port,
+        open: (url) async {
+          final query = url.queryParameters;
+          expect(query['client_id'], id.isEmpty ? 'auto-player' : id);
+          expect(query['scope'], 'openid profile rooms');
+          expect(query['resource'], '$origin/api');
+          expect(query['code_challenge_method'], 'S256');
+          challenge = query['code_challenge']!;
+          final browser = _Loopback().browser();
+          final callback = Uri.parse(query['redirect_uri']!);
+          for (final state in ['wrong', query['state']!]) {
+            final request = await browser.getUrl(
+              callback.replace(
+                queryParameters: {'code': 'code', 'state': state},
+              ),
+            );
+            final response = await request.close();
+            expect(response.statusCode, state == 'wrong' ? 400 : 200);
+            final page = await utf8.decoder.bind(response).join();
+            expect(page, contains(state == 'wrong' ? '重新登录' : '查看登录结果'));
+          }
+          browser.close();
+        },
+      );
+      await expectLater(
+        signIn(),
+        throwsA(isA<BeaconError>().having((e) => e.code, 'code', 'api_scope')),
+      );
+      expect(beacon.signedIn, false);
+      expect(await storage.read(key: beaconKey), isNull);
+      authorized = true;
+      await signIn();
+      expect(beacon.signedIn, true);
+      final exchange = api.requests.lastWhere((r) => r.uri.path == '/token');
+      expect(codeChallenge(exchange.data['code_verifier']), challenge);
+      expect(exchange.data.containsKey('client_secret'), false);
+      expect(api.requests.last.headers['Authorization'], 'Bearer api');
+      expect(await storage.read(key: beaconKey), isNot(contains('identity')));
+      expect(beacon.customClientId, 'native');
+
+      advertised = {
+        'nativeClientId': 'auto-player',
+        'nativeRedirectUris': ['http://127.0.0.1:$port/other'],
+        'registrationUrl': 'https://beacon.test/developers',
+      };
+      await expectLater(
+        signIn(''),
+        throwsA(
+          isA<BeaconError>().having(
+            (e) => e.registrationUrl,
+            'registration',
+            'https://beacon.test/developers',
+          ),
+        ),
+      );
+      await signIn('my-own-player');
+      expect(beacon.customClientId, 'my-own-player');
+      advertised['nativeRedirectUris'] = ['http://127.0.0.1:$port/callback'];
+      await signIn('');
+      expect(beacon.clientId, 'auto-player');
+      expect(beacon.customClientId, isEmpty);
+      final restored = Beacon(storage, await storage.read(key: beaconKey));
+      addTearDown(restored.dispose);
+      expect(restored.customClientId, isEmpty);
+      expect(restored.clientId, 'auto-player');
+      expect(
+        api.requests.lastWhere((r) => r.uri.path == '/token').data['client_id'],
+        'auto-player',
+      );
+    },
+  );
+
+  test(
+    'switching instances rediscovers the issuer and never forwards a stored credential',
+    () async {
+      const next = 'https://next.test';
+      final api = StubHttpAdapter((r) {
+        expect(r.uri.toString(), '$next/api/v1/capabilities');
+        expect(r.headers.containsKey('Authorization'), false);
+        return {
+          ...caps,
+          'publicUrl': next,
+          'oidc': {
+            ...caps['oidc'] as Json,
+            'issuer': 'https://next-login.test/oidc',
+            'audience': '$next/api',
+            'nativeClientId': 'next-player',
+            'nativeRedirectUris': ['http://127.0.0.1:18122/callback'],
+          },
+        };
+      });
+      final beacon = Beacon(
+        storage,
+        saved(),
+        dio: Dio()..httpClientAdapter = api,
+      );
+      addTearDown(beacon.dispose);
+      await expectLater(
+        beacon.login(
+          next,
+          '',
+          confirm: (instance, issuer, resource) async {
+            expect(instance, next);
+            expect(issuer, 'https://next-login.test/oidc');
+            expect(resource, '$next/api');
+            return false;
+          },
+        ),
+        throwsA(isA<BeaconError>().having((e) => e.code, 'code', 'cancelled')),
+      );
+      expect(api.requests, hasLength(1));
+      expect(beacon.origin, origin);
+      expect(beacon.customClientId, 'native');
+      expect(beacon.signedIn, true);
+    },
+  );
+
+  Widget panel(Beacon beacon) => ProviderScope(
+    overrides: [beaconProvider.overrideWithValue(beacon)],
+    child: const FluentApp(
+      locale: Locale('en'),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: [
+        ...AppLocalizations.localizationsDelegates,
+        FluentLocalizations.delegate,
+      ],
+      home: ScaffoldPage(content: SingleChildScrollView(child: BeaconPanel())),
+    ),
+  );
+
+  testWidgets(
+    'switching to an invited instance needs confirmation and hides the secret',
+    (tester) async {
+      final api = StubHttpAdapter((_) => {});
+      final beacon = Beacon(
+        storage,
+        saved(),
+        dio: Dio()..httpClientAdapter = api,
+      );
+      addTearDown(beacon.dispose);
+      await tester.pumpWidget(panel(beacon));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(EditableText).last,
+        'https://next.test/join/K7M3X9PA#invite=one_use',
+      );
+      await tester.pumpAndSettle();
+      for (final choice in ['Cancel', 'Sign out and switch']) {
+        expect(beacon.signedIn, true);
+        expect(find.text('Join room'), findsNothing);
+        await tester.tap(find.text('Switch to the invited site'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          find.textContaining('one_use', findRichText: true),
+          findsNothing,
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(ContentDialog),
+            matching: find.text(choice),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(beacon.signedIn, false);
+      expect(find.text('https://next.test'), findsOneWidget);
+      expect(find.text('K7M3-X9PA'), findsOneWidget);
+      expect(find.text('native'), findsNothing);
+      expect(api.requests, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'native discovery confirms the target and clears custom IDs on instance changes',
+    (tester) async {
+      final api = StubHttpAdapter((r) {
+        expect(r.uri.path, '/api/v1/capabilities');
+        return {
+          ...caps,
+          'publicUrl': r.uri.origin,
+          'oidc': {
+            ...caps['oidc'] as Json,
+            'registrationUrl': 'https://beacon.test/developers',
+            if (r.uri.origin == origin) ...{
+              'nativeClientId': 'player',
+              'nativeRedirectUris': ['http://127.0.0.1:18122/callback'],
+            },
+          },
+        };
+      });
+      final beacon = Beacon(storage, null, dio: Dio()..httpClientAdapter = api);
+      addTearDown(beacon.dispose);
+      await tester.pumpWidget(panel(beacon));
+      await tester.pumpAndSettle();
+      final fields = find.byType(EditableText);
+      expect(fields, findsNWidgets(2));
+      await tester.enterText(fields.last, 'K7M3-X9PA');
+      await tester.enterText(fields.first, 'https://legacy.test');
+      expect(find.text('K7M3-X9PA'), findsOneWidget);
+      await tester.tap(find.text('Sign in with browser'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'https://beacon.test/developers',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      await tester.enterText(fields.at(1), 'custom-player');
+      await tester.enterText(fields.last, '$origin/join/K7M3-X9PA');
+      await tester.pumpAndSettle();
+      expect(find.text('custom-player'), findsNothing);
+      expect(find.text(origin), findsOneWidget);
+      await tester.tap(find.text('Sign in with browser'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Check the sign-in site'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ContentDialog),
+          matching: find.text('Cancel'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(beacon.signedIn, false);
+      expect(api.requests.map((r) => r.uri.origin), [
+        'https://legacy.test',
+        origin,
+      ]);
+      await tester.enterText(fields.first, 'https://next.test');
+      expect(find.text('$origin/join/K7M3-X9PA'), findsNothing);
+    },
+  );
+
+  test(
+    'Emby identity and version are checked again when opening, even after a successful preview',
+    () async {
+      final adapter = StubHttpAdapter((r) {
+        if (r.path.contains('/System/')) return {'Id': 'native'};
+        if (r.path.endsWith('/PlaybackInfo')) {
+          return {
+            'MediaSources': [
+              {'Id': r.data['IsPlayback'] ? 'other' : 'original'},
+            ],
+          };
+        }
+        if (r.path.contains('/denied/')) return (403, {});
+        return {'Id': 'e1', 'Type': 'Episode', 'Name': 'One'};
+      });
+      final first = stubClient(adapter, userId: 'denied');
+      final second = stubClient(adapter, userId: 'allowed');
+      await expectLater(
+        nativeServerId(stubClient(StubHttpAdapter((_) => {})), null),
+        throwsA(
+          isA<BeaconError>().having((e) => e.code, 'code', 'missing_server'),
+        ),
+      );
+      expect(await nativeServerId(second, null), 'native');
+      expect(embyMedia('native', 'e1', 'original'), media);
+      expect(embyMedia('native', 'e1', 'original', duration: 4.25), {
+        ...media,
+        'durationMs': 4250,
+      });
+      expect(
+        () => embyMedia('native:allowed', 'e1', 'original'),
+        throwsA(isA<BeaconError>()),
+      );
+      expect(
+        () => roomItem({...media, 'itemId': '../other'}, 'native'),
+        throwsA(isA<BeaconError>()),
+      );
+      await expectLater(
+        matchEmby(first, 'native', media),
+        throwsA(
+          isA<EmbyApiException>().having((e) => e.statusCode, 'status', 403),
+        ),
+      );
+      expect((await matchEmby(second, 'native', media)).id, 'original');
+      final box = await Hive.openBox<Object?>(
+        'party-version',
+        bytes: Uint8List(0),
+      );
+      addTearDown(box.close);
+      final room = BeaconRoom(
+        Dio()..httpClientAdapter = StubHttpAdapter((_) => {}),
+        origin,
+        caps,
+        entry,
+      );
+      addTearDown(room.dispose);
+      final player = PlaybackSession(second, box);
+      addTearDown(player.close);
+      await player.openRoom(
+        (room: room, serverId: 'native', revision: 2, shareEpoch: 0),
+        'e1',
+        const PlaybackSelection(sourceId: 'original'),
+        0,
+      );
+      expect(
+        player.error,
+        isA<BeaconError>().having((e) => e.code, 'code', 'stale_media'),
+      );
+      expect(player.room, isNull);
+      await player.openRoom(
+        (room: room, serverId: 'native', revision: 2, shareEpoch: null),
+        'e1',
+        const PlaybackSelection(sourceId: 'original'),
+        0,
+      );
+      expect(player.source, isNull);
+      expect((player.error as VersionMissing).versions.single.id, 'other');
+      final previousLoads = adapter.requests.length;
+      room.recovering = true;
+      player.chooseAlternative(
+        (player.error as VersionMissing).versions.single,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(adapter.requests, hasLength(previousLoads));
+      room.recovering = false;
+      expect(player.canChangeMedia, false);
+      expect(player.canSeek, false);
+      expect(player.canPause, true);
+      expect(adapter.requests.any((r) => r.path.contains('Playing')), false);
+    },
+  );
+
+  testWidgets('diagnostic export saves exactly the confirmed snapshot', (
+    tester,
+  ) async {
+    const selector = MethodChannel('plugins.flutter.io/file_selector');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final folder = Directory.systemTemp.createTempSync('seal-diagnostics-');
+    final file = File('${folder.path}/diagnostics.json');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    var dialogs = 0;
+    messenger.setMockMethodCallHandler(selector, (call) async {
+      dialogs++;
+      expect(call.method, 'getSavePath');
+      expect(call.arguments['suggestedName'], 'sealbeacon-diagnostics.json');
+      return file.path;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(selector, null));
+    final poll = Completer<Object?>();
+    final api = StubHttpAdapter((r) {
+      if (r.uri.path.endsWith('/time')) return {'t1': 1, 't2': 1};
+      return poll.future;
+    });
+    final beacon = Beacon(
+      storage,
+      jsonEncode({
+        ...jsonDecode(saved()) as Json,
+        'room': {
+          ...entry,
+          'snapshot': {
+            ...entry['snapshot'] as Json,
+            'media': null,
+            'sessions': [
+              ...(entry['snapshot'] as Json)['sessions'] as List,
+              {'sessionId': 'local', 'online': true, 'client': 'player'},
+            ],
+          },
+        },
+      }),
+      dio: Dio()..httpClientAdapter = api,
+    );
+    await tester.pumpWidget(panel(beacon));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('HTTP').hitTestable(), findsNothing);
+    expect(find.textContaining('WebSocket').hitTestable(), findsNothing);
+    expect(find.textContaining('This device #loca'), findsOneWidget);
+    final context = tester.element(find.byType(BeaconPanel));
+    expect(
+      roomPlaybackMessage(
+        context,
+        EmbyApiException('internal', statusCode: 404),
+      ),
+      contains('Try another account'),
+    );
+    expect(
+      roomPlaybackMessage(
+        context,
+        EmbyApiException('internal', statusCode: 502),
+      ),
+      contains('switch routes'),
+    );
+    await tester.ensureVisible(find.text('Connection diagnostics'));
+    await tester.tap(find.text('Connection diagnostics'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Connection: HTTP'));
+    expect(find.text('Connection: HTTP').hitTestable(), findsOneWidget);
+    for (final choice in ['Cancel', 'Save JSON']) {
+      await tester.ensureVisible(find.text('Export diagnostics'));
+      await tester.tap(find.text('Export diagnostics'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final preview = tester.widget<SelectableText>(
+        find.descendant(
+          of: find.byType(ContentDialog),
+          matching: find.byType(SelectableText),
+        ),
+      );
+      expect(jsonDecode(preview.data!), beacon.room!.diagnostics);
+      expect(dialogs, 0);
+      beacon.room!.corrections++;
+      await tester.tap(find.text(choice));
+      await tester.pump();
+      if (choice == 'Save JSON') {
+        for (
+          var i = 0;
+          i < 100 && find.text('Diagnostics saved').evaluate().isEmpty;
+          i++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(dialogs, 1);
+        expect(find.text('Diagnostics saved'), findsOneWidget);
+        expect(file.readAsStringSync(), preview.data);
+      }
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox());
+    beacon.dispose();
+    poll.complete({'events': []});
+  });
+
+  testWidgets(
+    'a missing version waits for an explicit choice on the selected Emby account',
+    (tester) async {
+      final poll = Completer<Object?>();
+      final beacon = Beacon(
+        storage,
+        saved(),
+        dio: Dio()
+          ..httpClientAdapter = StubHttpAdapter((r) {
+            if (r.uri.path.endsWith('/time')) return {'t1': 1, 't2': 1};
+            if (r.uri.path.endsWith('/join')) return (201, entry);
+            if (r.method == 'GET') return poll.future;
+            return {'seq': 11};
+          }),
+      );
+      final joining = beacon.enter(
+        invitation: parseInvitation('K7M3X9PA', origin),
+      );
+      await tester.pump(const Duration(milliseconds: 5));
+      await joining;
+      final servers = [
+        for (final id in ['legacy', 'a', 'b'])
+          Server(
+            id: id,
+            name: 'Shared',
+            username: id,
+            userId: id,
+            nativeId: id == 'legacy' ? null : 'native',
+            routes: const [
+              ServerRoute(name: 'Primary', url: 'https://library.test'),
+              ServerRoute(name: 'Backup', url: 'https://backup.test'),
+            ],
+          ),
+      ];
+      final api = StubHttpAdapter(
+        (r) => r.path.endsWith('/PlaybackInfo')
+            ? {
+                'MediaSources': [
+                  {'Id': 'other', 'Name': 'Version B'},
+                ],
+              }
+            : {'Id': 'e1', 'Name': 'Episode'},
+      );
+      Uri? opened;
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const ScaffoldPage(
+              content: SingleChildScrollView(child: BeaconPanel()),
+            ),
+          ),
+          GoRoute(
+            path: '/play/:id',
+            builder: (_, state) {
+              opened = state.uri;
+              return const Text('OK');
+            },
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            beaconProvider.overrideWithValue(beacon),
+            visibleServersProvider.overrideWithValue(servers),
+            accountClientProvider.overrideWith(
+              (_, id) => stubClient(api, userId: id),
+            ),
+          ],
+          child: FluentApp.router(
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              FluentLocalizations.delegate,
+            ],
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Route · Primary'), findsOneWidget);
+      for (final label in [
+        'Shared · a',
+        'Shared · b',
+        'Match and play',
+        'Version B',
+      ]) {
+        expect(opened, isNull);
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+      expect(opened?.queryParameters, {
+        'account': 'b',
+        'source': 'other',
+        'start': '0',
+      });
+      expect(api.requests.first.path, '/Users/b/Items/e1');
+      await tester.pumpWidget(const SizedBox());
+      beacon.dispose();
+      poll.complete({'events': []});
+      router.dispose();
+    },
+  );
+}

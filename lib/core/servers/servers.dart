@@ -42,6 +42,7 @@ class ServerRoute {
 class Server {
   const Server({
     required this.id,
+    this.nativeId,
     required this.name,
     required this.username,
     required this.userId,
@@ -59,6 +60,8 @@ class Server {
   });
 
   final String id;
+  /// Emby's own server ID. Older accounts can obtain it from System/Info/Public.
+  final String? nativeId;
   final String name;
   final String alias;
   final String note;
@@ -99,6 +102,7 @@ class Server {
     NetworkRoute? routeOverride,
   }) => Server(
     id: id,
+    nativeId: nativeId,
     name: name ?? this.name,
     alias: alias ?? this.alias,
     note: note ?? this.note,
@@ -117,6 +121,7 @@ class Server {
 
   Map<String, Object?> toJson() => {
     'id': id,
+    'nativeId': ?nativeId,
     'name': name,
     if (alias.isNotEmpty) 'alias': alias,
     if (note.isNotEmpty) 'note': note,
@@ -151,6 +156,7 @@ class Server {
     }
     return Server(
       id: json['id'] as String,
+      nativeId: json['nativeId'] as String?,
       name: json['name'] as String? ?? '',
       alias: json['alias'] as String? ?? '',
       note: json['note'] as String? ?? '',
@@ -491,6 +497,7 @@ class ServersNotifier extends Notifier<List<Server>> {
       }
       final server = Server(
         id: id,
+        nativeId: auth.serverId ?? info['Id'] as String? ?? auth.user.serverId,
         name: info['ServerName'] as String? ?? Uri.parse(client.serverUrl).host,
         alias: alias?.trim() ?? existing?.alias ?? '',
         note: note?.trim() ?? existing?.note ?? '',

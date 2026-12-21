@@ -8,6 +8,7 @@ import 'core/router/router.dart';
 import 'core/servers/servers.dart';
 import 'core/storage/pref.dart';
 import 'core/theme/theme.dart';
+import 'features/beacon/beacon.dart';
 import 'features/settings/network_notice.dart';
 import 'features/settings/network_setup.dart';
 import 'features/trakt/trakt.dart';
@@ -24,6 +25,7 @@ class SealApp extends ConsumerWidget {
       serversProvider.select((servers) => servers.isNotEmpty),
     );
     ref.watch(networkSettingsProvider);
+    ref.watch(beaconProvider);
     // Created at startup, so what Trakt has not received yet is sent again.
     ref.listen(traktProvider, (previous, next) {});
     return FluentApp.router(

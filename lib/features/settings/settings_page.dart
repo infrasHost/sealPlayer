@@ -21,6 +21,7 @@ import '../../core/widgets/media.dart';
 import '../../core/widgets/smooth_scroll.dart';
 import '../../player/player_prefs.dart';
 import '../backup/backup_settings.dart';
+import '../beacon/beacon_panel.dart';
 import '../trakt/trakt_settings.dart';
 import '../tray/window_controller.dart';
 import 'network_settings.dart';
@@ -40,6 +41,7 @@ enum _Category {
   playback(FluentIcons.play),
   subtitles(FluentIcons.closed_caption),
   network(FluentIcons.globe),
+  beacon(FluentIcons.people),
   trakt(FluentIcons.history),
   backup(FluentIcons.cloud_upload),
   about(FluentIcons.info);
@@ -52,6 +54,7 @@ enum _Category {
     playback => l10n.settingsPlayback,
     subtitles => l10n.settingsSubtitlesDanmaku,
     network => l10n.settingsNetwork,
+    beacon => l10n.localeName.startsWith('zh') ? '一起看' : 'Watch together',
     trakt => l10n.settingsTrakt,
     backup => l10n.settingsBackup,
     about => l10n.settingsAbout,
@@ -62,6 +65,7 @@ enum _Category {
     playback => const PlaybackSettings(),
     subtitles => const SubtitleSettings(),
     network => const NetworkSettings(),
+    beacon => const SettingsSection(children: [BeaconPanel()]),
     trakt => const TraktSettings(),
     backup => const BackupSettings(),
     about => const _About(),
@@ -73,6 +77,7 @@ enum _Group {
   general([
     _Category.general,
     _Category.network,
+    _Category.beacon,
     _Category.trakt,
     _Category.backup,
   ]),

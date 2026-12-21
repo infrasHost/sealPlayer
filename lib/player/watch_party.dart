@@ -1,0 +1,471 @@
+part of 'playback_session.dart';
+
+extension WatchTogether on PlaybackSession {
+  Future<void> openRoom(
+    RoomLaunch launch,
+    String itemId,
+    PlaybackSelection selection,
+    int startTicks,
+  ) async {
+    final active = launch.room;
+    final share = launch.shareEpoch != null;
+    final valid = share
+        ? launch.shareEpoch == active.epoch &&
+              active.publishing &&
+              active.can('media.update')
+        : active.media?['itemId'] == itemId &&
+              active.media?['serverId'] == launch.serverId;
+    if (!active.ready || active.revision != launch.revision || !valid) {
+      loading = false;
+      error = const BeaconError('stale_media');
+      _changed();
+      return;
+    }
+    _party = _WatchParty(this, launch);
+    if (!share) startTicks = _party!.startTicks;
+    await _open((
+      id: itemId,
+      selection: selection,
+      startTicks: startTicks,
+      localSubtitle: null,
+    ));
+  }
+
+  void chooseAlternative(MediaSourceInfo version) {
+    final request = _pendingOpen;
+    final party = _party;
+    if (request == null ||
+        party == null ||
+        !party.room.ready ||
+        party.revision != party.room.revision ||
+        error is! VersionMissing) {
+      return;
+    }
+    unawaited(
+      _open((
+        id: request.id,
+        startTicks: party.sharing ? request.startTicks : party.startTicks,
+        selection: PlaybackSelection(sourceId: version.id),
+        localSubtitle: null,
+      )),
+    );
+  }
+
+  bool get canAcceptRequest => _party?.canAccept ?? false;
+
+  bool get requestSent => _party?._requestNotice?.isActive ?? false;
+
+  void acceptRequest() => _party?.accept();
+}
+
+/// Bound only to a playback explicitly opened from the room. Local controls and
+/// remote corrections take separate paths, so a correction cannot send a request.
+class _WatchParty {
+  _WatchParty(this.player, RoomLaunch launch)
+    : room = launch.room,
+      serverId = launch.serverId,
+      revision = launch.revision,
+      shareEpoch = launch.shareEpoch,
+      _speed = player.speed,
+      _epoch = launch.room.epoch {
+    player.addListener(_schedule);
+    room.addListener(_roomChanged);
+    _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _sync());
+  }
+
+  final PlaybackSession player;
+  final BeaconRoom room;
+  final String serverId;
+  final double _speed;
+  late final Timer _timer;
+  Timer? _requestNotice;
+  int revision, _epoch;
+  int? shareEpoch;
+  bool get sharing => shareEpoch != null;
+  bool waiting = false;
+  ({int revision, int generation})? _sentMedia;
+  bool _scheduled = false, _busy = false, _dirty = false;
+  bool _sampled = false, _seek = false, _pauseOnLoad = false;
+  String? _mismatch;
+  double? _followRate;
+  int _lastSent = 0, _lastSeek = -10000, _stateNo = 0, _lastApplied = -1;
+  (bool, bool, double)? _last;
+  String? _status, _error;
+  String? get problem => _mismatch ?? _error;
+  bool get publishing => room.ready && room.publishing;
+  bool get canAccept =>
+      publishing &&
+      player._fileLoaded &&
+      player.error == null &&
+      _sampled &&
+      !sharing &&
+      _mismatch == null &&
+      revision == room.revision &&
+      room.request != null;
+  bool get canChangeMedia =>
+      publishing && _mismatch == null && room.can('media.update');
+  bool allowed(String action) =>
+      room.ready &&
+      _mismatch == null &&
+      (publishing ||
+          (room.sourceOnline && room.can('playback.request.$action')));
+  bool get startPaused => !publishing || _pauseOnLoad || _mismatch != null;
+  int get startTicks {
+    final state = room.playback;
+    if (state == null) return 0;
+    final ms = room.sourceOnline && room.snapshot['awaitingPlayback'] != true
+        ? positionMs(state, room.now)
+        : state['positionMs'] as int;
+    return ms.clamp(0, 900719925474099) * 10000;
+  }
+
+  void beginLoad() {
+    _pauseOnLoad = player.paused && !player.finished && _sampled;
+    _sampled = false;
+    _last = null;
+    _lastApplied = -1;
+    _seek = false;
+    _error = null;
+  }
+
+  void fileLoaded() {
+    _sampled = false;
+    _samplePosition();
+    player.paused = player._player?.getProperty('pause') == 'yes';
+  }
+
+  void _samplePosition() {
+    final value = double.tryParse(
+      player._player?.getProperty('time-pos') ?? '',
+    );
+    if (value != null && value.isFinite && value >= 0) {
+      player.position = value;
+      _sampled = true;
+    }
+  }
+
+  void seeking() {
+    _sampled = false;
+    _seek = true;
+    _lastSeek = room.now;
+  }
+
+  bool measured() {
+    if (_sampled) return false;
+    _sampled = true;
+    return true;
+  }
+
+  void _schedule() {
+    if (_scheduled) return;
+    _scheduled = true;
+    scheduleMicrotask(() {
+      _scheduled = false;
+      _sync();
+    });
+  }
+
+  void _roomChanged() {
+    if (room.closed) {
+      detach();
+      player._changed();
+      return;
+    }
+    if (_epoch != room.epoch || !room.ready) {
+      _requestNotice?.cancel();
+      if (!room.ready &&
+          !room.publishing &&
+          player._fileLoaded &&
+          !player.finished) {
+        player._pauseTo(true);
+      }
+      if (_epoch != room.epoch && room.publishing && _followRate != null) {
+        if (player.speed != _followRate) player._speedTo(_followRate!);
+        _followRate = null;
+      }
+      _epoch = room.epoch;
+      _last = null;
+      _lastApplied = -1;
+      _status = null;
+      if (!room.publishing) waiting = false;
+    }
+    if (!canChangeMedia && player.countdown != null) player.cancelCountdown();
+    player._changed();
+  }
+
+  void request(Json data) {
+    if (room.media == null || revision != room.revision || !room.ready) return;
+    final epoch = room.epoch;
+    final version = revision;
+    _send('playback.request', data).then((_) {
+      if (!_timer.isActive ||
+          !room.ready ||
+          epoch != room.epoch ||
+          version != room.revision) {
+        return;
+      }
+      _requestNotice?.cancel();
+      _requestNotice = Timer(const Duration(seconds: 3), player._changed);
+      player._changed();
+    }).ignore();
+  }
+
+  void hold() {
+    waiting = false;
+    player._changed();
+  }
+
+  void accept() {
+    final request = room.request;
+    if (!canAccept || request == null) return;
+    room.request = null;
+    if (request['paused'] case final bool paused) {
+      waiting = false;
+      player._pauseTo(paused);
+    } else if (request['positionMs'] case final int position) {
+      player._seekTo(position / 1000);
+    }
+    player._changed();
+  }
+
+  Future<void> _send(String type, Json data) async {
+    try {
+      await room.write(type, data);
+      _error = null;
+    } on Object catch (e) {
+      _error = e is BeaconError ? e.code : 'network';
+      if (_timer.isActive && type == 'playback.request') player._changed();
+      rethrow;
+    }
+  }
+
+  void _newMedia() {
+    _requestNotice?.cancel();
+    revision = room.revision;
+    _last = null;
+    _status = null;
+    _stateNo = 0;
+    waiting = false;
+    // A newer local selection can be loading when the last write echoes back.
+    if (sharing && _sentMedia?.revision == revision) {
+      if (_sentMedia!.generation == player._generation) shareEpoch = null;
+      return;
+    }
+    shareEpoch = null;
+    try {
+      final media = room.media;
+      if (media == null) throw const BeaconError('stale_source');
+      final item = roomItem(media, serverId);
+      _mismatch = null;
+      unawaited(
+        player._open((
+          id: item,
+          startTicks: startTicks,
+          selection: PlaybackSelection(sourceId: media['mediaSourceId']),
+          localSubtitle: null,
+        )),
+      );
+    } on BeaconError catch (e) {
+      _mismatch = e.code;
+      player._changed();
+    }
+  }
+
+  Future<void> _sync() async {
+    if (!_timer.isActive || !room.ready) return;
+    if (_busy) {
+      _dirty = true;
+      return;
+    }
+    _busy = true;
+    try {
+      if (sharing && (shareEpoch != room.epoch || !canChangeMedia)) {
+        shareEpoch = null;
+        _newMedia();
+      } else if (revision != room.revision) {
+        _newMedia();
+      }
+      // A paused seek to the same frame may not emit a time-pos change.
+      if (!_sampled &&
+          player._fileLoaded &&
+          !player.finished &&
+          room.now - _lastSeek >= 250 &&
+          player._player?.getProperty('seeking') != 'yes') {
+        _samplePosition();
+      }
+      final ready =
+          player._fileLoaded &&
+          !player.loading &&
+          player.error == null &&
+          (_sampled || player.finished);
+      if (sharing && ready) {
+        final generation = player._generation;
+        final media = embyMedia(
+          serverId,
+          player.item!.id,
+          player.source!.id,
+          duration: player.duration,
+        );
+        await _send('media.update', {'media': media});
+        _sentMedia = (revision: revision + 1, generation: generation);
+        if (_timer.isActive && revision == room.revision && room.ready) {
+          await room.refresh();
+        }
+        return;
+      }
+      if (_mismatch != null && player._fileLoaded) player._pauseTo(true);
+      if (room.media == null) return;
+      final unmatched = player.error != null || _mismatch != null;
+      final status = unmatched
+          ? 'unmatched'
+          : player.buffering || player.retrying > 0
+          ? 'buffering'
+          : player.loading
+          ? 'loading'
+          : 'ready';
+      if (_status != status) {
+        await _send('member.status', {'status': status});
+        if (!_timer.isActive || revision != room.revision) return;
+        _status = status;
+        _dirty = true;
+        return;
+      }
+      if (!ready || unmatched || sharing) return;
+      if (publishing) {
+        await _publish();
+      } else {
+        _follow();
+      }
+    } on Object catch (e) {
+      _error = e is BeaconError ? e.code : 'network';
+      _dirty = false;
+    } finally {
+      _busy = false;
+      if (_dirty) {
+        _dirty = false;
+        _schedule();
+      }
+    }
+  }
+
+  Future<void> _publish() async {
+    final blocked =
+        room.policy == 'wait_all' &&
+        room.devices.any(
+          (d) =>
+              d['sessionId'] != room.id &&
+              d['online'] == true &&
+              d['client'] == 'player' &&
+              d['status'] == 'buffering',
+        );
+    if (!player.finished && blocked && !player.paused && !waiting) {
+      waiting = true;
+      player._pauseTo(true);
+      return;
+    }
+    if (!blocked && waiting) {
+      waiting = false;
+      player._pauseTo(false);
+      return;
+    }
+    final paused = player.paused || player.finished;
+    final flags = (paused, player.buffering, player.speed);
+    final time = room.now;
+    if (!_seek && _last == flags && (paused || time - _lastSent < 3000)) return;
+    final previous = room.playback?['stateNo'] as int? ?? 0;
+    if (_stateNo < previous) _stateNo = previous;
+    final type = _seek
+        ? 'seek'
+        : _last == null
+        ? 'state'
+        : _last!.$1 != paused
+        ? (paused ? 'pause' : 'play')
+        : _last!.$3 != player.speed
+        ? 'rate'
+        : 'state';
+    _seek = false;
+    final generation = player._generation;
+    final epoch = room.epoch;
+    await _send('playback.$type', {
+      'stateNo': ++_stateNo,
+      'sampledAtMs': time,
+      'positionMs': (player.position * 1000).round().clamp(0, 9007199254740991),
+      'rate': player.speed,
+      'paused': paused,
+      'buffering': player.buffering,
+    });
+    if (player._generation == generation &&
+        room.epoch == epoch &&
+        revision == room.revision) {
+      _last = flags;
+      _lastSent = time;
+    }
+  }
+
+  void _follow() {
+    if (player.buffering) return;
+    final playback = room.playback;
+    if (playback == null ||
+        !room.sourceOnline ||
+        room.snapshot['awaitingPlayback'] == true) {
+      if (!player.finished) player._pauseTo(true);
+      return;
+    }
+    final paused = playback['paused'] == true || playback['buffering'] == true;
+    final target = positionMs(playback, room.now) / 1000;
+    final difference = target - player.position;
+    if (player.finished && difference > -0.25) return;
+    final sequence = playback['stateNo'] as int;
+    final initial = _lastApplied < 0;
+    final changed = sequence != _lastApplied;
+    _lastApplied = sequence;
+    final seek =
+        difference.abs() >= 0.5 ||
+        (paused || initial) && difference.abs() >= 0.1;
+    if (seek &&
+        (initial || changed || !paused && room.now - _lastSeek > 1200)) {
+      room.corrections++;
+      player._seekTo(target);
+      if (!player._fileLoaded) return;
+    }
+    final rate = (playback['rate'] as num).toDouble().clamp(0.01, 100.0);
+    _followRate = rate;
+    final correction = paused || seek || difference.abs() < 0.1
+        ? 0.0
+        : difference.sign * 0.04;
+    final speed = (rate + correction).clamp(0.01, 100.0);
+    if ((speed - player.speed).abs() > 0.001) {
+      if (correction != 0) room.corrections++;
+      player._speedTo(speed);
+    }
+    player._pauseTo(paused);
+  }
+
+  void detach() {
+    _timer.cancel();
+    _requestNotice?.cancel();
+    room.removeListener(_roomChanged);
+    player.removeListener(_schedule);
+    player._party = null;
+    if (!room.closed &&
+        room.ready &&
+        revision == room.revision &&
+        room.media != null) {
+      if (room.publishing && _sampled && !sharing && _mismatch == null) {
+        final previous = room.playback?['stateNo'] as int? ?? 0;
+        if (_stateNo < previous) _stateNo = previous;
+        room.write('playback.pause', {
+          'stateNo': ++_stateNo,
+          'positionMs': (player.position * 1000).round(),
+          'sampledAtMs': room.now,
+          'paused': true,
+          'buffering': false,
+          'rate': player.speed,
+        }).ignore();
+      }
+      room.write('member.status', {'status': 'unmatched'}).ignore();
+    }
+    if (player.speed != _speed) player._speedTo(_speed);
+    if (waiting) player._pauseTo(false);
+  }
+}

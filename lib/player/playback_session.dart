@@ -19,6 +19,7 @@ import '../core/emby/ticks.dart';
 import '../core/log/app_log.dart';
 import '../core/net/proxy.dart';
 import '../core/storage/watch_history.dart';
+import '../features/beacon/beacon.dart';
 import 'media_relay.dart';
 import 'mpv/mpv_player.dart';
 import 'playback_logic.dart';
@@ -26,6 +27,7 @@ import 'playback_reporter.dart';
 import 'player_prefs.dart' show versionKey;
 
 part 'session_controls.dart';
+part 'watch_party.dart';
 
 const _host = MethodChannel('sealplayer/video_host');
 const nextEpisodeCountdown = 10;
@@ -107,6 +109,14 @@ class PlaybackSession extends ChangeNotifier {
   String? _fallbackUrl;
   bool _disposed = false;
   bool _fileLoaded = false;
+  _WatchParty? _party;
+  BeaconRoom? get room => _party?.room;
+  bool get canChangeMedia => _party == null || _party!.canChangeMedia;
+  bool get canSeek => _party == null || _party!.allowed('seek');
+  bool get canPause => _party == null || _party!.allowed('pause');
+  bool get canSetSpeed => _party == null || _party!.publishing && _party!._mismatch == null;
+  bool get waitingForGroup => _party?.waiting ?? false;
+  String? get roomProblem => _party?.problem;
   int _retries = 0;
   double _retryFrom = 0;
   double _notifiedPosition = 0;
@@ -189,7 +199,7 @@ class PlaybackSession extends ChangeNotifier {
   ];
 
   /// The intro or credits the position is inside, when the server marked them.
-  SkipKind? get skippable => item == null || finished || !_fileLoaded
+  SkipKind? get skippable => item == null || finished || !_fileLoaded || !canChangeMedia || !canSeek
       ? null
       : skipAt(skipSegments(item!.chapters), position, duration);
 
@@ -205,12 +215,11 @@ class PlaybackSession extends ChangeNotifier {
     String itemId, {
     int startTicks = 0,
     PlaybackSelection? selection,
-  }) => _open((
-    id: itemId,
-    startTicks: startTicks,
-    selection: selection,
-    localSubtitle: null,
-  ));
+  }) async {
+    if (!canChangeMedia) return;
+    if (_party case final party?) party.shareEpoch = party.room.epoch;
+    await _open((id: itemId, startTicks: startTicks, selection: selection, localSubtitle: null));
+  }
 
   Future<void> _open(_OpenRequest request) async {
     if (_disposed) return;
@@ -230,6 +239,7 @@ class PlaybackSession extends ChangeNotifier {
     }
     _reporter = null;
     _fileLoaded = false;
+    _party?.beginLoad();
     loading = true;
     slow = false;
     finished = false;
@@ -246,6 +256,7 @@ class PlaybackSession extends ChangeNotifier {
       final loaded = await _client.getItem(itemId);
       if (_disposed || generation != _generation) return;
       final live = loaded.type == 'TvChannel';
+      if (_party != null && (loaded.id != itemId || live)) throw const BeaconError('bad_item');
       final info = await _client.getPlaybackInfo(
         itemId,
         PlaybackInfoRequest(
@@ -257,6 +268,7 @@ class PlaybackSession extends ChangeNotifier {
       );
       if (_disposed || generation != _generation) return;
       if (info.mediaSources.isEmpty) {
+        if (_party != null) throw const BeaconError('no_media');
         throw EmbyApiException('no playable version');
       }
       item = loaded;
@@ -272,6 +284,9 @@ class PlaybackSession extends ChangeNotifier {
       final explicit = sources
           .where((source) => source.id == requested.sourceId)
           .firstOrNull;
+      if (_party != null && requested.sourceId != null && explicit == null) {
+        throw VersionMissing(requested.sourceId!, sources);
+      }
       final chosen = explicit ?? chooseSource(sources, remembered);
       source = chosen;
       // Track indexes belong to the version they were picked in. When the server no longer
@@ -288,7 +303,7 @@ class PlaybackSession extends ChangeNotifier {
       audioIndex = tracks.audio;
       subtitleIndex = tracks.subtitle;
       secondaryIndex = tracks.secondary;
-      if (explicit != null && explicit.id != remembered) {
+      if (_party == null && explicit != null && explicit.id != remembered) {
         _state.put(key, explicit.id);
       }
       localSubtitle = request.localSubtitle;
@@ -474,7 +489,7 @@ class PlaybackSession extends ChangeNotifier {
         'start',
         position > 0 && !live ? '+$position' : 'none',
       );
-      player.setProperty('pause', 'no');
+      player.setProperty('pause', _party?.startPaused == true ? 'yes' : 'no');
       player.setProperty('http-proxy', relay.address);
       player.commandAsync(relay.loadCommand);
     } on Object {
@@ -505,6 +520,7 @@ class PlaybackSession extends ChangeNotifier {
         _player!.setProperty('demuxer-lavf-format', '');
         _pendingOpen = null;
         _fileLoaded = true;
+        _party?.fileLoaded();
         loading = false;
         retrying = 0;
         _clearSlow();
@@ -523,15 +539,16 @@ class PlaybackSession extends ChangeNotifier {
       case 'time-pos':
         // Null while idle between loads: keep the last position for reloads and reports.
         final seconds = double.tryParse(value ?? '');
-        if (seconds == null || !_fileLoaded) return;
+        if (seconds == null || !seconds.isFinite || !_fileLoaded) return;
         position = seconds;
+        final firstSample = _party?.measured() ?? false;
         if (!live && !paused && !buffering && !finished && _relay != null) {
           history?.advance(item!, position, duration);
         }
         if (_retries > 0 && seconds > _retryFrom + 5) _retries = 0;
         unawaited(_reporter?.tick());
         // The seek bar does not need every frame.
-        if ((seconds - _notifiedPosition).abs() < 0.25) return;
+        if (!firstSample && (seconds - _notifiedPosition).abs() < 0.25) return;
         _notifiedPosition = seconds;
       case 'duration':
         final seconds = double.tryParse(value ?? '');
@@ -607,7 +624,7 @@ class PlaybackSession extends ChangeNotifier {
     position = duration;
     unawaited(_reporter?.stopped());
     onWatched?.call(item!);
-    if (next != null) {
+    if (next != null && canChangeMedia) {
       countdown = nextEpisodeCountdown;
       _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
         countdown = countdown! - 1;
@@ -628,6 +645,7 @@ class PlaybackSession extends ChangeNotifier {
   }
 
   void playNext() {
+    if (!canChangeMedia) return;
     final episode = next;
     if (episode != null) {
       unawaited(
@@ -640,6 +658,7 @@ class PlaybackSession extends ChangeNotifier {
   }
 
   void playPrevious() {
+    if (!canChangeMedia) return;
     final episode = previous;
     if (episode != null) unawaited(open(episode.id));
   }
@@ -679,6 +698,7 @@ class PlaybackSession extends ChangeNotifier {
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
+    _party?.detach();
     _disposed = true;
     _revoke();
     unawaited(_network.cancel());
