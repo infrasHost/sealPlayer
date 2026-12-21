@@ -215,7 +215,7 @@ void warmEmbyImages(
   final context = ref.context;
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     if (!context.mounted || ref.read(embyProvider) != client) return;
-    final preset = ref.read(prefImageQuality.provider);
+    late final preset = ref.read(prefImageQuality.provider);
     late final serverId = ref.read(currentServerProvider)?.id;
     for (final image in images.take(_artworkBatchSize)) {
       if (image.itemId == null || image.tag == null) continue;

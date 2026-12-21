@@ -1,18 +1,62 @@
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/emby/cached.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
+import 'package:sealplayer2/core/servers/servers.dart';
+import 'package:sealplayer2/core/storage/library_prefs.dart';
 import 'package:sealplayer2/core/widgets/image_cache.dart';
 import 'package:sealplayer2/core/widgets/media.dart';
 import 'package:sealplayer2/features/detail/detail_summary.dart';
 
+import 'support/fake_emby.dart';
+
 void main() {
+  testWidgets(
+    'poster presets change request size, quality and cache key together',
+    (tester) async {
+      final keys = <String?>{};
+      for (final (preset, width, quality) in [
+        ('low', '200', '55'),
+        ('medium', '300', '75'),
+        ('high', '400', '90'),
+        ('original', null, null),
+      ]) {
+        await tester.pumpWidget(
+          ProviderScope(
+            key: ValueKey(preset),
+            overrides: [
+              embyProvider.overrideWithValue(
+                stubClient(StubHttpAdapter((_) => emptyItems())),
+              ),
+              currentServerProvider.overrideWithValue(null),
+              prefImageQuality.provider.overrideWithBuild((_, _) => preset),
+            ],
+            child: const FluentApp(
+              home: EmbyImage(itemId: 'id', tag: 'art'),
+            ),
+          ),
+        );
+        final image = tester.widget<CachedNetworkImage>(
+          find.byType(CachedNetworkImage),
+        );
+        final query = Uri.parse(image.imageUrl).queryParameters;
+        expect(query['quality'], quality);
+        expect(query['maxWidth'], width);
+        expect(keys.add(image.cacheKey), isTrue);
+      }
+    },
+  );
+
   test(
     'cache lifetimes, legacy lists and independent on-disk clearing',
     () async {
-      final root = await Directory('docs/local').createTemp('cache-');
+      final local = await Directory('docs/local').create(recursive: true);
+      final root = await local.createTemp('cache-');
       addTearDown(() => root.delete(recursive: true));
       final cache = await Hive.openBox<Object?>('data', path: root.path);
       addTearDown(cache.close);

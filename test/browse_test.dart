@@ -168,6 +168,12 @@ void main() {
     final value = sub.read();
     expect(value.hasError, isTrue);
     expect(value.value!.single.name, 'fresh', reason: 'cached list stays visible');
+
+    await state.put('cache.data', false);
+    final withoutCache = container(client: client).listen(provider, (_, _) {});
+    await pumpEventQueue();
+    expect(withoutCache.read().hasError, isTrue);
+    expect(withoutCache.read().hasValue, isFalse, reason: 'the saved copy is disabled');
   });
 
   test('a new cached list evicts only one entry at capacity', () async {
@@ -856,6 +862,49 @@ void main() {
       expect(more.getSemanticsData().label, contains('Home'));
     });
 
+    testWidgets('search history, media specs and poster preferences work together', (tester) async {
+      await state.putAll({
+        'search.remember': true,
+        'search.specs': true,
+        'poster.rating': true,
+        'poster.hideCount': true,
+        'search.history.s1:user-1': ['previous', 'rabbit'],
+      });
+      await pumpApp(tester, respond: (request) {
+        final query = request.queryParameters;
+        if (query['SearchTerm'] == null) return _fakeServer(request.path);
+        if (query['IncludeItemTypes'] == 'Person') return emptyItems();
+        return _items([{
+          'Id': 'matching', 'Name': 'Match', 'Type': 'Movie',
+          'CommunityRating': 8.5,
+          'MediaStreams': [{'Type': 'Video', 'Height': 1080, 'VideoRange': 'HDR'}],
+          'UserData': {'UnplayedItemCount': 42},
+        }]);
+      });
+      final field = find.byKey(const Key('browseSearch'));
+      final clear = find.byKey(const Key('clearSearch'));
+      await tester.enterText(field, ' rabbit ');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(find.text('1080p · HDR'), findsOneWidget);
+      expect(find.text('★ 8.5'), findsOneWidget);
+      expect(find.text('42'), findsNothing);
+      expect(state.get('search.history.s1:user-1'), ['rabbit', 'previous']);
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      expect(find.text('最近搜索'), findsOneWidget);
+      await tester.tap(find.text('previous'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextBox>(field).controller!.text, 'previous');
+      expect(state.get('search.history.s1:user-1'), ['previous', 'rabbit']);
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('清空'));
+      await tester.pumpAndSettle();
+      expect(state.get('search.history.s1:user-1'), isEmpty);
+      expect(find.text('最近搜索'), findsNothing);
+    });
+
     testWidgets('Enter searches immediately and clear keeps the field active', (tester) async {
       final terms = <String>[];
       await pumpApp(tester, respond: (r) {
@@ -869,6 +918,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(terms, contains('rabbit'));
+      expect(state.containsKey('search.history.s1:user-1'), isFalse);
       await tester.tap(find.byKey(const Key('clearSearch')));
       await tester.pumpAndSettle();
       expect(tester.widget<TextBox>(field).controller!.text, isEmpty);

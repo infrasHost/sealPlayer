@@ -9,6 +9,7 @@ import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
+import 'package:sealplayer2/core/storage/library_prefs.dart';
 import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/widgets/media.dart';
 import 'package:sealplayer2/core/widgets/section_rail.dart';
@@ -119,6 +120,8 @@ Widget _app(
 }) => ProviderScope(
   retry: (_, _) => null,
   overrides: [
+    prefHideCount.provider.overrideWithBuild((_, _) => prefHideCount.fallback),
+    prefImageQuality.provider.overrideWithBuild((_, _) => prefImageQuality.fallback),
     embyProvider.overrideWithValue(client ?? _client()),
     currentServerProvider.overrideWithValue(_server),
   ],

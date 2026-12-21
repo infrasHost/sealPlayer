@@ -171,13 +171,14 @@ void main() {
     () async {
       final adapter = StubHttpAdapter((request) {
         final path = request.uri.path;
-        if (path.contains('/search/'))
+        if (path.contains('/search/')) {
           return {
             'animes': [
               {'animeId': 1, 'animeTitle': 'Auto'},
             ],
           };
-        if (path.contains('/bangumi/'))
+        }
+        if (path.contains('/bangumi/')) {
           return {
             'bangumi': {
               'episodes': [
@@ -185,6 +186,7 @@ void main() {
               ],
             },
           };
+        }
         return {
           'comments': [
             {'p': '0,1', 'm': 'ok'},

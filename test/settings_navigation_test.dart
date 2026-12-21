@@ -120,6 +120,67 @@ void main() {
     },
   );
 
+  testWidgets('English setting pages fit compact windows with enlarged text', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await state.put(prefSecondary.key, true);
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, route) => SettingsPage(
+            key: ValueKey(route.uri),
+            initialCategory: route.uri.queryParameters['tab'],
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          stateBoxProvider.overrideWithValue(state),
+          cacheBoxProvider.overrideWithValue(cache),
+          supportDirProvider.overrideWithValue('build'),
+          audioDevicesProvider.overrideWith((_) async => []),
+          mpvVersionProvider.overrideWith((_) async => 'test'),
+        ],
+        child: FluentApp.router(
+          routerConfig: router,
+          theme: sealTheme,
+          locale: const Locale('en'),
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            FluentLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+        ),
+      ),
+    );
+    for (final width in [360.0, 720.0]) {
+      t.view.physicalSize = Size(width, 620);
+      for (final tab in [
+        'general',
+        'library',
+        'operations',
+        'playback',
+        'cache',
+        'subtitles',
+        'danmaku',
+        'about',
+        'trakt',
+      ]) {
+        router.go('/?tab=$tab');
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull, reason: '$tab at $width');
+      }
+    }
+  });
+
   testWidgets('backup and Trakt actions wrap with large English text', (
     tester,
   ) async {
