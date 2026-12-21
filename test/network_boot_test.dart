@@ -9,6 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/app.dart';
 import 'package:sealplayer2/core/net/core_process.dart';
+import 'package:sealplayer2/core/l10n/app_localizations.dart';
+import 'package:sealplayer2/features/network/network_panel.dart';
+import 'package:sealplayer2/core/widgets/panel_segments.dart';
 import 'package:sealplayer2/core/net/network_boot.dart';
 import 'package:sealplayer2/core/net/network_format.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
@@ -28,6 +31,29 @@ import 'package:sealplayer2/features/trakt/trakt.dart';
 class _Core extends Fake implements CoreProcess {
   _Core(this.number);
   final int number;
+  int polls = 0;
+  final selections = <String, String>{};
+  @override
+  Future<void> select(String group, String member) async {
+    selections[group] = member;
+  }
+
+  @override
+  Future<int> delay(String name, String url, int timeout) async => 85;
+  @override
+  Future<Map<String, String>> groupStatus() async => selections;
+  @override
+  Future<({List<NetworkConnection> rows, int up, int down, int memory})>
+  connections() async {
+    polls++;
+    return (
+      rows: <NetworkConnection>[],
+      up: polls * 7,
+      down: polls * 33,
+      memory: 2048,
+    );
+  }
+
   final exit = Completer<int>();
   @override
   late String authority = '127.0.0.1:${10000 + number}';
@@ -54,6 +80,14 @@ class _Boot extends NetworkBoot {
   final launches = <_Core>[];
   Completer<void>? starting;
   bool refuse = false;
+  int probes = 0;
+  int? latency;
+  @override
+  Future<int> probeCurrentLatency() async {
+    probes++;
+    return latency ?? await super.probeCurrentLatency();
+  }
+
   bool missingGeo = false;
   @override
   Future<CoreProcess> launch(NetworkProfile p) async {
@@ -117,6 +151,162 @@ void main() {
         throwsA(isA<TimeoutException>()),
       );
       expect(requests, hasLength(2));
+    },
+  );
+
+  Widget quickPanel({VoidCallback? manage}) => ProviderScope(
+    overrides: [
+      networkBootProvider.overrideWithValue(boot),
+      stateBoxProvider.overrideWithValue(state),
+    ],
+    child: FluentApp(
+      locale: const Locale('en'),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        FluentLocalizations.delegate,
+      ],
+      home: ScaffoldPage(
+        content: Center(
+          child: SizedBox(
+            width: 308,
+            height: 490,
+            child: NetworkPanel(onManageFeeds: manage),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  testWidgets(
+    'quick panel caches latency, previews an empty proxy and stops all traffic sampling on close',
+    (tester) async {
+      boot.latency = 42;
+      await boot.apply(const NetworkProfile(NetworkMode.direct));
+      final core = boot.launches.single;
+      var managed = false;
+      await tester.pumpWidget(quickPanel(manage: () => managed = true));
+      await tester.pump(const Duration(milliseconds: 149));
+      expect(boot.probes, 0);
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      expect(boot.probes, 1);
+      expect(find.text('42 ms'), findsOneWidget);
+      final latency = find.byKey(const Key('networkLatency'));
+      await tester.tap(latency);
+      await tester.pump();
+      expect(boot.probes, 1);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Proxy'));
+      await tester.pumpAndSettle();
+      expect(find.text('No subscriptions yet.'), findsOneWidget);
+      expect(boot.profile!.mode, NetworkMode.direct);
+      expect(boot.launches, hasLength(1));
+      expect(boot.notice, isEmpty);
+      await tester.tap(find.text('Manage subscriptions'));
+      expect(managed, isTrue);
+      expect(core.polls, greaterThan(1));
+      await tester.pumpWidget(const SizedBox());
+      final polls = core.polls;
+      await tester.pump(const Duration(seconds: 2));
+      expect(core.polls, polls);
+      expect(boot.monitor.total, isNull);
+      await tester.pumpWidget(quickPanel());
+      await tester.pumpAndSettle();
+      expect(find.text('42 ms'), findsOneWidget);
+      expect(boot.probes, 1);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(boot.shutdown);
+    },
+  );
+
+  testWidgets(
+    'quick panel applies system and direct modes, redacts Windows credentials and rolls back on failure',
+    (tester) async {
+      boot.latency = 30;
+      boot.windows = (
+        server: 'http://user:password@127.0.0.1:7890',
+        bypass: '<local>;*.example.org',
+      );
+      await boot.apply(const NetworkProfile(NetworkMode.direct));
+      await tester.pumpWidget(quickPanel());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('System'));
+      await tester.pumpAndSettle();
+      expect(boot.profile!.mode, NetworkMode.system);
+      expect(find.textContaining('127.0.0.1:7890'), findsWidgets);
+      expect(find.textContaining('password'), findsNothing);
+      expect(find.textContaining('2 rules bypass the proxy.'), findsOneWidget);
+      boot.windows = (server: '', bypass: '');
+      await tester.tap(find.text('Check again'));
+      await tester.pumpAndSettle();
+      expect(boot.systemOff, isTrue);
+      await tester.tap(find.text('Direct'));
+      await tester.pumpAndSettle();
+      expect(boot.profile!.mode, NetworkMode.direct);
+      boot.refuse = true;
+      await tester.tap(find.text('System'));
+      await tester.pumpAndSettle();
+      expect(boot.profile!.mode, NetworkMode.direct);
+      expect(
+        tester.widget<PanelSegments>(find.byType(PanelSegments)).selected,
+        0,
+      );
+      expect(find.byType(InfoBar), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(boot.shutdown);
+    },
+  );
+
+  testWidgets(
+    'playing allows a live group change and node timing but blocks network restarts',
+    (tester) async {
+      boot = _Boot(
+        state,
+        () async => null,
+        (_) async {},
+        isPlaying: () => true,
+      );
+      final policy = await readSubscriptionPolicy(
+        '''
+proxies:
+  - {name: West, type: http, server: west.example, port: 8080}
+  - {name: East, type: http, server: east.example, port: 8080}
+proxy-groups:
+  - {name: Region, type: select, proxies: [West, East]}
+rules: ["MATCH,Region"]''',
+        fetch: (_) async => throw StateError('unexpected request'),
+      );
+      const url = 'https://feed.example/test';
+      await boot.apply(
+        NetworkProfile(
+          NetworkMode.subscription,
+          address: url,
+          selected: 'Region',
+          nodes: policy.nodes,
+          feeds: [NetworkFeed(url, policy.nodes, policy: policy)],
+        ),
+        save: false,
+      );
+      await tester.pumpWidget(quickPanel());
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('East'));
+      await tester.tap(find.text('East'));
+      await tester.pumpAndSettle();
+      expect(boot.launches.single.selections, {'Region': 'East'});
+      await tester.tap(find.byIcon(FluentIcons.speed_high));
+      await tester.pumpAndSettle();
+      expect(boot.delays['East'], 85);
+      await tester.tap(find.text('Direct'));
+      await tester.pumpAndSettle();
+      expect(boot.profile!.mode, NetworkMode.subscription);
+      expect(boot.launches, hasLength(1));
+      expect(
+        find.text('Stop playback before making this change.'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(boot.shutdown);
     },
   );
 

@@ -276,11 +276,14 @@ extension SubscriptionManagement on NetworkBoot {
   Future<void> configure(NetworkProfile p) => _operation(() => _promote(p));
   Future<void> choose(NetworkFeed feed, String node, String group) =>
       _operation(() => _promote(_select(profile!, feed, node, group)));
-  Future<void> activate(NetworkFeed feed) {
+  Future<void> activate(NetworkFeed feed, {bool switchToProxy = false}) {
     final selected = feed.contains(feed.lastNode)
         ? feed.lastNode
         : feed.nodes.first['name'] as String;
-    return choose(feed, selected, '');
+    final next = _select(profile!, feed, selected, '');
+    return configure(
+      switchToProxy ? next.withSettings(mode: NetworkMode.subscription) : next,
+    );
   }
 
   Future<void> selectGroup(String group, String member) => _operation(() async {

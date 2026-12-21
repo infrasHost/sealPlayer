@@ -9,6 +9,8 @@ import 'package:intl/intl.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/net/network_boot.dart';
 import '../../core/net/network_profile.dart';
+import '../../core/net/network_format.dart';
+import '../../core/router/window_chrome.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/windows_ime.dart';
 import '../servers/server_dialog.dart';
@@ -22,9 +24,11 @@ extension on BuildContext {
 extension FeedResetDialog on BuildContext {
   Future<bool> confirmFeedReset(List<String> groups) async {
     if (!mounted) return false;
+    final overVideo = WindowChromeScope.maybeOf(this)?.overVideo == true;
     final confirmed = await showDialog<bool>(
       context: this,
       builder: (dialog) => ServerDialog(
+        overVideo: overVideo,
         title: dialog.labels.netResetTitle,
         onClose: () => Navigator.pop(dialog),
         content: Text([dialog.labels.netResetHint, ...groups].join('\n')),
@@ -56,24 +60,10 @@ String _hours(BuildContext context, int hours) => switch (hours) {
   _ => context.labels.netHours(hours),
 };
 
-String _feedTitle(BuildContext context, NetworkFeed feed, int index) =>
+String feedTitle(BuildContext context, NetworkFeed feed, int index) =>
     feed.label.isNotEmpty
     ? feed.label
     : '${feed.local ? context.labels.netLocalProfile : context.labels.netFeed} ${index + 1}';
-
-String _size(int bytes) {
-  for (final unit in const {
-    'TB': 1 << 40,
-    'GB': 1 << 30,
-    'MB': 1 << 20,
-    'KB': 1024,
-  }.entries) {
-    if (bytes >= unit.value) {
-      return '${(bytes / unit.value).toStringAsFixed(1)} ${unit.key}';
-    }
-  }
-  return '$bytes B';
-}
 
 String _date(int stamp, {bool time = false}) => DateFormat(
   time ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd',
@@ -158,7 +148,7 @@ class FeedPreview extends StatelessWidget {
     return SettingsRow(
       label: labels.netInactive,
       hint: [
-        if (feeds.length == 1) _feedTitle(context, feed, 0),
+        if (feeds.length == 1) feedTitle(context, feed, 0),
         context.labels.netFeedSummary(count, rules),
       ].join(' · '),
       controlWidth: feeds.length > 1 ? 474 : 260,
@@ -175,7 +165,7 @@ class FeedPreview extends StatelessWidget {
                   ComboBoxItem(
                     value: item,
                     child: Text(
-                      _feedTitle(context, item, index),
+                      feedTitle(context, item, index),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -527,7 +517,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
 
   Widget card(NetworkFeed feed, int index, NetworkProfile profile) {
     final labels = context.labels;
-    final title = _feedTitle(context, feed, index);
+    final title = feedTitle(context, feed, index);
     final active = feed.url == profile.active?.url;
     final canRemove = boot.canRemoveFeed(feed);
     final idle = !boot.busy;
@@ -680,7 +670,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
                     color: SealColors.textFaint,
                   ),
                 ),
-              if (!feed.local) ..._usage(context, feed),
+              if (!feed.local) ...feedUsage(context, feed),
               const Spacer(),
               if (!feed.local)
                 Row(
@@ -766,7 +756,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
   }
 }
 
-Iterable<Widget> _usage(BuildContext context, NetworkFeed feed) sync* {
+Iterable<Widget> feedUsage(BuildContext context, NetworkFeed feed) sync* {
   final used = feed.usedBytes, total = feed.totalBytes, expires = feed.expires;
   final capped = total != null && total > 0;
   final dated = expires != null && expires > 0 && expires <= 8640000000000000;
@@ -778,7 +768,10 @@ Iterable<Widget> _usage(BuildContext context, NetworkFeed feed) sync* {
     children: [
       if (used != null || capped)
         Text(
-          [if (used != null) _size(used), if (capped) _size(total)].join(' / '),
+          [
+            if (used != null) formatBytes(used),
+            if (capped) formatBytes(total),
+          ].join(' / '),
         ),
       if (dated)
         Text(

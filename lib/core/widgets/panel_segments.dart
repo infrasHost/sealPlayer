@@ -11,11 +11,12 @@ class PanelSegments extends StatelessWidget {
     required this.onChanged,
     this.icons,
     this.pending,
+    this.disabledIndex,
   });
   final List<String> labels;
   final List<IconData>? icons;
   final int selected;
-  final int? pending;
+  final int? pending, disabledIndex;
   final ValueChanged<int>? onChanged;
 
   @override
@@ -49,11 +50,12 @@ class PanelSegments extends StatelessWidget {
               for (final (index, label) in labels.indexed)
                 Expanded(
                   child: HoverButton(
-                    onPressed: onChanged == null
+                    onPressed: onChanged == null || index == disabledIndex
                         ? null
                         : () => onChanged!(index),
                     builder: (context, states) => Semantics(
                       button: true,
+                      enabled: !states.isDisabled,
                       selected: selected == index,
                       child: Container(
                         constraints: const BoxConstraints(minHeight: 32),
@@ -88,6 +90,11 @@ class PanelSegments extends StatelessWidget {
                             Flexible(
                               child: Text(
                                 label,
+                                style: index == disabledIndex
+                                    ? const TextStyle(
+                                        color: SealColors.textFaint,
+                                      )
+                                    : null,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,

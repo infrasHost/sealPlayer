@@ -2971,4 +2971,100 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get roomNotSynced => 'Playback is not synced to the room yet.';
+
+  @override
+  String get netSwitchTitle => 'Network switch';
+
+  @override
+  String get netProxyShort => 'Proxy';
+
+  @override
+  String get netSystemShort => 'System';
+
+  @override
+  String get netOpenFull => 'Open network settings';
+
+  @override
+  String get netSwitching => 'Switching and checking the connection…';
+
+  @override
+  String netReadyVersion(String version) {
+    return 'Network service $version is running';
+  }
+
+  @override
+  String get netPing => 'Latency';
+
+  @override
+  String get netMeasuring => 'Testing…';
+
+  @override
+  String get netTimedOut => 'Timed out';
+
+  @override
+  String get netRate => 'Live speed';
+
+  @override
+  String netServerSpecific(String server, String mode) {
+    return '“$server” uses $mode independently of the default.';
+  }
+
+  @override
+  String netEmbySpecific(String mode) {
+    return 'Emby uses $mode independently of the default.';
+  }
+
+  @override
+  String get netFollow => 'Use default';
+
+  @override
+  String get netGoFeeds => 'Manage subscriptions';
+
+  @override
+  String get netUseFeedNow => 'Enable and switch to proxy';
+
+  @override
+  String get netPlayerFeeds => 'Add a subscription in Settings under Network.';
+
+  @override
+  String netWindowsAddress(String address) {
+    return 'System proxy · $address';
+  }
+
+  @override
+  String netBypassCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count rules bypass the proxy.',
+      one: '1 rule bypasses the proxy.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get netLocalBypass => 'Local addresses connect directly';
+
+  @override
+  String get netWindowsHint =>
+      'Use the same fixed proxy for HTTP and HTTPS. Automatic detection and setup scripts are unavailable here.';
+
+  @override
+  String get netRecheck => 'Check again';
+
+  @override
+  String get netWindowsSettings => 'Open Windows proxy settings';
+
+  @override
+  String get netIpv6 => 'Allow IPv6 connections';
+
+  @override
+  String netDelayMs(String delay) {
+    return '$delay ms';
+  }
+
+  @override
+  String roomLive(String code) {
+    return 'Watching together · Room $code';
+  }
 }

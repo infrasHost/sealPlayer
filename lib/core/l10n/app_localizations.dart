@@ -5227,6 +5227,156 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'当前播放还没有与房间同步。'**
   String get roomNotSynced;
+
+  /// No description provided for @netSwitchTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络切换'**
+  String get netSwitchTitle;
+
+  /// No description provided for @netProxyShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'代理'**
+  String get netProxyShort;
+
+  /// No description provided for @netSystemShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统'**
+  String get netSystemShort;
+
+  /// No description provided for @netOpenFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开完整网络设置'**
+  String get netOpenFull;
+
+  /// No description provided for @netSwitching.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在切换并检查连接…'**
+  String get netSwitching;
+
+  /// No description provided for @netReadyVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络服务 {version} 运行中'**
+  String netReadyVersion(String version);
+
+  /// No description provided for @netPing.
+  ///
+  /// In zh, this message translates to:
+  /// **'延迟'**
+  String get netPing;
+
+  /// No description provided for @netMeasuring.
+  ///
+  /// In zh, this message translates to:
+  /// **'测速中…'**
+  String get netMeasuring;
+
+  /// No description provided for @netTimedOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'超时'**
+  String get netTimedOut;
+
+  /// No description provided for @netRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时网速'**
+  String get netRate;
+
+  /// No description provided for @netServerSpecific.
+  ///
+  /// In zh, this message translates to:
+  /// **'“{server}”单独使用{mode}，不跟随默认设置。'**
+  String netServerSpecific(String server, String mode);
+
+  /// No description provided for @netEmbySpecific.
+  ///
+  /// In zh, this message translates to:
+  /// **'Emby 单独使用{mode}。'**
+  String netEmbySpecific(String mode);
+
+  /// No description provided for @netFollow.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随默认'**
+  String get netFollow;
+
+  /// No description provided for @netGoFeeds.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往订阅管理'**
+  String get netGoFeeds;
+
+  /// No description provided for @netUseFeedNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用并切换到代理'**
+  String get netUseFeedNow;
+
+  /// No description provided for @netPlayerFeeds.
+  ///
+  /// In zh, this message translates to:
+  /// **'请在设置的“网络”中添加订阅。'**
+  String get netPlayerFeeds;
+
+  /// No description provided for @netWindowsAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统代理 · {address}'**
+  String netWindowsAddress(String address);
+
+  /// No description provided for @netBypassCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {count} 条规则会绕过代理。'**
+  String netBypassCount(int count);
+
+  /// No description provided for @netLocalBypass.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地地址直连'**
+  String get netLocalBypass;
+
+  /// No description provided for @netWindowsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请使用固定的代理地址，并为 HTTP 和 HTTPS 设置相同的地址。这里无法使用自动检测和代理脚本。'**
+  String get netWindowsHint;
+
+  /// No description provided for @netRecheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新检测'**
+  String get netRecheck;
+
+  /// No description provided for @netWindowsSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开 Windows 代理设置'**
+  String get netWindowsSettings;
+
+  /// No description provided for @netIpv6.
+  ///
+  /// In zh, this message translates to:
+  /// **'允许 IPv6 连接'**
+  String get netIpv6;
+
+  /// No description provided for @netDelayMs.
+  ///
+  /// In zh, this message translates to:
+  /// **'{delay} ms'**
+  String netDelayMs(String delay);
+
+  /// No description provided for @roomLive.
+  ///
+  /// In zh, this message translates to:
+  /// **'一起看 · 房间 {code}'**
+  String roomLive(String code);
 }
 
 class _AppLocalizationsDelegate

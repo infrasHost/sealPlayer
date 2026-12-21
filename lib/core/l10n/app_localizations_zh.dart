@@ -2722,4 +2722,94 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get roomNotSynced => '当前播放还没有与房间同步。';
+
+  @override
+  String get netSwitchTitle => '网络切换';
+
+  @override
+  String get netProxyShort => '代理';
+
+  @override
+  String get netSystemShort => '系统';
+
+  @override
+  String get netOpenFull => '打开完整网络设置';
+
+  @override
+  String get netSwitching => '正在切换并检查连接…';
+
+  @override
+  String netReadyVersion(String version) {
+    return '网络服务 $version 运行中';
+  }
+
+  @override
+  String get netPing => '延迟';
+
+  @override
+  String get netMeasuring => '测速中…';
+
+  @override
+  String get netTimedOut => '超时';
+
+  @override
+  String get netRate => '实时网速';
+
+  @override
+  String netServerSpecific(String server, String mode) {
+    return '“$server”单独使用$mode，不跟随默认设置。';
+  }
+
+  @override
+  String netEmbySpecific(String mode) {
+    return 'Emby 单独使用$mode。';
+  }
+
+  @override
+  String get netFollow => '跟随默认';
+
+  @override
+  String get netGoFeeds => '前往订阅管理';
+
+  @override
+  String get netUseFeedNow => '启用并切换到代理';
+
+  @override
+  String get netPlayerFeeds => '请在设置的“网络”中添加订阅。';
+
+  @override
+  String netWindowsAddress(String address) {
+    return '系统代理 · $address';
+  }
+
+  @override
+  String netBypassCount(int count) {
+    return '有 $count 条规则会绕过代理。';
+  }
+
+  @override
+  String get netLocalBypass => '本地地址直连';
+
+  @override
+  String get netWindowsHint =>
+      '请使用固定的代理地址，并为 HTTP 和 HTTPS 设置相同的地址。这里无法使用自动检测和代理脚本。';
+
+  @override
+  String get netRecheck => '重新检测';
+
+  @override
+  String get netWindowsSettings => '打开 Windows 代理设置';
+
+  @override
+  String get netIpv6 => '允许 IPv6 连接';
+
+  @override
+  String netDelayMs(String delay) {
+    return '$delay ms';
+  }
+
+  @override
+  String roomLive(String code) {
+    return '一起看 · 房间 $code';
+  }
 }
