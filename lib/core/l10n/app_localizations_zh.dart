@@ -1371,19 +1371,57 @@ class AppLocalizationsZh extends AppLocalizations {
   String get roomSwitchConfirm => '退出并切换';
 
   @override
-  String get roomSiteAddress => '一起看网站地址';
+  String get roomSiteAddress => '同步服务器地址';
 
   @override
-  String get roomManualSignIn => '手动设置登录方式';
+  String get roomAppId => '应用编号（App ID）';
 
   @override
-  String get roomAppId => '播放器应用编号';
+  String get roomAccountService => '账号与服务';
 
   @override
-  String get roomCallback => '登录后返回播放器的地址';
+  String get roomServiceHint => '更改服务器或应用编号后，下次登录时生效。';
 
   @override
-  String get roomRegistration => '登记说明';
+  String get roomSignOutHint => '请先在「一起看」面板离开房间，再退出登录。';
+
+  @override
+  String get roomChangeServer => '更改服务器';
+
+  @override
+  String get roomRestoreDefaults => '恢复默认';
+
+  @override
+  String get roomSyncSettings => '同步策略';
+
+  @override
+  String roomTolerance(int seconds) {
+    return '允许偏差 · $seconds 秒';
+  }
+
+  @override
+  String get roomToleranceHint => '与主播放器相差在这个范围内时，不会开始调速或跳转。';
+
+  @override
+  String get roomSyncSmooth => '平滑倍速追赶（推荐）';
+
+  @override
+  String get roomSyncSmoothHint => '落后时稍微加速，领先时稍微放慢，差得太远时直接跳转。';
+
+  @override
+  String get roomSyncJump => '直接跳转对齐';
+
+  @override
+  String get roomSyncJumpHint => '超出允许偏差时，直接跳到主播放器的进度。';
+
+  @override
+  String get roomSyncPlayPause => '仅同步播放与暂停';
+
+  @override
+  String get roomSyncPlayPauseHint => '跟随主播放器换片、播放和暂停。想跟上进度时，在「一起看」面板点「对齐进度」。';
+
+  @override
+  String get roomAlign => '对齐进度';
 
   @override
   String get roomBrowserLogin => '在浏览器中登录';
@@ -1511,7 +1549,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get roomRenew => '登录即将过期，点此重新登录';
 
   @override
-  String get roomShareHint => '去影片详情页点「一起看」，就能分享选片。';
+  String get roomShareHint => '播放一部影片，再从播放器顶部的「一起看」面板分享给大家。';
 
   @override
   String get roomWaitVideo => '正在等大家选片。';
@@ -1617,7 +1655,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get roomErrorWebOnly => '这个网站只支持网页登录，请联系管理员开通播放器登录。';
 
   @override
-  String get roomErrorNativeId => '没能自动设置登录方式，请向网站管理员索取播放器的应用编号，填在下方。';
+  String get roomErrorNativeId => '请在设置的「一起看」中核对服务器地址和应用编号。';
 
   @override
   String get roomErrorLoginChanged => '网站的登录方式有变，请离开房间后重新登录。';

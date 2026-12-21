@@ -90,6 +90,33 @@ void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
   test(
+    'legacy login keeps its service after logout and a reset is persistent',
+    () async {
+      final settings = await Hive.openBox<Object?>(
+        'party.account',
+        bytes: Uint8List(0),
+      );
+      addTearDown(settings.close);
+      final legacy = Beacon(storage, saved(), settings: settings);
+      addTearDown(legacy.dispose);
+      expect(legacy.service, (origin: origin, appId: 'native'));
+      await legacy.logout();
+      final signedOut = Beacon(storage, null, settings: settings);
+      addTearDown(signedOut.dispose);
+      expect(signedOut.service, legacy.service);
+      await signedOut.saveService('https://beacon.cat.us.com/', ' ');
+      final restored = Beacon(storage, null, settings: settings);
+      addTearDown(restored.dispose);
+      expect(restored.service, defaultBeaconService);
+      await expectLater(
+        restored.saveService('https://test.com', 'bad id'),
+        throwsA(isA<BeaconError>()),
+      );
+      expect(restored.service, defaultBeaconService);
+    },
+  );
+
+  test(
     'an invitation targets only its own origin and keeps the secret in the request body',
     () async {
       final invite = parseInvitation(
@@ -332,7 +359,8 @@ void main() {
           },
           '/token' => {
             'access_token': 'api',
-            'id_token': 'identity',
+            'id_token':
+                'identity.${base64Url.encode(utf8.encode(jsonEncode({'name': 'Sam'})))}.signature',
             'token_type': 'Bearer',
             'expires_in': 600,
           },
@@ -404,6 +432,7 @@ void main() {
       authorized = true;
       await signIn();
       expect(beacon.signedIn, true);
+      expect(beacon.accountName, 'Sam');
       final exchange = api.requests.lastWhere((r) => r.uri.path == '/token');
       expect(codeChallenge(exchange.data['code_verifier']), challenge);
       expect(exchange.data.containsKey('client_secret'), false);
@@ -436,6 +465,7 @@ void main() {
       addTearDown(restored.dispose);
       expect(restored.customClientId, isEmpty);
       expect(restored.clientId, 'auto-player');
+      expect(restored.accountName, 'Sam');
       expect(
         api.requests.lastWhere((r) => r.uri.path == '/token').data['client_id'],
         'auto-player',
@@ -934,16 +964,16 @@ void main() {
   );
 
   testWidgets(
-    'native discovery confirms the target and clears custom IDs on instance changes',
+    'quick sign-in uses the saved server and isolates invited sites',
     (tester) async {
       final api = StubHttpAdapter((r) {
+        if (r.uri.path.endsWith('/openid-configuration')) return (503, {});
         expect(r.uri.path, '/api/v1/capabilities');
         return {
           ...caps,
           'publicUrl': r.uri.origin,
           'oidc': {
             ...caps['oidc'] as Json,
-            'registrationUrl': 'https://beacon.test/developers',
             if (r.uri.origin == origin) ...{
               'nativeClientId': 'player',
               'nativeRedirectUris': ['http://127.0.0.1:18122/callback'],
@@ -956,24 +986,24 @@ void main() {
       await tester.pumpWidget(panel(beacon));
       await tester.pumpAndSettle();
       final fields = find.byType(EditableText);
-      expect(fields, findsNWidgets(2));
-      await tester.enterText(fields.last, 'K7M3-X9PA');
-      await tester.enterText(fields.first, 'https://legacy.test');
-      expect(find.text('K7M3-X9PA'), findsOneWidget);
+      expect(fields, findsOneWidget);
+      expect(find.text('https://beacon.cat.us.com'), findsOneWidget);
+      expect(find.text('App ID'), findsNothing);
       await tester.tap(find.text('Sign in with browser'));
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining(
-          'https://beacon.test/developers',
-          findRichText: true,
-        ),
-        findsOneWidget,
-      );
-      await tester.enterText(fields.at(1), 'custom-player');
-      await tester.enterText(fields.last, '$origin/join/K7M3-X9PA');
+      expect(api.requests.first.uri.origin, defaultBeaconService.origin);
+      expect(api.requests.last.uri.path, endsWith('/openid-configuration'));
+      await beacon.saveService(' https://custom.test/ ', 'custom-player');
+      await tester.pumpAndSettle();
+      expect(find.text('https://custom.test'), findsOneWidget);
+      await tester.enterText(fields, 'K7M3-X9PA');
+      await tester.tap(find.text('Sign in with browser'));
+      await tester.pumpAndSettle();
+      expect(api.requests[2].uri.origin, 'https://custom.test');
+      expect(api.requests.last.uri.path, endsWith('/openid-configuration'));
+      await tester.enterText(fields, '$origin/join/K7M3-X9PA');
       await tester.pumpAndSettle();
       expect(find.text('custom-player'), findsNothing);
-      expect(find.text(origin), findsOneWidget);
       await tester.tap(find.text('Sign in with browser'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -985,13 +1015,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(beacon.signedIn, false);
-      expect(api.requests.map((r) => r.uri.origin), [
-        'https://legacy.test',
-        origin,
-      ]);
-      await tester.enterText(fields.first, 'https://next.test');
-      expect(find.text('$origin/join/K7M3-X9PA'), findsNothing);
+      expect(beacon.signedIn, isFalse);
+      expect(beacon.service, (
+        origin: 'https://custom.test',
+        appId: 'custom-player',
+      ));
+      expect(api.requests.last.uri.origin, origin);
     },
   );
 

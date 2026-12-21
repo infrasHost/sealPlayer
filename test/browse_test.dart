@@ -439,6 +439,22 @@ void main() {
       expect(find.byType(LibraryPage), findsOneWidget);
     });
 
+    testWidgets('watch together flyout opens the service and sync settings tab', (t) async {
+      await pumpApp(t);
+      await t.tap(find.byType(BeaconButton));
+      await t.pumpAndSettle();
+      expect(find.text('同步服务器地址'), findsNothing);
+      expect(find.text('应用编号（App ID）'), findsNothing);
+      await t.tap(find.text('更改服务器'));
+      await t.pumpAndSettle();
+      expect(find.byType(BeaconPanel), findsNothing);
+      expect(find.byType(BeaconSettings), findsOneWidget);
+      expect(find.text('账号与服务'), findsOneWidget);
+      expect(find.text('同步策略'), findsOneWidget);
+      expect(find.text('创建房间'), findsNothing);
+      expect(find.text('加入房间'), findsNothing);
+    });
+
     testWidgets('large text uses the compact network button and proxy preview opens subscription settings', (t) async {
       t.platformDispatcher.textScaleFactorTestValue = 1.25;
       addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);

@@ -94,38 +94,29 @@ typedef BeaconPick = ({
   PlaybackSelection selection,
 });
 
-Future<void> showBeacon(
+Future<void> _signIn(
   BuildContext context,
-  WidgetRef ref,
-  BaseItem item,
-  PlaybackSelection selection,
-  String? version,
-) async {
-  final server = ref.read(currentServerProvider);
-  if (server == null) return;
-  final pick = (
-    item: item,
-    server: server,
-    selection: PlaybackSelection(
-      sourceId: version,
-      audioIndex: selection.audioIndex,
-      subtitleIndex: selection.subtitleIndex,
-    ),
-  );
-  await showDialog<void>(
-    context: context,
-    builder: (dialog) => ServerDialog(
-      title: AppLocalizations.of(dialog).watchTogether,
-      onClose: () => Navigator.pop(dialog),
-      maxWidth: 560,
-      content: BeaconPanel(pick: pick),
-      actions: [
-        Button(
-          onPressed: () => Navigator.pop(dialog),
-          child: Text(AppLocalizations.of(dialog).close),
-        ),
-      ],
-    ),
+  Beacon beacon,
+  String site, {
+  bool overVideo = false,
+}) {
+  final labels = AppLocalizations.of(context);
+  final service = beacon.service;
+  // A link to another site must use that site's own advertised application.
+  final appId = site == service.origin ? service.appId : '';
+  return beacon.login(
+    site,
+    appId,
+    labels: labels,
+    confirm: site == service.origin && !beacon.configured
+        ? null
+        : (instance, issuer, audience) => _confirm(
+            context,
+            labels.roomConfirmSite,
+            '${labels.roomSite}\n$instance\n\n${labels.roomSignInHere}\n$issuer\n\n${labels.roomGrantAccess}\n$audience',
+            labels.roomContinueBrowser,
+            overVideo: overVideo,
+          ),
   );
 }
 
@@ -242,7 +233,6 @@ extension _BeaconActions on _BeaconPanelState {
       if (widget.onNavigate case final leave?) {
         leave(navigate);
       } else {
-        if (widget.pick != null) Navigator.of(context).pop();
         navigate();
       }
     } on Object catch (e) {
@@ -293,26 +283,14 @@ extension _BeaconActions on _BeaconPanelState {
   Future<bool> _ask(String title, String text, String action) =>
       _confirm(context, title, text, action, overVideo: widget.player != null);
 
-  void _resetClient() {
-    _client.clear();
-    _password.clear();
-    _customClient = false;
-    _registrationUrl = null;
-    _error = null;
-  }
-
   void _paste(String value) {
     _invitation = null;
     if (value.contains('://')) {
       _password.clear();
       try {
-        final invite = parseInvitation(value, _instance.text);
+        final invite = parseInvitation(value, beacon.service.origin);
         _invitation = invite;
         _code.text = invite.code;
-        if (!beacon.signedIn && invite.origin != _instance.text) {
-          _instance.text = invite.origin;
-          _resetClient();
-        }
       } on BeaconError catch (e) {
         if (value.contains('#')) _code.clear();
         _update(() => _error = beaconMessage(context, e.code));
@@ -341,9 +319,5 @@ extension _BeaconActions on _BeaconPanelState {
     await beacon.logout();
     if (!mounted) return;
     _password.clear();
-    if (switching) {
-      _instance.text = invite.origin;
-      _resetClient();
-    }
   }
 }

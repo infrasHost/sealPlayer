@@ -163,6 +163,10 @@ void main() {
           path: '/play/movie',
           builder: (_, _) => const PlayerPage(itemId: 'movie'),
         ),
+        GoRoute(
+          path: '/settings',
+          builder: (_, state) => Text(state.uri.queryParameters['tab']!),
+        ),
       ],
     );
     addTearDown(router.dispose);
@@ -242,7 +246,18 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(BeaconPanel), findsOneWidget);
     expect(find.byType(BackdropFilter), findsNothing);
-    await t.enterText(find.byType(EditableText).first, 'https://example.test');
+    expect(find.text('Change server'), findsOneWidget);
+    expect(find.byType(EditableText), findsOneWidget);
+    expect(find.text('App ID'), findsNothing);
+    await t.tap(find.text('Change server'));
+    await t.pumpAndSettle();
+    expect(find.text('beacon'), findsOneWidget);
+    expect(ime.last, isTrue);
+    router.pop();
+    await t.pumpAndSettle();
+    expect(PlaybackSession.active, same(player));
+    expect(ime.last, isFalse);
+    await t.enterText(find.byType(EditableText), 'K7M3-X9PA');
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.keyF);
     expect(player.fullscreen, isTrue);
@@ -361,11 +376,13 @@ void main() {
       final drag = await t.startGesture(t.getCenter(slider));
       await drag.moveBy(const Offset(44, 0));
       await t.pump();
+      expect(session.scrubbing, isTrue);
       final preview = find.descendant(of: slider, matching: find.byType(Text));
       expect(t.widget<Text>(preview).maxLines, 1);
       expect(t.widget<Text>(preview).data!.split(':'), hasLength(3));
       await drag.cancel();
       await t.pump();
+      expect(session.scrubbing, isFalse);
       expect(preview, findsNothing);
       expect(find.bySemanticsLabel('Playback position'), findsOneWidget);
       await t.pumpWidget(

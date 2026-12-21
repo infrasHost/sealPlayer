@@ -22,7 +22,6 @@ import '../../core/widgets/media_title.dart';
 import '../../core/widgets/smooth_scroll.dart';
 import '../servers/server_editor.dart';
 import '../trakt/trakt.dart';
-import '../beacon/beacon_panel.dart';
 import '../search/search_page.dart' show notifyFavoriteChanged;
 import '../../player/playback_logic.dart'
     show PlaybackSelection, chooseSource, formatPosition;
@@ -626,7 +625,6 @@ class _DetailState extends ConsumerState<_Detail> {
     final client = ref.watch(embyProvider);
     final seasonOpen = series && _series.isSeasonOpen;
     final selectedEpisode = series ? _series.selection : null;
-    final target = series ? selectedEpisode : item;
     final selectedEpisodeTitle = selectedEpisode == null
         ? ''
         : '${episodeCode(selectedEpisode)} ${selectedEpisode.name}'.trim();
@@ -680,23 +678,6 @@ class _DetailState extends ConsumerState<_Detail> {
         ),
       if (resume > 0 && canWrite)
         RemoveFromContinueWatchingButton(key: ValueKey(item.id), item: item),
-      if (canWrite &&
-          target != null &&
-          target.type != 'TvChannel' &&
-          !seasonOpen)
-        Button(
-          key: const ValueKey('watch-together'),
-          onPressed: () => showBeacon(
-            context,
-            ref,
-            target,
-            series
-                ? PlaybackSelection.none
-                : ref.read(detailSelectionProvider(item.id)),
-            source?.id,
-          ),
-          child: Text(AppLocalizations.of(context).watchTogether),
-        ),
       if (!series)
         DirectLinkButton(
           url: !canWrite || source == null || client == null

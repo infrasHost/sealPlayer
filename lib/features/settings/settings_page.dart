@@ -62,7 +62,7 @@ enum _Category {
     playback => const PlaybackSettings(),
     subtitles => const SubtitleSettings(),
     network => NetworkSettings(initialTab: networkTab),
-    beacon => const SettingsSection(children: [BeaconPanel()]),
+    beacon => const BeaconSettings(),
     trakt => const TraktSettings(),
     backup => const BackupSettings(),
     about => const _About(),
@@ -227,7 +227,13 @@ class _SettingsPageState extends State<SettingsPage> {
                   spacing: SealSpace.sm,
                   children: [
                     Icon(category.icon, size: 14),
-                    Text(category.label(l10n)),
+                    Flexible(
+                      child: Text(
+                        category.label(l10n),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ],
                 ),
               ),

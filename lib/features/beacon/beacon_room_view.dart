@@ -255,7 +255,6 @@ extension _RoomView on _BeaconPanelState {
         if (room.media == null &&
             room.ready &&
             room.sourceOnline &&
-            widget.pick == null &&
             widget.player == null)
           Text(
             leader && room.can('media.update')
@@ -285,6 +284,11 @@ extension _RoomView on _BeaconPanelState {
             ),
           ),
       ],
+      if (player != null && player.canAlign)
+        Button(
+          onPressed: disabled ? null : player.alignProgress,
+          child: Text(labels.roomAlign),
+        ),
       if (room.request case final Json action
           when player != null && leader) ...[
         FilledButton(
@@ -351,7 +355,7 @@ extension _RoomView on _BeaconPanelState {
 
   BeaconPick? _sharePick() {
     final player = widget.player;
-    if (player == null) return widget.pick;
+    if (player == null) return null;
     final server = ref.read(currentServerProvider);
     final item = player.item;
     if (player.loading ||

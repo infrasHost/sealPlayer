@@ -2681,32 +2681,104 @@ abstract class AppLocalizations {
   /// No description provided for @roomSiteAddress.
   ///
   /// In zh, this message translates to:
-  /// **'一起看网站地址'**
+  /// **'同步服务器地址'**
   String get roomSiteAddress;
-
-  /// No description provided for @roomManualSignIn.
-  ///
-  /// In zh, this message translates to:
-  /// **'手动设置登录方式'**
-  String get roomManualSignIn;
 
   /// No description provided for @roomAppId.
   ///
   /// In zh, this message translates to:
-  /// **'播放器应用编号'**
+  /// **'应用编号（App ID）'**
   String get roomAppId;
 
-  /// No description provided for @roomCallback.
+  /// No description provided for @roomAccountService.
   ///
   /// In zh, this message translates to:
-  /// **'登录后返回播放器的地址'**
-  String get roomCallback;
+  /// **'账号与服务'**
+  String get roomAccountService;
 
-  /// No description provided for @roomRegistration.
+  /// No description provided for @roomServiceHint.
   ///
   /// In zh, this message translates to:
-  /// **'登记说明'**
-  String get roomRegistration;
+  /// **'更改服务器或应用编号后，下次登录时生效。'**
+  String get roomServiceHint;
+
+  /// No description provided for @roomSignOutHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先在「一起看」面板离开房间，再退出登录。'**
+  String get roomSignOutHint;
+
+  /// No description provided for @roomChangeServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'更改服务器'**
+  String get roomChangeServer;
+
+  /// No description provided for @roomRestoreDefaults.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认'**
+  String get roomRestoreDefaults;
+
+  /// No description provided for @roomSyncSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步策略'**
+  String get roomSyncSettings;
+
+  /// No description provided for @roomTolerance.
+  ///
+  /// In zh, this message translates to:
+  /// **'允许偏差 · {seconds} 秒'**
+  String roomTolerance(int seconds);
+
+  /// No description provided for @roomToleranceHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'与主播放器相差在这个范围内时，不会开始调速或跳转。'**
+  String get roomToleranceHint;
+
+  /// No description provided for @roomSyncSmooth.
+  ///
+  /// In zh, this message translates to:
+  /// **'平滑倍速追赶（推荐）'**
+  String get roomSyncSmooth;
+
+  /// No description provided for @roomSyncSmoothHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'落后时稍微加速，领先时稍微放慢，差得太远时直接跳转。'**
+  String get roomSyncSmoothHint;
+
+  /// No description provided for @roomSyncJump.
+  ///
+  /// In zh, this message translates to:
+  /// **'直接跳转对齐'**
+  String get roomSyncJump;
+
+  /// No description provided for @roomSyncJumpHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'超出允许偏差时，直接跳到主播放器的进度。'**
+  String get roomSyncJumpHint;
+
+  /// No description provided for @roomSyncPlayPause.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅同步播放与暂停'**
+  String get roomSyncPlayPause;
+
+  /// No description provided for @roomSyncPlayPauseHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随主播放器换片、播放和暂停。想跟上进度时，在「一起看」面板点「对齐进度」。'**
+  String get roomSyncPlayPauseHint;
+
+  /// No description provided for @roomAlign.
+  ///
+  /// In zh, this message translates to:
+  /// **'对齐进度'**
+  String get roomAlign;
 
   /// No description provided for @roomBrowserLogin.
   ///
@@ -2933,7 +3005,7 @@ abstract class AppLocalizations {
   /// No description provided for @roomShareHint.
   ///
   /// In zh, this message translates to:
-  /// **'去影片详情页点「一起看」，就能分享选片。'**
+  /// **'播放一部影片，再从播放器顶部的「一起看」面板分享给大家。'**
   String get roomShareHint;
 
   /// No description provided for @roomWaitVideo.
@@ -3119,7 +3191,7 @@ abstract class AppLocalizations {
   /// No description provided for @roomErrorNativeId.
   ///
   /// In zh, this message translates to:
-  /// **'没能自动设置登录方式，请向网站管理员索取播放器的应用编号，填在下方。'**
+  /// **'请在设置的「一起看」中核对服务器地址和应用编号。'**
   String get roomErrorNativeId;
 
   /// No description provided for @roomErrorLoginChanged.

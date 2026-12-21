@@ -1492,19 +1492,69 @@ class AppLocalizationsEn extends AppLocalizations {
   String get roomSwitchConfirm => 'Sign out and switch';
 
   @override
-  String get roomSiteAddress => 'Watch party website address';
+  String get roomSiteAddress => 'Sync server address';
 
   @override
-  String get roomManualSignIn => 'Set up sign-in manually';
+  String get roomAppId => 'App ID';
 
   @override
-  String get roomAppId => 'Player app ID';
+  String get roomAccountService => 'Account and service';
 
   @override
-  String get roomCallback => 'Return address after sign-in';
+  String get roomServiceHint =>
+      'Changes to the server or app ID take effect the next time you sign in.';
 
   @override
-  String get roomRegistration => 'Registration';
+  String get roomSignOutHint =>
+      'Leave the room in the Watch together panel before signing out.';
+
+  @override
+  String get roomChangeServer => 'Change server';
+
+  @override
+  String get roomRestoreDefaults => 'Restore defaults';
+
+  @override
+  String get roomSyncSettings => 'Sync settings';
+
+  @override
+  String roomTolerance(int seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seconds,
+      locale: localeName,
+      other: '$seconds seconds',
+      one: '1 second',
+    );
+    return 'Allowed difference · $_temp0';
+  }
+
+  @override
+  String get roomToleranceHint =>
+      'Within this range, the player won’t start adjusting speed or jump to a different time.';
+
+  @override
+  String get roomSyncSmooth => 'Catch up smoothly (recommended)';
+
+  @override
+  String get roomSyncSmoothHint =>
+      'Speed up or slow down gently. Jump to the lead player’s position for larger gaps.';
+
+  @override
+  String get roomSyncJump => 'Jump to match';
+
+  @override
+  String get roomSyncJumpHint =>
+      'Jump to the lead player’s position when the gap exceeds your limit.';
+
+  @override
+  String get roomSyncPlayPause => 'Sync play and pause only';
+
+  @override
+  String get roomSyncPlayPauseHint =>
+      'Follow video changes, play and pause. Select Match position in the Watch together panel to catch up.';
+
+  @override
+  String get roomAlign => 'Match position';
 
   @override
   String get roomBrowserLogin => 'Sign in with browser';
@@ -1635,7 +1685,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get roomShareHint =>
-      'Open a video and select Watch together to share it.';
+      'Start a video, then open Watch together at the top of the player to share it.';
 
   @override
   String get roomWaitVideo => 'Waiting for someone to choose a video.';
@@ -1751,7 +1801,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get roomErrorNativeId =>
-      'Automatic setup failed. Ask the site administrator for the player app ID and enter it below.';
+      'Check the server address and app ID in Watch together settings.';
 
   @override
   String get roomErrorLoginChanged =>

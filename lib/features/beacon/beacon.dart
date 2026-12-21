@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:hive_ce/hive.dart';
 
 import '../../core/emby/emby_client.dart';
 import '../../core/emby/models/media_source_info.dart';
@@ -27,10 +28,31 @@ const beaconKey = 'sealbeacon.v1';
 const beaconPort = 18122;
 typedef Json = Map<String, dynamic>;
 
+typedef BeaconService = ({String origin, String appId});
+const defaultBeaconService = (
+  origin: 'https://beacon.cat.us.com',
+  appId: 'pkgbui7voox3r2acgeoy3',
+);
+const _serviceKey = 'beacon.service';
+final _invalidAppId = RegExp(r'[\s\x00-\x1f\x7f]');
+
+BeaconService beaconService(String address, String appId) {
+  final site = address.trim();
+  final id = appId.trim();
+  if (id.contains(_invalidAppId)) {
+    throw const BeaconError('native_id');
+  }
+  return (
+    origin: site.isEmpty ? defaultBeaconService.origin : beaconOrigin(site),
+    appId: id.isEmpty ? defaultBeaconService.appId : id,
+  );
+}
+
 final beaconProvider = Provider((ref) {
   final beacon = Beacon(
     ref.read(secureStorageProvider),
     ref.read(initialSecretsProvider)[beaconKey],
+    settings: ref.read(stateBoxProvider),
   );
   ref.onDispose(beacon.dispose);
   return beacon;
@@ -50,7 +72,7 @@ String _nativeClient(Json oidc, String customId, int port) {
   final id = customId.isEmpty ? published : customId;
   if (id is! String ||
       id.isEmpty ||
-      id.contains(RegExp(r'[\s\x00-\x1f\x7f]')) ||
+      id.contains(_invalidAppId) ||
       id == oidc['webClientId'] ||
       id == oidc['audience'] ||
       (customId.isEmpty &&
@@ -195,9 +217,30 @@ Future<String> _callback(
   throw const BeaconError('cancelled');
 }
 
+// Optional label for display only. Authentication uses the API access token.
+String? _accountName(Object? identity) {
+  if (identity is! String) return null;
+  final parts = identity.split('.');
+  if (parts.length != 3) return null;
+  try {
+    final profile = jsonDecode(
+      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+    );
+    if (profile is! Json) return null;
+    for (final key in ['name', 'preferred_username', 'nickname']) {
+      final name = profile[key];
+      if (name is String && name.trim().isNotEmpty) return name.trim();
+    }
+  } on FormatException {
+    return null;
+  }
+  return null;
+}
+
 class Beacon extends ChangeNotifier {
-  Beacon(this._storage, String? saved, {Dio? dio})
-    : _http =
+  Beacon(this._storage, String? saved, {Dio? dio, Box<Object?>? settings})
+    : _settings = settings,
+      _http =
           dio ??
           businessDio(
             BaseOptions(
@@ -207,6 +250,14 @@ class Beacon extends ChangeNotifier {
               responseType: ResponseType.json,
             ),
           ) {
+    final stored = settings?.get(_serviceKey);
+    if (stored case {'origin': final String site, 'appId': final String id}) {
+      try {
+        service = beaconService(site, id);
+      } on BeaconError {
+        service = defaultBeaconService;
+      }
+    }
     if (saved == null) return;
     try {
       final data = jsonDecode(saved) as Json;
@@ -217,6 +268,8 @@ class Beacon extends ChangeNotifier {
       _expires = data['expires'] as int;
       _caps = data['caps'] as Json;
       _checkCapabilities(_caps, origin);
+      accountName = data['accountName'] as String?;
+      if (stored == null) service = beaconService(origin, clientId);
       if (data['room'] case final Json savedRoom) _attach(savedRoom);
     } on Object {
       _access = '';
@@ -225,6 +278,24 @@ class Beacon extends ChangeNotifier {
 
   final FlutterSecureStorage _storage;
   final Dio _http;
+  final Box<Object?>? _settings;
+  BeaconService service = defaultBeaconService;
+  String? accountName;
+
+  Future<void> saveService(String address, String id) async {
+    final next = beaconService(address, id);
+    try {
+      await _settings?.put(_serviceKey, {
+        'origin': next.origin,
+        'appId': next.appId,
+      });
+    } on Object {
+      throw const BeaconError('storage');
+    }
+    service = next;
+    if (!_disposed) notifyListeners();
+  }
+
   String origin = '', clientId = '', _access = '';
   bool _discovered = false;
   String get customClientId => _discovered ? '' : clientId;
@@ -253,6 +324,11 @@ class Beacon extends ChangeNotifier {
 
   Future<void> _persist(bool erase) async {
     try {
+      // Migrate older sign-ins before replacing or deleting their credentials.
+      // An invitation can temporarily sign in to a different site.
+      if (_settings?.containsKey(_serviceKey) == false) {
+        await saveService(service.origin, service.appId);
+      }
       if (erase || _access.isEmpty) {
         await _storage.delete(key: beaconKey);
       } else {
@@ -261,6 +337,7 @@ class Beacon extends ChangeNotifier {
           value: jsonEncode({
             'origin': origin,
             'clientId': clientId,
+            'accountName': ?accountName,
             if (_discovered) 'discovered': true,
             'access': _access,
             'expires': _expires,
@@ -451,6 +528,7 @@ class Beacon extends ChangeNotifier {
     clientId = id;
     if (active == null) _discovered = discovered;
     _access = access;
+    accountName = _accountName(tokens['id_token']);
     _expires = DateTime.now().millisecondsSinceEpoch + expires * 1000;
     _caps = caps;
     await _save();
@@ -460,6 +538,7 @@ class Beacon extends ChangeNotifier {
     if (room != null) throw const BeaconError('leave_first');
     await _save(erase: true);
     _access = '';
+    accountName = null;
   });
 
   Future<void> enter({
