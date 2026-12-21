@@ -12,6 +12,7 @@ import '../../core/router/router.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/storage/pref.dart';
 import '../../player/playback_session.dart';
+import '../servers/server_dialog.dart';
 
 const _channel = MethodChannel('sealplayer/window');
 
@@ -64,10 +65,17 @@ class _WindowControllerState extends ConsumerState<WindowController> {
     var action = ref.read(prefCloseAction.provider);
     if (action == 'ask') {
       if (_asking) return;
-      final context = ref.read(routerProvider).routerDelegate.navigatorKey.currentContext;
+      final context = ref
+          .read(routerProvider)
+          .routerDelegate
+          .navigatorKey
+          .currentContext;
       if (context == null) return _quit();
       _asking = true;
-      final chosen = await showDialog<String>(context: context, builder: (context) => const _CloseDialog());
+      final chosen = await showDialog<String>(
+        context: context,
+        builder: (context) => const _CloseDialog(),
+      );
       _asking = false;
       if (chosen == null) return;
       ref.read(prefCloseAction.provider.notifier).set(chosen);
@@ -80,7 +88,9 @@ class _WindowControllerState extends ConsumerState<WindowController> {
     // The top route, not the configuration's address: that one stays at the page the player
     // was pushed from.
     bool playing() =>
-        router.routerDelegate.currentConfiguration.lastOrNull?.matchedLocation.startsWith('/play/') ?? false;
+        router.routerDelegate.currentConfiguration.lastOrNull?.matchedLocation
+            .startsWith('/play/') ??
+        false;
     if (playing()) {
       while (playing() && router.canPop()) {
         router.pop();
@@ -104,7 +114,12 @@ class _WindowControllerState extends ConsumerState<WindowController> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final tray = <Object>[ref.watch(prefCloseAction.provider) == 'tray', l10n.appTitle, l10n.trayShow, l10n.trayQuit];
+    final tray = <Object>[
+      ref.watch(prefCloseAction.provider) == 'tray',
+      l10n.appTitle,
+      l10n.trayShow,
+      l10n.trayQuit,
+    ];
     if (_tray?.join('\n') != tray.join('\n')) {
       _tray = tray;
       unawaited(_native('setTray', tray));
@@ -119,15 +134,23 @@ class _CloseDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return ContentDialog(
-      // Three buttons side by side need more than the default width.
-      constraints: const BoxConstraints(maxWidth: 480),
-      title: Text(l10n.closeAskTitle),
+    return ServerDialog(
+      onClose: () => Navigator.pop(context),
+      title: l10n.closeAskTitle,
       content: Text(l10n.closeAskBody),
       actions: [
-        FilledButton(onPressed: () => Navigator.pop(context, 'tray'), child: Text(l10n.closeToTray)),
-        Button(onPressed: () => Navigator.pop(context, 'exit'), child: Text(l10n.closeExit)),
-        Button(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+        Button(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancel),
+        ),
+        Button(
+          onPressed: () => Navigator.pop(context, 'exit'),
+          child: Text(l10n.closeExit),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, 'tray'),
+          child: Text(l10n.closeToTray),
+        ),
       ],
     );
   }

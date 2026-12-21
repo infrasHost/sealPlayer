@@ -262,9 +262,10 @@ Future<void> removeServer(
   final l10n = AppLocalizations.of(context);
   final confirmed = await showDialog<bool>(
     context: context,
-    builder: (context) => ContentDialog(
-      title: Text(
-        l10n.serverRemoveTitle('${server.displayName} · ${server.username}'),
+    builder: (context) => ServerDialog(
+      onClose: () => Navigator.pop(context, false),
+      title: l10n.serverRemoveTitle(
+        '${server.displayName} · ${server.username}',
       ),
       content: Text(l10n.serverRemoveBody),
       actions: [
@@ -286,8 +287,9 @@ Future<void> removeServer(
       if (!context.mounted) return;
       await showDialog<void>(
         context: context,
-        builder: (dialog) => ContentDialog(
-          title: Text(AppLocalizations.of(context).serverRemovalIncomplete),
+        builder: (dialog) => ServerDialog(
+          title: l10n.serverRemovalIncomplete,
+          onClose: () => Navigator.pop(dialog),
           content: Text(describeError(l10n, error)),
           actions: [
             Button(

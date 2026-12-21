@@ -14,6 +14,7 @@ import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/theme/tokens.dart';
+import 'package:sealplayer2/core/widgets/media.dart' show BackButton;
 import 'package:sealplayer2/features/servers/login_page.dart';
 import 'package:sealplayer2/features/servers/server_address.dart'
     show ServerAddress;
@@ -181,6 +182,47 @@ void main() {
     expect(address.host.text, 'edge.test');
     expect(address.path.text, isEmpty);
   });
+
+  testWidgets(
+    'setup keeps a failed test visible below navigation until input changes',
+    (tester) async {
+      tester.view.physicalSize = const Size(840, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: const FluentApp(
+            locale: Locale('en'),
+            localizationsDelegates: [
+              ...AppLocalizations.localizationsDelegates,
+              FluentLocalizations.delegate,
+            ],
+            home: ServerLoginForm(),
+          ),
+        ),
+      );
+      final host = find.byKey(const Key('serverHost'));
+      final test = find.byKey(const Key('serverTest'));
+      final error = find.byKey(const Key('serverTestError'));
+      expect(tester.getTopLeft(host).dx, 16);
+      await tester.tap(test);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 4));
+      expect(error.hitTestable(), findsOneWidget);
+      expect(
+        tester.getTopLeft(error).dy,
+        greaterThan(tester.getBottomLeft(find.byType(BackButton)).dy),
+      );
+      expect(
+        tester.getBottomLeft(error).dy,
+        lessThan(tester.getTopLeft(test).dy),
+      );
+      await tester.enterText(host, 'media.test');
+      await tester.pump();
+      expect(error, findsNothing);
+    },
+  );
 
   testWidgets(
     'add server parses pasted routes and allows immediate retesting',

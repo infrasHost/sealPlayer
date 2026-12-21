@@ -32,19 +32,20 @@ Future<bool> confirmServerCertificate(
   final l = AppLocalizations.of(context);
   return await showDialog<bool>(
         context: context,
-        builder: (ctx) => ContentDialog(
-          title: Text(l.certificatesConfirmTitle),
+        builder: (ctx) => ServerDialog(
+          title: l.certificatesConfirmTitle,
+          onClose: () => Navigator.pop(ctx, false),
           content: Text(
             '$server\n\n${AppLocalizations.of(context).serverCertificateWarning}',
           ),
           actions: [
             Button(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l.certificatesConfirm),
-            ),
-            FilledButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: Text(l.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l.certificatesConfirm),
             ),
           ],
         ),
@@ -251,9 +252,10 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
     if (error != null && !MediaQuery.disableAnimationsOf(context)) {
       _shake.forward(from: 0);
     }
+    if (error != null && !widget.dialog) _showWarning();
     _feedbackTimer = Timer(const Duration(milliseconds: 1500), () {
       setState(() => _testPassed = null);
-      if (_testError != null) {
+      if (widget.dialog && _testError != null) {
         _feedbackTimer = Timer(const Duration(milliseconds: 1500), () {
           setState(() => _testError = null);
         });
@@ -266,6 +268,10 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
       _clearTest();
       _error = message;
     });
+    _showWarning();
+  }
+
+  void _showWarning() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final warning = _warning.currentContext;
       if (warning != null) Scrollable.ensureVisible(warning);
@@ -689,6 +695,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
     final popup = testError == null
         ? null
         : ConstrainedBox(
+            key: _warning,
             constraints: const BoxConstraints(maxWidth: 440),
             child: InfoBar.error(
               key: const Key('serverTestError'),

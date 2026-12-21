@@ -5,13 +5,13 @@ import 'package:intl/intl.dart';
 import '../../core/emby/models/base_item.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
-import '../../core/router/window_chrome.dart';
 import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/storage/watch_history.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/smooth_scroll.dart';
+import 'server_dialog.dart';
 
 Future<void> showWatchHistory(BuildContext context, Server server) =>
     showDialog<void>(
@@ -60,12 +60,9 @@ class _HistoryDialogState extends ConsumerState<_HistoryDialog> {
     final clear = item == null;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialog) => ContentDialog(
-        title: Text(
-          clear
-              ? AppLocalizations.of(context).historyClearConfirm
-              : AppLocalizations.of(context).historyDeleteConfirm,
-        ),
+      builder: (dialog) => ServerDialog(
+        title: clear ? labels.historyClearConfirm : labels.historyDeleteConfirm,
+        onClose: () => Navigator.pop(dialog),
         content: Text(AppLocalizations.of(context).historyDeleteHint),
         actions: [
           Button(
@@ -132,78 +129,57 @@ class _HistoryDialogState extends ConsumerState<_HistoryDialog> {
               );
             },
           );
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(SealSpace.lg),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1056, maxHeight: 744),
-          child: WindowGlass(
-            radius: 20,
-            child: Padding(
-              padding: const EdgeInsets.all(SealSpace.lg),
-              child: Column(
-                spacing: SealSpace.md,
-                children: [
-                  Row(
-                    spacing: SealSpace.md,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '$title  ·  ${server.displayName} · ${server.username}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: FluentTheme.of(context).typography.subtitle,
-                        ),
-                      ),
-                      Tooltip(
-                        message: labels.close,
-                        child: IconButton(
-                          icon: const Icon(FluentIcons.chrome_close, size: 14),
-                          onPressed: close,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Expanded(child: grid),
-                  if (_message != null)
-                    Semantics(liveRegion: true, child: Text(_message!)),
-                  Row(
-                    spacing: SealSpace.sm,
-                    children: [
-                      Tooltip(
-                        message: AppLocalizations.of(context).historyClear,
-                        child: IconButton(
-                          icon: const Icon(FluentIcons.delete, size: 16),
-                          onPressed: rows.isEmpty || _busy ? null : _remove,
-                        ),
-                      ),
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: Button(
-                            onPressed: _busy ? null : _sync,
-                            child: _busy
-                                ? const SizedBox.square(
-                                    dimension: 18,
-                                    child: ProgressRing(strokeWidth: 2),
-                                  )
-                                : Text(
-                                    AppLocalizations.of(context).historySync,
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 1,
-                                  ),
-                          ),
-                        ),
-                      ),
-                      FilledButton(onPressed: close, child: Text(labels.close)),
-                    ],
-                  ),
-                ],
-              ),
+    return ServerDialog(
+      title: title,
+      onClose: close,
+      maxWidth: 1056,
+      scrollable: false,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 570),
+        child: Column(
+          spacing: SealSpace.md,
+          children: [
+            Text(
+              '${server.displayName} · ${server.username}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-          ),
+            Expanded(child: grid),
+            if (_message != null)
+              Semantics(liveRegion: true, child: Text(_message!)),
+          ],
         ),
       ),
+      actions: [
+        Tooltip(
+          message: labels.historyClear,
+          child: IconButton(
+            icon: const Icon(FluentIcons.delete, size: 16),
+            onPressed: rows.isEmpty || _busy ? null : _remove,
+          ),
+        ),
+        Button(
+          onPressed: _busy ? null : _sync,
+          child: _busy
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: ProgressRing(strokeWidth: 2),
+                )
+              : Text(
+                  labels.historySync,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+        ),
+        FilledButton(
+          onPressed: close,
+          child: Text(
+            labels.close,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
     );
   }
 }

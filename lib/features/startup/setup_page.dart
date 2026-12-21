@@ -34,7 +34,8 @@ class SetupPage extends StatelessWidget {
         final status = actions.isEmpty;
         final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
         final compact = bounds.maxHeight < 420 || scale > 1.4;
-        final inset = bounds.maxWidth < 480 ? SealSpace.lg : SealSpace.xxl;
+        final columnWidth = wide ? bounds.maxWidth / 2 : bounds.maxWidth;
+        final inset = columnWidth < 480 ? SealSpace.lg : SealSpace.xxl;
         final buttons = LayoutBuilder(
           builder: (context, size) => size.maxWidth < 380 * scale
               ? Wrap(
@@ -73,6 +74,7 @@ class SetupPage extends StatelessWidget {
                 ],
               ),
             child,
+            ?notice,
             if (!status && compact) buttons,
           ],
         );
@@ -96,34 +98,27 @@ class SetupPage extends StatelessWidget {
                     top: standaloneChromeHeight,
                     bottom: status ? standaloneChromeHeight : SealSpace.xl,
                   ),
-                  child: Stack(
-                    alignment: Alignment.topCenter,
-                    children: [
-                      Center(
-                        child: SizedBox(
-                          width: 584,
-                          height: status ? null : 660,
-                          child: status
-                              ? body
-                              : Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  spacing: SealSpace.xl,
-                                  children: [
-                                    Expanded(child: body),
-                                    if (!compact)
-                                      Padding(
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: inset,
-                                        ),
-                                        child: buttons,
-                                      ),
-                                  ],
-                                ),
-                        ),
-                      ),
-                      ?notice,
-                    ],
+                  child: Center(
+                    child: SizedBox(
+                      width: 584,
+                      height: status ? null : 660,
+                      child: status
+                          ? body
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: SealSpace.xl,
+                              children: [
+                                Expanded(child: body),
+                                if (!compact)
+                                  Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: inset,
+                                    ),
+                                    child: buttons,
+                                  ),
+                              ],
+                            ),
+                    ),
                   ),
                 ),
               ),

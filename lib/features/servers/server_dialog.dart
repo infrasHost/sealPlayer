@@ -12,7 +12,7 @@ import '../../core/theme/tokens.dart';
 /// Dark, frosted modal with a hairline edge, a circular close button and a
 /// scrolling body under a stable title/action frame.
 ///
-/// [content] is placed in a vertical scroll view. Narrow windows shrink the
+/// [content] gets a vertical scroll view unless it already scrolls. Narrow windows shrink the
 /// dialog instead of overflowing; pass a column of fields and do not wrap it
 /// in another scroll view. [actions] are ordinary [Button] and [FilledButton]
 /// widgets — filled ones are the white primary action, secondary ones get a
@@ -26,6 +26,7 @@ class ServerDialog extends StatelessWidget {
     this.notice,
     this.onClose,
     this.maxWidth = 520,
+    this.scrollable = true,
   });
 
   final String title;
@@ -38,6 +39,7 @@ class ServerDialog extends StatelessWidget {
   final VoidCallback? onClose;
 
   final double maxWidth;
+  final bool scrollable;
 
   @override
   Widget build(BuildContext context) {
@@ -115,18 +117,24 @@ class ServerDialog extends StatelessWidget {
                       _CloseButton(onPressed: onClose),
                     ],
                   ),
-                  content: Stack(
-                    alignment: Alignment.bottomCenter,
-                    children: [
-                      SingleChildScrollView(
-                        padding: const EdgeInsetsDirectional.only(
-                          end: SealSpace.xs,
-                        ),
-                        child: content,
-                      ),
-                      ?notice,
-                    ],
-                  ),
+                  content: scrollable
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: SealSpace.sm,
+                          children: [
+                            Flexible(
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsetsDirectional.only(
+                                  end: SealSpace.xs,
+                                ),
+                                child: content,
+                              ),
+                            ),
+                            ?notice,
+                          ],
+                        )
+                      : content,
                   actions: actions,
                 ),
               ),
