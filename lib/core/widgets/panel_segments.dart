@@ -80,7 +80,10 @@ class PanelSegments extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           spacing: SealSpace.xs,
                           children: [
-                            if (pending == index)
+                            if (pending == index &&
+                                MediaQuery.disableAnimationsOf(context))
+                              const Icon(FluentIcons.clock, size: 12)
+                            else if (pending == index)
                               const SizedBox.square(
                                 dimension: 12,
                                 child: ProgressRing(strokeWidth: 1.6),

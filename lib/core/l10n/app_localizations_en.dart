@@ -3067,4 +3067,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String roomLive(String code) {
     return 'Watching together · Room $code';
   }
+
+  @override
+  String get roomPasswordTooLong =>
+      'That password is too long. Try a shorter one.';
+
+  @override
+  String netUdpBadge(String protocol) {
+    return '$protocol · UDP';
+  }
 }

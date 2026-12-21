@@ -25,8 +25,9 @@ extension _RoomView on _BeaconPanelState {
 
   Widget _diagnostics(BeaconRoom room, bool busy) {
     final data = room.diagnostics;
-    String ms(String key) =>
-        data[key] == null ? labels.roomPending : '${data[key]} ms';
+    String ms(String key) => data[key] == null
+        ? labels.roomPending
+        : labels.netDelayMs(data[key].toString());
     return Expander(
       header: Text(labels.roomDiagnostics),
       content: Column(
@@ -194,10 +195,14 @@ extension _RoomView on _BeaconPanelState {
         child: Row(
           children: [
             Expanded(
-              child: SelectableText(
-                room.code,
-                style: FluentTheme.of(context).typography.subtitle?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: SelectableText(
+                  room.code,
+                  style: FluentTheme.of(context).typography.subtitle?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ),
@@ -453,39 +458,66 @@ extension _RoomView on _BeaconPanelState {
             ),
             _ => labels.roomOnline,
           };
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            ['$who #$number', if (source) labels.roomLead, status].join(' · '),
+    final name = Text(
+      ['$who #$number', if (source) labels.roomLead, status].join(' · '),
+    );
+    final actions = <Widget>[
+      if (device['memberId'] case final String member
+          when room.canRemove(member))
+        Tooltip(
+          message: labels.roomRemoveMember,
+          child: IconButton(
+            icon: const Icon(FluentIcons.remove, size: 14),
+            onPressed: disabled
+                ? null
+                : () async {
+                    final ok = await _ask(
+                      labels.roomRemoveMember,
+                      labels.roomRemovePrompt('$who #$number'),
+                      labels.roomRemoveMember,
+                    );
+                    if (ok && mounted && beacon.room == room) {
+                      await _run(() => room.removeMember(member));
+                    }
+                  },
           ),
         ),
-        if (device['memberId'] case final String member
-            when room.canRemove(member))
-          Tooltip(
-            message: labels.roomRemoveMember,
-            child: IconButton(
-              icon: const Icon(FluentIcons.remove, size: 14),
-              onPressed: disabled
-                  ? null
-                  : () async {
-                      final ok = await _ask(
-                        labels.roomRemoveMember,
-                        labels.roomRemovePrompt('$who #$number'),
-                        labels.roomRemoveMember,
-                      );
-                      if (ok && mounted && beacon.room == room) {
-                        await _run(() => room.removeMember(member));
-                      }
-                    },
-            ),
-          ),
-        if (!source && online && !manager && room.can('source.assign'))
-          HyperlinkButton(
-            onPressed: disabled ? null : () => _run(() => room.assign(id)),
-            child: Text(labels.roomMakeLead),
-          ),
+      if (!source && online && !manager && room.can('source.assign'))
+        HyperlinkButton(
+          onPressed: disabled ? null : () => _run(() => room.assign(id)),
+          child: Text(labels.roomMakeLead),
+        ),
+    ];
+    final identity = Row(
+      spacing: SealSpace.sm,
+      children: [
+        Icon(
+          FluentIcons.circle_fill,
+          size: 7,
+          color: online ? SealColors.success : SealColors.textFaint,
+        ),
+        Expanded(child: name),
       ],
+    );
+    if (actions.isEmpty) return identity;
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < MediaQuery.textScalerOf(context).scale(320)) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              identity,
+              Wrap(children: actions),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: identity),
+            ...actions,
+          ],
+        );
+      },
     );
   }
 }

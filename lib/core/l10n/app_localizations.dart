@@ -5377,6 +5377,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'一起看 · 房间 {code}'**
   String roomLive(String code);
+
+  /// No description provided for @roomPasswordTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码太长，请换一个短一些的密码。'**
+  String get roomPasswordTooLong;
+
+  /// No description provided for @netUdpBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'{protocol} · UDP'**
+  String netUdpBadge(String protocol);
 }
 
 class _AppLocalizationsDelegate

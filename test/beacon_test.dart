@@ -593,7 +593,6 @@ void main() {
       await tester.tap(find.text('Confirm change'));
       await tester.pumpAndSettle();
       expect(revisions, [42, 43, 44]);
-      await tester.pumpAndSettle();
       expect(find.text('Join requests'), findsNothing);
       final messenger = tester.binding.defaultBinaryMessenger;
       String? copied;
@@ -641,6 +640,77 @@ void main() {
     expect(api.requests.last.uri.path, endsWith('/snapshot'));
   });
 
+  testWidgets(
+    'narrow room management keeps device actions and copy feedback usable with large text',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(308, 640);
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.35;
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final api = StubHttpAdapter((_) => {});
+      final http = Dio()..httpClientAdapter = api;
+      final beacon = Beacon(storage, saved(), dio: http);
+      addTearDown(beacon.dispose);
+      final room = BeaconRoom(http, origin, caps, {
+        ...entry,
+        'snapshot': {
+          ...entry['snapshot'] as Json,
+          'media': null,
+          'settings': {'joinPolicy': 'invite'},
+          'memberId': 'me',
+          'sourceSessionId': 'local',
+          'members': [
+            {'memberId': 'me', 'role': 'owner'},
+            {'memberId': 'another', 'role': 'member'},
+          ],
+          'sessions': [
+            {
+              'memberId': 'another',
+              'sessionId': 'guest',
+              'online': true,
+              'client': 'player',
+            },
+          ],
+          'permissions': [
+            'member.remove',
+            'room.settings',
+            'member.invite',
+            'source.assign',
+            'room.close',
+          ],
+        },
+      });
+      beacon.room = room;
+      await tester.pumpWidget(panel(beacon));
+      await tester.pumpAndSettle();
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (_) async => null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.tap(find.byIcon(FluentIcons.copy).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Copied'), findsOneWidget);
+      expect(find.byType(ProgressRing), findsNothing);
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(find.text('Copied'), findsNothing);
+      await tester.ensureVisible(find.text('Make lead player'));
+      expect(find.text('Make lead player').hitTestable(), findsOneWidget);
+      expect(find.byIcon(FluentIcons.remove), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('ordinary members cannot manage the room', (tester) async {
     final api = StubHttpAdapter((_) => {});
     final http = Dio()..httpClientAdapter = api;
@@ -670,6 +740,23 @@ void main() {
         throwsA(isA<BeaconError>().having((e) => e.code, 'code', 'forbidden')),
       );
     }
+    expect(api.requests, isEmpty);
+  });
+
+  test('room passwords respect the server limit in UTF-8 bytes', () async {
+    final api = StubHttpAdapter((_) => {});
+    final beacon = Beacon(
+      storage,
+      saved(),
+      dio: Dio()..httpClientAdapter = api,
+    );
+    addTearDown(beacon.dispose);
+    await expectLater(
+      beacon.enter(password: '密' * 25),
+      throwsA(
+        isA<BeaconError>().having((e) => e.code, 'code', 'password_too_long'),
+      ),
+    );
     expect(api.requests, isEmpty);
   });
 
@@ -812,6 +899,9 @@ void main() {
         ),
         findsOneWidget,
       );
+      await tester.tap(find.byType(PasswordBox));
+      await tester.pump();
+      expect(WindowsIme.instance.imeEnabled, isFalse);
       await tester.enterText(
         find.byType(EditableText).last,
         'https://next.test/join/K7M3X9PA#invite=one_use',

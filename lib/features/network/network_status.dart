@@ -108,7 +108,7 @@ class _Status extends StatelessWidget {
                   ],
                 ),
               ),
-              if (boot.busy)
+              if (boot.busy && !MediaQuery.disableAnimationsOf(context))
                 const SizedBox.square(
                   dimension: 14,
                   child: ProgressRing(strokeWidth: 1.8),

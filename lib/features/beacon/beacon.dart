@@ -114,6 +114,12 @@ String beaconOrigin(String address) {
   return uri.origin;
 }
 
+void _checkPassword(String password) {
+  if (utf8.encode(password).length > 72) {
+    throw const BeaconError('password_too_long');
+  }
+}
+
 String approvalNumberFor(String requestId) => requestId.length <= 6
     ? requestId
     : requestId.substring(requestId.length - 6);
@@ -293,6 +299,13 @@ class Beacon extends ChangeNotifier {
     }
   }
 
+  // The panel that initiated login or admission may have closed while awaiting it.
+  void reportFailure(String code) {
+    if (_disposed || busy || code == 'cancelled') return;
+    notice = code;
+    notifyListeners();
+  }
+
   void cancel() => _pending?.cancel();
 
   Future<void> login(
@@ -463,6 +476,7 @@ class Beacon extends ChangeNotifier {
     if (invitation == null && !supportsEmby) {
       throw const BeaconError('unsupported_room');
     }
+    _checkPassword(password);
     final data = {
       'client': 'player',
       if (invitation == null) ...{

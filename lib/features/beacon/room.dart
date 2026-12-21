@@ -159,6 +159,7 @@ class BeaconRoom extends ChangeNotifier {
     String? joinPolicy,
     String? password,
   }) async {
+    if (password != null) _checkPassword(password);
     await _manage(
       'room.settings',
       '/settings',

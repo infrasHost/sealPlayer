@@ -38,6 +38,10 @@ extension GlassChoices on FlyoutController {
       Offset.zero & target.size,
     ).width;
     showFlyout<void>(
+      transitionDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : SealMotion.short,
+      transitionCurve: Curves.easeOutCubic,
       placementMode: FlyoutPlacementMode.bottomLeft,
       margin: 0,
       builder: (_) => GlassMenu(

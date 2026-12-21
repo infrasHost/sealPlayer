@@ -104,7 +104,14 @@ class _NetworkControlsState extends ConsumerState<_NetworkControls>
     _syncGroups();
   }
 
+  String? _observingFeed;
   void _syncGroups() {
+    if (_observingFeed != profile.address) {
+      _observingFeed = profile.address;
+      _current = {};
+      _timer?.cancel();
+      _timer = null;
+    }
     if (profile.mode == NetworkMode.subscription &&
         profile.active?.policy?.proxyGroups.isNotEmpty == true) {
       if (_timer != null) return;
@@ -421,7 +428,13 @@ class _NetworkControlsState extends ConsumerState<_NetworkControls>
         }
         return column([
           ...header,
-          Flexible(child: SingleChildScrollView(primary: false, child: body)),
+          Flexible(
+            child: SingleChildScrollView(
+              key: ValueKey(mode),
+              primary: false,
+              child: body,
+            ),
+          ),
         ]);
       },
     );

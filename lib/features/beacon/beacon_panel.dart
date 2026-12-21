@@ -103,8 +103,13 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
     try {
       await action();
     } on Object catch (e) {
-      if (!mounted) return;
       if (e is BeaconError && e.code == 'cancelled') return;
+      if (!mounted) {
+        if (beacon.room == null) {
+          beacon.reportFailure(e is BeaconError ? e.code : 'network');
+        }
+        return;
+      }
       if (e is BeaconError && e.code == 'native_id') {
         _customClient = true;
         _registrationUrl = e.registrationUrl;
@@ -238,12 +243,21 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
     final create = _creating && !switching;
     return [
       Row(
+        spacing: SealSpace.sm,
         children: [
+          Tooltip(
+            message: labels.roomSignedIn,
+            child: const Icon(
+              FluentIcons.circle_fill,
+              size: 7,
+              color: SealColors.success,
+            ),
+          ),
           Expanded(
             child: Tooltip(
               message: beacon.origin,
               child: Text(
-                beacon.origin,
+                Uri.parse(beacon.origin).authority,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: FluentTheme.of(context).typography.bodyStrong,
@@ -430,10 +444,13 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                     spacing: SealSpace.sm,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      const SizedBox.square(
-                        dimension: 18,
-                        child: ProgressRing(),
-                      ),
+                      if (MediaQuery.disableAnimationsOf(context))
+                        const Icon(FluentIcons.clock, size: 16)
+                      else
+                        const SizedBox.square(
+                          dimension: 18,
+                          child: ProgressRing(),
+                        ),
                       if (beacon.approvalNumber case final number?)
                         Text(labels.roomWaitApproval(number))
                       else if (beacon.signingIn)

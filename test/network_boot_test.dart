@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -80,6 +81,11 @@ class _Boot extends NetworkBoot {
   final launches = <_Core>[];
   Completer<void>? starting;
   bool refuse = false;
+  int? proxyPort;
+  @override
+  Uri get probeTarget => proxyPort == null
+      ? super.probeTarget
+      : Uri.parse('http://fixture.test/check');
   int probes = 0;
   int? latency;
   @override
@@ -95,6 +101,7 @@ class _Boot extends NetworkBoot {
     if (missingGeo && p.ruleMode) throw const FormatException('geo');
     if (refuse) throw StateError('core unavailable');
     final c = _Core(launches.length);
+    if (proxyPort != null) c.authority = 'seal:fixture@127.0.0.1:$proxyPort';
     launches.add(c);
     return c;
   }
@@ -220,6 +227,103 @@ void main() {
     },
   );
 
+  const inactive = NetworkFeed(
+    'https://feed.example/quick',
+    [
+      {
+        'name': 'First',
+        'type': 'http',
+        'server': 'first.example',
+        'port': 8080,
+      },
+      {
+        'name': 'Recent',
+        'type': 'http',
+        'server': 'recent.example',
+        'port': 8080,
+      },
+    ],
+    label: 'Saved list',
+    lastNode: 'Recent',
+  );
+
+  test(
+    'activating a saved subscription selects its last node in one switch',
+    () async {
+      final proxy = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => proxy.close(force: true));
+      proxy.listen((request) {
+        request.response.statusCode = 204;
+        request.response.close();
+      });
+      await boot.apply(
+        const NetworkProfile(NetworkMode.direct, feeds: [inactive]),
+      );
+      boot.proxyPort = proxy.port;
+      await boot.activate(inactive, switchToProxy: true);
+      expect(boot.launches, hasLength(2));
+      expect(boot.profile!.mode, NetworkMode.subscription);
+      expect(boot.profile!.selected, 'Recent');
+      expect(NetworkProfile.decode(stored!).active!.url, inactive.url);
+    },
+  );
+
+  testWidgets(
+    'server and Emby overrides can be cleared separately before previewing a saved subscription',
+    (tester) async {
+      boot.latency = 45;
+      await state.put(
+        'servers',
+        jsonEncode([
+          const Server(
+            id: 'testing',
+            name: 'Cinema',
+            username: 'viewer',
+            userId: 'user-1',
+            routes: [ServerRoute(name: '', url: 'http://library.test')],
+            routeOverride: NetworkRoute.direct,
+          ).toJson(),
+        ]),
+      );
+      await boot.apply(
+        const NetworkProfile(
+          NetworkMode.direct,
+          emby: NetworkRoute.system,
+          feeds: [inactive],
+        ),
+      );
+      await tester.pumpWidget(quickPanel());
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Cinema'), findsOneWidget);
+      await tester.tap(find.widgetWithText(Button, 'Use default').first);
+      await tester.pumpAndSettle();
+      expect(boot.serverOverrides(NetworkRoute.direct), isEmpty);
+      expect(find.textContaining('Emby uses System'), findsOneWidget);
+      await tester.tap(find.widgetWithText(Button, 'Use default').first);
+      await tester.pumpAndSettle();
+      expect(boot.profile!.emby, NetworkRoute.inherit);
+      await tester.tap(find.text('Proxy'));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved list'), findsOneWidget);
+      expect(boot.profile!.active, isNull);
+      boot.starting = Completer<void>();
+      boot.refuse = true;
+      await tester.tap(find.text('Enable and switch to proxy'));
+      await tester.pump();
+      expect(boot.busy, isTrue);
+      expect(
+        tester.widget<PanelSegments>(find.byType(PanelSegments)).onChanged,
+        isNull,
+      );
+      boot.starting!.complete();
+      await tester.pumpAndSettle();
+      expect(boot.profile!.mode, NetworkMode.direct);
+      expect(boot.profile!.active, isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(boot.shutdown);
+    },
+  );
+
   testWidgets(
     'quick panel applies system and direct modes, redacts Windows credentials and rolls back on failure',
     (tester) async {
@@ -241,6 +345,11 @@ void main() {
       await tester.tap(find.text('Check again'));
       await tester.pumpAndSettle();
       expect(boot.systemOff, isTrue);
+      boot.windows = null;
+      await tester.tap(find.text('Check again'));
+      await tester.pumpAndSettle();
+      expect(boot.systemUnavailable, isTrue);
+      expect(find.textContaining('Automatic detection'), findsOneWidget);
       await tester.tap(find.text('Direct'));
       await tester.pumpAndSettle();
       expect(boot.profile!.mode, NetworkMode.direct);

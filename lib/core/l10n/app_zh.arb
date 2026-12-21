@@ -1123,5 +1123,8 @@
   "netDelayMs": "{delay} ms",
   "@netDelayMs": {"placeholders":{"delay":{"type":"String"}}},
   "roomLive": "一起看 · 房间 {code}",
-  "@roomLive": {"placeholders":{"code":{"type":"String"}}}
+  "@roomLive": {"placeholders":{"code":{"type":"String"}}},
+  "roomPasswordTooLong": "密码太长，请换一个短一些的密码。",
+  "netUdpBadge": "{protocol} · UDP",
+  "@netUdpBadge": {"placeholders":{"protocol":{"type":"String"}}}
 }

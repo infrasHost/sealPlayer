@@ -908,5 +908,7 @@
   "netWindowsSettings": "Open Windows proxy settings",
   "netIpv6": "Allow IPv6 connections",
   "netDelayMs": "{delay} ms",
-  "roomLive": "Watching together · Room {code}"
+  "roomLive": "Watching together · Room {code}",
+  "roomPasswordTooLong": "That password is too long. Try a shorter one.",
+  "netUdpBadge": "{protocol} · UDP"
 }

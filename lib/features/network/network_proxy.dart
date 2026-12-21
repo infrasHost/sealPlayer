@@ -332,7 +332,9 @@ class _NodesState extends State<_Nodes> {
                                         color: SealColors.glassHover,
                                       ),
                                       child: Text(
-                                        udp ? '$protocol · UDP' : protocol,
+                                        udp
+                                            ? l.netUdpBadge(protocol)
+                                            : protocol,
                                         style: const TextStyle(
                                           fontSize: 10,
                                           color: SealColors.textSecondary,

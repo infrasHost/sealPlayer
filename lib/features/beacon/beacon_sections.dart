@@ -106,9 +106,14 @@ class _CopyActionState extends State<_CopyAction> {
             children: [
               icon,
               Flexible(
-                child: _copied
-                    ? result
-                    : Text(widget.label, textAlign: TextAlign.center),
+                child: IndexedStack(
+                  index: _copied ? 1 : 0,
+                  alignment: Alignment.center,
+                  children: [
+                    Text(widget.label, textAlign: TextAlign.center),
+                    result,
+                  ],
+                ),
               ),
             ],
           ),
@@ -194,6 +199,7 @@ class _JoinRequestsState extends State<_JoinRequests> {
     final l = AppLocalizations.of(context);
     final room = widget.room;
     final disabled = widget.disabled || _pending != null;
+    final pending = _requests?.where((r) => r['expiresAtMs'] > room.now);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: SealSpace.sm,
@@ -223,40 +229,39 @@ class _JoinRequestsState extends State<_JoinRequests> {
                   : beaconMessage(context, _error!),
             ),
           )
-        else if (_requests == null)
+        else if (pending == null)
           Text(l.roomLoading)
-        else if (_requests!.isEmpty)
+        else if (pending.isEmpty)
           Text(
             l.roomRequestsEmpty,
             style: const TextStyle(color: SealColors.textSecondary),
           ),
-        for (final request in _requests ?? const <Json>[])
-          if (request['expiresAtMs'] > room.now)
-            Wrap(
-              spacing: SealSpace.sm,
-              runSpacing: SealSpace.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  l.roomRequestNumber(
-                    request['client'] == 'manager' ? l.roomWeb : l.roomPlayer,
-                    approvalNumberFor(request['requestId']),
-                  ),
+        for (final request in pending ?? const <Json>[])
+          Wrap(
+            spacing: SealSpace.sm,
+            runSpacing: SealSpace.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                l.roomRequestNumber(
+                  request['client'] == 'manager' ? l.roomWeb : l.roomPlayer,
+                  approvalNumberFor(request['requestId']),
                 ),
-                Button(
-                  onPressed: disabled || room.locked || room.adminLocked
-                      ? null
-                      : () => _decide(request['requestId'], true),
-                  child: Text(l.roomApprove),
-                ),
-                Button(
-                  onPressed: disabled
-                      ? null
-                      : () => _decide(request['requestId'], false),
-                  child: Text(l.roomReject),
-                ),
-              ],
-            ),
+              ),
+              Button(
+                onPressed: disabled || room.locked || room.adminLocked
+                    ? null
+                    : () => _decide(request['requestId'], true),
+                child: Text(l.roomApprove),
+              ),
+              Button(
+                onPressed: disabled
+                    ? null
+                    : () => _decide(request['requestId'], false),
+                child: Text(l.roomReject),
+              ),
+            ],
+          ),
       ],
     );
   }

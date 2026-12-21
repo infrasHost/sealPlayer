@@ -2812,4 +2812,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String roomLive(String code) {
     return '一起看 · 房间 $code';
   }
+
+  @override
+  String get roomPasswordTooLong => '密码太长，请换一个短一些的密码。';
+
+  @override
+  String netUdpBadge(String protocol) {
+    return '$protocol · UDP';
+  }
 }

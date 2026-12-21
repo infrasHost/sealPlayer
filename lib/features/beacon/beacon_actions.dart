@@ -49,6 +49,7 @@ String beaconMessage(BuildContext context, String code) {
     'different_instance' => labels.roomErrorDifferentInstance,
     'invalid_password' => labels.roomErrorInvalidPassword,
     'password_required' => labels.roomPasswordRequired,
+    'password_too_long' => labels.roomPasswordTooLong,
     'stale_revision' => labels.roomSettingsChanged,
     'invalid_invite' => labels.roomErrorInvalidInvite,
     'network' || 'unavailable' => labels.roomErrorUnavailable,
