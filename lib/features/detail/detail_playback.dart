@@ -534,7 +534,14 @@ String _trackDetails(BuildContext context, MediaStream s) {
   final fps = s.averageFrameRate ?? s.realFrameRate;
   final labels = AppLocalizations.of(context);
   final rows = [
-    (labels.trackType, s.type.wire),
+    (
+      labels.trackType,
+      s.isVideo
+          ? labels.mediaVideo
+          : s.isAudio
+          ? labels.mediaAudio
+          : labels.mediaSubtitles,
+    ),
     (labels.trackIndex, s.index >= 0 ? s.index : null),
     (labels.trackDisplayTitle, s.displayTitle),
     (labels.sortName, s.title),
@@ -560,9 +567,9 @@ String _trackDetails(BuildContext context, MediaStream s) {
     (labels.trackTransfer, s.colorTransfer),
     (labels.trackPrimaries, s.colorPrimaries),
     (labels.trackChannels, s.channels),
-    (labels.defaultLabel, s.isDefault),
-    (labels.trackExternal, s.isExternal),
-    if (s.isSubtitle && s.isForced) (labels.trackForced, true),
+    (labels.defaultLabel, s.isDefault ? labels.detailYes : labels.detailNo),
+    (labels.trackExternal, s.isExternal ? labels.detailYes : labels.detailNo),
+    if (s.isSubtitle && s.isForced) (labels.trackForced, labels.detailYes),
   ];
   return [
     for (final (label, value) in rows)

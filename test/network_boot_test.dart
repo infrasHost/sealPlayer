@@ -172,12 +172,7 @@ void main() {
       expect(tester.getRect(waves), bounds);
       expect(tester.getCenter(find.text('Seal Player')).dx, 960);
       expect(tester.getCenter(find.byType(ProgressRing)).dx, 320);
-      expect(
-        tester
-            .getCenter(find.textContaining('checking the local network core'))
-            .dx,
-        320,
-      );
+      expect(tester.getCenter(find.text('Connecting to the network…')).dx, 320);
       expect(container.read(routerProvider.exists), isFalse);
       boot.starting!.complete();
       await tester.pump();

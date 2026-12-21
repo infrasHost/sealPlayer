@@ -168,36 +168,34 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String netSubHttp(int status) {
-    return '订阅下载失败（HTTP $status）。请向订阅服务商核对链接是否有效。';
-  }
+  String get netSubHttp => '没能下载订阅，请向服务商确认链接是否有效。';
 
   @override
   String get netSubTimeout => '订阅下载超时。请重试或切换下载线路。';
 
   @override
-  String get netSubTls => '订阅服务器的 TLS 握手失败。请核对系统时间和服务商证书。';
+  String get netSubTls => '无法安全连接订阅网站，请检查系统时间或联系服务商。';
 
   @override
   String get netSubDownload => '下载线路无法完成订阅请求。请检查网络或切换线路。';
 
   @override
-  String get netSubRoute => '未能启动或验证本地网络内核。请检查安装后重试。';
+  String get netSubRoute => '网络连接失败，请重新连接后再试。';
 
   @override
-  String get netSubRedirect => '订阅重定向无效、不安全或次数过多。请使用服务商提供的最终 HTTPS 链接。';
+  String get netSubRedirect => '订阅链接跳转后无法安全下载，请向服务商索取直接下载链接。';
 
   @override
   String get netSubSize => '订阅超过 2 MiB 上限。请使用较小的订阅。';
 
   @override
-  String get netSubEncoding => '订阅压缩格式不支持或数据已损坏。请使用未压缩或 gzip 格式。';
+  String get netSubEncoding => '无法打开订阅文件，请重新下载或向服务商索取未压缩的文件。';
 
   @override
-  String get netSubDocument => '订阅内容无法解析。请使用含节点列表的 Clash 订阅或节点链接列表。';
+  String get netSubDocument => '无法读取订阅，请使用包含节点的 Clash 订阅或节点链接列表。';
 
   @override
-  String get netSubNodes => '订阅已下载，但没有可导入的节点。请检查订阅格式、节点协议和传输选项。';
+  String get netSubNodes => '这个订阅里没有可用的节点，请向服务商确认订阅格式。';
 
   @override
   String get netSubDuplicate => '这个订阅地址已存在。要重新下载，请选择已有订阅并更新。';
@@ -206,7 +204,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netSubFull => '最多可保存 32 个订阅。请先移除不再使用的订阅。';
 
   @override
-  String get netSubProbe => '候选节点未通过 HTTPS 连通性验证。请重试或选择其他节点。';
+  String get netSubProbe => '无法通过这个节点联网，请重试或换一个节点。';
 
   @override
   String get netSubSave => '无法在本机保存网络配置。请检查磁盘空间和当前用户的写入权限。';
@@ -275,7 +273,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netActivate => '使用此订阅';
 
   @override
-  String get netPlaying => '此更改需要重启网络内核，请在停止播放后重试。';
+  String get netPlaying => '这项更改会中断播放，请停止播放后再试。';
 
   @override
   String get netManual => '使用手动上游代理';
@@ -296,22 +294,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netConnect => '确认并连接';
 
   @override
-  String get netStarting => '正在启动并验证本机网络内核…';
+  String get netStarting => '正在连接网络…';
 
   @override
-  String get netError => '本机网络内核启动或端口验证失败，未连接媒体库。';
+  String get netError => '网络连接失败，暂时无法打开媒体库。请重试或更改连接方式。';
 
   @override
-  String get netSystemError => '当前上游不可用或其规则无法准确映射，请选择其他连接方式。';
+  String get netSystemError => '无法使用当前系统代理，请检查 Windows 代理设置或换一种连接方式。';
 
   @override
-  String get netFetchError => '未加载到支持的节点。请核对 HTTPS 地址、订阅格式和下载线路。';
+  String get netFetchError => '没找到可用节点，请核对订阅链接或换一条下载线路。';
 
   @override
   String get netEdit => '更改连接方式';
 
   @override
-  String get netActive => '本机 mihomo 内核已就绪';
+  String get netActive => '网络已就绪';
 
   @override
   String get netInvalid => '未找到可用的网络配置，请重新选择连接方式。';
@@ -970,7 +968,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsDandanAppSecret => '弹弹play AppSecret';
 
   @override
-  String get settingsSecretsHint => '密钥经 Windows DPAPI 加密后单独存放，不写入设置文件。';
+  String get settingsSecretsHint => 'Windows 会单独加密保存这些密钥。';
 
   @override
   String get subStyleReset => '恢复默认样式';
@@ -1194,7 +1192,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get backupPasswordHint =>
-      '填了密码，备份文件会被加密；还原它时在这里填同一个密码。不填密码时，文件里的登录令牌和密钥没有加密，请妥善保管。';
+      '设置密码后，备份会加密。还原时请在这里输入相同的密码。留空会让拿到备份的人看到登录信息和密钥。';
 
   @override
   String get backupLocal => '本地文件';
@@ -1300,7 +1298,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLogs => '日志';
 
   @override
-  String get settingsLogsHint => '日志里的令牌和密码已打码。反馈问题时请附上最新的日志文件。';
+  String get settingsLogsHint => '日志已隐藏登录信息和密码。反馈问题时请附上最新的日志文件。';
 
   @override
   String get settingsCache => '缓存';
@@ -1330,7 +1328,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get traktNeedsClientId => '此版本没有内置 Trakt Client ID，暂时无法登录。';
+  String get traktNeedsClientId => '此版本暂时无法登录 Trakt。';
 
   @override
   String get roomPlaybackFailed => '暂时无法播放这部影片，请重试或切换线路。';
@@ -1432,7 +1430,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get roomExportTitle => '导出连接诊断';
 
   @override
-  String get roomSaveFile => '确认导出 JSON';
+  String get roomSaveFile => '保存诊断文件';
 
   @override
   String get roomPending => '等待测量';
@@ -1442,11 +1440,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String roomConnection(Object transport) {
-    return '当前连接 $transport';
+    return '连接状态：$transport';
   }
 
   @override
-  String get roomHttpOnly => '仅使用 HTTP';
+  String get roomHttpOnly => '只用备用连接';
 
   @override
   String roomReconnects(Object reconnects, Object downgrades) {
@@ -2071,7 +2069,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get historyDelete => '删除本机记录';
 
   @override
-  String get netManageCore => '内核管理';
+  String get netManageCore => '网络服务';
 
   @override
   String get netStopped => '未运行';
@@ -2080,19 +2078,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netRunningSince => '运行中 · 启动时间';
 
   @override
-  String get netRestart => '重启内核';
+  String get netRestart => '重启网络服务';
 
   @override
   String get netConfiguration => '网络配置';
 
   @override
-  String get netIpv6Hint => '允许内核解析和使用 IPv6 地址。';
+  String get netIpv6Hint => '允许播放器连接 IPv6 地址。';
 
   @override
-  String get netDns => '内核 DNS';
+  String get netDns => '使用系统 DNS';
 
   @override
-  String get netDnsHint => '使用系统 DNS 解析，不开放本地 DNS 端口。';
+  String get netDnsHint => '使用 Windows 的设置查找网站地址。';
 
   @override
   String get netRestartHint => '更改这些设置会重新连接网络。';
@@ -2107,19 +2105,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netTestSettings => '测速设置';
 
   @override
-  String get netConcurrent => '并发数';
+  String get netConcurrent => '同时测速的节点数';
 
   @override
   String get netLogging => '日志';
 
   @override
-  String get netLogLevel => '最低采集级别';
+  String get netLogLevel => '记录哪些日志';
 
   @override
   String get netLogLimit => '保留条数';
 
   @override
-  String get netLogRetention => '日志只在本次运行期间保留，重启网络服务时会清空。';
+  String get netLogRetention => '退出播放器或重启网络服务后，日志会自动清空。';
 
   @override
   String get netGeoData => '地理数据';
@@ -2140,7 +2138,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netResetTitle => '重置失效的分组选择？';
 
   @override
-  String get netResetHint => '以下策略组的手动选择已失效。继续更新会重置这些选择，可能改变当前出口。';
+  String get netResetHint => '以下分组中原来选择的节点已失效。更新后会重新选择节点，连接线路可能会改变。';
 
   @override
   String get netResetUpdate => '重置并更新';
@@ -2253,7 +2251,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netActiveConnections => '活动连接';
 
   @override
-  String get netSearchConnections => '搜索目标、规则或策略链';
+  String get netSearchConnections => '搜索网站、规则或线路';
 
   @override
   String get netDisconnectAll => '断开全部连接';
@@ -2298,7 +2296,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netExport => '导出';
 
   @override
-  String get netLogHint => '仅在此页采集。复制或导出当前筛选结果，可能包含域名与 IP 地址。';
+  String get netLogHint => '只在此页打开时记录日志。复制或导出的结果可能包含域名和 IP 地址。';
 
   @override
   String get netLogsDisabled => '已在高级设置中关闭日志';
@@ -2313,13 +2311,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netCoreTimeout => '网络连接准备时间过长。请重试或更改连接方式。';
 
   @override
-  String get netGeoRequired => '此规则需要地理数据，请先在「高级」中更新 GeoIP 和 GeoSite。';
+  String get netGeoRequired => '请先到「高级」更新地理数据，再启用这些规则。';
 
   @override
   String get netRuleRejected => '当前规则拒绝访问测速地址。请更换测速地址或调整规则后重试。';
 
   @override
-  String get netRuleProbe => '按当前规则无法访问测速地址。请检查分流路径或更换测速地址。';
+  String get netRuleProbe => '按当前规则无法打开测速地址，请检查连接方式或更换测速地址。';
 
   @override
   String get netStaleSelection => '正在使用的策略组选择已失效。请在「订阅」中手动更新并确认重置。';
@@ -2422,7 +2420,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netRulesOff => '已停用 · 当前为全局模式';
 
   @override
-  String get netRulesUnused => '已选择规则模式，当前没有业务使用内置代理。';
+  String get netRulesUnused => '已选择规则模式，当前没有服务使用内置代理。';
 
   @override
   String get netRulesActive => '已启用 · 仅分流使用内置代理的请求';
@@ -2492,7 +2490,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netChecksHint => '按需检测默认出口。查询 IP 会访问 api.ipify.org。';
 
   @override
-  String get netCore => '网络内核';
+  String get netCore => '网络服务';
 
   @override
   String get netStarted => '启动时间';
@@ -2579,6 +2577,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get playerPosition => '播放进度';
+
+  @override
+  String get roomMainConnection => '实时同步';
+
+  @override
+  String get roomBackupConnection => '定时同步';
+
+  @override
+  String get netDebug => '调试';
+
+  @override
+  String get netInfo => '信息';
+
+  @override
+  String get netWarning => '警告';
+
+  @override
+  String get netLogError => '错误';
+
+  @override
+  String get detailYes => '是';
+
+  @override
+  String get detailNo => '否';
 
   @override
   String get episodeInvalid => '请输入有效的集数。';

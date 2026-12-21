@@ -407,8 +407,8 @@ abstract class AppLocalizations {
   /// No description provided for @netSubHttp.
   ///
   /// In zh, this message translates to:
-  /// **'订阅下载失败（HTTP {status}）。请向订阅服务商核对链接是否有效。'**
-  String netSubHttp(int status);
+  /// **'没能下载订阅，请向服务商确认链接是否有效。'**
+  String get netSubHttp;
 
   /// No description provided for @netSubTimeout.
   ///
@@ -419,7 +419,7 @@ abstract class AppLocalizations {
   /// No description provided for @netSubTls.
   ///
   /// In zh, this message translates to:
-  /// **'订阅服务器的 TLS 握手失败。请核对系统时间和服务商证书。'**
+  /// **'无法安全连接订阅网站，请检查系统时间或联系服务商。'**
   String get netSubTls;
 
   /// No description provided for @netSubDownload.
@@ -431,13 +431,13 @@ abstract class AppLocalizations {
   /// No description provided for @netSubRoute.
   ///
   /// In zh, this message translates to:
-  /// **'未能启动或验证本地网络内核。请检查安装后重试。'**
+  /// **'网络连接失败，请重新连接后再试。'**
   String get netSubRoute;
 
   /// No description provided for @netSubRedirect.
   ///
   /// In zh, this message translates to:
-  /// **'订阅重定向无效、不安全或次数过多。请使用服务商提供的最终 HTTPS 链接。'**
+  /// **'订阅链接跳转后无法安全下载，请向服务商索取直接下载链接。'**
   String get netSubRedirect;
 
   /// No description provided for @netSubSize.
@@ -449,19 +449,19 @@ abstract class AppLocalizations {
   /// No description provided for @netSubEncoding.
   ///
   /// In zh, this message translates to:
-  /// **'订阅压缩格式不支持或数据已损坏。请使用未压缩或 gzip 格式。'**
+  /// **'无法打开订阅文件，请重新下载或向服务商索取未压缩的文件。'**
   String get netSubEncoding;
 
   /// No description provided for @netSubDocument.
   ///
   /// In zh, this message translates to:
-  /// **'订阅内容无法解析。请使用含节点列表的 Clash 订阅或节点链接列表。'**
+  /// **'无法读取订阅，请使用包含节点的 Clash 订阅或节点链接列表。'**
   String get netSubDocument;
 
   /// No description provided for @netSubNodes.
   ///
   /// In zh, this message translates to:
-  /// **'订阅已下载，但没有可导入的节点。请检查订阅格式、节点协议和传输选项。'**
+  /// **'这个订阅里没有可用的节点，请向服务商确认订阅格式。'**
   String get netSubNodes;
 
   /// No description provided for @netSubDuplicate.
@@ -479,7 +479,7 @@ abstract class AppLocalizations {
   /// No description provided for @netSubProbe.
   ///
   /// In zh, this message translates to:
-  /// **'候选节点未通过 HTTPS 连通性验证。请重试或选择其他节点。'**
+  /// **'无法通过这个节点联网，请重试或换一个节点。'**
   String get netSubProbe;
 
   /// No description provided for @netSubSave.
@@ -617,7 +617,7 @@ abstract class AppLocalizations {
   /// No description provided for @netPlaying.
   ///
   /// In zh, this message translates to:
-  /// **'此更改需要重启网络内核，请在停止播放后重试。'**
+  /// **'这项更改会中断播放，请停止播放后再试。'**
   String get netPlaying;
 
   /// No description provided for @netManual.
@@ -659,25 +659,25 @@ abstract class AppLocalizations {
   /// No description provided for @netStarting.
   ///
   /// In zh, this message translates to:
-  /// **'正在启动并验证本机网络内核…'**
+  /// **'正在连接网络…'**
   String get netStarting;
 
   /// No description provided for @netError.
   ///
   /// In zh, this message translates to:
-  /// **'本机网络内核启动或端口验证失败，未连接媒体库。'**
+  /// **'网络连接失败，暂时无法打开媒体库。请重试或更改连接方式。'**
   String get netError;
 
   /// No description provided for @netSystemError.
   ///
   /// In zh, this message translates to:
-  /// **'当前上游不可用或其规则无法准确映射，请选择其他连接方式。'**
+  /// **'无法使用当前系统代理，请检查 Windows 代理设置或换一种连接方式。'**
   String get netSystemError;
 
   /// No description provided for @netFetchError.
   ///
   /// In zh, this message translates to:
-  /// **'未加载到支持的节点。请核对 HTTPS 地址、订阅格式和下载线路。'**
+  /// **'没找到可用节点，请核对订阅链接或换一条下载线路。'**
   String get netFetchError;
 
   /// No description provided for @netEdit.
@@ -689,7 +689,7 @@ abstract class AppLocalizations {
   /// No description provided for @netActive.
   ///
   /// In zh, this message translates to:
-  /// **'本机 mihomo 内核已就绪'**
+  /// **'网络已就绪'**
   String get netActive;
 
   /// No description provided for @netInvalid.
@@ -1937,7 +1937,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsSecretsHint.
   ///
   /// In zh, this message translates to:
-  /// **'密钥经 Windows DPAPI 加密后单独存放，不写入设置文件。'**
+  /// **'Windows 会单独加密保存这些密钥。'**
   String get settingsSecretsHint;
 
   /// No description provided for @subStyleReset.
@@ -2363,7 +2363,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupPasswordHint.
   ///
   /// In zh, this message translates to:
-  /// **'填了密码，备份文件会被加密；还原它时在这里填同一个密码。不填密码时，文件里的登录令牌和密钥没有加密，请妥善保管。'**
+  /// **'设置密码后，备份会加密。还原时请在这里输入相同的密码。留空会让拿到备份的人看到登录信息和密钥。'**
   String get backupPasswordHint;
 
   /// No description provided for @backupLocal.
@@ -2549,7 +2549,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsLogsHint.
   ///
   /// In zh, this message translates to:
-  /// **'日志里的令牌和密码已打码。反馈问题时请附上最新的日志文件。'**
+  /// **'日志已隐藏登录信息和密码。反馈问题时请附上最新的日志文件。'**
   String get settingsLogsHint;
 
   /// No description provided for @settingsCache.
@@ -2603,7 +2603,7 @@ abstract class AppLocalizations {
   /// No description provided for @traktNeedsClientId.
   ///
   /// In zh, this message translates to:
-  /// **'此版本没有内置 Trakt Client ID，暂时无法登录。'**
+  /// **'此版本暂时无法登录 Trakt。'**
   String get traktNeedsClientId;
 
   /// No description provided for @roomPlaybackFailed.
@@ -2795,7 +2795,7 @@ abstract class AppLocalizations {
   /// No description provided for @roomSaveFile.
   ///
   /// In zh, this message translates to:
-  /// **'确认导出 JSON'**
+  /// **'保存诊断文件'**
   String get roomSaveFile;
 
   /// No description provided for @roomPending.
@@ -2813,13 +2813,13 @@ abstract class AppLocalizations {
   /// No description provided for @roomConnection.
   ///
   /// In zh, this message translates to:
-  /// **'当前连接 {transport}'**
+  /// **'连接状态：{transport}'**
   String roomConnection(Object transport);
 
   /// No description provided for @roomHttpOnly.
   ///
   /// In zh, this message translates to:
-  /// **'仅使用 HTTP'**
+  /// **'只用备用连接'**
   String get roomHttpOnly;
 
   /// No description provided for @roomReconnects.
@@ -3995,7 +3995,7 @@ abstract class AppLocalizations {
   /// No description provided for @netManageCore.
   ///
   /// In zh, this message translates to:
-  /// **'内核管理'**
+  /// **'网络服务'**
   String get netManageCore;
 
   /// No description provided for @netStopped.
@@ -4013,7 +4013,7 @@ abstract class AppLocalizations {
   /// No description provided for @netRestart.
   ///
   /// In zh, this message translates to:
-  /// **'重启内核'**
+  /// **'重启网络服务'**
   String get netRestart;
 
   /// No description provided for @netConfiguration.
@@ -4025,19 +4025,19 @@ abstract class AppLocalizations {
   /// No description provided for @netIpv6Hint.
   ///
   /// In zh, this message translates to:
-  /// **'允许内核解析和使用 IPv6 地址。'**
+  /// **'允许播放器连接 IPv6 地址。'**
   String get netIpv6Hint;
 
   /// No description provided for @netDns.
   ///
   /// In zh, this message translates to:
-  /// **'内核 DNS'**
+  /// **'使用系统 DNS'**
   String get netDns;
 
   /// No description provided for @netDnsHint.
   ///
   /// In zh, this message translates to:
-  /// **'使用系统 DNS 解析，不开放本地 DNS 端口。'**
+  /// **'使用 Windows 的设置查找网站地址。'**
   String get netDnsHint;
 
   /// No description provided for @netRestartHint.
@@ -4067,7 +4067,7 @@ abstract class AppLocalizations {
   /// No description provided for @netConcurrent.
   ///
   /// In zh, this message translates to:
-  /// **'并发数'**
+  /// **'同时测速的节点数'**
   String get netConcurrent;
 
   /// No description provided for @netLogging.
@@ -4079,7 +4079,7 @@ abstract class AppLocalizations {
   /// No description provided for @netLogLevel.
   ///
   /// In zh, this message translates to:
-  /// **'最低采集级别'**
+  /// **'记录哪些日志'**
   String get netLogLevel;
 
   /// No description provided for @netLogLimit.
@@ -4091,7 +4091,7 @@ abstract class AppLocalizations {
   /// No description provided for @netLogRetention.
   ///
   /// In zh, this message translates to:
-  /// **'日志只在本次运行期间保留，重启网络服务时会清空。'**
+  /// **'退出播放器或重启网络服务后，日志会自动清空。'**
   String get netLogRetention;
 
   /// No description provided for @netGeoData.
@@ -4133,7 +4133,7 @@ abstract class AppLocalizations {
   /// No description provided for @netResetHint.
   ///
   /// In zh, this message translates to:
-  /// **'以下策略组的手动选择已失效。继续更新会重置这些选择，可能改变当前出口。'**
+  /// **'以下分组中原来选择的节点已失效。更新后会重新选择节点，连接线路可能会改变。'**
   String get netResetHint;
 
   /// No description provided for @netResetUpdate.
@@ -4343,7 +4343,7 @@ abstract class AppLocalizations {
   /// No description provided for @netSearchConnections.
   ///
   /// In zh, this message translates to:
-  /// **'搜索目标、规则或策略链'**
+  /// **'搜索网站、规则或线路'**
   String get netSearchConnections;
 
   /// No description provided for @netDisconnectAll.
@@ -4433,7 +4433,7 @@ abstract class AppLocalizations {
   /// No description provided for @netLogHint.
   ///
   /// In zh, this message translates to:
-  /// **'仅在此页采集。复制或导出当前筛选结果，可能包含域名与 IP 地址。'**
+  /// **'只在此页打开时记录日志。复制或导出的结果可能包含域名和 IP 地址。'**
   String get netLogHint;
 
   /// No description provided for @netLogsDisabled.
@@ -4463,7 +4463,7 @@ abstract class AppLocalizations {
   /// No description provided for @netGeoRequired.
   ///
   /// In zh, this message translates to:
-  /// **'此规则需要地理数据，请先在「高级」中更新 GeoIP 和 GeoSite。'**
+  /// **'请先到「高级」更新地理数据，再启用这些规则。'**
   String get netGeoRequired;
 
   /// No description provided for @netRuleRejected.
@@ -4475,7 +4475,7 @@ abstract class AppLocalizations {
   /// No description provided for @netRuleProbe.
   ///
   /// In zh, this message translates to:
-  /// **'按当前规则无法访问测速地址。请检查分流路径或更换测速地址。'**
+  /// **'按当前规则无法打开测速地址，请检查连接方式或更换测速地址。'**
   String get netRuleProbe;
 
   /// No description provided for @netStaleSelection.
@@ -4661,7 +4661,7 @@ abstract class AppLocalizations {
   /// No description provided for @netRulesUnused.
   ///
   /// In zh, this message translates to:
-  /// **'已选择规则模式，当前没有业务使用内置代理。'**
+  /// **'已选择规则模式，当前没有服务使用内置代理。'**
   String get netRulesUnused;
 
   /// No description provided for @netRulesActive.
@@ -4793,7 +4793,7 @@ abstract class AppLocalizations {
   /// No description provided for @netCore.
   ///
   /// In zh, this message translates to:
-  /// **'网络内核'**
+  /// **'网络服务'**
   String get netCore;
 
   /// No description provided for @netStarted.
@@ -4957,6 +4957,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'播放进度'**
   String get playerPosition;
+
+  /// No description provided for @roomMainConnection.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时同步'**
+  String get roomMainConnection;
+
+  /// No description provided for @roomBackupConnection.
+  ///
+  /// In zh, this message translates to:
+  /// **'定时同步'**
+  String get roomBackupConnection;
+
+  /// No description provided for @netDebug.
+  ///
+  /// In zh, this message translates to:
+  /// **'调试'**
+  String get netDebug;
+
+  /// No description provided for @netInfo.
+  ///
+  /// In zh, this message translates to:
+  /// **'信息'**
+  String get netInfo;
+
+  /// No description provided for @netWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'警告'**
+  String get netWarning;
+
+  /// No description provided for @netLogError.
+  ///
+  /// In zh, this message translates to:
+  /// **'错误'**
+  String get netLogError;
+
+  /// No description provided for @detailYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'是'**
+  String get detailYes;
+
+  /// No description provided for @detailNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'否'**
+  String get detailNo;
 
   /// No description provided for @episodeInvalid.
   ///

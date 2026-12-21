@@ -9,8 +9,8 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/net/network_monitor.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/smooth_scroll.dart';
-import '../servers/server_dialog.dart';
 import '../../player/playback_logic.dart' show formatPosition;
+import '../servers/server_dialog.dart';
 import 'settings_widgets.dart';
 
 String _bytes(int bytes) {
@@ -375,6 +375,14 @@ class _NetworkLogsState extends State<NetworkLogs> {
   Widget build(BuildContext context) {
     final monitor = widget.monitor;
     return _Observe(monitor, (context) {
+      final labels = AppLocalizations.of(context);
+      final levels = {
+        '': labels.netAllLevels,
+        'Debug': labels.netDebug,
+        'Info': labels.netInfo,
+        'Warning': labels.netWarning,
+        'Error': labels.netLogError,
+      };
       final filtered = monitor.logs
           .where(
             (row) =>
@@ -403,20 +411,10 @@ class _NetworkLogsState extends State<NetworkLogs> {
                   SettingsCombo<String>(
                     value: _level,
                     items: [
-                      for (final level in [
-                        '',
-                        'Debug',
-                        'Info',
-                        'Warning',
-                        'Error',
-                      ])
+                      for (final level in levels.entries)
                         ComboBoxItem(
-                          value: level,
-                          child: Text(
-                            level.isEmpty
-                                ? AppLocalizations.of(context).netAllLevels
-                                : level,
-                          ),
+                          value: level.key,
+                          child: Text(level.value),
                         ),
                     ],
                     onChanged: (value) => setState(() => _level = value ?? ''),
@@ -476,7 +474,7 @@ class _NetworkLogsState extends State<NetworkLogs> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: SealSpace.xs,
                   children: [
-                    Hint('${row.time}   ·   ${row.level}'),
+                    Hint('${row.time}   ·   ${levels[row.level] ?? row.level}'),
                     SelectableText(row.message),
                   ],
                 ),

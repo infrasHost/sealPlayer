@@ -104,11 +104,12 @@ void main() {
         expect(
           find.textContaining(
             lang == 'zh'
-                ? '订阅下载失败（HTTP 403）'
-                : 'Subscription download failed (HTTP 403)',
+                ? '没能下载订阅，请向服务商确认链接是否有效。'
+                : 'Could not download the subscription. Ask your provider to check the link.',
           ),
           findsOneWidget,
         );
+        expect(find.textContaining('HTTP 403'), findsNothing);
         expect(find.text(url), findsNothing);
         expect(t.takeException(), isNull);
 

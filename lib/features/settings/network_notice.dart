@@ -2,8 +2,7 @@ import '../../core/l10n/app_localizations.dart';
 
 /// Translate only local codes. Never display the input, even on an unknown error.
 String networkNotice(AppLocalizations l, String code, {String? fallback}) {
-  final http = RegExp(r'^http:([1-5]\d\d)$').firstMatch(code);
-  if (http != null) return l.netSubHttp(int.parse(http[1]!));
+  if (RegExp(r'^http:[1-5]\d\d$').hasMatch(code)) return l.netSubHttp;
   return switch (code) {
     'timeout' => l.netSubTimeout,
     'coreTimeout' => l.netCoreTimeout,

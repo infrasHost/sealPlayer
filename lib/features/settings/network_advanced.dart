@@ -162,7 +162,6 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
               hint: started == null
                   ? labels.netStopped
                   : '${labels.netRunningSince} ${stamp(started)}',
-              controlWidth: 152,
               child: Button(
                 onPressed: boot.busy
                     ? null
@@ -216,18 +215,13 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
         SettingsSection(
           title: labels.netLogging,
           children: [
-            _pick(
-              labels.netLogLevel,
-              monitor.logLevel,
-              {
-                'debug': 'Debug',
-                'info': 'Info',
-                'warning': 'Warning',
-                'error': 'Error',
-                'silent': labels.netNever,
-              },
-              (value) => _saveLog(level: value),
-            ),
+            _pick(labels.netLogLevel, monitor.logLevel, {
+              'debug': labels.netDebug,
+              'info': labels.netInfo,
+              'warning': labels.netWarning,
+              'error': labels.netLogError,
+              'silent': labels.netNever,
+            }, (value) => _saveLog(level: value)),
             _pick(
               labels.netLogLimit,
               monitor.logLimit,

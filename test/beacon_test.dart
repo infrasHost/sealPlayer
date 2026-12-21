@@ -770,9 +770,12 @@ void main() {
     await tester.ensureVisible(find.text('Connection diagnostics'));
     await tester.tap(find.text('Connection diagnostics'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Connection: HTTP'));
-    expect(find.text('Connection: HTTP').hitTestable(), findsOneWidget);
-    for (final choice in ['Cancel', 'Save JSON']) {
+    await tester.ensureVisible(find.text('Connection: Periodic updates'));
+    expect(
+      find.text('Connection: Periodic updates').hitTestable(),
+      findsOneWidget,
+    );
+    for (final choice in ['Cancel', 'Save diagnostics']) {
       await tester.ensureVisible(find.text('Export diagnostics'));
       await tester.tap(find.text('Export diagnostics'));
       await tester.pump();
@@ -788,7 +791,7 @@ void main() {
       beacon.room!.corrections++;
       await tester.tap(find.text(choice));
       await tester.pump();
-      if (choice == 'Save JSON') {
+      if (choice == 'Save diagnostics') {
         for (
           var i = 0;
           i < 100 && find.text('Diagnostics saved').evaluate().isEmpty;

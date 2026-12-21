@@ -193,9 +193,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String netSubHttp(int status) {
-    return 'Subscription download failed (HTTP $status). Check that the link is valid with your provider.';
-  }
+  String get netSubHttp =>
+      'Could not download the subscription. Ask your provider to check the link.';
 
   @override
   String get netSubTimeout =>
@@ -203,7 +202,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netSubTls =>
-      'The TLS handshake failed. Check the system clock and the subscription server’s certificate.';
+      'Could not connect securely to the subscription site. Check the clock on your PC or contact your provider.';
 
   @override
   String get netSubDownload =>
@@ -211,11 +210,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netSubRoute =>
-      'The local network core could not start or verify its connection. Check the installation and retry.';
+      'Could not connect. Check your connection and try again.';
 
   @override
   String get netSubRedirect =>
-      'Invalid, unsafe or excessive redirects. Use the provider’s final HTTPS subscription link.';
+      'This link redirects to a page we can’t download safely. Ask your provider for a direct link.';
 
   @override
   String get netSubSize =>
@@ -223,15 +222,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netSubEncoding =>
-      'Unsupported or corrupt subscription compression. Use uncompressed or gzip data.';
+      'Could not open the subscription file. Download it again or ask your provider for an uncompressed file.';
 
   @override
   String get netSubDocument =>
-      'Could not parse the subscription. Use a Clash subscription with a node list, or a list of node links.';
+      'Use a Clash subscription that includes nodes or a list of node links.';
 
   @override
   String get netSubNodes =>
-      'The subscription downloaded but contains no importable nodes. Check the format, protocols and transport options.';
+      'No usable nodes were found. Check the subscription format with your provider.';
 
   @override
   String get netSubDuplicate =>
@@ -243,7 +242,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netSubProbe =>
-      'The candidate node failed the HTTPS connectivity check. Retry or choose another node.';
+      'Could not connect through this node. Try again or choose another one.';
 
   @override
   String get netSubSave =>
@@ -321,8 +320,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get netActivate => 'Activate';
 
   @override
-  String get netPlaying =>
-      'This change restarts the network core. Try again after playback.';
+  String get netPlaying => 'Stop playback before making this change.';
 
   @override
   String get netManual => 'Use the saved manual upstream';
@@ -343,25 +341,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get netConnect => 'Confirm and connect';
 
   @override
-  String get netStarting => 'Starting and checking the local network core…';
+  String get netStarting => 'Connecting to the network…';
 
   @override
   String get netError =>
-      'The local network core could not start or verify its listeners. No connection was opened to your library.';
+      'Could not connect to your library. Try again or choose another connection.';
 
   @override
   String get netSystemError =>
-      'This upstream configuration is unavailable or cannot be represented safely. Choose another connection.';
+      'Check your Windows proxy settings or choose another connection.';
 
   @override
   String get netFetchError =>
-      'No supported nodes were loaded. Check the HTTPS URL, format and download route.';
+      'No usable nodes were found. Check the subscription link or try a different connection.';
 
   @override
   String get netEdit => 'Change connection';
 
   @override
-  String get netActive => 'Local mihomo core is ready';
+  String get netActive => 'Ready to connect';
 
   @override
   String get netInvalid =>
@@ -1056,7 +1054,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSecretsHint =>
-      'Keys are encrypted with Windows DPAPI in a separate file, not in the settings file.';
+      'Windows encrypts these keys and stores them separately.';
 
   @override
   String get subStyleReset => 'Reset to defaults';
@@ -1299,7 +1297,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupPasswordHint =>
-      'With a password the backup file is encrypted; enter the same password here to restore it. Without one, the sign-in tokens and keys in the file are not encrypted, so keep it safe.';
+      'Set a password to encrypt the backup. Enter it here again to restore. If you leave it blank, anyone with the file can read your sign-in details and keys.';
 
   @override
   String get backupLocal => 'Local file';
@@ -1417,7 +1415,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLogsHint =>
-      'Tokens and passwords are masked in the logs. Attach the newest log file when you report a problem.';
+      'Sign-in details and passwords are hidden in logs. Attach the latest log when reporting a problem.';
 
   @override
   String get settingsCache => 'Cache';
@@ -1449,7 +1447,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get traktNeedsClientId =>
-      'This build has no Trakt Client ID, so sign-in is unavailable.';
+      'Trakt sign-in is unavailable in this version.';
 
   @override
   String get roomPlaybackFailed =>
@@ -1553,7 +1551,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get roomExportTitle => 'Export connection diagnostics';
 
   @override
-  String get roomSaveFile => 'Save JSON';
+  String get roomSaveFile => 'Save diagnostics';
 
   @override
   String get roomPending => 'Waiting for a measurement';
@@ -1567,7 +1565,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get roomHttpOnly => 'HTTP only';
+  String get roomHttpOnly => 'Use the backup connection only';
 
   @override
   String roomReconnects(Object reconnects, Object downgrades) {
@@ -2247,7 +2245,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get historyDelete => 'Delete local entry';
 
   @override
-  String get netManageCore => 'Network core';
+  String get netManageCore => 'Network service';
 
   @override
   String get netStopped => 'Stopped';
@@ -2256,19 +2254,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get netRunningSince => 'Running since';
 
   @override
-  String get netRestart => 'Restart core';
+  String get netRestart => 'Restart service';
 
   @override
   String get netConfiguration => 'Networking';
 
   @override
-  String get netIpv6Hint => 'Allow the core to resolve and use IPv6 addresses.';
+  String get netIpv6Hint => 'Allow the player to connect to IPv6 addresses.';
 
   @override
-  String get netDns => 'Core DNS';
+  String get netDns => 'Use system DNS';
 
   @override
-  String get netDnsHint => 'Use system DNS without opening a local DNS port.';
+  String get netDnsHint => 'Use Windows settings to look up website addresses.';
 
   @override
   String get netRestartHint =>
@@ -2284,23 +2282,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get netTestSettings => 'Test settings';
 
   @override
-  String get netConcurrent => 'Concurrent checks';
+  String get netConcurrent => 'Nodes to test at once';
 
   @override
   String get netLogging => 'Logging';
 
   @override
-  String get netLogLevel => 'Minimum level';
+  String get netLogLevel => 'Log level';
 
   @override
   String get netLogLimit => 'Entries to keep';
 
   @override
   String get netLogRetention =>
-      'Logs stay in memory and clear on core restart.';
+      'Logs clear when you close the player or restart the network service.';
 
   @override
-  String get netGeoData => 'Geo data';
+  String get netGeoData => 'Location data';
 
   @override
   String get netNotDownloaded => 'Not downloaded';
@@ -2313,14 +2311,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netGeoHint =>
-      'Downloads from MetaCubeX only when requested. The core restarts after updating.';
+      'Select Update to download from MetaCubeX. The player will reconnect when the update finishes.';
 
   @override
   String get netResetTitle => 'Reset unavailable selections?';
 
   @override
   String get netResetHint =>
-      'Saved choices for these groups are unavailable. Updating will reset those choices and may change your route.';
+      'Your previous choices for these groups are unavailable. Updating will reset them and may change your connection.';
 
   @override
   String get netResetUpdate => 'Reset and update';
@@ -2441,7 +2439,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get netActiveConnections => 'Active connections';
 
   @override
-  String get netSearchConnections => 'Search host, rule or proxy chain';
+  String get netSearchConnections => 'Search sites, rules or routes';
 
   @override
   String get netDisconnectAll => 'Disconnect all';
@@ -2488,7 +2486,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netLogHint =>
-      'Collected only on this page. Copy and export use filtered entries, which may contain domains and IP addresses.';
+      'Logs are recorded while this page is open. Copied or exported results may include domain names and IP addresses.';
 
   @override
   String get netLogsDisabled => 'Logging is disabled in Advanced settings.';
@@ -2505,7 +2503,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netGeoRequired =>
-      'Update GeoIP and GeoSite in Advanced before using this policy.';
+      'Update the location data in Advanced before using these rules.';
 
   @override
   String get netRuleRejected =>
@@ -2513,7 +2511,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netRuleProbe =>
-      'The test URL is unreachable under this policy. Check the route or change the URL.';
+      'The test address is unreachable with these rules. Check your connection or change the address.';
 
   @override
   String get netStaleSelection =>
@@ -2699,7 +2697,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tests use the default route. IP lookup contacts api.ipify.org.';
 
   @override
-  String get netCore => 'Network core';
+  String get netCore => 'Network service';
 
   @override
   String get netStarted => 'Started';
@@ -2728,11 +2726,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netGeoRecovery =>
-      'GeoData is missing or damaged. Choose “Change connection”, then “Confirm and connect” to temporarily disable rules and keep your nodes.';
+      'Location data is missing or damaged. Choose “Change connection” and then “Confirm and connect” to temporarily disable rules and keep your nodes.';
 
   @override
   String get netDisableRules =>
-      'GeoData is missing or damaged. Confirm to disable rules while keeping the subscription and selected node.';
+      'Location data is missing or damaged. Confirm to pause the rules and keep your subscription and selected node.';
 
   @override
   String get netDeactivateHint =>
@@ -2812,6 +2810,30 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get playerPosition => 'Playback position';
+
+  @override
+  String get roomMainConnection => 'Live updates';
+
+  @override
+  String get roomBackupConnection => 'Periodic updates';
+
+  @override
+  String get netDebug => 'Debug';
+
+  @override
+  String get netInfo => 'Info';
+
+  @override
+  String get netWarning => 'Warning';
+
+  @override
+  String get netLogError => 'Error';
+
+  @override
+  String get detailYes => 'Yes';
+
+  @override
+  String get detailNo => 'No';
 
   @override
   String get episodeInvalid => 'Enter a valid episode number.';

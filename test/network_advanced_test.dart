@@ -178,7 +178,7 @@ rules: ['GEOIP,CN,DIRECT', 'GEOSITE,CN,DIRECT', 'MATCH,West']
     await mount(tester, 'zh');
     await tap(tester, find.text('立即更新'));
     expect(find.textContaining('停止播放后'), findsOneWidget);
-    await tap(tester, find.text('重启内核'));
+    await tap(tester, find.text('重启网络服务'));
     expect(boot.launches, 1);
     await tap(tester, find.byType(SettingsSwitch).first);
     expect(boot.profile!.ipv6, isTrue);
@@ -187,7 +187,7 @@ rules: ['GEOIP,CN,DIRECT', 'GEOSITE,CN,DIRECT', 'MATCH,West']
     expect(boot.profile!.ipv6, isFalse);
     await tap(tester, find.byType(SettingsSwitch).last);
     expect(boot.profile!.dns, isTrue);
-    await tap(tester, find.text('重启内核'));
+    await tap(tester, find.text('重启网络服务'));
     expect(boot.launches, 4);
     expect(tester.takeException(), isNull);
   });

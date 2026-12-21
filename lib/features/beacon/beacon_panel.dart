@@ -639,11 +639,18 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: SealSpace.sm,
         children: [
-          Text(labels.roomConnection(data['transport'])),
+          Text(
+            labels.roomConnection(switch (data['transport']) {
+              'WebSocket' => labels.roomMainConnection,
+              'HTTP' || 'HTTP short' => labels.roomBackupConnection,
+              'reconnecting' => labels.roomReconnecting,
+              _ => labels.roomLoading,
+            }),
+          ),
           if ((room.caps['transports'] as List).contains('websocket'))
             Checkbox(
               checked: room.httpOnly,
-              content: Text(labels.roomHttpOnly),
+              content: Flexible(child: Text(labels.roomHttpOnly)),
               onChanged: busy
                   ? null
                   : (v) => room.reconnect(onlyHttp: v == true),
