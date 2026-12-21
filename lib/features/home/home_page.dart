@@ -11,6 +11,7 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
 import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
+import '../../core/storage/library_prefs.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/film_backdrop.dart';
 import '../../core/widgets/media.dart';
@@ -40,6 +41,7 @@ typedef _HeroPicks = ({String serverId, List<BaseItem> items});
 /// does not reshuffle every time the page is opened; a Home click refreshes it.
 /// Kept alive while browsing other routes, so the shared backdrop never refetches.
 final _heroProvider = StreamProvider<_HeroPicks>((ref) {
+  if (ref.watch(prefHideHero.provider)) return const Stream.empty();
   final serverId = ref.watch(currentServerProvider)?.id ?? '';
   final now = DateTime.now();
   return cachedItems(
@@ -77,6 +79,7 @@ final _heroIndex = StateProvider<int>((ref) {
 /// The picks belonging to the account that is active now; empty until its own
 /// list has arrived, so no old account's title shows through.
 final _currentHeroPicks = Provider<List<BaseItem>>((ref) {
+  if (ref.watch(prefHideHero.provider)) return const [];
   final picks = ref.watch(_heroProvider).value;
   if (picks == null ||
       picks.serverId != (ref.watch(currentServerProvider)?.id ?? '')) {
@@ -129,7 +132,12 @@ class HomePage extends ConsumerWidget {
     if (server == null && ref.watch(serversProvider).isNotEmpty) {
       return const RevealPrivateServers();
     }
-    final views = ref.watch(viewsProvider);
+    final hideLibraries = ref.watch(prefHideLibraries.provider);
+    final hideHero = ref.watch(prefHideHero.provider);
+    final hideResume = ref.watch(prefHideResume.provider);
+    final views = hideLibraries
+        ? const AsyncData(<BaseItem>[])
+        : ref.watch(viewsProvider);
     final signIn =
         server != null && !views.isLoading && needsSignIn(views.error);
     if (!views.hasValue || views.isReloading) {
@@ -145,7 +153,10 @@ class HomePage extends ConsumerWidget {
               padding: EdgeInsets.only(
                 bottom: MediaQuery.paddingOf(context).bottom,
               ),
-              children: const [_HeroPlaceholder(), LoadingView(wide: true)],
+              children: [
+                if (!hideHero) const _HeroPlaceholder(),
+                const LoadingView(wide: true),
+              ],
             );
     }
     final libraries = [
@@ -153,7 +164,7 @@ class HomePage extends ConsumerWidget {
         if (_videoLibraries.contains(view.collectionType)) view,
     ];
     final hero = ref.watch(_currentHeroPicks);
-    final resume = ref.watch(resumeProvider);
+    final resume = hideResume ? null : ref.watch(resumeProvider);
     final latest = {
       for (final view in libraries)
         view.id: ref.watch(_latestProvider(view.id)),
@@ -218,10 +229,11 @@ class HomePage extends ConsumerWidget {
     return _HomeSurface(
       key: ValueKey(server?.id),
       hero: hero,
-      resume: resume.value,
+      resume: resume?.value,
       latest: latest,
       views: views.requireValue,
-      heroLoading: ref.watch(_heroProvider).isLoading && hero.isEmpty,
+      heroLoading:
+          !hideHero && ref.watch(_heroProvider).isLoading && hero.isEmpty,
       index: ref.watch(_heroIndex),
       onShow: (value) => ref.read(_heroIndex.notifier).state = value,
       shelves: [
@@ -231,13 +243,14 @@ class HomePage extends ConsumerWidget {
             error: views.error!,
             cachedLabel: l10n.cachedHomeItems,
           ),
-        shelf(
-          resume,
-          l10n.continueWatching,
-          wide: true,
-          retry: () => ref.invalidate(resumeProvider),
-        ),
-        HomeLibraryRail(views: views.requireValue),
+        if (resume != null)
+          shelf(
+            resume,
+            l10n.continueWatching,
+            wide: true,
+            retry: () => ref.invalidate(resumeProvider),
+          ),
+        if (!hideLibraries) HomeLibraryRail(views: views.requireValue),
         for (final view in libraries)
           shelf(
             latest[view.id]!,

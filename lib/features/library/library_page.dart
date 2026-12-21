@@ -14,6 +14,8 @@ import '../../core/router/router.dart';
 import '../../core/router/window_chrome.dart';
 import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
+import '../../core/storage/app_storage.dart';
+import '../../core/storage/library_prefs.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/content_motion.dart';
 import '../../core/widgets/item_grid.dart';
@@ -356,7 +358,33 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
   var _year = 0;
   int? _randomSeed;
 
-  void _select(_LibraryTab tab) => setState(() {
+  String? get _tabKey {
+    if (!widget.library ||
+        widget.parentId == null ||
+        !ref.read(prefRememberTab.provider)) {
+      return null;
+    }
+    return 'library.tab.${ref.read(currentServerProvider)?.id}|${widget.parentId}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_tabKey case final key?) {
+      final name = ref.read(stateBoxProvider).get(key);
+      _resetTab(
+        _LibraryTab.values.where((t) => t.name == name).firstOrNull ??
+            _LibraryTab.all,
+      );
+    }
+  }
+
+  void _select(_LibraryTab tab) {
+    if (_tabKey case final key?) ref.read(stateBoxProvider).put(key, tab.name);
+    setState(() => _resetTab(tab));
+  }
+
+  void _resetTab(_LibraryTab tab) {
     _tab = tab;
     _randomSeed = null;
     _filterOpen = false;
@@ -369,7 +397,7 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
         ? 'DateCreated'
         : 'SortName';
     _descending = _sortBy != 'SortName';
-  });
+  }
 
   List<double> _tabWidths(AppLocalizations labels) {
     final style = FluentTheme.of(context).typography.body;

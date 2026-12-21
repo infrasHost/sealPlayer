@@ -61,6 +61,23 @@ Map<String, Object?> _movieItem() => {
 };
 
 void main() {
+  testWidgets('remembered tabs are restored by library with their own sort order', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1280,800);
+    addTearDown(t.view.reset);
+    final box = await Hive.openBox<Object?>('remember', bytes: Uint8List(0));
+    addTearDown(Hive.close);
+    await box.put('library.rememberTab', true);
+    final adapter = StubHttpAdapter((_)=>_movieItem());
+    await pumpLibrary(t, adapter, box);
+    final resume = find.byKey(const ValueKey('library-tab-resume'));
+    await t.tap(resume);
+    await t.pumpAndSettle();
+    await t.pumpWidget(const SizedBox());
+    await pumpLibrary(t,adapter,box);
+    expect(t.getRect(find.byKey(const Key('libraryIndicator'))),t.getRect(resume).deflate(4));
+    expect(adapter.requests.last.queryParameters['SortBy'],'DatePlayed');
+  });
   testWidgets('English folders stay reachable and large tabs grow', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1060, 800);

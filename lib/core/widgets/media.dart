@@ -17,6 +17,7 @@ import '../router/router.dart';
 import '../router/window_chrome.dart';
 import '../servers/servers.dart';
 import '../servers/account_scope.dart';
+import '../storage/library_prefs.dart';
 import '../theme/tokens.dart';
 import 'image_cache.dart';
 import 'section_rail.dart';
@@ -73,7 +74,12 @@ class EmbyImage extends ConsumerWidget {
       onError?.call();
       return fallbackWidget;
     }
-    final provider = _provider(client, ref.watch(currentServerProvider)?.id);
+    final quality = ref.watch(prefImageQuality.provider);
+    final provider = _provider(
+      client,
+      ref.watch(currentServerProvider)?.id,
+      quality,
+    );
     return CachedNetworkImage(
       imageUrl: provider.url,
       httpHeaders: provider.headers,
@@ -81,7 +87,7 @@ class EmbyImage extends ConsumerWidget {
       cacheKey: provider.cacheKey,
       fit: fit,
       alignment: alignment,
-      memCacheWidth: width,
+      memCacheWidth: _imageSize(quality).width ?? width,
       fadeInDuration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 180),
@@ -100,20 +106,40 @@ class EmbyImage extends ConsumerWidget {
     );
   }
 
-  CachedNetworkImageProvider _provider(EmbyClient client, String? serverId) =>
-      CachedNetworkImageProvider(
-        client.imageUrl(itemId!, type, tag: tag, maxWidth: width),
-        headers: {
-          ...client.imageHeaders,
-          imageServerOrigin: client.serverUrl,
-          if (_cacheOnly(client, serverId)) imageCacheOnly: '1',
-          imageRouteOverride: client.routeOverride.name,
-          if (client.ignoreCertificateErrors) imageAllowBadCert: '1',
-          if (client.proxyPrivate) imageProxyPrivate: '1',
-        },
-        cacheManager: imageCacheManager,
-        cacheKey: '$serverId/$itemId/$type/$tag/$width',
-      );
+  ({int? width, int? quality}) _imageSize(String preset) => switch (preset) {
+    'original' => (width: null, quality: null),
+    'low' => (width: (width * .5).ceil(), quality: 55),
+    'medium' => (width: (width * .75).ceil(), quality: 75),
+    _ => (width: width, quality: 90),
+  };
+
+  CachedNetworkImageProvider _provider(
+    EmbyClient client,
+    String? serverId,
+    String preset,
+  ) {
+    final size = _imageSize(preset);
+    final key = '$serverId/$itemId/$type/$tag/$width';
+    return CachedNetworkImageProvider(
+      client.imageUrl(
+        itemId!,
+        type,
+        tag: tag,
+        maxWidth: size.width,
+        quality: size.quality,
+      ),
+      headers: {
+        ...client.imageHeaders,
+        imageServerOrigin: client.serverUrl,
+        if (_cacheOnly(client, serverId)) imageCacheOnly: '1',
+        imageRouteOverride: client.routeOverride.name,
+        if (client.ignoreCertificateErrors) imageAllowBadCert: '1',
+        if (client.proxyPrivate) imageProxyPrivate: '1',
+      },
+      cacheManager: imageCacheManager,
+      cacheKey: preset == 'high' ? key : '$key/$preset',
+    );
+  }
 
   factory EmbyImage.card(BaseItem item, {bool wide = false, Widget? fallback}) {
     if (wide && item.type != 'Episode') {
@@ -189,6 +215,7 @@ void warmEmbyImages(
   final context = ref.context;
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     if (!context.mounted || ref.read(embyProvider) != client) return;
+    final preset = ref.read(prefImageQuality.provider);
     late final serverId = ref.read(currentServerProvider)?.id;
     for (final image in images.take(_artworkBatchSize)) {
       if (image.itemId == null || image.tag == null) continue;
@@ -198,11 +225,14 @@ void warmEmbyImages(
           isCurrent?.call() == false) {
         return;
       }
-      final provider = image._provider(client, serverId);
+      final provider = image._provider(client, serverId, preset);
       if (decode) {
         unawaited(
           precacheImage(
-            ResizeImage(provider, width: image.width),
+            ResizeImage(
+              provider,
+              width: image._imageSize(preset).width ?? image.width,
+            ),
             context,
             onError: (_, _) {},
           ),
@@ -262,14 +292,43 @@ String episodeCode(BaseItem item) {
   return season == null ? 'E$episode' : 'S$season:E$episode';
 }
 
+String videoBadge(BaseItem item) {
+  final stream = item.mediaStreams
+      .followedBy(item.mediaSources.expand((s) => s.mediaStreams))
+      .where((stream) => stream.isVideo)
+      .firstOrNull;
+  if (stream == null) return '';
+  final range = [
+    stream.videoRange,
+    stream.videoType,
+    stream.extendedVideoType,
+    stream.extendedVideoSubType,
+    stream.displayTitle,
+  ].whereType<String>().join(' ').toUpperCase();
+  return [
+    if (stream.height case final height? when height > 0)
+      '${height}p'
+    else if ((stream.width ?? 0) >= 3840)
+      '4K',
+    if ((stream.dvProfile?.isNotEmpty ?? false) ||
+        RegExp(r'DOLBY\s*VISION|DOVI|\bDV\b').hasMatch(range))
+      'Dolby Vision'
+    else if (range.contains('HDR'))
+      'HDR'
+    else if (range.contains('HLG'))
+      'HLG',
+  ].join(' · ');
+}
+
 /// A poster with its title. [wide] uses a 16:9 still, for rows of things to resume.
-class MediaCard extends StatelessWidget {
+class MediaCard extends ConsumerWidget {
   const MediaCard({
     super.key,
     required this.item,
     this.wide = false,
     this.wall = false,
     this.episodeOverview = false,
+    this.showSpecs = false,
     this.onPressed,
   });
 
@@ -277,6 +336,7 @@ class MediaCard extends StatelessWidget {
   final bool wide;
   final bool wall;
   final bool episodeOverview;
+  final bool showSpecs;
   final VoidCallback? onPressed;
 
   static const _lineHeight = 1.4;
@@ -311,7 +371,10 @@ class MediaCard extends StatelessWidget {
       textHeight(context, wall: wall, episodeOverview: episodeOverview);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final specs = showSpecs ? videoBadge(item) : '';
+    final rating = item.communityRating;
+    final showRating = rating != null && ref.watch(prefShowRating.provider);
     final isEpisode = item.type == 'Episode';
     final code = isEpisode ? episodeCode(item) : '';
     final title = isEpisode && wide && !episodeOverview
@@ -327,6 +390,9 @@ class MediaCard extends StatelessWidget {
     final image = EmbyImage.card(item, wide: wide);
     final data = item.userData;
     final progress = (data?.playedPercentage ?? 0) / 100;
+    final showCount =
+        (data?.unplayedItemCount ?? 0) > 0 &&
+        !ref.watch(prefHideCount.provider);
     return HoverButton(
       onPressed: onPressed ?? () => openItem(context, item),
       builder: (context, states) => FocusBorder(
@@ -348,25 +414,33 @@ class MediaCard extends StatelessWidget {
                       curve: Curves.easeOutCubic,
                       child: image,
                     ),
-                    if (episodeOverview && code.isNotEmpty)
+                    if (specs.isNotEmpty || episodeOverview && code.isNotEmpty)
                       Positioned(
+                        right: 40,
                         top: SealSpace.sm,
                         left: SealSpace.sm,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: SealSpace.sm,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: SealColors.scrim,
-                            borderRadius: BorderRadius.circular(SealRadius.sm),
-                          ),
-                          child: Text(
-                            code,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: SealColors.textPrimary,
+                        child: Align(
+                          alignment: Alignment.topLeft,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: SealSpace.sm,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: SealColors.scrim,
+                              borderRadius: BorderRadius.circular(
+                                SealRadius.sm,
+                              ),
+                            ),
+                            child: Text(
+                              specs.isNotEmpty ? specs : code,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: SealColors.textPrimary,
+                              ),
                             ),
                           ),
                         ),
@@ -380,7 +454,7 @@ class MediaCard extends StatelessWidget {
                           child: const Icon(FluentIcons.check_mark, size: 10),
                         ),
                       )
-                    else if ((data?.unplayedItemCount ?? 0) > 0)
+                    else if (showCount)
                       Positioned(
                         top: SealSpace.sm,
                         right: SealSpace.sm,
@@ -392,6 +466,32 @@ class MediaCard extends StatelessWidget {
                             '${data.unplayedItemCount!.clamp(0, 999)}',
                             textScaler: TextScaler.noScaling,
                             maxLines: 1,
+                          ),
+                        ),
+                      ),
+                    if (showRating)
+                      Positioned(
+                        right: SealSpace.sm,
+                        bottom: SealSpace.sm,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: const Color(0xCC101318),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              '★ ${rating.toStringAsFixed(1)}',
+                              textScaler: TextScaler.noScaling,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: SealColors.ratingStar,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -577,6 +677,7 @@ class MediaRow extends StatelessWidget {
     required this.items,
     this.wide = false,
     this.episodeOverview = false,
+    this.showSpecs = false,
     this.onOpen,
     this.pager = false,
     this.pagerAlways = false,
@@ -586,6 +687,7 @@ class MediaRow extends StatelessWidget {
   final List<BaseItem> items;
   final bool wide;
   final bool episodeOverview;
+  final bool showSpecs;
   final VoidCallback? onOpen;
 
   /// Overlay left/right page buttons instead of the bar underneath (the home page).
@@ -621,6 +723,7 @@ class MediaRow extends StatelessWidget {
             width: width,
             child: MediaCard(
               item: items[index],
+              showSpecs: showSpecs,
               wide: wide,
               episodeOverview: episodeOverview,
             ),

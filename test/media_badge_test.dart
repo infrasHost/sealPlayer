@@ -8,6 +8,8 @@ import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/widgets/media.dart';
 
+import 'package:sealplayer2/core/storage/library_prefs.dart';
+
 import 'support/fake_emby.dart';
 
 BaseItem _item({bool played = false, int? unplayed}) => BaseItem(
@@ -24,6 +26,7 @@ Future<void> _pump(WidgetTester tester, BaseItem item) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        prefHideCount.provider.overrideWithBuild((_, _) => prefHideCount.fallback),
         embyProvider.overrideWithValue(
           stubClient(StubHttpAdapter((_) => emptyItems())),
         ),

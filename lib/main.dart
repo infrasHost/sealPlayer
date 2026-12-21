@@ -19,6 +19,8 @@ import 'features/settings/network_setup.dart';
 import 'features/startup/startup.dart';
 import 'core/servers/servers.dart';
 import 'core/storage/app_storage.dart';
+import 'core/storage/library_prefs.dart';
+import 'core/widgets/image_cache.dart';
 import 'core/storage/device_id.dart';
 import 'core/storage/secret.dart';
 import 'core/storage/network_snapshot.dart';
@@ -43,6 +45,19 @@ Future<Widget> _initialize() async {
   final support = (await getApplicationSupportDirectory()).path;
   AppLog.init(support);
   final storage = await openStorage(support);
+  final days = storage.state.get(prefImageDays.key);
+  final lifetime = days is int ? days : prefImageDays.fallback;
+  if (lifetime > 0) {
+    unawaited(
+      imageCacheBytes(
+        Directory(imageCacheDir),
+        expireDays: lifetime,
+      ).then<void>(
+        (_) {},
+        onError: (Object error) => AppLog.error('Image cleanup', error),
+      ),
+    );
+  }
   decodeSavedServers(storage.state.get('servers'));
   AppLog.info('started, data in $support');
   const store = FlutterSecureStorage();

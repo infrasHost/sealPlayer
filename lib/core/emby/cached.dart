@@ -1,12 +1,14 @@
 // Stale-while-revalidate loading for item lists: show the last saved result at once,
 // then replace it with the fresh one.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce/hive.dart';
 
 import '../servers/servers.dart';
 import '../storage/app_storage.dart';
+import '../storage/library_prefs.dart';
 import 'emby_client.dart';
 import 'models/base_item.dart';
 
@@ -26,24 +28,52 @@ Stream<List<BaseItem>> cachedItems(
   }
   final box = ref.watch(cacheBoxProvider);
   final fullKey = '${server.id}|$key';
-  final raw = box.get(fullKey);
-  if (raw is String) {
-    try {
-      yield [
-        for (final item in jsonDecode(raw) as List<dynamic>)
-          BaseItem.fromJson(item as Map<String, dynamic>),
-      ];
-      if (!refresh) return;
-    } on Object {
-      // A cache entry from an older model shape: fall through to the network.
-    }
+  final enabled = ref.watch(prefCacheData.provider);
+  final days = ref.watch(prefCacheDays.provider);
+  final cached = enabled ? readItemList(box, fullKey, days) : null;
+  if (cached != null) {
+    yield cached;
+    if (!refresh) return;
   }
   if (!client.credentials.isAuthenticated) {
     throw EmbyApiException('Missing stored credentials', statusCode: 401);
   }
   final fresh = await fetch(client);
-  await cacheItemList(box, fullKey, fresh);
+  if (enabled) await cacheItemList(box, fullKey, fresh);
   yield fresh;
+}
+
+/// Older installations stored only JSON. Give these entries one full lifetime
+/// from their first read so offline users can still reach their saved lists.
+List<BaseItem>? readItemList(Box<Object?> box, String key, int days) {
+  final entry = box.get(key);
+  final raw = entry is Map ? entry['items'] : entry;
+  if (raw is! String) return null;
+  final now = DateTime.now().millisecondsSinceEpoch;
+  if (entry is Map) {
+    final saved = entry['saved'];
+    if (saved is! int ||
+        days > 0 && now - saved >= days * Duration.millisecondsPerDay) {
+      return null;
+    }
+  }
+  try {
+    final items = [
+      for (final item in jsonDecode(raw) as List)
+        BaseItem.fromJson(item as Map<String, dynamic>),
+    ];
+    if (entry is String) box.put(key, {'items': raw, 'saved': now});
+    return items;
+  } on Object {
+    return null;
+  }
+}
+
+Future<int> dataCacheBytes(Box<Object?> box) async {
+  final path = box.path;
+  if (path == null) return 0;
+  await box.flush();
+  return File(path).length();
 }
 
 final _cacheWriteTails = Expando<Future<void>>();
@@ -52,7 +82,10 @@ Future<void> cacheItemList(Box<Object?> box, String key, List<BaseItem> items) {
   final tail = _cacheWriteTails[box] ?? Future<void>.value();
   final write = tail.then((_) async {
     final excess = box.length + (box.containsKey(key) ? 0 : 1) - 300;
-    await box.put(key, jsonEncode([for (final item in items) item.toJson()]));
+    await box.put(key, {
+      'saved': DateTime.now().millisecondsSinceEpoch,
+      'items': jsonEncode([for (final item in items) item.toJson()]),
+    });
     if (excess <= 0) return;
     final other = box.keys
         .cast<Object>()

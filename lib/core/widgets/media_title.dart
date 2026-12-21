@@ -54,6 +54,7 @@ class MediaTitle extends StatefulWidget {
     this.height = 72,
     this.maxWidth = 360,
     this.fillWidth = false,
+    this.useLogo = true,
     this.spacing = SealSpace.sm,
   });
 
@@ -69,6 +70,7 @@ class MediaTitle extends StatefulWidget {
   final double height;
   final double maxWidth;
   final bool fillWidth;
+  final bool useLogo;
   final double spacing;
 
   @override
@@ -109,7 +111,7 @@ class _MediaTitleState extends State<MediaTitle> {
 
   @override
   Widget build(BuildContext context) {
-    final logo = _logoFailed ? null : widget.item.logo;
+    final logo = _logoFailed || !widget.useLogo ? null : widget.item.logo;
     final itemId = widget.item.id;
     final tagline = widget.tagline?.trim() ?? '';
     return Column(

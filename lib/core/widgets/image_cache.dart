@@ -95,6 +95,8 @@ final imageCacheDir = p.join(io.Directory.systemTemp.path, 'SealPlayerImages');
 final imageCacheManager = CacheManager(
   Config(
     'libCachedImageData',
+    // Age is managed by the user's retention policy below.
+    stalePeriod: const Duration(days: 36500),
     fileService: EmbyImageService(),
     fileSystem: _OneDirFileSystem(),
     repo: JsonCacheInfoRepository.withFile(
@@ -112,4 +114,35 @@ class _OneDirFileSystem implements FileSystem {
     await _local.directory(imageCacheDir).create(recursive: true);
     return _local.file(p.join(imageCacheDir, name));
   }
+}
+
+/// Only count artwork, excluding the manager's JSON catalogue. Missing files
+/// are automatically removed from the catalogue on the next lookup.
+Future<int> imageCacheBytes(
+  io.Directory directory, {
+  int expireDays = 0,
+  bool clear = false,
+}) async {
+  if (!await directory.exists()) return 0;
+  final cutoff = DateTime.now().subtract(
+    Duration(days: expireDays.clamp(0, 90)),
+  );
+  var bytes = 0;
+  await for (final file in directory.list(followLinks: false)) {
+    if (file is! io.File || p.basename(file.path).startsWith('index.json')) {
+      continue;
+    }
+    final stat = await file.stat();
+    if (stat.type != io.FileSystemEntityType.file) continue;
+    if (clear || expireDays > 0 && !stat.modified.isAfter(cutoff)) {
+      try {
+        await file.delete();
+      } on io.PathNotFoundException {
+        // Also evicted by the cache manager.
+      }
+    } else {
+      bytes += stat.size;
+    }
+  }
+  return bytes;
 }

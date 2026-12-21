@@ -8,6 +8,8 @@ import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/widgets/media.dart';
 import 'package:sealplayer2/core/widgets/media_title.dart';
 
+import 'package:sealplayer2/core/storage/library_prefs.dart';
+
 import 'support/fake_emby.dart';
 
 const _server = Server(
@@ -21,6 +23,7 @@ const _server = Server(
 Widget _app(Widget child, {EmbyClient? client, bool noClient = false}) =>
     ProviderScope(
       overrides: [
+        prefImageQuality.provider.overrideWithBuild((_, _) => prefImageQuality.fallback),
         embyProvider.overrideWithValue(
           noClient
               ? null

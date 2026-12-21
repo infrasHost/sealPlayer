@@ -322,6 +322,34 @@ class SettingsCombo<T> extends StatelessWidget {
   );
 }
 
+class PrefChoice<T extends Object> extends ConsumerWidget {
+  const PrefChoice(this.label, this.pref, this.choices, {super.key, this.hint});
+  final String label;
+  final Pref<T> pref;
+  final Map<T, String> choices;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final value = ref.watch(pref.provider);
+    return SettingsRow(
+      label: label,
+      hint: hint,
+      controlWidth: settingsComboWidth,
+      child: SettingsCombo<T>(
+        value: choices.containsKey(value) ? value : pref.fallback,
+        items: [
+          for (final entry in choices.entries)
+            ComboBoxItem(value: entry.key, child: Text(entry.value)),
+        ],
+        onChanged: (next) {
+          if (next != null) ref.read(pref.provider.notifier).set(next);
+        },
+      ),
+    );
+  }
+}
+
 /// A checkbox bound to a setting, with a line that explains it.
 class Check extends ConsumerWidget {
   const Check({

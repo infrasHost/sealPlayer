@@ -21,6 +21,7 @@ import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
 import '../servers/servers.dart';
 import '../servers/account_scope.dart';
+import '../storage/library_prefs.dart';
 import '../theme/tokens.dart';
 import '../widgets/smooth_scroll.dart';
 import 'app_shell.dart';
@@ -235,7 +236,11 @@ final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     initialLocation: signedOut
         ? loginPath
-        : _debugStart ?? AppDestination.home.path,
+        : _debugStart ?? switch (ref.read(prefStartPage.provider)) {
+            'library' => AppDestination.library.path,
+            'favorites' => AppDestination.favorites.path,
+            _ => AppDestination.home.path,
+          },
     redirect: (context, state) =>
         signedOut && state.uri.path != loginPath ? loginPath : null,
     routes: [

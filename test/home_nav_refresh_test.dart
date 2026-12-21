@@ -41,6 +41,17 @@ void main() {
   });
   tearDown(Hive.close);
 
+  testWidgets('hiding all home modules skips the hero, lists, and artwork requests', (tester) async {
+    await state.putAll({'servers':'[$_serverJson]','home.hideLibraries':true,'home.hideResume':true,'home.hideHero':true});
+    final adapter = StubHttpAdapter((_)=>emptyItems());
+    await tester.pumpWidget(ProviderScope(overrides:[
+      stateBoxProvider.overrideWithValue(state),cacheBoxProvider.overrideWithValue(cache),
+      deviceIdProvider.overrideWithValue('test-device'),embyProvider.overrideWithValue(stubClient(adapter)),
+    ],child:const SealApp()));
+    await _advance(tester);
+    expect(adapter.requests,isEmpty);
+  });
+
   testWidgets('each Home click re-requests views, hero, resume and latest once; frames do not', (tester) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;

@@ -11,6 +11,7 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
 import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
+import '../../core/storage/library_prefs.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/content_motion.dart';
@@ -499,6 +500,7 @@ class _DetailState extends ConsumerState<_Detail> {
           ),
         MediaTitle(
           item: item,
+          useLogo: ref.watch(prefDetailLogo.provider),
           style: FluentTheme.of(context).typography.titleLarge,
           tagline: tagline,
           fillWidth: true,
@@ -602,7 +604,12 @@ class _DetailState extends ConsumerState<_Detail> {
           ),
       ],
     );
-    return DetailSummary(item: item, identity: identity, information: info);
+    return DetailSummary(
+      item: item,
+      preferSeries: ref.watch(prefSeriesArtwork.provider),
+      identity: identity,
+      information: info,
+    );
   }
 
   Widget _body({
@@ -734,7 +741,11 @@ class _DetailState extends ConsumerState<_Detail> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!series && item.chapters.isNotEmpty && play != null && canWrite)
+            if (!series &&
+                item.chapters.isNotEmpty &&
+                play != null &&
+                canWrite &&
+                ref.watch(prefDetailChapters.provider))
               ChaptersSection(item: item, onStart: play),
             if (item.people.isNotEmpty) PeopleSection(people: item.people),
             if (similar.isNotEmpty)
@@ -775,7 +786,14 @@ class _DetailState extends ConsumerState<_Detail> {
         : ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation;
     return Stack(
       children: [
-        Positioned.fill(child: FilmBackdrop(artwork: detailArtwork(item))),
+        Positioned.fill(
+          child: FilmBackdrop(
+            artwork: detailArtwork(
+              item,
+              preferSeries: ref.watch(prefSeriesArtwork.provider),
+            ),
+          ),
+        ),
         AnimatedBuilder(
           animation: entrance,
           builder: (context, child) {

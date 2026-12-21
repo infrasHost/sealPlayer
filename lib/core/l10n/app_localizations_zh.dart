@@ -1307,7 +1307,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsCacheHint => '删除缓存的图片和列表数据。登录信息和设置不受影响。';
 
   @override
-  String get settingsClearCache => '清除缓存';
+  String get settingsClearCache => '清空缓存';
 
   @override
   String get settingsCacheCleared => '缓存已清除。';
@@ -2867,4 +2867,108 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get netWindowsUnavailable => '无法使用当前的 Windows 代理设置。';
+
+  @override
+  String get settingsStartup => '启动时打开页面';
+
+  @override
+  String get libraryRemember => '记住每个媒体库上次打开的标签页';
+
+  @override
+  String get libraryHideViews => '隐藏媒体库';
+
+  @override
+  String get libraryHideResume => '隐藏继续观看';
+
+  @override
+  String get libraryHideHero => '隐藏每日推荐';
+
+  @override
+  String get libraryDetail => '详情页';
+
+  @override
+  String get libraryTitle => '标题样式';
+
+  @override
+  String get libraryLogo => '优先显示 Logo';
+
+  @override
+  String get libraryText => '仅显示文字';
+
+  @override
+  String get libraryBackdrop => '单集详情页背景图';
+
+  @override
+  String get libraryEpisode => '优先单集';
+
+  @override
+  String get librarySeries => '优先整剧';
+
+  @override
+  String get libraryChapters => '显示章节';
+
+  @override
+  String get libraryArtwork => '海报与图片';
+
+  @override
+  String get libraryRating => '显示评分';
+
+  @override
+  String get libraryHideCount => '隐藏未观看集数角标';
+
+  @override
+  String get libraryQuality => '图片质量';
+
+  @override
+  String get qualityLow => '低';
+
+  @override
+  String get qualityMedium => '中';
+
+  @override
+  String get qualityHigh => '高';
+
+  @override
+  String get qualityOriginal => '原图';
+
+  @override
+  String get searchSpecs => '在搜索结果中显示视频规格';
+
+  @override
+  String get searchSpecsHint => '有相关信息时，在海报上显示分辨率、HDR 或杜比视界等标签。';
+
+  @override
+  String get searchKeep => '记录最近搜索';
+
+  @override
+  String get recentSearches => '最近搜索';
+
+  @override
+  String get cacheFirst => '优先显示缓存数据';
+
+  @override
+  String get cacheFirstHint => '打开页面时先显示上次保存的内容，随后更新。';
+
+  @override
+  String get cacheData => '数据缓存';
+
+  @override
+  String get cacheImages => '图片缓存';
+
+  @override
+  String get cacheDataDays => '数据缓存保留时间';
+
+  @override
+  String get cacheImageDays => '图片缓存保留时间';
+
+  @override
+  String cacheDays(int days) {
+    return '$days 天';
+  }
+
+  @override
+  String get cacheForever => '永不过期';
+
+  @override
+  String get cacheFailed => '无法访问缓存，请稍后重试。';
 }

@@ -80,6 +80,27 @@ void main() {
     expect(state.get(removed), isNull);
   });
 
+  test('portable playback preferences restore without another PC’s folders or output', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await state.putAll({
+      'screenshotDir': r'C:\Alice\shots', 'audio.device': 'pc-a',
+      'search.history.a': ['private'], 'cache.days': 30, 'startPage':'favorites',
+      'screenshotFormat':'jpg', 'sub.font':'Arial', 'danmaku.sources':'[]',
+    });
+    final backup = collectBackup(state, {});
+    final settings = backup['settings'] as Map<String, Object?>;
+    expect(settings, {'cache.days':30,'startPage':'favorites','screenshotFormat':'jpg','sub.font':'Arial','danmaku.sources':'[]'});
+    await state.clear();
+    await state.put('screenshotDir', r'D:\Bob\shots');
+    settings.addAll({'screenshotDir':r'C:\Alice\shots','audio.device':'pc-a','subtitleFontsDir':r'C:\Alice\fonts'});
+    await restoreBackup(decodeBackup(encodeBackup(backup,password:'pass'),password:'pass'),state,storage);
+    expect(state.get('screenshotDir'),r'D:\Bob\shots');
+    expect(state.get('subtitleFontsDir'),isNull);
+    expect(state.get('audio.device'),isNull);
+    expect(state.get('cache.days'),30);
+    expect(state.get('startPage'),'favorites');
+  });
+
   test('a proxy address is a setting only without a sign-in', () {
     expect(isSetting('proxy.address', 'proxy.example:8080'), isTrue);
     expect(isSetting('proxy.address', 'user:pass@proxy.example:8080'), isFalse);

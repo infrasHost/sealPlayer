@@ -2567,7 +2567,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsClearCache.
   ///
   /// In zh, this message translates to:
-  /// **'清除缓存'**
+  /// **'清空缓存'**
   String get settingsClearCache;
 
   /// No description provided for @settingsCacheCleared.
@@ -5479,6 +5479,210 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'无法使用当前的 Windows 代理设置。'**
   String get netWindowsUnavailable;
+
+  /// No description provided for @settingsStartup.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动时打开页面'**
+  String get settingsStartup;
+
+  /// No description provided for @libraryRemember.
+  ///
+  /// In zh, this message translates to:
+  /// **'记住每个媒体库上次打开的标签页'**
+  String get libraryRemember;
+
+  /// No description provided for @libraryHideViews.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏媒体库'**
+  String get libraryHideViews;
+
+  /// No description provided for @libraryHideResume.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏继续观看'**
+  String get libraryHideResume;
+
+  /// No description provided for @libraryHideHero.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏每日推荐'**
+  String get libraryHideHero;
+
+  /// No description provided for @libraryDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'详情页'**
+  String get libraryDetail;
+
+  /// No description provided for @libraryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'标题样式'**
+  String get libraryTitle;
+
+  /// No description provided for @libraryLogo.
+  ///
+  /// In zh, this message translates to:
+  /// **'优先显示 Logo'**
+  String get libraryLogo;
+
+  /// No description provided for @libraryText.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅显示文字'**
+  String get libraryText;
+
+  /// No description provided for @libraryBackdrop.
+  ///
+  /// In zh, this message translates to:
+  /// **'单集详情页背景图'**
+  String get libraryBackdrop;
+
+  /// No description provided for @libraryEpisode.
+  ///
+  /// In zh, this message translates to:
+  /// **'优先单集'**
+  String get libraryEpisode;
+
+  /// No description provided for @librarySeries.
+  ///
+  /// In zh, this message translates to:
+  /// **'优先整剧'**
+  String get librarySeries;
+
+  /// No description provided for @libraryChapters.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示章节'**
+  String get libraryChapters;
+
+  /// No description provided for @libraryArtwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'海报与图片'**
+  String get libraryArtwork;
+
+  /// No description provided for @libraryRating.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示评分'**
+  String get libraryRating;
+
+  /// No description provided for @libraryHideCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏未观看集数角标'**
+  String get libraryHideCount;
+
+  /// No description provided for @libraryQuality.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片质量'**
+  String get libraryQuality;
+
+  /// No description provided for @qualityLow.
+  ///
+  /// In zh, this message translates to:
+  /// **'低'**
+  String get qualityLow;
+
+  /// No description provided for @qualityMedium.
+  ///
+  /// In zh, this message translates to:
+  /// **'中'**
+  String get qualityMedium;
+
+  /// No description provided for @qualityHigh.
+  ///
+  /// In zh, this message translates to:
+  /// **'高'**
+  String get qualityHigh;
+
+  /// No description provided for @qualityOriginal.
+  ///
+  /// In zh, this message translates to:
+  /// **'原图'**
+  String get qualityOriginal;
+
+  /// No description provided for @searchSpecs.
+  ///
+  /// In zh, this message translates to:
+  /// **'在搜索结果中显示视频规格'**
+  String get searchSpecs;
+
+  /// No description provided for @searchSpecsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'有相关信息时，在海报上显示分辨率、HDR 或杜比视界等标签。'**
+  String get searchSpecsHint;
+
+  /// No description provided for @searchKeep.
+  ///
+  /// In zh, this message translates to:
+  /// **'记录最近搜索'**
+  String get searchKeep;
+
+  /// No description provided for @recentSearches.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近搜索'**
+  String get recentSearches;
+
+  /// No description provided for @cacheFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'优先显示缓存数据'**
+  String get cacheFirst;
+
+  /// No description provided for @cacheFirstHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开页面时先显示上次保存的内容，随后更新。'**
+  String get cacheFirstHint;
+
+  /// No description provided for @cacheData.
+  ///
+  /// In zh, this message translates to:
+  /// **'数据缓存'**
+  String get cacheData;
+
+  /// No description provided for @cacheImages.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片缓存'**
+  String get cacheImages;
+
+  /// No description provided for @cacheDataDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'数据缓存保留时间'**
+  String get cacheDataDays;
+
+  /// No description provided for @cacheImageDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片缓存保留时间'**
+  String get cacheImageDays;
+
+  /// No description provided for @cacheDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'{days} 天'**
+  String cacheDays(int days);
+
+  /// No description provided for @cacheForever.
+  ///
+  /// In zh, this message translates to:
+  /// **'永不过期'**
+  String get cacheForever;
+
+  /// No description provided for @cacheFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法访问缓存，请稍后重试。'**
+  String get cacheFailed;
 }
 
 class _AppLocalizationsDelegate

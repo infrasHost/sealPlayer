@@ -16,7 +16,8 @@ import '../../core/storage/app_storage.dart';
 import '../../core/storage/pref.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/content_motion.dart';
-import '../../core/widgets/image_cache.dart';
+import '../../core/storage/library_prefs.dart';
+import 'library_settings.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/smooth_scroll.dart';
 import '../../player/player_prefs.dart';
@@ -35,6 +36,7 @@ const _narrowWidth = 680.0;
 
 enum _Category {
   general(FluentIcons.settings),
+  library(FluentIcons.library),
   playback(FluentIcons.play),
   subtitles(FluentIcons.closed_caption),
   network(FluentIcons.globe),
@@ -48,6 +50,7 @@ enum _Category {
 
   String label(AppLocalizations l10n) => switch (this) {
     general => l10n.settingsGeneral,
+    library => l10n.navLibrary,
     playback => l10n.settingsPlayback,
     subtitles => l10n.settingsSubtitlesDanmaku,
     network => l10n.settingsNetwork,
@@ -59,6 +62,7 @@ enum _Category {
 
   Widget _content(int networkTab) => switch (this) {
     general => const _GeneralSettings(),
+    library => const LibrarySettings(),
     playback => const PlaybackSettings(),
     subtitles => const SubtitleSettings(),
     network => NetworkSettings(initialTab: networkTab),
@@ -73,6 +77,7 @@ enum _Category {
 enum _Group {
   general([
     _Category.general,
+    _Category.library,
     _Category.network,
     _Category.beacon,
     _Category.trakt,
@@ -298,6 +303,11 @@ class _GeneralSettings extends ConsumerWidget {
                     ref.read(prefLocale.provider.notifier).set(value ?? ''),
               ),
             ),
+            PrefChoice(l10n.settingsStartup, prefStartPage, {
+              'home': l10n.navHome,
+              'library': l10n.navLibrary,
+              'favorites': l10n.navFavorites,
+            }),
             SettingsRow(
               label: l10n.settingsCloseAction,
               hint: l10n.settingsCloseActionHint,
@@ -354,25 +364,11 @@ class _GeneralSettings extends ConsumerWidget {
   }
 }
 
-class _About extends ConsumerStatefulWidget {
+class _About extends ConsumerWidget {
   const _About();
 
   @override
-  ConsumerState<_About> createState() => _AboutState();
-}
-
-class _AboutState extends ConsumerState<_About> {
-  bool _cleared = false;
-
-  Future<void> _clearCache() async {
-    await ref.read(cacheBoxProvider).clear();
-    await imageCacheManager.emptyCache();
-    PaintingBinding.instance.imageCache.clear();
-    if (mounted) setState(() => _cleared = true);
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final mpv = ref.watch(mpvVersionProvider).value ?? '';
     return SettingsColumn(
@@ -400,29 +396,6 @@ class _AboutState extends ConsumerState<_About> {
                   p.join(ref.read(supportDirProvider), 'logs'),
                 ]),
                 child: Text(l10n.settingsOpenFolder),
-              ),
-            ),
-            SettingsRow(
-              label: l10n.settingsCache,
-              hint: l10n.settingsCacheHint,
-              icon: FluentIcons.delete,
-              controlWidth: 300,
-              child: Wrap(
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: SealSpace.md,
-                runSpacing: SealSpace.sm,
-                children: [
-                  Button(
-                    onPressed: _clearCache,
-                    child: Text(l10n.settingsClearCache),
-                  ),
-                  if (_cleared)
-                    Text(
-                      l10n.settingsCacheCleared,
-                      style: const TextStyle(color: SealColors.success),
-                    ),
-                ],
               ),
             ),
             SettingsRow(

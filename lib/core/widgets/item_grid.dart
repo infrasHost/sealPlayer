@@ -13,6 +13,7 @@ import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
 import '../servers/servers.dart';
 import '../storage/app_storage.dart';
+import '../storage/library_prefs.dart';
 import 'media.dart';
 import 'skeleton.dart';
 
@@ -82,7 +83,11 @@ class ItemQuery {
         years: year == null ? null : [year!],
         startIndex: startIndex,
         limit: _pageSize,
-        fields: const ['PrimaryImageAspectRatio', 'ProductionYear'],
+        fields: const [
+          'PrimaryImageAspectRatio',
+          'ProductionYear',
+          'CommunityRating',
+        ],
       );
 }
 
@@ -140,18 +145,14 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
     _error = null;
     _failedStartIndex = null;
     // The first page comes from the cache at once and is replaced when the server answers.
-    final raw = widget.query.randomSeed == null
-        ? ref.read(cacheBoxProvider).get(_cacheKey)
-        : null;
-    if (raw is String) {
-      try {
-        _items = [
-          for (final item in jsonDecode(raw) as List<dynamic>)
-            BaseItem.fromJson(item as Map<String, dynamic>),
-        ];
-      } on Object {
-        _items = [];
-      }
+    if (widget.query.randomSeed == null && ref.read(prefCacheData.provider)) {
+      _items =
+          readItemList(
+            ref.read(cacheBoxProvider),
+            _cacheKey,
+            ref.read(prefCacheDays.provider),
+          ) ??
+          [];
     }
     final cached = _items;
     warmMediaCards(ref, cached, isCurrent: () => _items == cached);
@@ -181,7 +182,9 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
         result.items,
         isCurrent: () => _generation == generation,
       );
-      if (first && widget.query.randomSeed == null) {
+      if (first &&
+          widget.query.randomSeed == null &&
+          ref.read(prefCacheData.provider)) {
         unawaited(
           cacheItemList(ref.read(cacheBoxProvider), _cacheKey, result.items),
         );

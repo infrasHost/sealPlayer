@@ -23,6 +23,7 @@ import '../net/network_boot.dart';
 import '../l10n/app_localizations.dart';
 import '../servers/servers.dart';
 import '../servers/account_scope.dart';
+import '../storage/library_prefs.dart';
 import '../theme/tokens.dart';
 import '../widgets/content_motion.dart';
 import '../widgets/glass_menu.dart';
@@ -238,7 +239,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       return;
     }
     final term = _input.text.trim();
-    ref.read(searchTermProvider.notifier).state = term;
+    submitSearch(ref, term);
     if (term.isNotEmpty) _openSearch();
   }
 
@@ -409,6 +410,13 @@ class _AppShellState extends ConsumerState<AppShell> {
                 textInputAction: TextInputAction.search,
                 onEditingComplete: () {},
                 onSubmitted: (_) => _submit(),
+                onTap: () {
+                  if (_input.text.isEmpty &&
+                      ref.read(prefSearchHistory.provider) &&
+                      ref.read(recentSearchesProvider).isNotEmpty) {
+                    _openSearch();
+                  }
+                },
                 suffix: ValueListenableBuilder(
                   valueListenable: _input,
                   builder: (context, value, _) =>
@@ -470,6 +478,14 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    ref.listen(searchTermProvider, (_, term) {
+      if (term.isNotEmpty && term != _input.text.trim()) {
+        _input.value = TextEditingValue(
+          text: term,
+          selection: TextSelection.collapsed(offset: term.length),
+        );
+      }
+    });
     ref.listen(searchAccount, (_, _) {
       _endSearch();
       if (widget.location == AppDestination.search.path) {

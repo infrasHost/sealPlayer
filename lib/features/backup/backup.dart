@@ -38,6 +38,10 @@ final secretWebdavPassword = Secret('webdav.password');
 /// belongs to the machine that typed it.
 bool isSetting(String key, [Object? value]) =>
     !const {'servers', 'currentServer', 'deviceId', 'trakt.queue', 'net.ignoreCertificates'}.contains(key) &&
+    // Paths and device IDs belong to this installation, including on older imports.
+    !const {'screenshotDir', 'audio.device', 'subtitleFontsDir', 'sub.fontsDir'}.contains(key) &&
+    !key.startsWith('search.history.') &&
+    !key.startsWith('library.tab.') &&
     !key.startsWith('watchHistory.') &&
     !key.startsWith('danmaku.match.') &&
     !key.startsWith('version.') &&

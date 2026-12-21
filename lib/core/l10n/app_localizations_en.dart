@@ -1425,7 +1425,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Deletes cached images and lists. Your sign-ins and settings stay.';
 
   @override
-  String get settingsClearCache => 'Clear the cache';
+  String get settingsClearCache => 'Clear cache';
 
   @override
   String get settingsCacheCleared => 'Cache cleared.';
@@ -3136,4 +3136,116 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netWindowsUnavailable => 'Windows proxy settings are unavailable.';
+
+  @override
+  String get settingsStartup => 'Open at startup';
+
+  @override
+  String get libraryRemember => 'Remember the last tab in each library';
+
+  @override
+  String get libraryHideViews => 'Hide libraries';
+
+  @override
+  String get libraryHideResume => 'Hide Continue watching';
+
+  @override
+  String get libraryHideHero => 'Hide daily picks';
+
+  @override
+  String get libraryDetail => 'Details';
+
+  @override
+  String get libraryTitle => 'Title style';
+
+  @override
+  String get libraryLogo => 'Prefer logo';
+
+  @override
+  String get libraryText => 'Text only';
+
+  @override
+  String get libraryBackdrop => 'Episode backdrop';
+
+  @override
+  String get libraryEpisode => 'Prefer episode artwork';
+
+  @override
+  String get librarySeries => 'Prefer series artwork';
+
+  @override
+  String get libraryChapters => 'Show chapters';
+
+  @override
+  String get libraryArtwork => 'Posters and images';
+
+  @override
+  String get libraryRating => 'Show ratings';
+
+  @override
+  String get libraryHideCount => 'Hide unwatched episode counts';
+
+  @override
+  String get libraryQuality => 'Image quality';
+
+  @override
+  String get qualityLow => 'Low';
+
+  @override
+  String get qualityMedium => 'Medium';
+
+  @override
+  String get qualityHigh => 'High';
+
+  @override
+  String get qualityOriginal => 'Original';
+
+  @override
+  String get searchSpecs => 'Show video formats in search results';
+
+  @override
+  String get searchSpecsHint =>
+      'Show labels such as resolution, HDR or Dolby Vision when available.';
+
+  @override
+  String get searchKeep => 'Save recent searches';
+
+  @override
+  String get recentSearches => 'Recent searches';
+
+  @override
+  String get cacheFirst => 'Show saved lists while loading';
+
+  @override
+  String get cacheFirstHint =>
+      'Display saved results while checking for updates.';
+
+  @override
+  String get cacheData => 'List data';
+
+  @override
+  String get cacheImages => 'Images';
+
+  @override
+  String get cacheDataDays => 'Keep list data for';
+
+  @override
+  String get cacheImageDays => 'Keep images for';
+
+  @override
+  String cacheDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days',
+      one: '1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get cacheForever => 'Forever';
+
+  @override
+  String get cacheFailed => 'Couldn’t access the cache. Try again later.';
 }
