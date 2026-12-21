@@ -636,7 +636,14 @@ void main() {
     final mouse = await _hoverHero(tester);
     final middle = tester.getCenter(find.byKey(const Key('homeHero'))).dy;
     for (final key in ['heroPrev', 'heroNext']) {
-      expect(tester.getCenter(find.byKey(Key(key))).dy, closeTo(middle, 0.01));
+      final arrow = find.byKey(Key(key));
+      expect(tester.getCenter(arrow).dy, closeTo(middle, 0.01));
+      final glass = find.descendant(
+        of: arrow,
+        matching: find.byType(WindowGlass),
+      );
+      expect(tester.widget<WindowGlass>(glass).blur, isTrue);
+      expect(tester.getSize(glass), const Size.square(48));
     }
     expect(_arrowOpacity(tester, 'heroPrev'), 1);
     expect(_arrowOpacity(tester, 'heroNext'), 1);

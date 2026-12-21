@@ -306,6 +306,27 @@ void main() {
     },
   );
 
+  testWidgets('server menu dividers sit midway between row highlights', (
+    tester,
+  ) async {
+    await openPicker(tester);
+    await press(tester, more);
+    Rect painted(Finder target) => tester.getRect(
+      find.descendant(of: target, matching: find.byType(DecoratedBox)).first,
+    );
+    const pairs = [
+      ('serverPrivate', 'serverStats'),
+      ('serverHistory', 'serverStrmDirect'),
+      ('serverDisableImagePreload', 'serverPassword'),
+    ];
+    for (final (index, (above, below)) in pairs.indexed) {
+      final line = painted(find.byType(Divider).at(index));
+      final gap = line.top - painted(byKey(above)).bottom;
+      expect(gap, painted(byKey(below)).top - line.bottom);
+      expect(gap, greaterThan(1));
+    }
+  });
+
   testWidgets('short English menus stay scrollable and inside the window', (
     tester,
   ) async {

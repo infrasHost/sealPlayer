@@ -300,6 +300,11 @@ Widget _rowOf(
         ?.pageFocusNode(focusIndex ?? 0),
   ),
   final MenuFlyoutItem row => GlassMenuRow(key: item.key, item: row),
+  MenuFlyoutSeparator() => const Divider(
+    style: DividerThemeData(
+      horizontalMargin: EdgeInsets.symmetric(vertical: SealSpace.xs),
+    ),
+  ),
   _ => item.build(context),
 };
 

@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../l10n/app_localizations.dart';
+import '../router/window_chrome.dart';
 import '../theme/tokens.dart';
 
 /// When the edge arrows may show.
@@ -206,7 +207,6 @@ class _SectionRailState extends State<SectionRail> {
   }
 }
 
-/// The round, scrim-backed chevron button used by rails and the home hero.
 class RailArrow extends StatelessWidget {
   const RailArrow({
     super.key,
@@ -223,22 +223,23 @@ class RailArrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: SealColors.scrim,
-        shape: BoxShape.circle,
-        border: Border.all(color: SealColors.divider),
-      ),
-      child: Tooltip(
-        message: tooltip,
-        child: IconButton(
-          icon: Icon(back ? FluentIcons.chevron_left : FluentIcons.chevron_right, size: 24),
-          style: const ButtonStyle(
-            padding: WidgetStatePropertyAll(EdgeInsets.all(12)),
-            shape: WidgetStatePropertyAll(CircleBorder()),
+    child: WindowGlass(
+      child: FocusTheme.merge(
+        data: const FocusThemeData(
+          borderRadius: BorderRadius.all(Radius.circular(24)),
+          renderOutside: false,
+        ),
+        child: Tooltip(
+          message: tooltip,
+          child: IconButton(
+            icon: Icon(back ? FluentIcons.chevron_left : FluentIcons.chevron_right, size: 24),
+            style: const ButtonStyle(
+              padding: WidgetStatePropertyAll(EdgeInsets.all(12)),
+              shape: WidgetStatePropertyAll(CircleBorder()),
+            ),
+            onPressed: onPressed,
+            focusable: focusable,
           ),
-          onPressed: onPressed,
-          focusable: focusable,
         ),
       ),
     ),
