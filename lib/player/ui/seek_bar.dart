@@ -32,7 +32,7 @@ class _SeekBarState extends State<SeekBar> {
         final width = constraints.maxWidth;
         if (width <= 0) return const SizedBox(height: 24);
         final shown = _drag ?? _hover;
-        final enabled = session.canSeek && session.duration > 0;
+        final enabled = session.seekBarEnabled;
         return Semantics(
           slider: true,
           enabled: enabled,
@@ -86,7 +86,7 @@ class _SeekBarState extends State<SeekBar> {
                     () => _drag = _at(details.localPosition.dx, width),
                   ),
                   onHorizontalDragEnd: (_) {
-                    session.seek(_drag!);
+                    if (enabled && _drag != null) session.seek(_drag!);
                     setState(() => _drag = null);
                   },
                   child: SizedBox(
@@ -189,6 +189,7 @@ class _SeekPainter extends CustomPainter {
       Paint()..color = color,
     );
     bar(size.width, const Color(0x40FFFFFF));
+    if (duration <= 0) return;
     bar(x(buffered), const Color(0x59FFFFFF));
     bar(x(position), SealColors.accent);
     // Chapter starts as gaps in the bar.

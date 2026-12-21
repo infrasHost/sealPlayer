@@ -296,12 +296,20 @@ class PlayerBottomBar extends StatelessWidget {
                 if (live)
                   Text(l.liveNow, style: digits)
                 else ...[
-                  IgnorePointer(ignoring: !session.canSeek, child: SeekBar(session: session)),
+                  IgnorePointer(
+                    ignoring: !session.seekBarEnabled,
+                    child: SeekBar(session: session),
+                  ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(formatPosition(session.position), style: digits),
-                      Text(formatPosition(session.duration), style: digits),
+                      Text(
+                        session.duration > 0
+                            ? formatPosition(session.duration)
+                            : '--:--',
+                        style: digits,
+                      ),
                     ],
                   ),
                 ],

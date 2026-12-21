@@ -579,7 +579,9 @@ class _PlayerPageState extends ConsumerState<_Player> {
                           : roomPlaybackMessage(context, session.error!),
                       onRetry: session.retry,
                     )
-                  else if (session.loading || session.buffering)
+                  else if (session.loading ||
+                      session.buffering ||
+                      session.seeking && session.slow)
                     IgnorePointer(
                       child: Center(
                         child: Column(

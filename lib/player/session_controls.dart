@@ -21,7 +21,7 @@ extension PlaybackControls on PlaybackSession {
   }
 
   void seek(double seconds) {
-    if (!canSeek) return;
+    if (!canSeek || !_fileLoaded || live || !seconds.isFinite) return;
     if (_party case final party? when !party.publishing) {
       return party.request({'positionMs': (seconds.clamp(0.0, duration) * 1000).round()});
     }
@@ -50,9 +50,33 @@ extension PlaybackControls on PlaybackSession {
     history?.suspend();
     _party?.seeking();
     position = target;
+    buffered = 0;
     _notifiedPosition = target;
-    player.commandAsync(['seek', '$target', 'absolute']);
-    unawaited(_reporter?.event(ProgressEvent.timeUpdate));
+    _seekTimer?.cancel();
+    _seekTimer = Timer(const Duration(milliseconds: 80), () async {
+      final pending = _seekTimer;
+      _armSlowTimer();
+      try {
+        await player.commandReply(['seek', '$target', 'absolute+exact']);
+        // A command reply only means mpv accepted the seek. Keep stale
+        // time-pos and EOF notifications out until the demuxer settles.
+        do {
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+          if (_seekTimer != pending) return;
+        } while (player.getProperty('seeking') == 'yes');
+        _seekTimer = null;
+        if (!buffering) _clearSlow();
+        if (player.getProperty('eof-reached') == 'yes') {
+          _onProperty('eof-reached', 'yes');
+          return;
+        }
+        _onProperty('time-pos', player.getProperty('time-pos'));
+        unawaited(_reporter?.event(ProgressEvent.timeUpdate));
+        _changed();
+      } on Object {
+        if (_seekTimer == pending) _fail();
+      }
+    });
     _changed();
   }
 

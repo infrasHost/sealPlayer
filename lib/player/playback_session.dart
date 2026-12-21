@@ -58,7 +58,11 @@ class PlaybackSession extends ChangeNotifier {
     this.history,
   }) {
     active = this;
-    _network = coreChanges.listen((_) => _revoke());
+    _network = coreChanges.listen((_) {
+      if (_disposed || _url == null || finished || error != null) return;
+      _retryTimer?.cancel();
+      unawaited(_load());
+    });
   }
 
   /// The session on screen, so that quitting the app can stop it and save the position first.
@@ -103,16 +107,20 @@ class PlaybackSession extends ChangeNotifier {
   PlaybackReporter? _reporter;
   final _pendingStops = <PlaybackReporter, Future<void>>{};
   Timer? _retryTimer;
+  Timer? _seekTimer;
+  bool get seeking => _seekTimer != null;
   Timer? _slowTimer;
   Timer? _countdownTimer;
   String? _url;
   String? _fallbackUrl;
   bool _disposed = false;
   bool _fileLoaded = false;
+  bool _resumePaused = false;
   _WatchParty? _party;
   BeaconRoom? get room => _party?.room;
   bool get canChangeMedia => _party == null || _party!.canChangeMedia;
   bool get canSeek => _party == null || _party!.allowed('seek');
+  bool get seekBarEnabled => canSeek && !loading && error == null && duration > 0;
   bool get canPause => _party == null || _party!.allowed('pause');
   bool get canSetSpeed => _party == null || _party!.publishing && _party!._mismatch == null;
   bool get waitingForGroup => _party?.waiting ?? false;
@@ -133,6 +141,8 @@ class PlaybackSession extends ChangeNotifier {
   int _loadId = 0;
   void _revoke() {
     history?.suspend();
+    _seekTimer?.cancel();
+    _seekTimer = null;
     _loadId++;
     final relay = _relay;
     _relay = null;
@@ -223,9 +233,13 @@ class PlaybackSession extends ChangeNotifier {
 
   Future<void> _open(_OpenRequest request) async {
     if (_disposed) return;
+    _resumePaused =
+        paused && !finished && (_party != null || item?.id == request.id);
     _pendingOpen = request;
     _fallbackUrl = null;
     final itemId = request.id;
+    final oldSource = item?.id == itemId ? source?.id : null;
+    final wanted = request.selection?.sourceId;
     final generation = ++_generation;
     _revoke();
     _url = null;
@@ -241,6 +255,7 @@ class PlaybackSession extends ChangeNotifier {
     _fileLoaded = false;
     _party?.beginLoad();
     loading = true;
+    buffering = false;
     slow = false;
     finished = false;
     countdown = null;
@@ -249,7 +264,9 @@ class PlaybackSession extends ChangeNotifier {
     _retries = 0;
     position = ticksToSeconds(request.startTicks);
     _retryFrom = position;
-    duration = 0;
+    if (oldSource == null || wanted != null && wanted != oldSource) {
+      duration = 0;
+    }
     buffered = 0;
     notifyListeners();
     try {
@@ -308,9 +325,20 @@ class PlaybackSession extends ChangeNotifier {
       }
       localSubtitle = request.localSubtitle;
       subDelay = 0;
-      duration = ticksToSeconds(
-        chosen.runTimeTicks ?? loaded.runTimeTicks ?? 0,
-      );
+      if (chosen.id != oldSource) duration = 0;
+      final runtime = (chosen.runTimeTicks ?? 0) > 0
+          ? chosen.runTimeTicks!
+          : loaded.runTimeTicks ?? 0;
+      if (runtime > 0 && duration == 0) duration = ticksToSeconds(runtime);
+      final media = _party?.room.media;
+      final roomDuration = media?['durationMs'];
+      if (duration == 0 &&
+          roomDuration is int &&
+          roomDuration > 0 &&
+          media?['itemId'] == itemId &&
+          media?['mediaSourceId'] == chosen.id) {
+        duration = roomDuration / 1000;
+      }
       var method = PlayMethod.directPlay;
       if (live) {
         final stream = _client.liveStream(
@@ -351,7 +379,7 @@ class PlaybackSession extends ChangeNotifier {
         mediaSourceId: chosen.id,
         playSessionId: info.playSessionId ?? '',
         playMethod: method,
-        runTimeTicks: chosen.runTimeTicks ?? loaded.runTimeTicks,
+        runTimeTicks: runtime > 0 ? runtime : null,
         liveStreamId: live ? chosen.liveStreamId : null,
         read: () => (
           position: position,
@@ -464,10 +492,22 @@ class PlaybackSession extends ChangeNotifier {
   Future<void> _load() async {
     final player = _player, url = _url;
     if (_disposed || player == null || url == null) return;
+    if (_fileLoaded) {
+      _resumePaused = paused;
+      _party?.beginLoad();
+      player.commandAsync(['stop']);
+    }
     _revoke();
     final load = _loadId;
     _fileLoaded = false;
+    loading = true;
+    buffering = false;
+    buffered = 0;
     _armSlowTimer();
+    notifyListeners();
+    // A restart publishes null before its new endpoint. Revoke immediately,
+    // then let the next core change open the new relay with the same URL.
+    if (!coreReady) return;
     try {
       final relay = await MediaRelay.bind(
         currentCoreAuthority,
@@ -489,9 +529,10 @@ class PlaybackSession extends ChangeNotifier {
         'start',
         position > 0 && !live ? '+$position' : 'none',
       );
-      player.setProperty('pause', _party?.startPaused == true ? 'yes' : 'no');
+      final startPaused = _resumePaused || _party?.startPaused == true;
+      player.setProperty('pause', startPaused ? 'yes' : 'no');
       player.setProperty('http-proxy', relay.address);
-      player.commandAsync(relay.loadCommand);
+      await player.commandReply(relay.loadCommand);
     } on Object {
       if (load == _loadId) _fail();
     }
@@ -501,6 +542,8 @@ class PlaybackSession extends ChangeNotifier {
     _slowTimer?.cancel();
     _slowTimer = Timer(const Duration(seconds: 15), () {
       slow = true;
+      // mpv can keep waiting for an interrupted range without reporting EOF.
+      _slowTimer = Timer(const Duration(seconds: 30), _fail);
       notifyListeners();
     });
   }
@@ -520,29 +563,40 @@ class PlaybackSession extends ChangeNotifier {
         _player!.setProperty('demuxer-lavf-format', '');
         _pendingOpen = null;
         _fileLoaded = true;
+        _readDuration(_player!.getProperty('duration'));
+        paused = _player!.getProperty('pause') == 'yes';
+        buffering = _player!.getProperty('paused-for-cache') == 'yes';
         _party?.fileLoaded();
         loading = false;
         retrying = 0;
-        _clearSlow();
+        buffering ? _armSlowTimer() : _clearSlow();
         _applyTracks();
         unawaited(_reporter?.tick());
         notifyListeners();
       case MpvEndFile(:final reason):
-        if (reason == 4) _fail();
+        if (reason == 4 && _relay?.root.isNotEmpty == true) _fail();
       case MpvPropertyChange(:final name, :final value):
         _onProperty(name, value);
     }
   }
 
+  void _readDuration(String? value) {
+    final seconds = double.tryParse(value ?? '');
+    if (seconds != null && seconds.isFinite && seconds > 0) duration = seconds;
+  }
+
   void _onProperty(String name, String? value) {
+    if (!_fileLoaded || finished) return;
     switch (name) {
       case 'time-pos':
         // Null while idle between loads: keep the last position for reloads and reports.
         final seconds = double.tryParse(value ?? '');
-        if (seconds == null || !seconds.isFinite || !_fileLoaded) return;
+        if (seeking || seconds == null || !seconds.isFinite || seconds < 0) {
+          return;
+        }
         position = seconds;
         final firstSample = _party?.measured() ?? false;
-        if (!live && !paused && !buffering && !finished && _relay != null) {
+        if (!live && !paused && !buffering && _relay != null) {
           history?.advance(item!, position, duration);
         }
         if (_retries > 0 && seconds > _retryFrom + 5) _retries = 0;
@@ -551,23 +605,24 @@ class PlaybackSession extends ChangeNotifier {
         if (!firstSample && (seconds - _notifiedPosition).abs() < 0.25) return;
         _notifiedPosition = seconds;
       case 'duration':
-        final seconds = double.tryParse(value ?? '');
-        if (seconds == null || seconds <= 0) return;
-        duration = seconds;
+        _readDuration(value);
       case 'pause':
         paused = value == 'yes';
         if (paused) history?.suspend();
       case 'paused-for-cache':
         buffering = value == 'yes';
         if (buffering) history?.suspend();
-        buffering ? _armSlowTimer() : _clearSlow();
+        if (!seeking) {
+          buffering ? _armSlowTimer() : _clearSlow();
+        }
       case 'demuxer-cache-time':
-        buffered = double.tryParse(value ?? '') ?? buffered;
+        final seconds = double.tryParse(value ?? '');
+        if (!seeking && seconds != null && seconds.isFinite) buffered = seconds;
         return;
       case 'hwdec-current':
         hwdecCurrent = value ?? '';
       case 'eof-reached':
-        if (value != 'yes' || !_fileLoaded) return;
+        if (seeking || value != 'yes') return;
         live || endedEarly(position: position, duration: duration)
             ? _fail()
             : _finish();
@@ -586,8 +641,15 @@ class PlaybackSession extends ChangeNotifier {
         (_retryTimer?.isActive ?? false)) {
       return;
     }
+    if (_fileLoaded) {
+      _resumePaused = paused && !live;
+      _party?.beginLoad();
+    }
+    _player?.commandAsync(['stop']);
     _revoke();
     _fileLoaded = false;
+    buffering = false;
+    buffered = 0;
     _clearSlow();
     if (_fallbackUrl != null) {
       _url = _fallbackUrl;
@@ -619,9 +681,11 @@ class PlaybackSession extends ChangeNotifier {
   void _finish() {
     if (finished) return;
     finished = true;
+    _clearSlow();
+    buffering = false;
     history?.finish();
     _revoke();
-    position = duration;
+    if (duration > 0) position = duration;
     unawaited(_reporter?.stopped());
     onWatched?.call(item!);
     if (next != null && canChangeMedia) {

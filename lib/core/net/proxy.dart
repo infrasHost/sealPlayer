@@ -122,6 +122,7 @@ String mpvProxy(String url) {
 /// the certificate setting. Installed once in `main`.
 bool managedNetwork = false;
 String? _coreEndpoint;
+bool get coreReady => _coreEndpoint != null;
 String get currentCoreAuthority => _coreEndpoint ?? (throw StateError('Network is not ready'));
 final _coreChanges = StreamController<void>.broadcast(sync: true);
 Stream<void> get coreChanges => _coreChanges.stream;

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show SemanticsAction;
 import 'package:flutter/gestures.dart';
 import 'package:sealplayer2/core/net/network_boot.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
@@ -63,6 +64,7 @@ void main() {
       ..source = source
       ..sources = [source, MediaSourceInfo(id: 'alternate')]
       ..duration = 120
+      ..loading = false
       ..position = 3
       ..subtitleIndex = 2;
   });
@@ -329,6 +331,25 @@ void main() {
     expect(find.byType(WindowChromeBar), findsNothing);
     await t.pumpWidget(const SizedBox.shrink());
     await player.close();
+  });
+
+  testWidgets('unknown duration never shows a false end or accepts a seek', (
+    t,
+  ) async {
+    session
+      ..duration = 0
+      ..position = 643;
+    await show(t, 800);
+    expect(find.text('10:43'), findsOneWidget);
+    expect(find.text('--:--'), findsOneWidget);
+    final bar = find.byType(SeekBar);
+    final slider = t.getSemantics(find.bySemanticsLabel('Playback position'));
+    expect(
+      slider.getSemanticsData().hasAction(SemanticsAction.increase),
+      isFalse,
+    );
+    await t.dragFrom(t.getCenter(bar), const Offset(140, 0));
+    expect(session.position, 643);
   });
 
   testWidgets(

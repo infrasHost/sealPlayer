@@ -107,7 +107,7 @@ class _WatchParty {
   bool waiting = false;
   ({int revision, int generation})? _sentMedia;
   bool _scheduled = false, _busy = false, _dirty = false;
-  bool _sampled = false, _seek = false, _pauseOnLoad = false;
+  bool _sampled = false, _seek = false;
   String? _mismatch;
   double? _followRate;
   int _lastSent = 0, _lastSeek = -10000, _stateNo = 0, _lastApplied = -1;
@@ -131,7 +131,7 @@ class _WatchParty {
       _mismatch == null &&
       (publishing ||
           (room.sourceOnline && room.can('playback.request.$action')));
-  bool get startPaused => !publishing || _pauseOnLoad || _mismatch != null;
+  bool get startPaused => !publishing || _mismatch != null;
   int get startTicks {
     final state = room.playback;
     if (state == null) return 0;
@@ -142,7 +142,6 @@ class _WatchParty {
   }
 
   void beginLoad() {
-    _pauseOnLoad = player.paused && !player.finished && _sampled;
     _sampled = false;
     _last = null;
     _lastApplied = -1;
@@ -152,8 +151,7 @@ class _WatchParty {
 
   void fileLoaded() {
     _sampled = false;
-    _samplePosition();
-    player.paused = player._player?.getProperty('pause') == 'yes';
+    if (!player.seeking) _samplePosition();
   }
 
   void _samplePosition() {
@@ -279,6 +277,16 @@ class _WatchParty {
       if (media == null) throw const BeaconError('stale_source');
       final item = roomItem(media, serverId);
       _mismatch = null;
+      // A reconnect can deliver the source's own media update after an
+      // acknowledgement was lost. Never restart it at a stale room position.
+      final pending = player._pendingOpen;
+      if (publishing &&
+          (pending?.id ?? player.item?.id) == item &&
+          (pending?.selection?.sourceId ?? player.source?.id) ==
+              media['mediaSourceId'] &&
+          player.error == null) {
+        return;
+      }
       unawaited(
         player._open((
           id: item,
@@ -310,6 +318,7 @@ class _WatchParty {
       // A paused seek to the same frame may not emit a time-pos change.
       if (!_sampled &&
           player._fileLoaded &&
+          !player.seeking &&
           !player.finished &&
           room.now - _lastSeek >= 250 &&
           player._player?.getProperty('seeking') != 'yes') {
@@ -317,6 +326,7 @@ class _WatchParty {
       }
       final ready =
           player._fileLoaded &&
+          !player.seeking &&
           !player.loading &&
           player.error == null &&
           (_sampled || player.finished);
@@ -405,8 +415,7 @@ class _WatchParty {
         : _last!.$3 != player.speed
         ? 'rate'
         : 'state';
-    _seek = false;
-    final generation = player._generation;
+    final generation = player._generation, lastSeek = _lastSeek;
     final epoch = room.epoch;
     await _send('playback.$type', {
       'stateNo': ++_stateNo,
@@ -419,6 +428,7 @@ class _WatchParty {
     if (player._generation == generation &&
         room.epoch == epoch &&
         revision == room.revision) {
+      if (_lastSeek == lastSeek) _seek = false;
       _last = flags;
       _lastSent = time;
     }

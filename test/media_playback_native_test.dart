@@ -21,6 +21,7 @@ import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/storage/watch_history.dart';
+import 'package:sealplayer2/features/beacon/beacon.dart';
 import 'package:sealplayer2/player/media_relay.dart';
 import 'package:sealplayer2/player/mpv/mpv_player.dart';
 import 'package:sealplayer2/player/playback_logic.dart';
@@ -263,6 +264,19 @@ void main() {
           return delayedStart.future;
         }
         if (r.path.endsWith('/PlaybackInfo')) {
+          if (r.path.contains('/long/')) {
+            return {
+              'PlaySessionId': 'long',
+              'MediaSources': [
+                {
+                  'Id': 'source',
+                  'Container': 'strm',
+                  'DirectStreamUrl': '$foreign/long.wav',
+                  'RunTimeTicks': 0,
+                },
+              ],
+            };
+          }
           final missing = r.path.contains('/next/');
           final direct = missing || r.path.contains('/valid-strm/');
           return {
@@ -295,7 +309,7 @@ void main() {
             'Id': r.path.split('/').last,
             'Name': 'fixture',
             'Type': r.path.endsWith('/next') ? 'Episode' : 'Movie',
-            'RunTimeTicks': 40000000,
+            if (!r.path.endsWith('/long')) 'RunTimeTicks': 40000000,
           };
         }
         return <String, dynamic>{};
@@ -430,6 +444,118 @@ void main() {
       expect(positions[('movie', 'play-2')], secondsToTicks(lastPosition));
       expect(positions[('next', 'play-3')], 40000000);
       expect(signed, greaterThanOrEqualTo(2));
+
+      // Real demuxer, proxy and range requests with a simulated room. The
+      // origin omits the duration, so only the demuxer can supply it.
+      final snapshot = <String, dynamic>{
+        'seq': 1,
+        'sourceEpoch': 1,
+        'mediaRevision': 1,
+        'sourceSessionId': 'host',
+        'media': embyMedia('server', 'long', 'source'),
+        'permissions': ['playback.publish', 'media.update'],
+        'sessions': [
+          {'sessionId': 'host', 'online': true},
+          {'sessionId': 'other', 'online': true},
+        ],
+      };
+      final writes = <Json>[];
+      final roomApi = StubHttpAdapter((request) {
+        if (request.method == 'GET') return snapshot;
+        writes.add(request.data);
+        if (request.data['type'] == 'media.update') {
+          snapshot['mediaRevision']++;
+          snapshot['seq']++;
+          snapshot['media'] = request.data['data']['media'];
+          snapshot['playback'] = null;
+        }
+        return {};
+      });
+      final room = BeaconRoom(Dio()..httpClientAdapter = roomApi, origin, {}, {
+        'roomId': 'fixture',
+        'code': 'test',
+        'sessionId': 'host',
+        'sessionToken': 'fixture',
+        'expiresAtMs': 4000000000000,
+        'snapshot': {...snapshot},
+      });
+      addTearDown(room.dispose);
+      final viewer = PlaybackSession(
+        alternate,
+        box,
+        strmDirect: true,
+        options: {'vo': 'null', 'ao': 'null', 'hwdec': 'no'},
+      );
+      addTearDown(viewer.close);
+      await viewer.openRoom(
+        (room: room, serverId: 'server', revision: 1, shareEpoch: null),
+        'long',
+        const PlaybackSelection(sourceId: 'source'),
+        0,
+      );
+      await until(() => viewer.position > .2, 'room playback started');
+      final original = viewer.playbackHandle;
+      final seeks = writes.where((w) => w['type'] == 'playback.seek');
+      viewer.seek(505);
+      await until(() => viewer.position > 505.1, 'forward seek decoded');
+      await until(() => seeks.isNotEmpty, 'host published forward seek');
+      expect(seeks.single['data']['positionMs'], closeTo(505000, 1000));
+      viewer.seek(7);
+      await until(() => viewer.position > 7.1 && viewer.position < 9, 'rewind');
+      await until(() => seeks.length >= 2, 'host published rewind');
+      viewer.togglePause();
+      await until(() => viewer.paused, 'pause');
+      viewer.seek(524);
+      viewer.seek(23);
+      viewer.seek(490);
+      await until(() => seeks.length >= 3, 'host published final paused seek');
+      expect(seeks.last['data']['positionMs'], closeTo(490000, 500));
+      expect(viewer.position, closeTo(490, .5));
+      expect(viewer.duration, closeTo(600, .1));
+      expect(viewer.playbackHandle, original);
+      expect(room.corrections, 0);
+
+      // A late snapshot for the same selection must not stop the source.
+      snapshot['mediaRevision'] = 2;
+      snapshot['seq'] = 2;
+      snapshot['playback'] = {
+        'stateNo': 1,
+        'positionMs': 7000,
+        'sampledAtMs': room.now,
+        'paused': false,
+        'buffering': false,
+        'rate': 1.0,
+      };
+      await room.refresh();
+      await pumpEventQueue();
+      expect(viewer.loading, isFalse);
+      expect(viewer.playbackHandle, original);
+      expect(viewer.position, closeTo(490, .5));
+      expect(room.corrections, 0);
+
+      // A core change during prepare used to discard both the only pending
+      // relay and the last known duration.
+      await viewer.open('long', startTicks: secondsToTicks(51));
+      publishCore(null);
+      publishCore(core.authority);
+      expect(viewer.duration, closeTo(600, .1));
+      await until(
+        () => !viewer.loading && viewer.playbackHandle != null,
+        'reload',
+      );
+      expect(viewer.error, isNull);
+      expect(viewer.position, closeTo(51, 1));
+      expect(viewer.buffering, isFalse);
+      expect(viewer.paused, isTrue);
+      viewer.togglePause();
+      await until(
+        () => !viewer.paused && viewer.position > 52,
+        'resumed after network change',
+      );
+      expect(room.revision, 3);
+      expect(seeks, hasLength(3));
+      await viewer.close();
+      distant.clear();
       final player = MpvPlayer({
         ...mpvOptions(0),
         'vo': 'null',
