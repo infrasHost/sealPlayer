@@ -57,11 +57,11 @@ enum _Category {
     about => l10n.settingsAbout,
   };
 
-  Widget get _content => switch (this) {
+  Widget _content(int networkTab) => switch (this) {
     general => const _GeneralSettings(),
     playback => const PlaybackSettings(),
     subtitles => const SubtitleSettings(),
-    network => const NetworkSettings(),
+    network => NetworkSettings(initialTab: networkTab),
     beacon => const SettingsSection(children: [BeaconPanel()]),
     trakt => const TraktSettings(),
     backup => const BackupSettings(),
@@ -92,14 +92,23 @@ enum _Group {
 }
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({
+    super.key,
+    this.initialCategory,
+    this.initialNetworkTab = 0,
+  });
+  final String? initialCategory;
+  final int initialNetworkTab;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  var _category = _Category.general;
+  late _Category _category = _Category.values.firstWhere(
+    (category) => category.name == widget.initialCategory,
+    orElse: () => _Category.general,
+  );
 
   void _select(_Category category) => setState(() => _category = category);
 
@@ -245,7 +254,10 @@ class _SettingsPageState extends State<SettingsPage> {
             style: FluentTheme.of(context).typography.title,
           ),
           const SizedBox(height: SealSpace.lg),
-          Align(alignment: Alignment.topLeft, child: _category._content),
+          Align(
+            alignment: Alignment.topLeft,
+            child: _category._content(widget.initialNetworkTab),
+          ),
         ],
       ),
     ),

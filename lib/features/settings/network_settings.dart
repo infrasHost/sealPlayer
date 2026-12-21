@@ -16,26 +16,28 @@ import 'network_rules.dart';
 import 'settings_widgets.dart';
 
 class NetworkSettings extends ConsumerWidget {
-  const NetworkSettings({super.key});
+  const NetworkSettings({super.key, this.initialTab = 0});
+  final int initialTab;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final boot = ref.watch(networkBootProvider);
     if (boot == null) return Hint(AppLocalizations.of(context).netError);
     return ListenableBuilder(
       listenable: boot,
-      builder: (_, _) => _Controls(boot: boot),
+      builder: (_, _) => _Controls(boot: boot, initialTab: initialTab),
     );
   }
 }
 
 class _Controls extends StatefulWidget {
-  const _Controls({required this.boot});
+  const _Controls({required this.boot, required this.initialTab});
+  final int initialTab;
   final NetworkBoot boot;
   @override
   State<_Controls> createState() => _ControlsState();
 }
 
-class _ControlsState extends State<_Controls> {
+class _ControlsState extends State<_Controls> with NetworkChecks {
   NetworkBoot get b => widget.boot;
   AppLocalizations get l => AppLocalizations.of(context);
   Future<void> run(Future<void> Function() action) async {
@@ -79,30 +81,16 @@ class _ControlsState extends State<_Controls> {
     ),
   );
 
-  int tab = 0;
+  late int tab = widget.initialTab >= 0 && widget.initialTab <= 6
+      ? widget.initialTab
+      : 0;
   String? previewUrl;
   void previewFeed(NetworkFeed feed) => setState(() => previewUrl = feed.url);
 
-  Record? checkRoute;
-  var checks = <String, String>{};
   void select(int index) {
     setState(() => tab = index);
     final scroll = Scrollable.maybeOf(context)?.position;
     if (scroll != null && scroll.hasPixels) scroll.jumpTo(0);
-  }
-
-  Future<void> check(String site) async {
-    final owner = checks;
-    setState(() => checks[site] = '…');
-    String? result;
-    try {
-      result = await b.checkNetwork(site);
-    } on Object {
-      result = null;
-    }
-    if (mounted && identical(owner, checks)) {
-      setState(() => checks[site] = result ?? l.netCheckFailed);
-    }
   }
 
   Widget routes(NetworkProfile p) {
@@ -234,20 +222,7 @@ class _ControlsState extends State<_Controls> {
   Widget overview(NetworkProfile profile) {
     final status = SettingsSection(
       title: l.netChecks,
-      children: [
-        Hint(l.netChecksHint),
-        Wrap(
-          spacing: SealSpace.sm,
-          runSpacing: SealSpace.sm,
-          children: [
-            for (final site in ['Cloudflare', 'GitHub', 'Trakt', 'IP'])
-              Button(
-                onPressed: checks[site] == '…' ? null : () => check(site),
-                child: Text([site, ?checks[site]].join(' · ')),
-              ),
-          ],
-        ),
-      ],
+      children: [Hint(l.netChecksHint), networkChecks(b)],
     );
     final core = SettingsSection(
       title: l.netCore,
@@ -287,19 +262,6 @@ class _ControlsState extends State<_Controls> {
   @override
   Widget build(BuildContext context) {
     final profile = b.profile;
-    final route = (
-      b,
-      b.startedAt,
-      profile?.mode,
-      profile?.address,
-      profile?.selected,
-      profile?.ruleMode,
-      profile?.active?.selections,
-    );
-    if (checkRoute != route) {
-      checkRoute = route;
-      checks = {};
-    }
     if (profile == null) return Hint(l.netError);
     final preview = profile.catalog
         .where((feed) => feed.url == previewUrl)
@@ -399,6 +361,47 @@ class _ControlsState extends State<_Controls> {
             _ => overview(profile),
           },
         ),
+      ],
+    );
+  }
+}
+
+mixin NetworkChecks<T extends StatefulWidget> on State<T> {
+  Record? _checkRoute;
+  var _checks = <String, String>{};
+
+  Future<void> _check(NetworkBoot boot, String site) async {
+    final owner = _checks;
+    setState(() => _checks[site] = '…');
+    String? result;
+    try {
+      result = await boot.checkNetwork(site);
+    } on Object {
+      result = null;
+    }
+    if (mounted && identical(owner, _checks)) {
+      setState(
+        () => _checks[site] =
+            result ?? AppLocalizations.of(context).netCheckFailed,
+      );
+    }
+  }
+
+  Widget networkChecks(NetworkBoot boot) {
+    final route = boot.checkRoute;
+    if (_checkRoute != route) {
+      _checkRoute = route;
+      _checks = {};
+    }
+    return Wrap(
+      spacing: SealSpace.sm,
+      runSpacing: SealSpace.sm,
+      children: [
+        for (final site in ['Cloudflare', 'GitHub', 'Trakt', 'IP'])
+          Button(
+            onPressed: _checks[site] == '…' ? null : () => _check(boot, site),
+            child: Text([site, ?_checks[site]].join(' · ')),
+          ),
       ],
     );
   }

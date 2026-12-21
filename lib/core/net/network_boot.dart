@@ -78,6 +78,7 @@ class NetworkBoot extends ChangeNotifier {
   WindowsProxy? readSystem() => systemProxy(refresh: true);
   WindowsProxy? get _observed =>
       phase == BootPhase.setup ? readSystem() : _windows;
+  WindowsProxy? get systemProxyState => _observed;
   bool get systemOff => _observed?.server.isEmpty == true;
   bool get systemUnavailable {
     try {
@@ -293,9 +294,34 @@ class NetworkBoot extends ChangeNotifier {
     }
   }
 
+  Record get checkRoute => (
+    this,
+    startedAt,
+    profile?.mode,
+    profile?.address,
+    profile?.selected,
+    profile?.ruleMode,
+    profile?.active?.selections,
+    profile?.probeUrl,
+    profile?.timeout,
+  );
+
+  Future<int> probeCurrentLatency() async {
+    final current = profile;
+    if (current == null) throw StateError('offline');
+    return _checkUrl(
+      current.probeUrl,
+      Duration(milliseconds: current.timeout),
+      (response, elapsed) async {
+        if (response.statusCode >= 400) {
+          throw const HttpException('probe failed');
+        }
+        return elapsed;
+      },
+    );
+  }
+
   Future<String> checkNetwork(String service) async {
-    final owner = _core;
-    if (owner == null || !owner.alive) throw StateError('offline');
     final url = switch (service) {
       'IP' => 'https://api.ipify.org/',
       'GitHub' => 'https://github.com/',
@@ -303,16 +329,13 @@ class NetworkBoot extends ChangeNotifier {
       'Cloudflare' => defaultProbe,
       _ => throw ArgumentError('Unknown service'),
     };
-    final http = _maintenance(owner);
-    final watch = Stopwatch()..start();
-    Future<String> test() async {
-      final req = await http.getUrl(Uri.parse(url));
-      req.followRedirects = false;
-      final response = await req.close();
-      if (!identical(_core, owner)) throw StateError('offline');
+    return _checkUrl(url, const Duration(seconds: 8), (
+      response,
+      elapsed,
+    ) async {
       if (service != 'IP') {
         return response.statusCode < 400
-            ? '${watch.elapsedMilliseconds} ms'
+            ? '$elapsed ms'
             : 'HTTP ${response.statusCode}';
       }
       if (response.statusCode != 200) throw const FormatException();
@@ -322,10 +345,28 @@ class NetworkBoot extends ChangeNotifier {
         bytes.addAll(block);
       }
       return InternetAddress(ascii.decode(bytes).trim()).address;
+    });
+  }
+
+  Future<T> _checkUrl<T>(
+    String url,
+    Duration timeout,
+    Future<T> Function(HttpClientResponse, int) read,
+  ) async {
+    final owner = _core;
+    if (owner == null || !owner.alive) throw StateError('offline');
+    final http = _maintenance(owner);
+    final watch = Stopwatch()..start();
+    Future<T> test() async {
+      final req = await http.getUrl(Uri.parse(url));
+      req.followRedirects = false;
+      final response = await req.close();
+      if (!identical(_core, owner) || !owner.alive) throw StateError('offline');
+      return read(response, watch.elapsedMilliseconds);
     }
 
     try {
-      return await test().timeout(const Duration(seconds: 8));
+      return await test().timeout(timeout);
     } finally {
       http.close(force: true);
     }

@@ -6,6 +6,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/l10n/app_localizations.dart';
+import '../../core/net/network_format.dart';
 import '../../core/net/network_monitor.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/smooth_scroll.dart';
@@ -13,31 +14,22 @@ import '../../player/playback_logic.dart' show formatPosition;
 import '../servers/server_dialog.dart';
 import 'settings_widgets.dart';
 
-String _bytes(int bytes) {
-  for (final unit in const {
-    'TB': 1 << 40,
-    'GB': 1 << 30,
-    'MB': 1 << 20,
-    'KB': 1 << 10,
-  }.entries) {
-    if (bytes >= unit.value) {
-      return '${(bytes / unit.value).toStringAsFixed(1)} ${unit.key}';
-    }
-  }
-  return '$bytes B';
-}
-
-class _Observe extends StatefulWidget {
-  const _Observe(this.monitor, this.builder, {this.logs = false});
+class ObserveNetwork extends StatefulWidget {
+  const ObserveNetwork(
+    this.monitor,
+    this.builder, {
+    super.key,
+    this.logs = false,
+  });
   final NetworkMonitor monitor;
   final WidgetBuilder builder;
   final bool logs;
 
   @override
-  State<_Observe> createState() => _ObserveState();
+  State<ObserveNetwork> createState() => _ObserveNetworkState();
 }
 
-class _ObserveState extends State<_Observe> {
+class _ObserveNetworkState extends State<ObserveNetwork> {
   late VoidCallback stop;
 
   @override
@@ -47,7 +39,7 @@ class _ObserveState extends State<_Observe> {
   }
 
   @override
-  void didUpdateWidget(_Observe oldWidget) {
+  void didUpdateWidget(ObserveNetwork oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.monitor != oldWidget.monitor || widget.logs != oldWidget.logs) {
       stop();
@@ -73,7 +65,7 @@ class NetworkTraffic extends StatelessWidget {
   final NetworkMonitor monitor;
 
   @override
-  Widget build(BuildContext context) => _Observe(monitor, (context) {
+  Widget build(BuildContext context) => ObserveNetwork(monitor, (context) {
     final rate = monitor.history.lastOrNull;
     final total = monitor.total;
     return SettingsSection(
@@ -93,7 +85,7 @@ class NetworkTraffic extends StatelessWidget {
                 runSpacing: SealSpace.sm,
                 children: [
                   Text(
-                    '↓ ${_bytes(rate.down)}/s',
+                    '↓ ${formatRate(rate.down)}',
                     style: const TextStyle(
                       color: SealColors.success,
                       fontSize: 18,
@@ -101,7 +93,7 @@ class NetworkTraffic extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '↑ ${_bytes(rate.up)}/s',
+                    '↑ ${formatRate(rate.up)}',
                     style: const TextStyle(
                       color: SealColors.textPrimary,
                       fontSize: 18,
@@ -119,13 +111,13 @@ class NetworkTraffic extends StatelessWidget {
                 runSpacing: SealSpace.xs,
                 children: [
                   Hint(
-                    '${AppLocalizations.of(context).netDownloaded}  ${_bytes(total.down)}',
+                    '${AppLocalizations.of(context).netDownloaded}  ${formatBytes(total.down)}',
                   ),
                   Hint(
-                    '${AppLocalizations.of(context).netUploaded}  ${_bytes(total.up)}',
+                    '${AppLocalizations.of(context).netUploaded}  ${formatBytes(total.up)}',
                   ),
                   Hint(
-                    '${AppLocalizations.of(context).netMemory}  ${_bytes(monitor.memory)}',
+                    '${AppLocalizations.of(context).netMemory}  ${formatBytes(monitor.memory)}',
                   ),
                 ],
               ),
@@ -228,7 +220,7 @@ class _NetworkConnectionsState extends State<NetworkConnections> {
       'Emby': 'Emby',
       'Other': AppLocalizations.of(context).netThirdParty,
     };
-    return _Observe(monitor, (context) {
+    return ObserveNetwork(monitor, (context) {
       final rates = monitor.rates;
       final rows = monitor.connections.values
           .where(
@@ -311,8 +303,8 @@ class _NetworkConnectionsState extends State<NetworkConnections> {
                       .whereType<String>()
                       .where((value) => value.isNotEmpty)
                       .join(' · '),
-                  '↓ ${_bytes(speed.down)}/s  ·  ↑ ${_bytes(speed.up)}/s',
-                  '↓ ${_bytes(row.down)}  ·  ↑ ${_bytes(row.up)}  ·  $age',
+                  '↓ ${formatRate(speed.down)}  ·  ↑ ${formatRate(speed.up)}',
+                  '↓ ${formatBytes(row.down)}  ·  ↑ ${formatBytes(row.up)}  ·  $age',
                 ].join('\n'),
                 child: Button(
                   onPressed: enabled
@@ -374,7 +366,7 @@ class _NetworkLogsState extends State<NetworkLogs> {
   @override
   Widget build(BuildContext context) {
     final monitor = widget.monitor;
-    return _Observe(monitor, (context) {
+    return ObserveNetwork(monitor, (context) {
       final labels = AppLocalizations.of(context);
       final levels = {
         '': labels.netAllLevels,

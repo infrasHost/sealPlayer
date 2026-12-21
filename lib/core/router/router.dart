@@ -47,12 +47,16 @@ enum AppDestination {
     settings => l10n.navSettings,
   };
 
-  Widget get _page => switch (this) {
+  Widget _page(Uri uri) => switch (this) {
     home => const HomePage(),
     library => const LibraryPage(),
     favorites => const FavoritesPage(),
     search => const SearchPage(),
-    settings => const SettingsPage(),
+    settings => SettingsPage(
+      key: ValueKey(uri),
+      initialCategory: uri.queryParameters['tab'],
+      initialNetworkTab: int.tryParse(uri.queryParameters['section'] ?? '') ?? 0,
+    ),
   };
 }
 
@@ -244,7 +248,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               path: destination.path,
               pageBuilder: (context, state) {
                 final settings = destination == AppDestination.settings;
-                final content = SmoothScroll(child: destination._page);
+                final content = SmoothScroll(child: destination._page(state.uri));
                 return _MotionPage(
                   context,
                   state,

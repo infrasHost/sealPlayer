@@ -10,6 +10,7 @@ import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/app.dart';
 import 'package:sealplayer2/core/net/core_process.dart';
 import 'package:sealplayer2/core/net/network_boot.dart';
+import 'package:sealplayer2/core/net/network_format.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/net/subscription_policy.dart';
@@ -29,7 +30,7 @@ class _Core extends Fake implements CoreProcess {
   final int number;
   final exit = Completer<int>();
   @override
-  String get authority => '127.0.0.1:${10000 + number}';
+  late String authority = '127.0.0.1:${10000 + number}';
   @override
   bool get alive => !exit.isCompleted;
   @override
@@ -81,6 +82,43 @@ void main() {
     await boot.shutdown();
     await state.close();
   });
+
+  test(
+    'latency uses the maintenance route and honors timeout and offline state',
+    () async {
+      expect(formatBytes(1023), '1023 B');
+      expect(formatRate(1536), '1.5 KB/s');
+      expect(formatRate(1 << 30), '1.0 GB/s');
+      await expectLater(boot.probeCurrentLatency(), throwsStateError);
+      await boot.apply(const NetworkProfile(NetworkMode.direct));
+      final proxy = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => proxy.close(force: true));
+      boot.launches.single.authority = 'seal:test@127.0.0.1:${proxy.port}';
+      final requests = <HttpRequest>[];
+      proxy.listen((request) {
+        requests.add(request);
+        if (requests.length == 1) {
+          request.response.statusCode = 204;
+          request.response.close();
+        }
+      });
+      boot.profile = boot.profile!.withSettings(
+        probeUrl: 'http://custom.test/ping',
+        timeout: 500,
+      );
+      expect(await boot.probeCurrentLatency(), greaterThanOrEqualTo(0));
+      expect(requests.single.uri.path, '/ping');
+      expect(
+        requests.single.headers.value(HttpHeaders.proxyAuthorizationHeader),
+        'Basic bWFpbnRlbmFuY2U6dGVzdA==',
+      );
+      await expectLater(
+        boot.probeCurrentLatency(),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(requests, hasLength(2));
+    },
+  );
 
   testWidgets(
     'cold start keeps one caption through setup, sign-in and recovery',
@@ -245,6 +283,7 @@ void main() {
       boot.windows = (server: 'proxy.test:8888', bypass: '');
       await boot.refreshSystem();
       expect(boot.systemOff, isFalse);
+      expect(boot.systemProxyState, boot.windows);
       boot.windows = null;
       await boot.refreshSystem();
       expect(boot.systemUnavailable, isTrue);
