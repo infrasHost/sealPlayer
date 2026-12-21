@@ -33,9 +33,6 @@ const _languageNames = {'zh': '中文', 'en': 'English'};
 /// Below this page width the category list moves into a page-level selector.
 const _narrowWidth = 680.0;
 
-/// One shade for the whole page, as in the reference layout.
-const _pageColor = Color(0xFF0C1117);
-
 enum _Category {
   general(FluentIcons.settings),
   playback(FluentIcons.play),
@@ -112,8 +109,8 @@ class _SettingsPageState extends State<SettingsPage> {
     final theme = FluentTheme.of(context);
     return FluentTheme(
       data: theme.copyWith(
-        scaffoldBackgroundColor: _pageColor,
-        micaBackgroundColor: _pageColor,
+        scaffoldBackgroundColor: SealColors.settingsBackground,
+        micaBackgroundColor: SealColors.settingsBackground,
       ),
       child: ScaffoldPage(
         padding: EdgeInsets.zero,

@@ -761,6 +761,26 @@ void main() {
       expect(more.getSemanticsData().label, contains('Home'));
     });
 
+    testWidgets('Enter searches immediately and clear keeps the field active', (tester) async {
+      final terms = <String>[];
+      await pumpApp(tester, respond: (r) {
+        final term = r.queryParameters['SearchTerm'];
+        if (term != null) terms.add(term.toString());
+        return _fakeServer(r.path);
+      });
+      final field = find.byKey(const Key('browseSearch'));
+      await tester.enterText(field, ' rabbit ');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(terms, contains('rabbit'));
+      await tester.tap(find.byKey(const Key('clearSearch')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextBox>(field).controller!.text, isEmpty);
+      expect(tester.widget<TextBox>(field).focusNode!.hasFocus, isTrue);
+      expect(find.byKey(const Key('clearSearch')), findsNothing);
+    });
+
     testWidgets('search sends committed text only and keeps a single input', (tester) async {
       final terms = <String>[];
       await pumpApp(tester, respond: (r) {

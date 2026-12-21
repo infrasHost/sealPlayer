@@ -209,7 +209,7 @@ void main() {
     });
   }
 
-  testWidgets('all hidden accounts can be shown again from the home page', (
+  testWidgets('hidden accounts can be shown from home, library and favorites', (
     tester,
   ) async {
     final store = root.read(serversProvider.notifier);
@@ -219,6 +219,11 @@ void main() {
     await pump(tester);
     expect(root.read(currentServerProvider), isNull);
     expect(adapters.values.expand((adapter) => adapter.requests), isEmpty);
+    for (final path in ['/home', '/library', '/favorites']) {
+      root.read(routerProvider).go(path);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('revealPrivateServers')), findsOneWidget);
+    }
     await tester.tap(find.byKey(const Key('revealPrivateServers')));
     await tester.pumpAndSettle();
     expect(root.read(visibleServersProvider), hasLength(2));
@@ -773,6 +778,34 @@ void main() {
     },
   );
 
+  testWidgets(
+    'expired favorites, search, live TV and details offer the right login',
+    (t) async {
+      adapters['a'] = StubHttpAdapter(
+        (r) => r.path.endsWith('/Views') ? emptyItems() : (401, {}),
+      );
+      await pump(t);
+      final router = root.read(routerProvider);
+      for (final path in [
+        '/favorites',
+        '/search',
+        '/live',
+        '/item/same?account=a',
+      ]) {
+        if (path == '/search') {
+          root.read(searchTermProvider.notifier).state = 'movie';
+        }
+        router.go(path);
+        await t.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('signInAgain:a')),
+          findsOneWidget,
+          reason: path,
+        );
+      }
+    },
+  );
+
   testWidgets('removed account route never falls back to default credentials', (
     t,
   ) async {
@@ -785,6 +818,11 @@ void main() {
       findsOneWidget,
     );
     expect(adapters['a']!.requests.length, previous);
+    root.read(routerProvider).go('/play/same?account=removed');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Back'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('browseSearch')), findsOneWidget);
   });
   test(
     'identical item IDs keep source selection, alternate route and progress separate',

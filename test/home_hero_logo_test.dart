@@ -606,25 +606,28 @@ void main() {
     },
   );
 
-  testWidgets('floating arrows reserve no space in the hero content', (
-    tester,
-  ) async {
-    final movie = {..._movieN(1), 'Overview': 'Overview text ' * 40};
-    await pumpHome(tester, [movie]);
-    tester.view.physicalSize = const Size(720, 900);
-    await _advance(tester);
-    final overview = find.text(movie['Overview']! as String);
-    final bounds = tester.getRect(overview);
-    await tester.pumpWidget(const SizedBox());
-    await cache.clear();
-    await pumpHome(tester, [movie, _movieN(2)]);
-    tester.view.physicalSize = const Size(720, 900);
-    await _advance(tester);
-    expect(tester.getRect(overview), bounds);
-    await _hoverHero(tester);
-    expect(_arrowOpacity(tester, 'heroNext'), 1);
-    expect(tester.getRect(overview), bounds);
-  });
+  testWidgets(
+    'one hero uses the page inset and hovering arrows keeps the text still',
+    (tester) async {
+      final movie = {..._movieN(1), 'Overview': 'Overview text ' * 40};
+      await pumpHome(tester, [movie]);
+      tester.view.physicalSize = const Size(720, 900);
+      await _advance(tester);
+      final overview = find.text(movie['Overview']! as String);
+      final bounds = tester.getRect(overview);
+      await tester.pumpWidget(const SizedBox());
+      await cache.clear();
+      await pumpHome(tester, [movie, _movieN(2)]);
+      tester.view.physicalSize = const Size(720, 900);
+      await _advance(tester);
+      final withArrows = tester.getRect(overview);
+      expect(bounds.left, 24);
+      expect(withArrows.left, bounds.left + 48);
+      await _hoverHero(tester);
+      expect(_arrowOpacity(tester, 'heroNext'), 1);
+      expect(tester.getRect(overview), withArrows);
+    },
+  );
 
   testWidgets('hero arrows show only while hovered or keyboard focused', (
     tester,

@@ -251,7 +251,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountUnavailable.
   ///
   /// In zh, this message translates to:
-  /// **'此服务器账号已移除。'**
+  /// **'此账号已移除或隐藏。'**
   String get accountUnavailable;
 
   /// No description provided for @switchSearchToAll.

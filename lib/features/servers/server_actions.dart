@@ -10,51 +10,66 @@ import '../../core/widgets/windows_ime.dart';
 import 'server_editor.dart';
 import 'server_dialog.dart';
 
-Future<void> editServerNote(BuildContext context, Server server) {
-  var note = server.note;
-  return showDialog<void>(
-    context: context,
-    builder: (dialog) => Consumer(
-      builder: (context, ref, _) {
-        final labels = AppLocalizations.of(context);
-        final saved = ref.watch(savedAccountProvider(server.id));
-        void close() => Navigator.pop(context);
-        void save() {
-          if (saved == null) return;
-          ref
-              .read(serversProvider.notifier)
-              .put(saved.copyWith(note: note.trim()));
-          close();
-        }
+Future<void> editServerNote(BuildContext context, Server server) =>
+    showDialog<void>(context: context, builder: (_) => _NoteDialog(server));
 
-        return ServerDialog(
-          title: AppLocalizations.of(context).editServerNote,
-          onClose: close,
-          content: saved == null
-              ? Text(labels.accountUnavailable)
-              : InfoLabel(
-                  label: '${saved.displayName} · ${saved.username}',
-                  child: TextFormBox(
-                    key: const Key('editServerNote'),
-                    initialValue: server.note,
-                    autofocus: true,
-                    decoration: serverFieldDecoration,
-                    placeholder: AppLocalizations.of(context).serverNote,
-                    onChanged: (value) => note = value,
-                    onFieldSubmitted: (_) => save(),
-                  ),
-                ),
-          actions: [
-            Button(onPressed: close, child: Text(labels.cancel)),
-            FilledButton(
-              onPressed: saved == null ? null : save,
-              child: Text(labels.netSave),
+class _NoteDialog extends ConsumerStatefulWidget {
+  const _NoteDialog(this.server);
+  final Server server;
+
+  @override
+  ConsumerState<_NoteDialog> createState() => _NoteDialogState();
+}
+
+class _NoteDialogState extends ConsumerState<_NoteDialog> {
+  late final _note = TextEditingController(text: widget.server.note);
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final server = widget.server;
+    final labels = AppLocalizations.of(context);
+    final saved = ref.watch(savedAccountProvider(server.id));
+    void close() => Navigator.pop(context);
+    void save() {
+      if (saved == null) return;
+      ref
+          .read(serversProvider.notifier)
+          .put(saved.copyWith(note: _note.text.trim()));
+      close();
+    }
+
+    return ServerDialog(
+      title: AppLocalizations.of(context).editServerNote,
+      onClose: close,
+      content: saved == null
+          ? Text(labels.accountUnavailable)
+          : InfoLabel(
+              label: '${saved.displayName} · ${saved.username}',
+              child: TextBox(
+                key: const Key('editServerNote'),
+                controller: _note,
+                autofocus: true,
+                decoration: serverFieldDecoration,
+                foregroundDecoration: serverFieldForegroundDecoration,
+                placeholder: AppLocalizations.of(context).serverNote,
+                onSubmitted: (_) => save(),
+              ),
             ),
-          ],
-        );
-      },
-    ),
-  );
+      actions: [
+        Button(onPressed: close, child: Text(labels.cancel)),
+        FilledButton(
+          onPressed: saved == null ? null : save,
+          child: Text(labels.netSave),
+        ),
+      ],
+    );
+  }
 }
 
 Future<void> changeServerPassword(BuildContext context, Server server) =>
@@ -76,6 +91,9 @@ class _PasswordDialogState extends ConsumerState<_PasswordDialog> {
   final _current = TextEditingController();
   final _next = TextEditingController();
   final _repeat = TextEditingController();
+  // PasswordBox disposes the supplied focus node when the field unmounts.
+  final _nextFocus = FocusNode();
+  final _repeatFocus = FocusNode();
   final _warning = GlobalKey();
   var _busy = false;
   var _done = false;
@@ -163,6 +181,20 @@ class _PasswordDialogState extends ConsumerState<_PasswordDialog> {
       child: PasswordImeScope(
         child: PasswordBox(
           controller: controller,
+          autofocus: controller == _current,
+          focusNode: controller == _current
+              ? null
+              : controller == _next
+              ? _nextFocus
+              : _repeatFocus,
+          onSubmitted: (_) {
+            if (controller == _repeat) {
+              _submit();
+            } else {
+              (controller == _current ? _nextFocus : _repeatFocus)
+                  .requestFocus();
+            }
+          },
           enabled: !_busy,
           decoration: serverFieldDecoration,
           foregroundDecoration: serverFieldForegroundDecoration,

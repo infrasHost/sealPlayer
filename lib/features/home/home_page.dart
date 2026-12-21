@@ -127,13 +127,7 @@ class HomePage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final server = ref.watch(currentServerProvider);
     if (server == null && ref.watch(serversProvider).isNotEmpty) {
-      return Center(
-        child: Button(
-          key: const Key('revealPrivateServers'),
-          onPressed: () => ref.read(showPrivateServersProvider.notifier).set(true),
-          child: Text(l10n.showPrivateServers),
-        ),
-      );
+      return const RevealPrivateServers();
     }
     final views = ref.watch(viewsProvider);
     final signIn =
@@ -550,9 +544,9 @@ class _HeroState extends State<_Hero> {
                   order: const NumericFocusOrder(1),
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
-                      pageInset + 48,
+                      pageInset + (multiple ? 48 : 0),
                       top,
-                      pageInset + 48,
+                      pageInset + (multiple ? 48 : 0),
                       SealSpace.xxl,
                     ),
                     child: Align(
@@ -667,11 +661,10 @@ class _HeroState extends State<_Hero> {
                             button: true,
                             selected: i == _index,
                             label: widget.items[i].name,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => _show(i),
-                              child: MouseRegion(
-                                cursor: SystemMouseCursors.click,
+                            child: HoverButton(
+                              onPressed: () => _show(i),
+                              builder: (context, states) => FocusBorder(
+                                focused: states.isFocused,
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 3,

@@ -5,7 +5,9 @@ import 'dart:convert';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/servers/server_editor.dart';
 import '../emby/cached.dart';
+import '../servers/account_scope.dart';
 import '../emby/emby_client.dart';
 import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
@@ -166,7 +168,7 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
     final requestStartIndex = first ? 0 : startIndex ?? _items.length;
     _firstPagePending = first;
     _error = null;
-    if (first) {
+    if (first && _failedStartIndex == null) {
       _loading = true;
     } else {
       setState(() => _loading = true);
@@ -209,6 +211,12 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    ref.listen(embyProvider, (_, _) => setState(_reset));
+    if (ref.watch(embyProvider) == null) return const AccountUnavailable();
+    final server = ref.watch(currentServerProvider);
+    final cachedError = _items.isNotEmpty && _failedStartIndex == 0
+        ? _error
+        : null;
     final Widget body;
     if (_items.isEmpty && _error != null) {
       body = SliverFillRemaining(
@@ -303,8 +311,34 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
         slivers: [
           if (widget.headerBuilder != null)
             SliverToBoxAdapter(child: widget.headerBuilder!(_total)),
+          if (cachedError != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: pageInset),
+                child: needsSignIn(cachedError) && server != null
+                    ? AccountSignInNotice(
+                        server: server,
+                        error: cachedError,
+                        cachedLabel: l10n.cachedHomeItems,
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: pageInset,
+                        ),
+                        child: InfoBar(
+                          title: Text(l10n.cachedHomeItems),
+                          content: Text(describeError(l10n, cachedError)),
+                          severity: InfoBarSeverity.warning,
+                          action: Button(
+                            onPressed: _retry,
+                            child: Text(l10n.retry),
+                          ),
+                        ),
+                      ),
+              ),
+            ),
           body,
-          if (_items.isNotEmpty && _error != null)
+          if (_items.isNotEmpty && _error != null && _failedStartIndex != 0)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.only(bottom: pageInset),

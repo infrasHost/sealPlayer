@@ -8,6 +8,7 @@ abstract final class SealColors {
   static const accentBright = accent;
   static const accentMuted = Color(0xFFC9C9C9);
   static const glassBorder = Color(0x40FFFFFF);
+  static const settingsBackground = Color(0xFF0C1117);
   static const glassHover = Color(0x20FFFFFF);
   static const glassSelected = Color(0x30FFFFFF);
 

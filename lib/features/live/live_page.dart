@@ -16,6 +16,10 @@ final liveChannelsProvider = FutureProvider.autoDispose<List<BaseItem>>(
   dependencies: [embyProvider],
 );
 
+final _programmeClock = StreamProvider.autoDispose<DateTime>(
+  (_) => Stream.periodic(const Duration(minutes: 1), (_) => DateTime.now()),
+);
+
 class LivePage extends ConsumerWidget {
   const LivePage({super.key, required this.title});
   final String title;
@@ -23,6 +27,17 @@ class LivePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    if (ref.watch(embyProvider) == null) return const AccountUnavailable();
+    ref.listen(_programmeClock, (previous, next) {
+      final now = next.value;
+      if (now == null || ModalRoute.isCurrentOf(context) == false) return;
+      final channels = ref.read(liveChannelsProvider).value ?? const [];
+      if (channels.any(
+        (channel) => channel.currentProgram?.endDate?.isBefore(now) == true,
+      )) {
+        ref.invalidate(liveChannelsProvider);
+      }
+    });
     return BrowseDrilldown(
       title: title,
       child: AsyncItems(
@@ -38,7 +53,7 @@ class LivePage extends ConsumerWidget {
                   final columns =
                       ((inner + SealSpace.lg) / (208 + SealSpace.lg))
                           .floor()
-                          .clamp(2, 10);
+                          .clamp(1, 10);
                   final width =
                       (inner - SealSpace.lg * (columns - 1)) / columns;
                   return GridView.builder(
@@ -93,13 +108,13 @@ class _ChannelTile extends ConsumerWidget {
     final progress = programmeProgress(
       programme?.startDate,
       programme?.endDate,
-      DateTime.now(),
+      ref.watch(_programmeClock).value ?? DateTime.now(),
     );
     return HoverButton(
       onPressed: () async {
         await context.pushMedia(playPath(channel.id));
         // What is on air has moved on while the user watched.
-        ref.invalidate(liveChannelsProvider);
+        if (context.mounted) ref.invalidate(liveChannelsProvider);
       },
       builder: (context, states) => FocusBorder(
         focused: states.isFocused,

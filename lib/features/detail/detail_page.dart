@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/emby/models/base_item.dart';
 import '../../core/emby/models/media_source_info.dart';
@@ -21,6 +20,7 @@ import '../../core/widgets/film_backdrop.dart';
 import '../../core/router/window_chrome.dart';
 import '../../core/widgets/media_title.dart';
 import '../../core/widgets/smooth_scroll.dart';
+import '../servers/server_editor.dart';
 import '../trakt/trakt.dart';
 import '../beacon/beacon_panel.dart';
 import '../search/search_page.dart' show notifyFavoriteChanged;
@@ -32,14 +32,19 @@ import 'detail_sections.dart';
 import 'detail_playback.dart';
 import 'detail_series.dart';
 
-final itemProvider = FutureProvider.autoDispose.family<BaseItem, String>(
-  (ref, id) => ref.watch(embyProvider)!.getItem(id),
-  dependencies: [embyProvider],
-);
+final itemProvider = FutureProvider.autoDispose.family<BaseItem, String>((
+  ref,
+  id,
+) {
+  final client = ref.watch(embyProvider);
+  if (client == null) throw const AccountUnavailableException();
+  return client.getItem(id);
+}, dependencies: [embyProvider]);
 
 final _previewSources = FutureProvider.autoDispose
     .family<List<MediaSourceInfo>, String>(
-      (ref, id) => ref.watch(embyProvider)!.previewSources(id),
+      (ref, id) async =>
+          await ref.watch(embyProvider)?.previewSources(id) ?? const [],
       dependencies: [embyProvider],
     );
 
@@ -47,16 +52,18 @@ final episodesProvider = FutureProvider.autoDispose
     .family<List<BaseItem>, ({String seriesId, String seasonId})>(
       (ref, season) async =>
           (await ref
-                  .watch(embyProvider)!
-                  .getEpisodes(season.seriesId, seasonId: season.seasonId))
-              .items,
+                  .watch(embyProvider)
+                  ?.getEpisodes(season.seriesId, seasonId: season.seasonId))
+              ?.items ??
+          const [],
       dependencies: [embyProvider],
     );
 
 final _similarProvider = FutureProvider.autoDispose
     .family<List<BaseItem>, String>(
       (ref, id) async =>
-          (await ref.watch(embyProvider)!.getSimilar(id, limit: 16)).items,
+          (await ref.watch(embyProvider)?.getSimilar(id, limit: 16))?.items ??
+          const [],
       dependencies: [embyProvider],
     );
 
@@ -116,7 +123,8 @@ final nextUpProvider = FutureProvider.autoDispose.family<BaseItem?, String>((
   ref,
   seriesId,
 ) async {
-  final client = ref.watch(embyProvider)!;
+  final client = ref.watch(embyProvider);
+  if (client == null) return null;
   return (await client.getNextUp(
     seriesId: seriesId,
     limit: 1,
@@ -166,6 +174,7 @@ class DetailPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(embyProvider) == null) return const AccountUnavailable();
     final detail = ref.watch(itemProvider(itemId));
     final item = detail.value ?? (seed?.id == itemId ? seed : null);
     if (item == null) {
@@ -183,7 +192,7 @@ class DetailPage extends ConsumerWidget {
             ),
           Align(
             alignment: Alignment.topCenter,
-            child: MediaDetailBar(onBack: context.pop),
+            child: MediaDetailBar(onBack: context.backOrHome),
           ),
         ],
       );
@@ -318,7 +327,7 @@ class _DetailState extends ConsumerState<_Detail> {
   }
 
   void _back() {
-    if (!_series.back()) context.pop();
+    if (!_series.back()) context.backOrHome();
   }
 
   void _playSeries(BaseItem episode) {
@@ -331,10 +340,12 @@ class _DetailState extends ConsumerState<_Detail> {
   }
 
   bool? _favorite, _played;
-  String? _writeError;
+  Object? _writeError;
 
   Future<void> _toggle({required bool favorite}) async {
     final item = widget.item;
+    final client = ref.read(embyProvider);
+    if (client == null) return;
     if ((favorite ? _favorite : _played) != null || widget.error != null) {
       return;
     }
@@ -350,18 +361,17 @@ class _DetailState extends ConsumerState<_Detail> {
       _writeError = null;
     });
     try {
-      final client = ref.read(embyProvider)!;
       if (favorite) {
         await client.setFavorite(item.id, value);
       } else {
         await client.setPlayed(item.id, value);
-        if (mounted && value) {
+        if (mounted && value && client == ref.read(embyProvider)) {
           unawaited(
             ref.read(traktProvider.notifier).watched(item, source: client),
           );
         }
       }
-      if (!mounted) return;
+      if (!mounted || client != ref.read(embyProvider)) return;
       if (favorite) {
         notifyFavoriteChanged(ref);
       } else {
@@ -375,11 +385,8 @@ class _DetailState extends ConsumerState<_Detail> {
       ref.invalidate(itemProvider(item.id));
       await ref.read(itemProvider(item.id).future);
     } catch (error) {
-      if (mounted) {
-        setState(
-          () =>
-              _writeError = describeError(AppLocalizations.of(context), error),
-        );
+      if (mounted && client == ref.read(embyProvider)) {
+        setState(() => _writeError = error);
       }
     } finally {
       if (mounted) {
@@ -472,7 +479,7 @@ class _DetailState extends ConsumerState<_Detail> {
           Button(
             onPressed: () {
               if (widget.returnToSeries) {
-                context.pop();
+                context.backOrHome();
               } else {
                 context.pushReplacementMedia(itemPath(item.seriesId!));
               }
@@ -703,7 +710,9 @@ class _DetailState extends ConsumerState<_Detail> {
               selectedEpisode: selectedEpisode,
             ),
           if (widget.loading && item.overview == null) const SkeletonLines(),
-          if (widget.error != null)
+          if (widget.error != null && needsSignIn(widget.error))
+            ErrorView(error: widget.error!)
+          else if (widget.error != null)
             Padding(
               padding: const EdgeInsets.all(pageInset),
               child: InfoBar(
@@ -716,11 +725,13 @@ class _DetailState extends ConsumerState<_Detail> {
                 ),
               ),
             ),
-          if (_writeError != null)
+          if (needsSignIn(_writeError))
+            ErrorView(error: _writeError!)
+          else if (_writeError != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: pageInset),
               child: InfoBar(
-                title: Text(_writeError!),
+                title: Text(describeError(l10n, _writeError!)),
                 severity: InfoBarSeverity.error,
                 isLong: true,
               ),
@@ -858,7 +869,9 @@ class _DetailState extends ConsumerState<_Detail> {
         spacing: SealSpace.sm,
         children: [
           PlaybackSelectors(item: hydrated),
-          if (preview?.hasError == true)
+          if (needsSignIn(preview?.error))
+            ErrorView(error: preview!.error!)
+          else if (preview?.hasError == true)
             InfoBar(
               severity: InfoBarSeverity.warning,
               title: Text(AppLocalizations.of(context).detailSourceFailed),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -10,6 +11,7 @@ import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/widgets/item_grid.dart';
+import 'package:sealplayer2/core/widgets/skeleton.dart';
 
 import 'support/fake_emby.dart';
 
@@ -74,6 +76,39 @@ void main() {
     await _advance(tester);
   }
 
+  testWidgets('first retry replaces the error with loading cards immediately', (
+    tester,
+  ) async {
+    final pending = Completer<Object?>();
+    var failing = true;
+    await pump(
+      tester,
+      const ItemQuery(),
+      StubHttpAdapter((_) => failing ? (503, {}) : pending.future),
+    );
+    failing = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(find.text('Retry'), findsNothing);
+    expect(find.byType(SkeletonCard), findsWidgets);
+    pending.complete(emptyItems());
+    await _advance(tester);
+    expect(find.byType(SkeletonCard), findsNothing);
+  });
+
+  testWidgets('an expired account can sign in above the saved posters', (
+    tester,
+  ) async {
+    const query = ItemQuery();
+    await cache.put('account|grid|${query.key}', jsonEncode([_item(0)]));
+    await pump(tester, query, StubHttpAdapter((_) => (401, {})));
+    final signIn = find.byKey(const ValueKey('signInAgain:account'));
+    expect(
+      tester.getBottomLeft(signIn).dy,
+      lessThan(tester.getTopLeft(find.text('Item 0')).dy),
+    );
+  });
+
   testWidgets('first-page refresh retry requests StartIndex zero again', (
     tester,
   ) async {
@@ -99,6 +134,7 @@ void main() {
     });
     await pump(tester, query, adapter);
     expect(starts, ['0']);
+    expect(find.text('Showing saved items'), findsOneWidget);
     expect(find.text('Item 0'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
 

@@ -83,13 +83,16 @@ void main() {
   testWidgets('the count keeps its 11 px type and its semantics', (
     tester,
   ) async {
-    await _pump(tester, _item(unplayed: 7));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pump(tester, _item(unplayed: 1237));
 
     final rich = tester.widget<RichText>(
       find.descendant(of: _badge(), matching: find.byType(RichText)),
     );
     expect(rich.text.style?.fontSize, 11);
-    expect(find.bySemanticsLabel(RegExp('7')), findsOneWidget);
+    expect(rich.textScaler.scale(11), 11);
+    expect(find.bySemanticsLabel(RegExp('1237 项未看')), findsOneWidget);
     // Only the badge gets a filter, never the whole card.
     expect(
       find.descendant(

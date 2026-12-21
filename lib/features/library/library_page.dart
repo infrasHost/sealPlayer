@@ -44,6 +44,9 @@ class LibraryPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final servers = ref.watch(visibleServersProvider);
+    if (servers.isEmpty && ref.watch(serversProvider).isNotEmpty) {
+      return const RevealPrivateServers();
+    }
     return servers.isEmpty
         ? EmptyView(message: l10n.emptyList, icon: FluentIcons.server)
         : ListView(
@@ -331,7 +334,8 @@ final _libraryFacets = FutureProvider.autoDispose
       ref,
       q,
     ) {
-      final client = ref.watch(embyProvider)!;
+      final client = ref.watch(embyProvider);
+      if (client == null) return const [];
       return q.tags
           ? client.getTags(
               parentId: q.parent,
@@ -455,6 +459,7 @@ class _ItemListPageState extends ConsumerState<ItemListPage> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    if (ref.watch(embyProvider) == null) return const AccountUnavailable();
     final library = widget.library && widget.parentId?.isNotEmpty == true;
     final facets = _tab == _LibraryTab.genres || _tab == _LibraryTab.tags;
     // Watched even while the filter is closed so the first opening gets the

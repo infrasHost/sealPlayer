@@ -46,6 +46,23 @@ class AccountScope extends ConsumerWidget {
   }
 }
 
+class RevealPrivateServers extends ConsumerWidget {
+  const RevealPrivateServers({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Center(
+    child: Button(
+      key: const Key('revealPrivateServers'),
+      onPressed: () => ref.read(showPrivateServersProvider.notifier).set(true),
+      child: Text(AppLocalizations.of(context).showPrivateServers),
+    ),
+  );
+}
+
+class AccountUnavailableException implements Exception {
+  const AccountUnavailableException();
+}
+
 class AccountUnavailable extends StatelessWidget {
   const AccountUnavailable({super.key});
 
@@ -62,9 +79,9 @@ class AccountUnavailable extends StatelessWidget {
         ],
       ),
     );
-    if (WindowChromeScope.maybeOf(context) != null ||
-        GoRouter.maybeOf(context) == null) {
-      return message;
+    if (GoRouter.maybeOf(context) == null) return message;
+    if (WindowChromeScope.maybeOf(context) != null) {
+      return Stack(children: [const WindowChromeBar(), message]);
     }
     return WindowChromeHost(
       playback: true,

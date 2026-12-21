@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/servers/server_actions.dart';
+import '../../features/servers/server_editor.dart';
 import '../emby/emby_client.dart';
 import '../emby/models/base_item.dart';
 import '../l10n/app_localizations.dart';
@@ -341,7 +342,9 @@ class MediaCard extends StatelessWidget {
                   children: [
                     AnimatedScale(
                       scale: states.isHovered ? 1.04 : 1,
-                      duration: const Duration(milliseconds: 220),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
                       curve: Curves.easeOutCubic,
                       child: image,
                     ),
@@ -369,11 +372,12 @@ class MediaCard extends StatelessWidget {
                         ),
                       ),
                     if (data?.played ?? false)
-                      const Positioned(
+                      Positioned(
                         top: SealSpace.sm,
                         right: SealSpace.sm,
                         child: _Badge(
-                          child: Icon(FluentIcons.check_mark, size: 10),
+                          label: AppLocalizations.of(context).filterPlayed,
+                          child: const Icon(FluentIcons.check_mark, size: 10),
                         ),
                       )
                     else if ((data?.unplayedItemCount ?? 0) > 0)
@@ -381,8 +385,12 @@ class MediaCard extends StatelessWidget {
                         top: SealSpace.sm,
                         right: SealSpace.sm,
                         child: _Badge(
+                          label: AppLocalizations.of(
+                            context,
+                          ).unwatchedCount(data!.unplayedItemCount!),
                           child: Text(
-                            '${data!.unplayedItemCount!.clamp(0, 999)}',
+                            '${data.unplayedItemCount!.clamp(0, 999)}',
+                            textScaler: TextScaler.noScaling,
                             maxLines: 1,
                           ),
                         ),
@@ -451,7 +459,8 @@ class MediaCard extends StatelessWidget {
 
 /// Circle marker for the played tick and unplayed count, on the shared glass.
 class _Badge extends StatelessWidget {
-  const _Badge({required this.child});
+  const _Badge({required this.child, required this.label});
+  final String label;
   final Widget child;
 
   static const double size = SealSpace.xl;
@@ -459,18 +468,22 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
-    child: WindowGlass(
-      radius: size / 2,
-      child: Center(
-        child: DefaultTextStyle.merge(
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: SealColors.textPrimary,
-          ),
-          child: IconTheme.merge(
-            data: const IconThemeData(color: SealColors.textPrimary),
-            child: child,
+    child: Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: WindowGlass(
+        radius: size / 2,
+        child: Center(
+          child: DefaultTextStyle.merge(
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: SealColors.textPrimary,
+            ),
+            child: IconTheme.merge(
+              data: const IconThemeData(color: SealColors.textPrimary),
+              child: child,
+            ),
           ),
         ),
       ),
@@ -649,7 +662,7 @@ class BrowseDrilldown extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      MediaDetailBar(title: title, onBack: () => context.pop()),
+      MediaDetailBar(title: title, onBack: context.backOrHome),
       Expanded(child: child),
     ],
   );
@@ -777,20 +790,28 @@ class EmptyView extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      spacing: SealSpace.md,
-      children: [
-        Icon(icon, size: 32, color: SealColors.textFaint),
-        Text(message, style: const TextStyle(color: SealColors.textSecondary)),
-      ],
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: pageInset),
+    child: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: SealSpace.md,
+        children: [
+          Icon(icon, size: 32, color: SealColors.textFaint),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: SealColors.textSecondary),
+          ),
+        ],
+      ),
     ),
   );
 }
 
 /// What went wrong, in the user's words, with the way out.
 String describeError(AppLocalizations l10n, Object error) {
+  if (error is AccountUnavailableException) return l10n.accountUnavailable;
   if (error is EmbyApiException) {
     if (error.badCertificate) return l10n.errorCertificate;
     return switch (error.statusCode) {
@@ -803,49 +824,55 @@ String describeError(AppLocalizations l10n, Object error) {
   return AppLog.redactSecrets('$error');
 }
 
-class ErrorView extends StatelessWidget {
+class ErrorView extends ConsumerWidget {
   const ErrorView({super.key, required this.error, this.onRetry, this.action});
   final Object error;
   final VoidCallback? onRetry;
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: SealSpace.md,
-          children: [
-            const Icon(
-              FluentIcons.plug_disconnected,
-              size: 32,
-              color: SealColors.textFaint,
-            ),
-            Text(describeError(l10n, error), textAlign: TextAlign.center),
-            Wrap(
-              alignment: WrapAlignment.center,
-              runSpacing: SealSpace.sm,
-              spacing: SealSpace.sm,
-              children: [
-                ?action,
-                if (onRetry != null)
-                  FilledButton(onPressed: onRetry, child: Text(l10n.retry)),
-                Button(
-                  onPressed: () {
-                    final server = ProviderScope.containerOf(
-                      context,
-                      listen: false,
-                    ).read(currentServerProvider);
-                    if (server != null) manageServerRoutes(context, server);
-                  },
-                  child: Text(l10n.switchRoute),
-                ),
-              ],
-            ),
-          ],
+    if (action == null && needsSignIn(error)) {
+      final server = ref.watch(currentServerProvider);
+      if (server != null) {
+        return AccountSignInNotice(server: server, error: error);
+      }
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: pageInset),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: SealSpace.md,
+            children: [
+              const Icon(
+                FluentIcons.plug_disconnected,
+                size: 32,
+                color: SealColors.textFaint,
+              ),
+              Text(describeError(l10n, error), textAlign: TextAlign.center),
+              Wrap(
+                alignment: WrapAlignment.center,
+                runSpacing: SealSpace.sm,
+                spacing: SealSpace.sm,
+                children: [
+                  ?action,
+                  if (onRetry != null)
+                    FilledButton(onPressed: onRetry, child: Text(l10n.retry)),
+                  Button(
+                    onPressed: () {
+                      final server = ref.read(currentServerProvider);
+                      if (server != null) manageServerRoutes(context, server);
+                    },
+                    child: Text(l10n.switchRoute),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

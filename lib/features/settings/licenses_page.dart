@@ -37,39 +37,53 @@ class _LicensesPageState extends State<LicensesPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return ScaffoldPage(
-      padding: EdgeInsets.zero,
-      header: SealHeader(windowBar: true, title: l10n.settingsLicenses),
-      content: ListView(
-        padding: const EdgeInsets.fromLTRB(pageInset, SealSpace.sm, pageInset, pageInset),
-        children: [
-          for (final file in LicensesPage.files)
-            _LicenseText(file: file, open: file.endsWith('SealPlayer.txt')),
-          const SizedBox(height: SealSpace.xxl),
-          FutureBuilder(
-            future: _registry,
-            builder: (context, snapshot) {
-              final entries = snapshot.data;
-              if (entries == null) return const SkeletonLines();
-              return Expander(
-                header: Text(l10n.settingsLicensesFlutter(entries.length)),
-                content: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final entry in entries)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: SealSpace.lg),
-                        child: SelectableText(
-                          '${entry.packages.join(', ')}\n\n${entry.paragraphs.map((p) => p.text).join('\n\n')}',
-                          style: const TextStyle(fontSize: 12, color: SealColors.textSecondary),
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            },
+    return FluentTheme(
+      data: FluentTheme.of(context).copyWith(
+        scaffoldBackgroundColor: SealColors.settingsBackground,
+        micaBackgroundColor: SealColors.settingsBackground,
+      ),
+      child: ScaffoldPage(
+        padding: EdgeInsets.zero,
+        header: SealHeader(windowBar: true, title: l10n.settingsLicenses),
+        content: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            pageInset,
+            SealSpace.sm,
+            pageInset,
+            pageInset,
           ),
-        ],
+          children: [
+            for (final file in LicensesPage.files)
+              _LicenseText(file: file, open: file.endsWith('SealPlayer.txt')),
+            const SizedBox(height: SealSpace.xxl),
+            FutureBuilder(
+              future: _registry,
+              builder: (context, snapshot) {
+                final entries = snapshot.data;
+                if (entries == null) return const SkeletonLines();
+                return Expander(
+                  header: Text(l10n.settingsLicensesFlutter(entries.length)),
+                  content: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final entry in entries)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: SealSpace.lg),
+                          child: SelectableText(
+                            '${entry.packages.join(', ')}\n\n${entry.paragraphs.map((p) => p.text).join('\n\n')}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: SealColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -91,18 +105,18 @@ class _LicenseTextState extends State<_LicenseText> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
-        future: _text,
-        builder: (context, snapshot) {
-          final text = snapshot.data;
-          if (text == null) return const SizedBox.shrink();
-          return Expander(
-            initiallyExpanded: widget.open,
-            header: SelectableText(widget.file.substring('licenses/'.length)),
-            content: Padding(
-              padding: const EdgeInsets.only(bottom: SealSpace.lg),
-              child: SelectableText(text, style: const TextStyle(fontSize: 12)),
-            ),
-          );
-        },
+    future: _text,
+    builder: (context, snapshot) {
+      final text = snapshot.data;
+      if (text == null) return const SizedBox.shrink();
+      return Expander(
+        initiallyExpanded: widget.open,
+        header: Text(widget.file.substring('licenses/'.length)),
+        content: Padding(
+          padding: const EdgeInsets.only(bottom: SealSpace.lg),
+          child: SelectableText(text, style: const TextStyle(fontSize: 12)),
+        ),
       );
+    },
+  );
 }

@@ -606,10 +606,20 @@ void main() {
       final boxes = find.byType(PasswordBox);
       final submit = find.byKey(const Key('submitServerPassword'));
       expect(boxes, findsNWidgets(3));
+      bool focused(Finder box) => tester
+          .widget<EditableText>(
+            find.descendant(of: box, matching: find.byType(EditableText)),
+          )
+          .focusNode
+          .hasFocus;
+      expect(focused(boxes.first), isTrue);
       await tester.enterText(boxes.first, 'current-fixture');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(focused(boxes.at(1)), isTrue);
       await tester.enterText(boxes.at(1), 'new-fixture');
       await tester.enterText(boxes.last, 'mismatch');
-      await tester.tap(submit);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(find.textContaining('do not match').hitTestable(), findsOneWidget);
       expect(adapter.requests, isEmpty);

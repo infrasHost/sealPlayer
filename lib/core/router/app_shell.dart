@@ -88,18 +88,28 @@ class _AppShellState extends ConsumerState<AppShell> {
     });
   }
 
+  bool get _composing =>
+      _input.value.composing.isValid && !_input.value.composing.isCollapsed;
+
   void _changed() {
     _debounce?.cancel();
-    if (_input.value.composing.isValid) return;
+    if (_composing || _input.text.trim() == ref.read(searchTermProvider)) {
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 400), _submit);
+  }
+
+  void _submit() {
+    _debounce?.cancel();
+    if (_composing ||
+        ModalRoute.isCurrentOf(context) == false ||
+        (widget.location != _selected.path &&
+            widget.location != AppDestination.search.path)) {
+      return;
+    }
     final term = _input.text.trim();
-    if (term == ref.read(searchTermProvider)) return;
-    _debounce = Timer(const Duration(milliseconds: 400), () {
-      if (!_focus.hasFocus) return;
-      ref.read(searchTermProvider.notifier).state = term;
-      if (term.isNotEmpty && widget.location != AppDestination.search.path) {
-        _openSearch();
-      }
-    });
+    ref.read(searchTermProvider.notifier).state = term;
+    if (term.isNotEmpty) _openSearch();
   }
 
   void _endSearch() {
@@ -225,11 +235,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                       : Colors.transparent,
                 ),
                 color: states.isPressed
-                    ? SealColors.glassSelected
+                    ? const Color(0x44FFFFFF)
                     : all
-                    ? SealColors.glassHover
+                    ? SealColors.glassSelected
                     : states.isHovered
-                    ? const Color(0x30FFFFFF)
+                    ? SealColors.glassHover
                     : Colors.transparent,
               ),
               child: Icon(
@@ -248,7 +258,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     child: WindowGlass(
       child: SizedBox(
         height: 40,
-        // Two actions in one visual pill, not one merged accessibility node.
+        // Keep the actions outside the input semantics.
         child: Stack(
           alignment: AlignmentDirectional.centerEnd,
           children: [
@@ -260,7 +270,14 @@ class _AppShellState extends ConsumerState<AppShell> {
                 placeholder: ref.watch(searchAllProvider)
                     ? l.searchAllServers
                     : l.searchCurrent,
-                suffix: const SizedBox(width: 36),
+                textInputAction: TextInputAction.search,
+                onEditingComplete: () {},
+                onSubmitted: (_) => _submit(),
+                suffix: ValueListenableBuilder(
+                  valueListenable: _input,
+                  builder: (context, value, _) =>
+                      SizedBox(width: value.text.isEmpty ? 36 : 68),
+                ),
                 // Fluent draws a separate foreground underline even with a custom border.
                 highlightColor: Colors.transparent,
                 unfocusedColor: Colors.transparent,
@@ -286,7 +303,28 @@ class _AppShellState extends ConsumerState<AppShell> {
                 ),
               ),
             ),
-            _scopeToggle(l, ref.watch(searchAllProvider)),
+            ValueListenableBuilder(
+              valueListenable: _input,
+              builder: (context, value, _) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (value.text.isNotEmpty)
+                    Tooltip(
+                      message: l.clearSearch,
+                      child: IconButton(
+                        key: const Key('clearSearch'),
+                        icon: const Icon(FluentIcons.clear, size: 13),
+                        onPressed: () {
+                          _input.clear();
+                          _submit();
+                          _focus.requestFocus();
+                        },
+                      ),
+                    ),
+                  _scopeToggle(l, ref.watch(searchAllProvider)),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -645,8 +683,10 @@ class _Press extends StatelessWidget {
             height: 40,
             padding: const EdgeInsets.symmetric(horizontal: 13),
             decoration: BoxDecoration(
-              color: selected == null && states.isHovered
-                  ? const Color(0x33FFFFFF)
+              color: states.isPressed
+                  ? SealColors.glassSelected
+                  : selected != true && states.isHovered
+                  ? SealColors.glassHover
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(22),
             ),

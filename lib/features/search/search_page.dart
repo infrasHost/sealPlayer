@@ -11,6 +11,7 @@ import '../../core/servers/account_scope.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
+import '../servers/server_editor.dart';
 
 final searchAccount = currentServerProvider.select((server) => server?.id);
 
@@ -233,13 +234,29 @@ class FavoritesPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    return AsyncItems(
-      value: ref.watch(
-        _favoritesProvider(ref.watch(currentServerProvider)?.id),
-      ),
+    final server = ref.watch(currentServerProvider);
+    if (server == null && ref.watch(serversProvider).isNotEmpty) {
+      return const RevealPrivateServers();
+    }
+    final favorites = ref.watch(_favoritesProvider(server?.id));
+    final content = AsyncItems(
+      value: favorites,
       onRetry: () => ref.invalidate(_favoritesProvider),
       builder: (items) =>
           _GroupedRows(items: items, empty: l10n.favoritesEmpty),
     );
+    if (server != null && favorites.hasValue && needsSignIn(favorites.error)) {
+      return Column(
+        children: [
+          AccountSignInNotice(
+            server: server,
+            error: favorites.error!,
+            cachedLabel: l10n.cachedHomeItems,
+          ),
+          Expanded(child: content),
+        ],
+      );
+    }
+    return content;
   }
 }

@@ -86,7 +86,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cachedHomeItems => '正在显示已缓存的媒体';
 
   @override
-  String get accountUnavailable => '此服务器账号已移除。';
+  String get accountUnavailable => '此账号已移除或隐藏。';
 
   @override
   String get switchSearchToAll => '当前仅搜索此服务器。点击搜索全部服务器。';

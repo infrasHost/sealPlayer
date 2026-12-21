@@ -19,7 +19,8 @@ import 'detail_page.dart' show episodesProvider, formatRuntime, nextUpProvider;
 final seriesSeasonsProvider = FutureProvider.autoDispose
     .family<List<BaseItem>, String>(
       (ref, seriesId) async =>
-          (await ref.watch(embyProvider)!.getSeasons(seriesId)).items,
+          (await ref.watch(embyProvider)?.getSeasons(seriesId))?.items ??
+          const [],
       dependencies: [embyProvider],
     );
 
@@ -27,14 +28,12 @@ final seriesSeasonsProvider = FutureProvider.autoDispose
 /// resume list (which is newest first).
 final seriesResumeProvider = FutureProvider.autoDispose
     .family<BaseItem?, String>((ref, seriesId) async {
-      final items =
-          (await ref
-                  .watch(embyProvider)!
-                  .getResumeItems(
-                    parentId: seriesId,
-                    includeItemTypes: const ['Episode'],
-                  ))
-              .items;
+      final client = ref.watch(embyProvider);
+      if (client == null) return null;
+      final items = (await client.getResumeItems(
+        parentId: seriesId,
+        includeItemTypes: const ['Episode'],
+      )).items;
       return items
           .where(
             (episode) =>
