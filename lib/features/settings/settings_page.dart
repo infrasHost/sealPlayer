@@ -21,6 +21,7 @@ import '../backup/backup_settings.dart';
 import '../beacon/beacon_panel.dart';
 import '../trakt/trakt_settings.dart';
 import '../tray/window_controller.dart';
+import 'danmaku_settings.dart';
 import 'library_settings.dart';
 import 'network_settings.dart';
 import 'playback_settings.dart';

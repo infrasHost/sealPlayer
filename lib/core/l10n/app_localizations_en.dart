@@ -980,7 +980,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get danmakuKeywords => 'Blocked keywords';
 
   @override
-  String get danmakuKeywordsHint => 'Separate with commas or new lines';
+  String get danmakuKeywordsHint =>
+      'Separate words with commas or line breaks. Use /pattern/ for a regular expression.';
 
   @override
   String get settingsPlayback => 'Playback settings';
@@ -1042,9 +1043,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAssrtToken => 'ASSRT token';
-
-  @override
-  String get settingsDanmaku => 'Danmaku';
 
   @override
   String get settingsDandanAppId => 'dandanplay AppId';
@@ -1121,9 +1119,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsGroupPlayback => 'Player';
-
-  @override
-  String get settingsSubtitlesDanmaku => 'Subtitles and danmaku';
 
   @override
   String get settingsNetwork => 'Network';
@@ -1421,14 +1416,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsCache => 'Cache';
 
   @override
-  String get settingsCacheHint =>
-      'Deletes cached images and lists. Your sign-ins and settings stay.';
-
-  @override
   String get settingsClearCache => 'Clear cache';
-
-  @override
-  String get settingsCacheCleared => 'Cache cleared.';
 
   @override
   String get settingsLicenses => 'Licenses';
@@ -3422,4 +3410,91 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsOnlineLanguage => 'Default search language';
+
+  @override
+  String get danmakuAppearance => 'Appearance';
+
+  @override
+  String get danmakuLayout => 'Lines and spacing';
+
+  @override
+  String get danmakuMaxScroll => 'Scrolling lines';
+
+  @override
+  String get danmakuMaxTop => 'Top lines';
+
+  @override
+  String get danmakuMaxBottom => 'Bottom lines';
+
+  @override
+  String get danmakuSpacing => 'Line spacing';
+
+  @override
+  String get danmakuSyncSpeed => 'Match comment speed to playback speed';
+
+  @override
+  String get danmakuBadRegex =>
+      'Some regular expressions were skipped. Check the text between the slashes.';
+
+  @override
+  String get danmakuMatchSettings => 'Matching';
+
+  @override
+  String get danmakuRemember => 'Remember manual matches';
+
+  @override
+  String get danmakuForget => 'Clear saved matches';
+
+  @override
+  String get danmakuForgot => 'Saved matches cleared.';
+
+  @override
+  String get danmakuForgetFailed => 'Couldn’t clear matches. Try again.';
+
+  @override
+  String get danmakuConvert => 'Chinese text conversion';
+
+  @override
+  String get danmakuUnchanged => 'Keep original';
+
+  @override
+  String get danmakuSimplified => 'Simplified Chinese';
+
+  @override
+  String get danmakuTraditional => 'Traditional Chinese';
+
+  @override
+  String get danmakuSources => 'Danmaku sources';
+
+  @override
+  String get danmakuSourcesHint =>
+      'Enabled sources are tried from top to bottom. Use a dandanplay-compatible service.';
+
+  @override
+  String get danmakuSourceAddress => 'Service address';
+
+  @override
+  String get danmakuDefaultSource => 'dandanplay (default)';
+
+  @override
+  String get danmakuRestoreSource => 'Add default source';
+
+  @override
+  String get danmakuSourceDuplicate => 'This address is already on the list.';
+
+  @override
+  String get danmakuSourceInvalid =>
+      'Use a full HTTP or HTTPS address without login details, a query or a fragment.';
+
+  @override
+  String get danmakuNoSources => 'Enable a source in Settings > Danmaku first.';
+
+  @override
+  String get danmakuMoveUp => 'Move up';
+
+  @override
+  String get danmakuMoveDown => 'Move down';
+
+  @override
+  String get danmakuCredentials => 'dandanplay credentials';
 }

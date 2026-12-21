@@ -1817,7 +1817,7 @@ abstract class AppLocalizations {
   /// No description provided for @danmakuKeywordsHint.
   ///
   /// In zh, this message translates to:
-  /// **'用逗号或换行分隔'**
+  /// **'用逗号或换行分隔，正则表达式写成 /内容/'**
   String get danmakuKeywordsHint;
 
   /// No description provided for @settingsPlayback.
@@ -1915,12 +1915,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'ASSRT Token'**
   String get settingsAssrtToken;
-
-  /// No description provided for @settingsDanmaku.
-  ///
-  /// In zh, this message translates to:
-  /// **'弹幕'**
-  String get settingsDanmaku;
 
   /// No description provided for @settingsDandanAppId.
   ///
@@ -2065,12 +2059,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'播放器'**
   String get settingsGroupPlayback;
-
-  /// No description provided for @settingsSubtitlesDanmaku.
-  ///
-  /// In zh, this message translates to:
-  /// **'字幕与弹幕'**
-  String get settingsSubtitlesDanmaku;
 
   /// No description provided for @settingsNetwork.
   ///
@@ -2558,23 +2546,11 @@ abstract class AppLocalizations {
   /// **'缓存'**
   String get settingsCache;
 
-  /// No description provided for @settingsCacheHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'删除缓存的图片和列表数据。登录信息和设置不受影响。'**
-  String get settingsCacheHint;
-
   /// No description provided for @settingsClearCache.
   ///
   /// In zh, this message translates to:
   /// **'清空缓存'**
   String get settingsClearCache;
-
-  /// No description provided for @settingsCacheCleared.
-  ///
-  /// In zh, this message translates to:
-  /// **'缓存已清除。'**
-  String get settingsCacheCleared;
 
   /// No description provided for @settingsLicenses.
   ///
@@ -6013,6 +5989,174 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'默认在线搜索语言'**
   String get settingsOnlineLanguage;
+
+  /// No description provided for @danmakuAppearance.
+  ///
+  /// In zh, this message translates to:
+  /// **'弹幕样式'**
+  String get danmakuAppearance;
+
+  /// No description provided for @danmakuLayout.
+  ///
+  /// In zh, this message translates to:
+  /// **'行数与间距'**
+  String get danmakuLayout;
+
+  /// No description provided for @danmakuMaxScroll.
+  ///
+  /// In zh, this message translates to:
+  /// **'滚动弹幕最大行数'**
+  String get danmakuMaxScroll;
+
+  /// No description provided for @danmakuMaxTop.
+  ///
+  /// In zh, this message translates to:
+  /// **'顶部弹幕最大行数'**
+  String get danmakuMaxTop;
+
+  /// No description provided for @danmakuMaxBottom.
+  ///
+  /// In zh, this message translates to:
+  /// **'底部弹幕最大行数'**
+  String get danmakuMaxBottom;
+
+  /// No description provided for @danmakuSpacing.
+  ///
+  /// In zh, this message translates to:
+  /// **'行间距'**
+  String get danmakuSpacing;
+
+  /// No description provided for @danmakuSyncSpeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'弹幕速度跟随播放倍速'**
+  String get danmakuSyncSpeed;
+
+  /// No description provided for @danmakuBadRegex.
+  ///
+  /// In zh, this message translates to:
+  /// **'有些正则表达式写法有误，已跳过。请检查斜线内的内容。'**
+  String get danmakuBadRegex;
+
+  /// No description provided for @danmakuMatchSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'弹幕匹配'**
+  String get danmakuMatchSettings;
+
+  /// No description provided for @danmakuRemember.
+  ///
+  /// In zh, this message translates to:
+  /// **'记住手动选择的弹幕'**
+  String get danmakuRemember;
+
+  /// No description provided for @danmakuForget.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除已记住的弹幕匹配'**
+  String get danmakuForget;
+
+  /// No description provided for @danmakuForgot.
+  ///
+  /// In zh, this message translates to:
+  /// **'已清除所有手动匹配。'**
+  String get danmakuForgot;
+
+  /// No description provided for @danmakuForgetFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除匹配失败，请重试。'**
+  String get danmakuForgetFailed;
+
+  /// No description provided for @danmakuConvert.
+  ///
+  /// In zh, this message translates to:
+  /// **'简繁体转换'**
+  String get danmakuConvert;
+
+  /// No description provided for @danmakuUnchanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'不转换'**
+  String get danmakuUnchanged;
+
+  /// No description provided for @danmakuSimplified.
+  ///
+  /// In zh, this message translates to:
+  /// **'转为简体'**
+  String get danmakuSimplified;
+
+  /// No description provided for @danmakuTraditional.
+  ///
+  /// In zh, this message translates to:
+  /// **'转为繁体'**
+  String get danmakuTraditional;
+
+  /// No description provided for @danmakuSources.
+  ///
+  /// In zh, this message translates to:
+  /// **'弹幕来源'**
+  String get danmakuSources;
+
+  /// No description provided for @danmakuSourcesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按从上到下的顺序尝试已启用的来源。自定义地址需兼容弹弹play。'**
+  String get danmakuSourcesHint;
+
+  /// No description provided for @danmakuSourceAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'弹幕服务地址'**
+  String get danmakuSourceAddress;
+
+  /// No description provided for @danmakuDefaultSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'弹弹play（默认）'**
+  String get danmakuDefaultSource;
+
+  /// No description provided for @danmakuRestoreSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加默认来源'**
+  String get danmakuRestoreSource;
+
+  /// No description provided for @danmakuSourceDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个地址已在列表中。'**
+  String get danmakuSourceDuplicate;
+
+  /// No description provided for @danmakuSourceInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请填写完整的 HTTP 或 HTTPS 地址，去掉登录信息、问号和井号后的内容。'**
+  String get danmakuSourceInvalid;
+
+  /// No description provided for @danmakuNoSources.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先在“设置 > 弹幕”中启用一个弹幕来源。'**
+  String get danmakuNoSources;
+
+  /// No description provided for @danmakuMoveUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'上移'**
+  String get danmakuMoveUp;
+
+  /// No description provided for @danmakuMoveDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'下移'**
+  String get danmakuMoveDown;
+
+  /// No description provided for @danmakuCredentials.
+  ///
+  /// In zh, this message translates to:
+  /// **'弹弹play 密钥'**
+  String get danmakuCredentials;
 }
 
 class _AppLocalizationsDelegate

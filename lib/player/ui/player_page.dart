@@ -153,11 +153,17 @@ class _PlayerPageState extends ConsumerState<_Player>
       _session.openRoom(launch, page.itemId, page.selection, page.startTicks);
     }
     _danmaku.addListener(_changed);
-    final appId = ref.read(secretDandanplayAppId.provider),
-        appSecret = ref.read(secretDandanplayAppSecret.provider);
-    if (appId.isNotEmpty && appSecret.isNotEmpty) {
-      _danmaku.client = DandanplayClient(appId: appId, appSecret: appSecret);
-    }
+    _danmaku.client = DandanplayClient(
+      appId: ref.read(secretDandanplayAppId.provider),
+      appSecret: ref.read(secretDandanplayAppSecret.provider),
+      chConvert: ref.read(prefDanmakuConvert.provider),
+      sources: [
+        for (final source in danmakuSources(
+          ref.read(prefDanmakuSources.provider),
+        ))
+          if (source.enabled) source.url,
+      ],
+    );
     _wake();
   }
 

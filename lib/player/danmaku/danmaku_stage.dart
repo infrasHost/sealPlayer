@@ -5,7 +5,12 @@ import 'dart:math';
 enum DanmakuMode { scroll, top, bottom }
 
 class DanmakuComment {
-  const DanmakuComment({required this.time, required this.text, this.mode = DanmakuMode.scroll, this.color = 0xFFFFFF});
+  const DanmakuComment({
+    required this.time,
+    required this.text,
+    this.mode = DanmakuMode.scroll,
+    this.color = 0xFFFFFF,
+  });
 
   /// Seconds from the start of the video.
   final double time;
@@ -21,11 +26,15 @@ class DanmakuComment {
     final parts = '${json['p']}'.split(',');
     final time = double.tryParse(parts[0]);
     final text = '${json['m'] ?? ''}'.trim();
-    if (time == null || text.isEmpty) return null;
+    if (time == null || !time.isFinite || text.isEmpty) return null;
     return DanmakuComment(
       time: time,
       text: text,
-      mode: switch (parts.length > 1 ? parts[1] : '') { '4' => DanmakuMode.bottom, '5' => DanmakuMode.top, _ => DanmakuMode.scroll },
+      mode: switch (parts.length > 1 ? parts[1] : '') {
+        '4' => DanmakuMode.bottom,
+        '5' => DanmakuMode.top,
+        _ => DanmakuMode.scroll,
+      },
       color: (parts.length > 2 ? int.tryParse(parts[2]) : null) ?? 0xFFFFFF,
     );
   }
@@ -39,12 +48,44 @@ typedef DanmakuFilter = ({
   bool blockColored,
 });
 
+/// Keep commas inside an expression (for example /a{2,4}/) together.
+List<String> splitDanmakuRules(String text) => [
+  for (final match in RegExp(
+    r'[ \t]*(/(?:\\.|[^/\\\n])*/(?=\s*[,，\n]|\s*$)|[^,，\n]+)',
+  ).allMatches(text))
+    if (match[1]!.trim().isNotEmpty) match[1]!.trim(),
+];
+
+({List<RegExp> patterns, bool invalid}) danmakuPatterns(
+  Iterable<String> keywords,
+) {
+  final patterns = <RegExp>[];
+  var invalid = false;
+  for (final word in keywords) {
+    final value = word.trim();
+    if (value.isEmpty) continue;
+    final expression =
+        value.length > 1 && value.startsWith('/') && value.endsWith('/');
+    try {
+      final pattern = expression
+          ? value.substring(1, value.length - 1)
+          : RegExp.escape(value);
+      if (pattern.isNotEmpty) {
+        patterns.add(RegExp(pattern, caseSensitive: false));
+      }
+    } on FormatException {
+      invalid = true;
+    }
+  }
+  return (patterns: patterns, invalid: invalid);
+}
+
 /// Comments the user wants to see, in time order.
-List<DanmakuComment> filterDanmaku(Iterable<DanmakuComment> comments, DanmakuFilter filter) {
-  final keywords = [
-    for (final keyword in filter.keywords)
-      if (keyword.trim().isNotEmpty) keyword.trim().toLowerCase(),
-  ];
+List<DanmakuComment> filterDanmaku(
+  Iterable<DanmakuComment> comments,
+  DanmakuFilter filter,
+) {
+  final keywords = danmakuPatterns(filter.keywords).patterns;
   return [
     for (final comment in comments)
       if (!(switch (comment.mode) {
@@ -53,7 +94,7 @@ List<DanmakuComment> filterDanmaku(Iterable<DanmakuComment> comments, DanmakuFil
             DanmakuMode.bottom => filter.blockBottom,
           } ||
           filter.blockColored && comment.color != 0xFFFFFF ||
-          keywords.any(comment.text.toLowerCase().contains)))
+          keywords.any((pattern) => pattern.hasMatch(comment.text))))
         comment,
   ]..sort((a, b) => a.time.compareTo(b.time));
 }
@@ -62,7 +103,7 @@ class DanmakuItem {
   DanmakuItem(this.comment, this.start, this.lane, this.width);
   final DanmakuComment comment;
 
-  /// Video time at which it appeared.
+  /// Animation time at which it appeared.
   final double start;
   final int lane;
   final double width;
@@ -85,10 +126,11 @@ class DanmakuStage {
   final List<DanmakuComment> comments;
   final active = <DanmakuItem>[];
 
-  /// Per mode, the video time at which each lane can take another comment.
+  /// Per mode, the animation time at which each lane can take another comment.
   final _free = {for (final mode in DanmakuMode.values) mode: <double>[]};
   int _next = 0;
   double _time = double.negativeInfinity;
+  double animationTime = 0;
 
   /// Moves to [time]. [lanes] is how many text lines fit the display area, [speed] is from
   /// [scrollSpeed], [measure] gives the drawn width of a comment.
@@ -96,6 +138,9 @@ class DanmakuStage {
     double time, {
     required double width,
     required int lanes,
+    Map<DanmakuMode, int> limits = const {},
+    double playbackRate = 1,
+    bool syncSpeed = true,
     required double speed,
     required int maxOnScreen,
     required double Function(DanmakuComment comment) measure,
@@ -103,29 +148,43 @@ class DanmakuStage {
     // A seek: start clean rather than dumping everything in between on screen.
     if (time < _time - 0.5 || time > _time + 3) {
       active.clear();
+      animationTime = time;
       for (final lanes in _free.values) {
         lanes.clear();
       }
       _next = comments.indexWhere((c) => c.time > time - 0.5);
       if (_next < 0) _next = comments.length;
+    } else {
+      // Emit by video timestamp. Advance existing comments in video or real seconds.
+      final elapsed = max(0.0, time - _time);
+      animationTime += syncSpeed || playbackRate <= 0
+          ? elapsed
+          : elapsed / playbackRate;
     }
     _time = time;
-    active.removeWhere((item) => item.comment.mode == DanmakuMode.scroll
-        ? (time - item.start) * speed > width + item.width
-        : time - item.start > pinnedSeconds);
+    active.removeWhere(
+      (item) => item.comment.mode == DanmakuMode.scroll
+          ? (animationTime - item.start) * speed > width + item.width
+          : animationTime - item.start > pinnedSeconds,
+    );
     while (_next < comments.length && comments[_next].time <= time) {
       final comment = comments[_next++];
       if (active.length >= maxOnScreen) continue;
       final free = _free[comment.mode]!;
-      while (free.length < lanes) {
+      final limit = min(lanes, limits[comment.mode] ?? lanes);
+      while (free.length < limit) {
         free.add(double.negativeInfinity);
       }
-      final lane = free.take(lanes).toList().indexWhere((until) => until <= time);
+      final lane = free.indexWhere((until) => until <= animationTime);
       // No room: the comment is dropped, never stacked on top of another.
-      if (lane < 0) continue;
+      if (lane < 0 || lane >= limit) continue;
       final textWidth = measure(comment);
-      free[lane] = time + (comment.mode == DanmakuMode.scroll ? (textWidth + _gap) / speed : pinnedSeconds);
-      active.add(DanmakuItem(comment, time, lane, textWidth));
+      free[lane] =
+          animationTime +
+          (comment.mode == DanmakuMode.scroll
+              ? (textWidth + _gap) / speed
+              : pinnedSeconds);
+      active.add(DanmakuItem(comment, animationTime, lane, textWidth));
     }
   }
 }
@@ -135,5 +194,8 @@ class DanmakuStage {
 int? matchEpisodeId(List<({int id, String number})> episodes, int? number) {
   if (episodes.isEmpty) return null;
   if (number == null) return episodes.first.id;
-  return episodes.where((e) => int.tryParse(e.number) == number).firstOrNull?.id;
+  return episodes
+      .where((e) => int.tryParse(e.number) == number)
+      .firstOrNull
+      ?.id;
 }

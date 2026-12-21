@@ -903,7 +903,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get danmakuKeywords => '屏蔽关键词';
 
   @override
-  String get danmakuKeywordsHint => '用逗号或换行分隔';
+  String get danmakuKeywordsHint => '用逗号或换行分隔，正则表达式写成 /内容/';
 
   @override
   String get settingsPlayback => '播放配置';
@@ -957,9 +957,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAssrtToken => 'ASSRT Token';
-
-  @override
-  String get settingsDanmaku => '弹幕';
 
   @override
   String get settingsDandanAppId => '弹弹play AppId';
@@ -1035,9 +1032,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsGroupPlayback => '播放器';
-
-  @override
-  String get settingsSubtitlesDanmaku => '字幕与弹幕';
 
   @override
   String get settingsNetwork => '网络';
@@ -1305,13 +1299,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsCache => '缓存';
 
   @override
-  String get settingsCacheHint => '删除缓存的图片和列表数据。登录信息和设置不受影响。';
-
-  @override
   String get settingsClearCache => '清空缓存';
-
-  @override
-  String get settingsCacheCleared => '缓存已清除。';
 
   @override
   String get settingsLicenses => '许可证';
@@ -3140,4 +3128,88 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsOnlineLanguage => '默认在线搜索语言';
+
+  @override
+  String get danmakuAppearance => '弹幕样式';
+
+  @override
+  String get danmakuLayout => '行数与间距';
+
+  @override
+  String get danmakuMaxScroll => '滚动弹幕最大行数';
+
+  @override
+  String get danmakuMaxTop => '顶部弹幕最大行数';
+
+  @override
+  String get danmakuMaxBottom => '底部弹幕最大行数';
+
+  @override
+  String get danmakuSpacing => '行间距';
+
+  @override
+  String get danmakuSyncSpeed => '弹幕速度跟随播放倍速';
+
+  @override
+  String get danmakuBadRegex => '有些正则表达式写法有误，已跳过。请检查斜线内的内容。';
+
+  @override
+  String get danmakuMatchSettings => '弹幕匹配';
+
+  @override
+  String get danmakuRemember => '记住手动选择的弹幕';
+
+  @override
+  String get danmakuForget => '清除已记住的弹幕匹配';
+
+  @override
+  String get danmakuForgot => '已清除所有手动匹配。';
+
+  @override
+  String get danmakuForgetFailed => '清除匹配失败，请重试。';
+
+  @override
+  String get danmakuConvert => '简繁体转换';
+
+  @override
+  String get danmakuUnchanged => '不转换';
+
+  @override
+  String get danmakuSimplified => '转为简体';
+
+  @override
+  String get danmakuTraditional => '转为繁体';
+
+  @override
+  String get danmakuSources => '弹幕来源';
+
+  @override
+  String get danmakuSourcesHint => '按从上到下的顺序尝试已启用的来源。自定义地址需兼容弹弹play。';
+
+  @override
+  String get danmakuSourceAddress => '弹幕服务地址';
+
+  @override
+  String get danmakuDefaultSource => '弹弹play（默认）';
+
+  @override
+  String get danmakuRestoreSource => '添加默认来源';
+
+  @override
+  String get danmakuSourceDuplicate => '这个地址已在列表中。';
+
+  @override
+  String get danmakuSourceInvalid => '请填写完整的 HTTP 或 HTTPS 地址，去掉登录信息、问号和井号后的内容。';
+
+  @override
+  String get danmakuNoSources => '请先在“设置 > 弹幕”中启用一个弹幕来源。';
+
+  @override
+  String get danmakuMoveUp => '上移';
+
+  @override
+  String get danmakuMoveDown => '下移';
+
+  @override
+  String get danmakuCredentials => '弹弹play 密钥';
 }

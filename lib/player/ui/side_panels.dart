@@ -12,6 +12,7 @@ import '../../features/servers/server_dialog.dart';
 import '../../features/settings/settings_widgets.dart';
 import '../danmaku/dandanplay.dart';
 import '../danmaku/danmaku_overlay.dart';
+import '../danmaku/danmaku_stage.dart';
 import '../playback_session.dart';
 import '../player_prefs.dart';
 
@@ -87,7 +88,7 @@ class SidePanel extends StatelessWidget {
 }
 
 class PrefText extends ConsumerStatefulWidget {
-  const PrefText(this.pref, this.placeholder, {super.key,this.maxLines = 1});
+  const PrefText(this.pref, this.placeholder, {super.key, this.maxLines = 1});
   final Pref<String> pref;
   final String placeholder;
   final int maxLines;
@@ -451,6 +452,7 @@ class DanmakuPanel extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final status = switch (loader.status) {
       DanmakuStatus.off => l10n.danmakuOff,
+      DanmakuStatus.noSources => l10n.danmakuNoSources,
       DanmakuStatus.needsCredentials => l10n.danmakuNeedsCredentials,
       DanmakuStatus.loading => l10n.danmakuLoading,
       DanmakuStatus.loaded => l10n.danmakuLoaded(
@@ -460,7 +462,6 @@ class DanmakuPanel extends ConsumerWidget {
       DanmakuStatus.notFound => l10n.danmakuNotFound,
       DanmakuStatus.failed => l10n.danmakuFailed,
     };
-    String percent(double v) => '${(v * 100).round()}%';
     return SidePanel(
       title: l10n.danmaku,
       onClose: onClose,
@@ -471,7 +472,12 @@ class DanmakuPanel extends ConsumerWidget {
           status,
           style: const TextStyle(color: SealColors.textSecondary, fontSize: 12),
         ),
-        if (loader.client != null && loader.status != DanmakuStatus.off)
+        if (loader.client != null &&
+            !const {
+              DanmakuStatus.off,
+              DanmakuStatus.noSources,
+              DanmakuStatus.needsCredentials,
+            }.contains(loader.status))
           Align(
             alignment: Alignment.centerLeft,
             child: HyperlinkButton(
@@ -479,81 +485,88 @@ class DanmakuPanel extends ConsumerWidget {
               child: Text(l10n.danmakuChangeMatch),
             ),
           ),
-        PrefSlider(
-          label: l10n.danmakuOpacity,
-          pref: prefDanmakuOpacity,
-          min: 0.1,
-          max: 1,
-          divisions: 18,
-          format: percent,
-        ),
-        PrefSlider(
-          label: l10n.danmakuSize,
-          pref: prefDanmakuScale,
-          min: 0.5,
-          max: 2.5,
-          divisions: 20,
-          format: percent,
-        ),
-        PrefSlider(
-          label: l10n.danmakuSpeed,
-          pref: prefDanmakuSpeed,
-          min: 0.3,
-          max: 3,
-          divisions: 27,
-          format: percent,
-        ),
-        PrefSlider(
-          label: l10n.danmakuArea,
-          pref: prefDanmakuArea,
-          min: 0.25,
-          max: 1,
-          divisions: 3,
-          format: percent,
-        ),
-        PrefSlider(
-          label: l10n.danmakuMax,
-          pref: prefDanmakuMax,
-          min: 10,
-          max: 300,
-          divisions: 29,
-        ),
-        PrefSlider(
-          label: l10n.danmakuOffset,
-          pref: prefDanmakuOffset,
-          min: -30,
-          max: 30,
-          divisions: 120,
-          format: (v) => '${v > 0 ? '+' : ''}${v.toStringAsFixed(1)} s',
-        ),
-        PrefSwitch(label: l10n.subStyleBold, pref: prefDanmakuBold),
-        PrefSwitch(label: l10n.danmakuOutline, pref: prefDanmakuOutline),
+        ...danmakuAppearance(l10n),
         _Heading(l10n.danmakuBlock),
-        PrefSwitch(
-          label: l10n.danmakuBlockScroll,
-          pref: prefDanmakuBlockScroll,
-        ),
-        PrefSwitch(label: l10n.danmakuBlockTop, pref: prefDanmakuBlockTop),
-        PrefSwitch(
-          label: l10n.danmakuBlockBottom,
-          pref: prefDanmakuBlockBottom,
-        ),
-        PrefSwitch(
-          label: l10n.danmakuBlockColored,
-          pref: prefDanmakuBlockColored,
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: SealSpace.md),
-          child: InfoLabel(
-            label: l10n.danmakuKeywords,
-            child: PrefText(
-              prefDanmakuKeywords,
-              l10n.danmakuKeywordsHint,
-              maxLines: 3,
-            ),
-          ),
-        ),
+        ...danmakuBlocking(l10n, ref),
       ],
     );
   }
 }
+
+List<Widget> danmakuAppearance(AppLocalizations l10n) {
+  String percent(double v) => '${(v * 100).round()}%';
+  return [
+    PrefSlider(
+      label: l10n.danmakuOpacity,
+      pref: prefDanmakuOpacity,
+      min: 0.1,
+      max: 1,
+      divisions: 18,
+      format: percent,
+    ),
+    PrefSlider(
+      label: l10n.danmakuSize,
+      pref: prefDanmakuScale,
+      min: 0.5,
+      max: 2.5,
+      divisions: 20,
+      format: percent,
+    ),
+    PrefSlider(
+      label: l10n.danmakuSpeed,
+      pref: prefDanmakuSpeed,
+      min: 0.3,
+      max: 3,
+      divisions: 27,
+      format: percent,
+    ),
+    PrefSlider(
+      label: l10n.danmakuArea,
+      pref: prefDanmakuArea,
+      min: 0.25,
+      max: 1,
+      divisions: 3,
+      format: percent,
+    ),
+    PrefSlider(
+      label: l10n.danmakuMax,
+      pref: prefDanmakuMax,
+      min: 10,
+      max: 300,
+      divisions: 29,
+    ),
+    PrefSlider(
+      label: l10n.danmakuOffset,
+      pref: prefDanmakuOffset,
+      min: -30,
+      max: 30,
+      divisions: 120,
+      format: (v) => '${v > 0 ? '+' : ''}${v.toStringAsFixed(1)} s',
+    ),
+    PrefSwitch(label: l10n.subStyleBold, pref: prefDanmakuBold),
+    PrefSwitch(label: l10n.danmakuOutline, pref: prefDanmakuOutline),
+  ];
+}
+
+List<Widget> danmakuBlocking(AppLocalizations l10n, WidgetRef ref) => [
+  PrefSwitch(label: l10n.danmakuBlockScroll, pref: prefDanmakuBlockScroll),
+  PrefSwitch(label: l10n.danmakuBlockTop, pref: prefDanmakuBlockTop),
+  PrefSwitch(label: l10n.danmakuBlockBottom, pref: prefDanmakuBlockBottom),
+  PrefSwitch(label: l10n.danmakuBlockColored, pref: prefDanmakuBlockColored),
+  Padding(
+    padding: const EdgeInsets.only(top: SealSpace.md),
+    child: InfoLabel(
+      label: l10n.danmakuKeywords,
+      child: PrefText(
+        prefDanmakuKeywords,
+        l10n.danmakuKeywordsHint,
+        maxLines: 3,
+      ),
+    ),
+  ),
+  if (danmakuPatterns(ref.watch(danmakuFilterProvider).keywords).invalid)
+    InfoBar(
+      title: Text(l10n.danmakuBadRegex),
+      severity: InfoBarSeverity.warning,
+    ),
+];

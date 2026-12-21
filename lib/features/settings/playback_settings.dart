@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/theme/tokens.dart';
-import '../../player/danmaku/danmaku_overlay.dart';
 import '../../player/player_prefs.dart';
 import '../../player/ui/search_dialogs.dart';
 import '../../player/ui/side_panels.dart';
@@ -333,33 +332,6 @@ class SubtitlePreview extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class DanmakuSettings extends StatelessWidget {
-  const DanmakuSettings({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return SettingsColumn(
-      children: [
-        SettingsSection(
-          title: l10n.settingsDanmaku,
-          children: [
-            SecretBox(
-              label: l10n.settingsDandanAppId,
-              secret: secretDandanplayAppId,
-              hidden: false,
-            ),
-            SecretBox(
-              label: l10n.settingsDandanAppSecret,
-              secret: secretDandanplayAppSecret,
-            ),
-            Hint(l10n.settingsSecretsHint),
-          ],
-        ),
-      ],
     );
   }
 }
