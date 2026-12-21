@@ -191,6 +191,10 @@ void main() {
       tester.view.physicalSize = const Size(1400, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      if (!signedIn) {
+        tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      }
       state.put('locale', 'zh');
       if (signedIn) state.put('servers', '[${_serverJson()}]');
       await tester.pumpWidget(ProviderScope(
@@ -219,6 +223,16 @@ void main() {
       expect(find.byType(PasswordBox), findsOneWidget);
       final input = find.descendant(of: find.byKey(const Key('serverHost')), matching: find.byType(EditableText));
       expect(tester.widget<EditableText>(input).selectionColor, SealColors.glassSelected);
+      expect(tester.getCenter(find.text('连接你的媒体库')).dx, 1050);
+      expect(tester.getCenter(input).dx, lessThan(700));
+      expect(tester.widget<RepeatingAnimationBuilder<double>>(find.byType(RepeatingAnimationBuilder<double>)).paused, isTrue);
+      await tester.enterText(find.byKey(const Key('serverHost')), 'library.test');
+      tester.view.physicalSize = const Size(360, 520);
+      await tester.pumpAndSettle();
+      expect(find.text('连接你的媒体库'), findsNothing);
+      expect(find.text('添加 Emby 服务器'), findsOneWidget);
+      expect(tester.widget<EditableText>(input).controller.text, 'library.test');
+      expect(find.byKey(const Key('serverSubmit')).hitTestable(), findsOneWidget);
     });
 
     for (final openSettings in [true, false]) {

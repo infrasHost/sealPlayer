@@ -82,6 +82,7 @@
   "@netHours": {"placeholders": {"hours": {"type": "int"}}},
   "@netSummary": {"placeholders": {"count": {"type": "int"}, "skipped": {"type": "int"}}},
   "netSetupTitle": "设置网络连接",
+  "setupWelcome": "欢迎使用 Seal Player",
   "netSetupIntro": "选择 Seal Player 的联网方式。确认之前不会登录或加载媒体库。",
   "netMigrate": "请确认旧版代理设置。保存的服务器与登录状态不会改变。",
   "netDirect": "直连",
@@ -198,7 +199,8 @@
     }
   },
   "favoritesEmpty": "还没有收藏。在详情页点心形按钮即可收藏。",
-  "loginSubtitle": "登录你的 Emby 服务器",
+  "loginTitle": "添加 Emby 服务器",
+  "loginSubtitle": "连接你的媒体库",
   "loginServerUrl": "服务器地址",
   "loginUsername": "用户名",
   "loginPassword": "密码",

@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/l10n/app_localizations.dart';
 import '../../core/log/app_log.dart';
 import '../../core/router/window_chrome.dart';
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
+import 'setup_page.dart';
 
 class Startup extends StatefulWidget {
   const Startup({super.key, required this.initialize});
@@ -88,10 +88,12 @@ class StartupWindow extends StatefulWidget {
     super.key,
     this.locale,
     this.onClose,
+    this.setup = false,
     required this.builder,
   });
 
   final Locale? locale;
+  final bool setup;
   final Future<void> Function()? onClose;
   final Widget Function(BuildContext, Future<void> Function()) builder;
 
@@ -143,19 +145,12 @@ class _StartupWindowState extends State<StartupWindow> {
       FluentLocalizations.delegate,
     ],
     home: StandaloneWindow(
-      child: ColoredBox(
-        color: SealColors.backgroundDeep,
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(SealSpace.xl),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 500),
-              child: Builder(
-                builder: (context) => widget.builder(context, _quit),
-              ),
-            ),
-          ),
-        ),
+      extendBody: true,
+      child: Builder(
+        builder: (context) {
+          final content = widget.builder(context, _quit);
+          return widget.setup ? content : SetupPage(child: content);
+        },
       ),
     ),
   );
@@ -170,8 +165,7 @@ class StartupProgress extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     spacing: SealSpace.lg,
     children: [
-      SvgPicture.asset('assets/logo.svg', width: 80, height: 80),
-      const SizedBox.square(dimension: 24, child: ProgressRing(strokeWidth: 2)),
+      const SizedBox.square(dimension: 32, child: ProgressRing(strokeWidth: 3)),
       TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
         duration: MediaQuery.disableAnimationsOf(context)
@@ -182,6 +176,7 @@ class StartupProgress extends StatelessWidget {
             Opacity(opacity: opacity, child: child),
         child: Text(
           message,
+          textAlign: TextAlign.center,
           style: const TextStyle(color: SealColors.textSecondary),
         ),
       ),

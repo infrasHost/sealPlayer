@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/app.dart';
@@ -50,10 +51,12 @@ class _Boot extends NetworkBoot {
   @override
   WindowsProxy? readSystem() => windows;
   final launches = <_Core>[];
+  Completer<void>? starting;
   bool refuse = false;
   bool missingGeo = false;
   @override
   Future<CoreProcess> launch(NetworkProfile p) async {
+    if (starting != null) await starting!.future;
     if (missingGeo && p.ruleMode) throw const FormatException('geo');
     if (refuse) throw StateError('core unavailable');
     final c = _Core(launches.length);
@@ -82,6 +85,9 @@ void main() {
   testWidgets(
     'cold start keeps one caption through setup, sign-in and recovery',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 720);
+      addTearDown(tester.view.reset);
       await state.put('locale', 'en');
       final cache = await Hive.openBox<Object?>(
         'boot-cache',
@@ -126,19 +132,84 @@ void main() {
       await tester.pump();
       final initial = caption();
       expect(find.byType(StartupProgress), findsOneWidget);
+      final logo = find.byType(SvgPicture);
+      final logoBounds = tester.getRect(logo);
+      expect(logoBounds.center, const Offset(960, 360));
+      expect(tester.getCenter(find.byType(ProgressRing)).dx, 320);
       local.complete();
       await tester.pumpAndSettle();
       expect(boot.phase, BootPhase.setup);
       expect(caption(), initial);
+      expect(tester.getRect(logo), logoBounds);
+      final waves = find.byType(RepeatingAnimationBuilder<double>);
+      expect(
+        tester.widget<RepeatingAnimationBuilder<double>>(waves).paused,
+        isTrue,
+      );
+      final bounds = tester.getRect(waves);
+      expect(bounds.left, 640);
+      expect(bounds.bottomRight, const Offset(1280, 720));
+      expect(tester.getCenter(find.text('Welcome to Seal Player')).dx, 960);
       expect(container.read(routerProvider.exists), isFalse);
       expect(container.read(traktProvider.exists), isFalse);
       final confirm = find.byKey(const Key('confirmNetwork'));
-      await tester.ensureVisible(confirm);
-      await tester.tap(confirm);
+      expect(tester.getRect(confirm).right, lessThan(bounds.left));
+      final proxy = find.text('Built-in proxy');
+      final initialPosition = tester.getRect(proxy);
+      await tester.tap(proxy);
       await tester.pumpAndSettle();
+      expect(tester.getRect(proxy), initialPosition);
+      expect(find.byType(TextBox), findsOneWidget);
+      await tester.tap(find.text('Direct').first);
+      await tester.pumpAndSettle();
+      boot.starting = Completer<void>();
+      await tester.tap(confirm);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(boot.phase, BootPhase.starting);
+      expect(caption(), initial);
+      expect(tester.getRect(logo), logoBounds);
+      expect(tester.getRect(waves), bounds);
+      expect(tester.getCenter(find.text('Seal Player')).dx, 960);
+      expect(tester.getCenter(find.byType(ProgressRing)).dx, 320);
+      expect(
+        tester
+            .getCenter(find.textContaining('checking the local network core'))
+            .dx,
+        320,
+      );
+      expect(container.read(routerProvider.exists), isFalse);
+      boot.starting!.complete();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       expect(boot.phase, BootPhase.ready);
       expect(find.byType(LoginPage), findsOneWidget);
+      expect(tester.getRect(logo), logoBounds);
+      expect(tester.getRect(waves), bounds);
+      expect(
+        tester.widget<RepeatingAnimationBuilder<double>>(waves).paused,
+        isFalse,
+      );
+      expect(tester.getCenter(find.text('Connect your library')).dx, 960);
+      expect(
+        tester.getRect(find.byKey(const Key('serverHost'))).right,
+        lessThan(bounds.left),
+      );
       expect(caption(), initial);
+      for (final size in const [
+        Size(840, 360),
+        Size(1365, 767),
+        Size(1280, 720),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pump();
+        final center = Offset(size.width * .75, size.height / 2);
+        expect(tester.getCenter(logo), center);
+        final title = tester.getRect(find.text('Connect your library'));
+        expect(title.top, greaterThan(tester.getBottomLeft(logo).dy));
+        expect(title.bottom, lessThanOrEqualTo(tester.getTopLeft(waves).dy));
+      }
       await container
           .read(serversProvider.notifier)
           .put(
@@ -444,6 +515,9 @@ void main() {
   testWidgets('failed setup keeps the attempted feed, selection and routes', (
     tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1080, 480);
+    addTearDown(tester.view.reset);
     await state.put('locale', 'en');
     await boot.load();
     const nodes = [
@@ -507,7 +581,11 @@ void main() {
       [NetworkRoute.direct, NetworkRoute.system],
     );
     final confirm = find.byKey(const Key('confirmNetwork'));
-    await tester.ensureVisible(confirm);
+    expect(confirm.hitTestable(), findsOneWidget);
+    final initial = tester.getRect(confirm);
+    await tester.ensureVisible(find.byType(GlassCombo<String>).last);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(confirm), initial);
     await tester.tap(confirm);
     await tester.pumpAndSettle();
     expect(boot.phase, BootPhase.failed);

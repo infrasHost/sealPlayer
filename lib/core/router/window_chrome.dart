@@ -16,6 +16,7 @@ const _events = MethodChannel('sealplayer/window_chrome');
 
 /// Height of the native caption strip, in logical pixels.
 const browseChromeHeight = 40.0;
+const standaloneChromeHeight = browseChromeHeight + SealSpace.xl;
 
 final navigationIndicator = BoxDecoration(
   border: Border.all(color: const Color(0x54FFFFFF)),
@@ -181,30 +182,41 @@ class _WindowChromeHostState extends State<WindowChromeHost> {
 }
 
 class StandaloneWindow extends StatelessWidget {
-  const StandaloneWindow({super.key, required this.child});
+  const StandaloneWindow({super.key, this.extendBody = false, required this.child});
+  final bool extendBody;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => WindowChromeHost(
     standalone: true,
-    child: Column(
+    child: Stack(
+      fit: StackFit.expand,
       children: [
-        const ColoredBox(
-          color: SealColors.backgroundDeep,
-          child: SizedBox(
-            height: browseChromeHeight + SealSpace.xl,
-            child: WindowChromeDragArea(
-              child: Padding(
-                padding: EdgeInsets.all(SealSpace.md),
-                child: Align(
-                  alignment: Alignment.topRight,
-                  child: ChromeControl(child: WindowChromeCapsule()),
-                ),
+        if (extendBody)
+          child
+        else
+          ColoredBox(
+            color: SealColors.backgroundDeep,
+            child: Padding(
+              padding: const EdgeInsets.only(top: standaloneChromeHeight),
+              child: child,
+            ),
+          ),
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: standaloneChromeHeight,
+          child: WindowChromeDragArea(
+            child: Padding(
+              padding: EdgeInsets.all(SealSpace.md),
+              child: Align(
+                alignment: Alignment.topRight,
+                child: ChromeControl(child: WindowChromeCapsule()),
               ),
             ),
           ),
         ),
-        Expanded(child: child),
       ],
     ),
   );

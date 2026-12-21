@@ -338,7 +338,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: loginPath,
         pageBuilder: (context, state) => const NoTransitionPage(
-          child: StandaloneWindow(child: SmoothScroll(child: LoginPage())),
+          child: StandaloneWindow(extendBody: true, child: LoginPage()),
         ),
       ),
       // Player pages are transparent where the video shows. They sit outside the shell on an

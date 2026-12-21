@@ -233,6 +233,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netSetupTitle => '设置网络连接';
 
   @override
+  String get setupWelcome => '欢迎使用 Seal Player';
+
+  @override
   String get netSetupIntro => '选择 Seal Player 的联网方式。确认之前不会登录或加载媒体库。';
 
   @override
@@ -524,7 +527,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get favoritesEmpty => '还没有收藏。在详情页点心形按钮即可收藏。';
 
   @override
-  String get loginSubtitle => '登录你的 Emby 服务器';
+  String get loginTitle => '添加 Emby 服务器';
+
+  @override
+  String get loginSubtitle => '连接你的媒体库';
 
   @override
   String get loginServerUrl => '服务器地址';

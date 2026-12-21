@@ -4,7 +4,6 @@ import 'dart:math' as math;
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/emby/emby_client.dart';
@@ -20,6 +19,7 @@ import '../../core/widgets/media.dart';
 import '../../core/widgets/windows_ime.dart';
 import '../settings/network_notice.dart';
 import '../settings/network_setup.dart';
+import '../startup/setup_page.dart';
 import 'server_address.dart';
 import 'server_dialog.dart';
 
@@ -406,7 +406,6 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final typography = FluentTheme.of(context).typography;
     final hasServers = ref.watch(serversProvider).isNotEmpty;
     final old = widget.editing;
     final addRoute = widget.addRoute;
@@ -492,21 +491,6 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: SealSpace.md,
       children: [
-        if (!widget.dialog) ...[
-          Center(
-            child: SvgPicture.asset('assets/logo.svg', width: 72, height: 72),
-          ),
-          Text(
-            l10n.appTitle,
-            textAlign: TextAlign.center,
-            style: typography.title,
-          ),
-          Text(
-            l10n.loginSubtitle,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: SealColors.textSecondary),
-          ),
-        ],
         if (addRoute)
           field(
             'serverAlias',
@@ -769,72 +753,34 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
         ),
       );
     }
-    return ColoredBox(
-      color: SealColors.backgroundDeep,
-      child: Stack(
-        children: [
-          Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(SealSpace.xxl),
-              child: SizedBox(
-                width: 500,
-                child: Card(
-                  padding: const EdgeInsets.all(SealSpace.xl),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      fields,
-                      const SizedBox(height: SealSpace.xl),
-                      Row(
-                        spacing: SealSpace.sm,
-                        children: [
-                          Expanded(child: test),
-                          Expanded(child: submit),
-                        ],
-                      ),
-                      if (!hasServers &&
-                          ref.watch(networkBootProvider) != null) ...[
-                        const SizedBox(height: SealSpace.sm),
-                        Button(
-                          key: const Key('loginNetworkSettings'),
-                          onPressed: _busy
-                              ? null
-                              : () => showNetworkSettingsDialog(context),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: SealSpace.sm,
-                            children: [
-                              const Icon(FluentIcons.globe, size: 15),
-                              Text(l10n.settingsNetwork),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
+    return SetupPage(
+      library: true,
+      leading: !hasServers
+          ? null
+          : BackButton(
+              onPressed: () => context.canPop()
+                  ? context.pop()
+                  : context.go(AppDestination.home.path),
+            ),
+      notice: popup,
+      actions: [
+        if (!hasServers && ref.watch(networkBootProvider) != null)
+          Button(
+            key: const Key('loginNetworkSettings'),
+            onPressed: _busy ? null : () => showNetworkSettingsDialog(context),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: SealSpace.sm,
+              children: [
+                const Icon(FluentIcons.globe, size: 15),
+                Flexible(child: Text(l10n.settingsNetwork)),
+              ],
             ),
           ),
-          if (hasServers)
-            Positioned(
-              top: SealSpace.lg,
-              left: SealSpace.lg,
-              child: BackButton(
-                onPressed: () => context.canPop()
-                    ? context.pop()
-                    : context.go(AppDestination.home.path),
-              ),
-            ),
-          if (popup != null)
-            Positioned(
-              top: hasServers ? 64 : SealSpace.lg,
-              left: SealSpace.lg,
-              right: SealSpace.lg,
-              child: Center(child: popup),
-            ),
-        ],
-      ),
+        test,
+        submit,
+      ],
+      child: fields,
     );
   }
 }

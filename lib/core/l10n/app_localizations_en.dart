@@ -258,6 +258,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get netSetupTitle => 'Set up your network';
 
   @override
+  String get setupWelcome => 'Welcome to Seal Player';
+
+  @override
   String get netSetupIntro =>
       'Choose how Seal Player connects. Sign-in and library requests wait until you confirm.';
 
@@ -564,7 +567,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'No favorites yet. Use the heart button on a detail page to add one.';
 
   @override
-  String get loginSubtitle => 'Sign in to your Emby server';
+  String get loginTitle => 'Add an Emby server';
+
+  @override
+  String get loginSubtitle => 'Connect your library';
 
   @override
   String get loginServerUrl => 'Server address';

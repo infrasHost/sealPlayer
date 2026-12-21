@@ -530,6 +530,12 @@ abstract class AppLocalizations {
   /// **'设置网络连接'**
   String get netSetupTitle;
 
+  /// No description provided for @setupWelcome.
+  ///
+  /// In zh, this message translates to:
+  /// **'欢迎使用 Seal Player'**
+  String get setupWelcome;
+
   /// No description provided for @netSetupIntro.
   ///
   /// In zh, this message translates to:
@@ -1100,10 +1106,16 @@ abstract class AppLocalizations {
   /// **'还没有收藏。在详情页点心形按钮即可收藏。'**
   String get favoritesEmpty;
 
+  /// No description provided for @loginTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加 Emby 服务器'**
+  String get loginTitle;
+
   /// No description provided for @loginSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'登录你的 Emby 服务器'**
+  /// **'连接你的媒体库'**
   String get loginSubtitle;
 
   /// No description provided for @loginServerUrl.

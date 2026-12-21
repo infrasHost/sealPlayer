@@ -8,6 +8,7 @@ import '../../core/storage/pref.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/glass_menu.dart';
 import '../servers/server_dialog.dart';
+import '../startup/setup_page.dart';
 import '../startup/startup.dart';
 import 'network_notice.dart';
 import 'network_settings.dart';
@@ -47,6 +48,7 @@ class NetworkGate extends ConsumerWidget {
         if (boot.phase == BootPhase.ready) return child;
         return StartupWindow(
           locale: lang.isEmpty ? null : Locale(lang),
+          setup: boot.phase == BootPhase.setup,
           onClose: boot.shutdown,
           builder: (context, quit) => switch (boot.phase) {
             BootPhase.setup => _SetupForm(boot: boot, onQuit: quit),
@@ -189,23 +191,66 @@ class _SetupFormState extends State<_SetupForm> {
         !fetching &&
         (!needsNode || selected.isNotEmpty && mode != NetworkMode.manual) &&
         (mode != NetworkMode.manual || manual.text.trim().isNotEmpty);
-    return Container(
-      padding: const EdgeInsets.all(SealSpace.xl),
-      decoration: BoxDecoration(
-        color: SealColors.surface,
-        borderRadius: BorderRadius.circular(SealRadius.lg),
-        border: Border.all(color: SealColors.divider),
+    Widget pair(Widget? first, Widget second) => first == null
+        ? second
+        : LayoutBuilder(
+            builder: (context, size) =>
+                size.maxWidth < MediaQuery.textScalerOf(context).scale(14) * 32
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: SealSpace.md,
+                    children: [first, second],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    spacing: SealSpace.md,
+                    children: [
+                      Expanded(child: first),
+                      Expanded(child: second),
+                    ],
+                  ),
+          );
+    Future<void> confirm() => b.apply(
+      previous.withSettings(
+        mode: mode,
+        ruleMode: b.issue == 'geo' ? false : null,
+        address: needsNode
+            ? address.text.trim()
+            : mode == NetworkMode.manual
+            ? manual.text.trim()
+            : previous.mode == NetworkMode.manual || deactivateFeed
+            ? ''
+            : null,
+        feeds: [
+          for (final feed in previous.catalog)
+            if (!needsNode || feed.url != address.text.trim()) feed,
+          if (needsNode)
+            b.imported?.url == address.text.trim()
+                ? b.imported!
+                : previous.active!,
+        ],
+        group: needsNode ? group : null,
+        selected: needsNode ? selected : null,
+        emby: emby,
+        others: others,
       ),
+    );
+    const hint = TextStyle(color: SealColors.textSecondary);
+    return SetupPage(
+      actions: [
+        Button(onPressed: widget.onQuit, child: Text(l.cancel)),
+        FilledButton(
+          key: const Key('confirmNetwork'),
+          onPressed: canConfirm ? confirm : null,
+          child: Text(l.netConnect),
+        ),
+      ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: SealSpace.md,
         children: [
-          Text(
-            l.netSetupTitle,
-            style: FluentTheme.of(context).typography.title,
-          ),
-          Text(l.netSetupIntro),
+          Text(l.netSetupIntro, style: hint),
           if (b.issue == 'geo')
             InfoBar(
               title: Text(
@@ -255,12 +300,16 @@ class _SetupFormState extends State<_SetupForm> {
               label: l.proxyAddress,
               child: TextBox(
                 controller: manual,
+                decoration: serverFieldDecoration,
+                foregroundDecoration: serverFieldForegroundDecoration,
                 obscureText: true,
                 onChanged: (_) => setState(() {}),
               ),
             ),
-          route(l.proxyEmby, emby, (value) => emby = value),
-          route(l.proxyOthers, others, (value) => others = value),
+          pair(
+            route(l.proxyEmby, emby, (value) => emby = value),
+            route(l.proxyOthers, others, (value) => others = value),
+          ),
           if (usesSystem && b.systemUnavailable)
             InfoBar.warning(title: Text(systemProxyWarning(l)))
           else if (usesSystem && b.systemOff)
@@ -283,6 +332,8 @@ class _SetupFormState extends State<_SetupForm> {
               label: l.netUrl,
               child: TextBox(
                 controller: address,
+                decoration: serverFieldDecoration,
+                foregroundDecoration: serverFieldForegroundDecoration,
                 enabled: !fetching,
                 obscureText: true,
                 onChanged: (_) => setState(() {
@@ -294,30 +345,34 @@ class _SetupFormState extends State<_SetupForm> {
                 }),
               ),
             ),
-            InfoLabel(
-              label: l.netBootstrap,
-              child: GlassCombo<NetworkMode>(
-                value: b.setupVia,
-                onChanged: fetching
-                    ? null
-                    : (value) => setState(() => b.setupVia = value!),
-                items: [
-                  ComboBoxItem(
-                    value: NetworkMode.direct,
-                    child: Text(l.netDirect),
-                  ),
-                  ComboBoxItem(
-                    value: NetworkMode.system,
-                    child: Text(l.netSystem),
-                  ),
-                ],
+            pair(
+              InfoLabel(
+                label: l.netBootstrap,
+                child: GlassCombo<NetworkMode>(
+                  isExpanded: true,
+                  value: b.setupVia,
+                  onChanged: fetching
+                      ? null
+                      : (value) => setState(() => b.setupVia = value!),
+                  items: [
+                    ComboBoxItem(
+                      value: NetworkMode.direct,
+                      child: Text(l.netDirect),
+                    ),
+                    ComboBoxItem(
+                      value: NetworkMode.system,
+                      child: Text(l.netSystem),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Button(
-              onPressed: fetching || !validSubscriptionUrl(address.text.trim())
-                  ? null
-                  : fetch,
-              child: Text(l.netFetch),
+              Button(
+                onPressed:
+                    fetching || !validSubscriptionUrl(address.text.trim())
+                    ? null
+                    : fetch,
+                child: Text(l.netFetch),
+              ),
             ),
             if (fetching) const ProgressBar(),
             if (fetchError != null)
@@ -329,105 +384,75 @@ class _SetupFormState extends State<_SetupForm> {
               ),
             if (nodes.isNotEmpty && b.imported != null)
               Text(l.netSummary(nodes.length, b.imported!.skipped)),
-            if (groups.isNotEmpty)
-              InfoLabel(
-                label: l.netGroup,
-                child: GlassCombo<String>(
-                  value: group,
-                  isExpanded: true,
-                  items: [
-                    ComboBoxItem(value: '', child: Text(l.netAll)),
-                    for (final g in groups.entries)
-                      if (g.value.isNotEmpty)
-                        ComboBoxItem(
-                          value: g.key,
-                          child: Text(g.key, overflow: TextOverflow.ellipsis),
-                        ),
-                  ],
-                  onChanged: fetching
-                      ? null
-                      : (v) => setState(() {
-                          group = v!;
-                          if (group.isNotEmpty &&
-                              !groups[group]!.contains(selected)) {
-                            selected = groups[group]!.first;
-                          }
-                        }),
-                ),
-              ),
             if (nodes.isNotEmpty)
-              InfoLabel(
-                label: l.netChoose,
-                child: GlassCombo<String>(
-                  isExpanded: true,
-                  value: selected,
-                  onChanged: fetching
-                      ? null
-                      : (v) => setState(() => selected = v!),
-                  items: [
-                    if (group.isEmpty &&
-                        selected.isNotEmpty &&
-                        !nodes.any((node) => node['name'] == selected) &&
-                        previous.active?.contains(selected) == true)
-                      ComboBoxItem(
-                        value: selected,
-                        child: Text(selected, overflow: TextOverflow.ellipsis),
-                      ),
-                    for (final n in nodes.where(
-                      (n) =>
-                          group.isEmpty || groups[group]!.contains(n['name']),
-                    ))
-                      ComboBoxItem(
-                        value: n['name'] as String,
-                        child: Text(
-                          n['name'] as String,
-                          overflow: TextOverflow.ellipsis,
+              pair(
+                groups.isEmpty
+                    ? null
+                    : InfoLabel(
+                        label: l.netGroup,
+                        child: GlassCombo<String>(
+                          value: group,
+                          isExpanded: true,
+                          items: [
+                            ComboBoxItem(value: '', child: Text(l.netAll)),
+                            for (final g in groups.entries)
+                              if (g.value.isNotEmpty)
+                                ComboBoxItem(
+                                  value: g.key,
+                                  child: Text(
+                                    g.key,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                          ],
+                          onChanged: fetching
+                              ? null
+                              : (v) => setState(() {
+                                  group = v!;
+                                  if (group.isNotEmpty &&
+                                      !groups[group]!.contains(selected)) {
+                                    selected = groups[group]!.first;
+                                  }
+                                }),
                         ),
                       ),
-                  ],
+                InfoLabel(
+                  label: l.netChoose,
+                  child: GlassCombo<String>(
+                    isExpanded: true,
+                    value: selected,
+                    onChanged: fetching
+                        ? null
+                        : (v) => setState(() => selected = v!),
+                    items: [
+                      if (group.isEmpty &&
+                          selected.isNotEmpty &&
+                          !nodes.any((node) => node['name'] == selected) &&
+                          previous.active?.contains(selected) == true)
+                        ComboBoxItem(
+                          value: selected,
+                          child: Text(
+                            selected,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      for (final n in nodes.where(
+                        (n) =>
+                            group.isEmpty || groups[group]!.contains(n['name']),
+                      ))
+                        ComboBoxItem(
+                          value: n['name'] as String,
+                          child: Text(
+                            n['name'] as String,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
           ],
-          Text(l.netScope),
-          Wrap(
-            spacing: SealSpace.sm,
-            children: [
-              FilledButton(
-                key: const Key('confirmNetwork'),
-                onPressed: !canConfirm
-                    ? null
-                    : () => b.apply(
-                        previous.withSettings(
-                          mode: mode,
-                          ruleMode: b.issue == 'geo' ? false : null,
-                          address: needsNode
-                              ? address.text.trim()
-                              : mode == NetworkMode.manual
-                              ? manual.text.trim()
-                              : previous.mode == NetworkMode.manual ||
-                                    deactivateFeed
-                              ? ''
-                              : null,
-                          feeds: [
-                            for (final feed in previous.catalog)
-                              if (!needsNode || feed.url != address.text.trim())
-                                feed,
-                            if (needsNode)
-                              b.imported?.url == address.text.trim()
-                                  ? b.imported!
-                                  : previous.active!,
-                          ],
-                          group: needsNode ? group : null,
-                          selected: needsNode ? selected : null,
-                          emby: emby,
-                          others: others,
-                        ),
-                      ),
-                child: Text(l.netConnect),
-              ),
-              Button(onPressed: widget.onQuit, child: Text(l.cancel)),
-            ],
-          ),
+          Text(l.netScope, style: hint),
         ],
       ),
     );
