@@ -21,6 +21,12 @@ class _SeekBarState extends State<SeekBar> {
   double? _hover;
   bool _focused = false;
 
+  @override
+  void dispose() {
+    widget.session.scrubbing = false;
+    super.dispose();
+  }
+
   double _at(double dx, double width) =>
       (dx / width).clamp(0.0, 1.0) * widget.session.duration;
 
@@ -75,17 +81,20 @@ class _SeekBarState extends State<SeekBar> {
                   behavior: HitTestBehavior.opaque,
                   excludeFromSemantics: true,
                   onHorizontalDragCancel: () => setState(() {
+                    session.scrubbing = false;
                     _drag = _hover = null;
                   }),
                   onTapUp: (details) =>
                       session.seek(_at(details.localPosition.dx, width)),
-                  onHorizontalDragStart: (details) => setState(
-                    () => _drag = _at(details.localPosition.dx, width),
-                  ),
+                  onHorizontalDragStart: (details) => setState(() {
+                    session.scrubbing = true;
+                    _drag = _at(details.localPosition.dx, width);
+                  }),
                   onHorizontalDragUpdate: (details) => setState(
                     () => _drag = _at(details.localPosition.dx, width),
                   ),
                   onHorizontalDragEnd: (_) {
+                    session.scrubbing = false;
                     if (enabled && _drag != null) session.seek(_drag!);
                     setState(() => _drag = null);
                   },

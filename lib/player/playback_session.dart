@@ -25,6 +25,7 @@ import 'mpv/mpv_player.dart';
 import 'playback_logic.dart';
 import 'playback_reporter.dart';
 import 'player_prefs.dart' show versionKey;
+import 'watch_sync.dart';
 
 part 'session_controls.dart';
 part 'watch_party.dart';
@@ -109,6 +110,7 @@ class PlaybackSession extends ChangeNotifier {
   Timer? _retryTimer;
   Timer? _seekTimer;
   bool get seeking => _seekTimer != null;
+  bool scrubbing = false;
   Timer? _slowTimer;
   Timer? _countdownTimer;
   String? _url;

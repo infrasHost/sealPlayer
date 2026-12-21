@@ -23,6 +23,7 @@ extension PlaybackControls on PlaybackSession {
   void seek(double seconds) {
     if (!canSeek || !_fileLoaded || live || !seconds.isFinite) return;
     if (_party case final party? when !party.publishing) {
+      party.manualSeek();
       return party.request({'positionMs': (seconds.clamp(0.0, duration) * 1000).round()});
     }
     _seekTo(seconds);
@@ -113,6 +114,7 @@ extension PlaybackControls on PlaybackSession {
 
   void setSpeed(double value) {
     if (!canSetSpeed) return;
+    _party?._syncPolicy.normalSpeed = value;
     _speedTo(value);
   }
 

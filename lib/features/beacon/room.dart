@@ -42,6 +42,9 @@ class BeaconRoom extends ChangeNotifier {
   int get epoch => snapshot['sourceEpoch'] ?? 0;
   Json? get media => snapshot['media'];
   Json? get playback => snapshot['playback'];
+  Json? _seekPlayback;
+  bool get explicitSeek =>
+      playback != null && identical(playback, _seekPlayback);
   String? get source => snapshot['sourceSessionId'];
   bool get publishing => source == id && can('playback.publish');
   String? get policy => snapshot['settings']?['bufferPolicy'];
@@ -568,6 +571,7 @@ class BeaconRoom extends ChangeNotifier {
     } else if (type.startsWith('playback.') && data['stateNo'] is int) {
       if (data['stateNo'] > (playback?['stateNo'] ?? 0)) {
         snapshot['playback'] = data;
+        _seekPlayback = type == 'playback.seek' ? data : null;
         snapshot['awaitingPlayback'] = false;
       }
     }

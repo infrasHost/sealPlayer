@@ -78,6 +78,10 @@ extension WatchTogether on PlaybackSession {
   bool get requestSent => _party?._requestNotice?.isActive ?? false;
 
   void acceptRequest() => _party?.accept();
+
+  bool get canAlign => _party?.canAlign ?? false;
+
+  void alignProgress() => _party?.align();
 }
 
 /// Bound only to a playback explicitly opened from the room. Local controls and
@@ -88,8 +92,16 @@ class _WatchParty {
       serverId = launch.serverId,
       revision = launch.revision,
       shareEpoch = launch.shareEpoch,
-      _speed = player.speed,
+      _syncPolicy = WatchSync(player.speed),
       _epoch = launch.room.epoch {
+    _readPreferences();
+    _changes = player._state.watch().listen((event) {
+      if (event.key == prefSyncMode.key || event.key == prefSyncTolerance.key) {
+        _readPreferences();
+        _restoreSpeed();
+        player._changed();
+      }
+    });
     player.addListener(_schedule);
     room.addListener(_roomChanged);
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _sync());
@@ -98,7 +110,9 @@ class _WatchParty {
   final PlaybackSession player;
   final BeaconRoom room;
   final String serverId;
-  final double _speed;
+  final WatchSync _syncPolicy;
+  final _clock = Stopwatch()..start();
+  late final StreamSubscription<BoxEvent> _changes;
   late final Timer _timer;
   Timer? _requestNotice;
   int revision, _epoch;
@@ -109,8 +123,7 @@ class _WatchParty {
   bool _scheduled = false, _busy = false, _dirty = false;
   bool _sampled = false, _seek = false;
   String? _mismatch;
-  double? _followRate;
-  int _lastSent = 0, _lastSeek = -10000, _stateNo = 0, _lastApplied = -1;
+  int _lastSent = 0, _lastSeek = -10000, _stateNo = 0;
   (bool, bool, double)? _last;
   String? _status, _error;
   String? get problem => _mismatch ?? _error;
@@ -133,6 +146,7 @@ class _WatchParty {
           (room.sourceOnline && room.can('playback.request.$action')));
   bool get startPaused => !publishing || _mismatch != null;
   int get startTicks {
+    if (!publishing && _syncPolicy.mode == SyncMode.playPause) return 0;
     final state = room.playback;
     if (state == null) return 0;
     final ms = room.sourceOnline && room.snapshot['awaitingPlayback'] != true
@@ -141,10 +155,47 @@ class _WatchParty {
     return ms.clamp(0, 900719925474099) * 10000;
   }
 
+  void _readPreferences() => _syncPolicy.configure(
+    player._state.get(prefSyncMode.key),
+    player._state.get(prefSyncTolerance.key),
+  );
+
+  void _restoreSpeed() {
+    _syncPolicy.suspend();
+    if (player.speed != _syncPolicy.normalSpeed) {
+      player._speedTo(_syncPolicy.normalSpeed);
+    }
+  }
+
+  bool get canAlign =>
+      room.ready &&
+      room.source != room.id &&
+      _syncPolicy.mode == SyncMode.playPause &&
+      room.sourceOnline &&
+      room.playback != null &&
+      room.snapshot['awaitingPlayback'] != true &&
+      revision == room.revision &&
+      _mismatch == null &&
+      player._fileLoaded &&
+      !player.seeking &&
+      !player.buffering &&
+      player.error == null;
+
+  void manualSeek() {
+    _syncPolicy.manualSeek(_clock.elapsedMilliseconds);
+    _restoreSpeed();
+  }
+
+  void align() {
+    if (!canAlign) return;
+    manualSeek();
+    player._seekTo(positionMs(room.playback!, room.now) / 1000);
+  }
+
   void beginLoad() {
+    _restoreSpeed();
     _sampled = false;
     _last = null;
-    _lastApplied = -1;
     _seek = false;
     _error = null;
   }
@@ -166,7 +217,7 @@ class _WatchParty {
 
   void seeking() {
     _sampled = false;
-    _seek = true;
+    _seek = publishing;
     _lastSeek = room.now;
   }
 
@@ -199,13 +250,10 @@ class _WatchParty {
           !player.finished) {
         player._pauseTo(true);
       }
-      if (_epoch != room.epoch && room.publishing && _followRate != null) {
-        if (player.speed != _followRate) player._speedTo(_followRate!);
-        _followRate = null;
-      }
+      _restoreSpeed();
+      if (_epoch != room.epoch) _seek = false;
       _epoch = room.epoch;
       _last = null;
-      _lastApplied = -1;
       _status = null;
       if (!room.publishing) waiting = false;
     }
@@ -365,7 +413,7 @@ class _WatchParty {
       if (!ready || unmatched || sharing) return;
       if (publishing) {
         await _publish();
-      } else {
+      } else if (room.source != room.id) {
         _follow();
       }
     } on Object catch (e) {
@@ -435,46 +483,45 @@ class _WatchParty {
   }
 
   void _follow() {
-    if (player.buffering) return;
+    if (player.buffering || player.scrubbing) {
+      _restoreSpeed();
+      return;
+    }
     final playback = room.playback;
     if (playback == null ||
         !room.sourceOnline ||
+        playback['buffering'] == true ||
         room.snapshot['awaitingPlayback'] == true) {
+      _restoreSpeed();
       if (!player.finished) player._pauseTo(true);
       return;
     }
-    final paused = playback['paused'] == true || playback['buffering'] == true;
-    final target = positionMs(playback, room.now) / 1000;
-    final difference = target - player.position;
-    if (player.finished && difference > -0.25) return;
-    final sequence = playback['stateNo'] as int;
-    final initial = _lastApplied < 0;
-    final changed = sequence != _lastApplied;
-    _lastApplied = sequence;
-    final seek =
-        difference.abs() >= 0.5 ||
-        (paused || initial) && difference.abs() >= 0.1;
-    if (seek &&
-        (initial || changed || !paused && room.now - _lastSeek > 1200)) {
+    final paused = playback['paused'] == true;
+    final target = (positionMs(playback, room.now) / 1000).clamp(
+      0.0,
+      player.duration > 0 ? player.duration : double.maxFinite,
+    );
+    final action = _syncPolicy.follow(
+      now: _clock.elapsedMilliseconds,
+      difference: target - player.position,
+      paused: paused,
+      explicitSeek: room.explicitSeek || player.finished,
+    );
+    if (action.speed != player.speed) {
+      if (action.speed != _syncPolicy.normalSpeed) room.corrections++;
+      player._speedTo(action.speed);
+    }
+    if (action.seek) {
       room.corrections++;
       player._seekTo(target);
       if (!player._fileLoaded) return;
     }
-    final rate = (playback['rate'] as num).toDouble().clamp(0.01, 100.0);
-    _followRate = rate;
-    final correction = paused || seek || difference.abs() < 0.1
-        ? 0.0
-        : difference.sign * 0.04;
-    final speed = (rate + correction).clamp(0.01, 100.0);
-    if ((speed - player.speed).abs() > 0.001) {
-      if (correction != 0) room.corrections++;
-      player._speedTo(speed);
-    }
-    player._pauseTo(paused);
+    if (!player.finished) player._pauseTo(paused);
   }
 
   void detach() {
     _timer.cancel();
+    unawaited(_changes.cancel());
     _requestNotice?.cancel();
     room.removeListener(_roomChanged);
     player.removeListener(_schedule);
@@ -497,7 +544,7 @@ class _WatchParty {
       }
       room.write('member.status', {'status': 'unmatched'}).ignore();
     }
-    if (player.speed != _speed) player._speedTo(_speed);
+    _restoreSpeed();
     if (waiting) player._pauseTo(false);
   }
 }

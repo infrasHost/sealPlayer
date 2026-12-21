@@ -26,6 +26,7 @@ import 'package:sealplayer2/player/media_relay.dart';
 import 'package:sealplayer2/player/mpv/mpv_player.dart';
 import 'package:sealplayer2/player/playback_logic.dart';
 import 'package:sealplayer2/player/playback_session.dart';
+import 'package:sealplayer2/player/watch_sync.dart';
 
 import 'support/fake_emby.dart';
 
@@ -479,7 +480,9 @@ void main() {
         'expiresAtMs': 4000000000000,
         'snapshot': {...snapshot},
       });
-      addTearDown(room.dispose);
+      addTearDown(() {
+        if (!room.closed) room.dispose();
+      });
       final viewer = PlaybackSession(
         alternate,
         box,
@@ -554,6 +557,64 @@ void main() {
       );
       expect(room.revision, 3);
       expect(seeks, hasLength(3));
+
+      // Become a follower without reloading. A live preference update should
+      // take effect while the remote host remains paused and sends no events.
+      final resumedHandle = viewer.playbackHandle;
+      viewer.setSpeed(1.25);
+      snapshot['sourceSessionId'] = 'other';
+      snapshot['sourceEpoch'] = 2;
+      Future<void> remote(double seconds, {bool paused = false}) async {
+        snapshot['playback'] = {
+          'stateNo': ++snapshot['seq'],
+          'positionMs': (seconds * 1000).round(),
+          'sampledAtMs': room.now,
+          'paused': paused,
+          'buffering': false,
+          'rate': 1.0,
+        };
+        await room.refresh();
+        await pumpEventQueue();
+      }
+
+      await remote(viewer.position + 3, paused: true);
+      await until(() => viewer.paused, 'follow pause');
+      expect(viewer.speed, 1.25);
+      expect(room.corrections, 0);
+      await remote(503, paused: true);
+      await until(
+        () => !viewer.seeking && viewer.position > 502,
+        'follow seek',
+      );
+      expect(viewer.duration, closeTo(600, .1));
+      expect(viewer.paused, isTrue);
+      await remote(10, paused: true);
+      expect(viewer.position, closeTo(503, .5));
+      expect(room.corrections, 1);
+      root.read(prefSyncMode.provider.notifier).set(SyncMode.playPause.name);
+      await until(() => viewer.canAlign, 'manual alignment available');
+      viewer.alignProgress();
+      await until(
+        () => !viewer.seeking && viewer.position < 11,
+        'manual rewind',
+      );
+      expect(viewer.position, closeTo(10, .5));
+      expect(viewer.playbackHandle, resumedHandle);
+      await remote(300);
+      await until(() => !viewer.paused && viewer.position > 15, 'play only');
+      expect(viewer.position, lessThan(30));
+      expect(viewer.speed, 1.25);
+      await remote(viewer.position + 9);
+      root.read(prefSyncTolerance.provider.notifier).set(12);
+      root.read(prefSyncMode.provider.notifier).set(SyncMode.smooth.name);
+      await pumpEventQueue();
+      expect(viewer.speed, 1.25);
+      root.read(prefSyncTolerance.provider.notifier).set(5);
+      await until(() => viewer.speed > 1.25, 'updated tolerance');
+      expect(seeks, hasLength(3));
+      room.dispose();
+      expect(viewer.room, isNull);
+      expect(viewer.speed, 1.25);
       await viewer.close();
       distant.clear();
       final player = MpvPlayer({
