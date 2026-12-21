@@ -41,6 +41,15 @@ String networkLabel(AppLocalizations l, NetworkMode mode) => switch (mode) {
   _ => l.netProxyShort,
 };
 
+Widget _refreshIcon(BuildContext context, double turns) => AnimatedRotation(
+  turns: turns,
+  duration: MediaQuery.disableAnimationsOf(context)
+      ? Duration.zero
+      : SealMotion.refresh,
+  curve: Curves.easeOutCubic,
+  child: const Icon(FluentIcons.refresh, size: 12),
+);
+
 class NetworkPanel extends ConsumerWidget {
   const NetworkPanel({super.key, this.onManageFeeds});
   final VoidCallback? onManageFeeds;
@@ -305,8 +314,15 @@ class _NetworkControlsState extends ConsumerState<_NetworkControls>
     networkChecks(boot),
   ];
 
+  double _checkTurns = 0;
+  void _checkSystem() {
+    _checkTurns++;
+    _run(() => boot.refreshSystem());
+  }
+
   List<Widget> _system() {
     final windows = boot.systemProxyState;
+    final pending = windows != boot.appliedSystemProxy;
     final rules =
         windows?.bypass
             .split(';')
@@ -315,15 +331,19 @@ class _NetworkControlsState extends ConsumerState<_NetworkControls>
             .toList() ??
         const [];
     return [
+      if (pending && boot.isPlaying()) Hint(l.netWindowsPending),
       if (boot.systemUnavailable)
         InfoBar.warning(
           title: Text(l.netSystemError),
           content: Text(l.netWindowsHint),
         )
       else if (boot.systemOff)
-        InfoBar.info(title: Text(l.netSystemOff))
+        InfoBar.info(title: Text(pending ? l.netWindowsOff : l.netSystemOff))
       else ...[
-        SelectableText(_systemAddress(boot), style: _digits),
+        SelectableText(
+          _systemAddress(systemExit(windows).proxy!),
+          style: _digits,
+        ),
         Text(
           [
             l.netBypassCount(rules.length),
@@ -337,8 +357,15 @@ class _NetworkControlsState extends ConsumerState<_NetworkControls>
         runSpacing: SealSpace.sm,
         children: [
           Button(
-            onPressed: disabled ? null : () => _run(() => boot.refreshSystem()),
-            child: Text(l.netRecheck),
+            onPressed: disabled ? null : _checkSystem,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: SealSpace.sm,
+              children: [
+                _refreshIcon(context, _checkTurns),
+                Text(l.netRecheck),
+              ],
+            ),
           ),
           if (Platform.isWindows)
             Button(
@@ -408,6 +435,22 @@ class _NetworkControlsState extends ConsumerState<_NetworkControls>
             ),
           ),
         ),
+        if (mode != NetworkMode.system && boot.isPlaying()) ...[
+          const Divider(),
+          Row(
+            spacing: SealSpace.sm,
+            children: [
+              Expanded(child: Text(_systemStatus(l, boot.systemProxyState))),
+              Tooltip(
+                message: l.netRecheck,
+                child: IconButton(
+                  onPressed: disabled ? null : _checkSystem,
+                  icon: _refreshIcon(context, _checkTurns),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
     return LayoutBuilder(

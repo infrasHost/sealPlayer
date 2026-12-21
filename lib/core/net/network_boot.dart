@@ -79,7 +79,10 @@ class NetworkBoot extends ChangeNotifier {
   WindowsProxy? get _observed =>
       phase == BootPhase.setup ? readSystem() : _windows;
   WindowsProxy? get systemProxyState => _observed;
-  bool get systemOff => _observed?.server.isEmpty == true;
+  // Windows can change during playback while the running core keeps its route.
+  WindowsProxy? get appliedSystemProxy =>
+      _core == null ? _observed : _appliedSystem[_core!];
+  bool get systemOff => _observed?.server.trim().isEmpty == true;
   bool get systemUnavailable {
     try {
       systemExit(_observed);

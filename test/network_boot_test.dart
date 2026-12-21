@@ -368,6 +368,27 @@ void main() {
   );
 
   testWidgets(
+    'playback shows new Windows settings separately from the live route',
+    (tester) async {
+      boot = _Boot(state, () async => null, (_) async {}, isPlaying: () => true)
+        ..latency = 40
+        ..windows = (server: '127.0.0.1:7890', bypass: '');
+      await boot.apply(const NetworkProfile(NetworkMode.system));
+      await tester.pumpWidget(quickPanel());
+      await tester.pumpAndSettle();
+      boot.windows = (server: '  ', bypass: '');
+      await tester.tap(find.text('Check again'));
+      await tester.pumpAndSettle();
+      expect(find.text('System proxy · 127.0.0.1:7890'), findsOneWidget);
+      expect(find.text('System proxy is off'), findsOneWidget);
+      expect(find.textContaining('after playback ends'), findsOneWidget);
+      expect(boot.launches, hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(boot.shutdown);
+    },
+  );
+
+  testWidgets(
     'playing allows a live group change and node timing but blocks network restarts',
     (tester) async {
       boot = _Boot(
@@ -406,6 +427,13 @@ rules: ["MATCH,Region"]''',
       await tester.tap(find.byIcon(FluentIcons.speed_high));
       await tester.pumpAndSettle();
       expect(boot.delays['East'], 85);
+      boot.windows = (server: 'user:password@127.0.0.1:9080', bypass: '');
+      final check = find.byTooltip('Check again');
+      await tester.ensureVisible(check);
+      await tester.tap(check);
+      await tester.pumpAndSettle();
+      expect(find.text('System proxy · 127.0.0.1:9080'), findsOneWidget);
+      expect(find.textContaining('password'), findsNothing);
       await tester.tap(find.text('Direct'));
       await tester.pumpAndSettle();
       expect(boot.profile!.mode, NetworkMode.subscription);

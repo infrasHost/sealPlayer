@@ -2820,4 +2820,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String netUdpBadge(String protocol) {
     return '$protocol · UDP';
   }
+
+  @override
+  String get netWindowsOff => '系统代理已关闭';
+
+  @override
+  String get netWindowsPending => 'Windows 代理设置有变化。播放结束后，播放器会自动更新连接。';
+
+  @override
+  String get netWindowsUnavailable => '无法使用当前的 Windows 代理设置。';
 }

@@ -2,13 +2,26 @@ part of 'network_panel.dart';
 
 const _digits = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
 
-String _systemAddress(NetworkBoot boot) {
+String _systemAddress(Map<String, Object?> proxy) {
   // Only show the parsed host and port. Windows can supply credentials too.
-  final proxy = systemExit(boot.systemProxyState).proxy!;
   return Uri(
     host: proxy['server'] as String,
     port: proxy['port'] as int,
   ).authority;
+}
+
+String _systemStatus(
+  AppLocalizations l,
+  WindowsProxy? windows, {
+  bool active = false,
+}) {
+  try {
+    final proxy = systemExit(windows).proxy;
+    if (proxy == null) return active ? l.netSystemOff : l.netWindowsOff;
+    return l.netWindowsAddress(_systemAddress(proxy));
+  } on FormatException {
+    return l.netWindowsUnavailable;
+  }
 }
 
 String networkStatus(
@@ -22,9 +35,11 @@ String networkStatus(
   }
   return switch (p.mode) {
     NetworkMode.direct => l.netDirect,
-    NetworkMode.system when boot.systemUnavailable => l.netSystemError,
-    NetworkMode.system when boot.systemOff => l.netSystemOff,
-    NetworkMode.system => l.netWindowsAddress(_systemAddress(boot)),
+    NetworkMode.system => _systemStatus(
+      l,
+      boot.appliedSystemProxy,
+      active: true,
+    ),
     NetworkMode.subscription when p.ruleMode =>
       '${l.netProxyShort} · ${l.netByRules}',
     _ => [
@@ -37,7 +52,9 @@ String networkStatus(
 Color networkColor(NetworkBoot? boot) {
   if (boot == null || boot.phase != BootPhase.ready) return SealColors.star;
   if (boot.busy ||
-      boot.profile?.mode == NetworkMode.system && boot.systemUnavailable) {
+      boot.profile?.mode == NetworkMode.system &&
+          (boot.systemUnavailable ||
+              boot.appliedSystemProxy != boot.systemProxyState)) {
     return SealColors.ratingStar;
   }
   return SealColors.success;
@@ -185,6 +202,7 @@ class _LatencyState extends State<_Latency> {
   Timer? _timer;
   int? _delay;
   bool _testing = false;
+  double _turns = 0;
 
   @override
   void initState() {
@@ -205,7 +223,7 @@ class _LatencyState extends State<_Latency> {
     super.dispose();
   }
 
-  void _test() {
+  void _test({bool manual = false}) {
     if (_testing ||
         boot.busy ||
         boot.phase != BootPhase.ready ||
@@ -220,6 +238,7 @@ class _LatencyState extends State<_Latency> {
       return;
     }
     _timer?.cancel();
+    if (manual) _turns++;
     final result = _measure(boot);
     _cache[boot] = (route: route, started: now, result: result);
     _listen(result);
@@ -264,7 +283,7 @@ class _LatencyState extends State<_Latency> {
         key: const Key('networkLatency'),
         onPressed: testing || boot.busy || (node && boot.measuring.isNotEmpty)
             ? null
-            : _test,
+            : () => _test(manual: true),
         builder: (context, states) => Container(
           padding: const EdgeInsets.all(SealSpace.xs),
           decoration: BoxDecoration(
@@ -285,13 +304,7 @@ class _LatencyState extends State<_Latency> {
                       style: FluentTheme.of(context).typography.caption,
                     ),
                   ),
-                  if (testing && !MediaQuery.disableAnimationsOf(context))
-                    const SizedBox.square(
-                      dimension: 12,
-                      child: ProgressRing(strokeWidth: 1.5),
-                    )
-                  else
-                    const Icon(FluentIcons.refresh, size: 12),
+                  _refreshIcon(context, _turns),
                 ],
               ),
               FittedBox(

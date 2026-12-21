@@ -3076,4 +3076,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String netUdpBadge(String protocol) {
     return '$protocol · UDP';
   }
+
+  @override
+  String get netWindowsOff => 'System proxy is off';
+
+  @override
+  String get netWindowsPending =>
+      'Windows proxy settings changed. Seal Player will reconnect after playback ends.';
+
+  @override
+  String get netWindowsUnavailable => 'Windows proxy settings are unavailable.';
 }

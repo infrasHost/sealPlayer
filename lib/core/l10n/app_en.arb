@@ -910,5 +910,8 @@
   "netDelayMs": "{delay} ms",
   "roomLive": "Watching together · Room {code}",
   "roomPasswordTooLong": "That password is too long. Try a shorter one.",
-  "netUdpBadge": "{protocol} · UDP"
+  "netUdpBadge": "{protocol} · UDP",
+  "netWindowsOff": "System proxy is off",
+  "netWindowsPending": "Windows proxy settings changed. Seal Player will reconnect after playback ends.",
+  "netWindowsUnavailable": "Windows proxy settings are unavailable."
 }

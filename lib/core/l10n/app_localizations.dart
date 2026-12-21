@@ -5389,6 +5389,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{protocol} · UDP'**
   String netUdpBadge(String protocol);
+
+  /// No description provided for @netWindowsOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统代理已关闭'**
+  String get netWindowsOff;
+
+  /// No description provided for @netWindowsPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'Windows 代理设置有变化。播放结束后，播放器会自动更新连接。'**
+  String get netWindowsPending;
+
+  /// No description provided for @netWindowsUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法使用当前的 Windows 代理设置。'**
+  String get netWindowsUnavailable;
 }
 
 class _AppLocalizationsDelegate

@@ -1126,5 +1126,8 @@
   "@roomLive": {"placeholders":{"code":{"type":"String"}}},
   "roomPasswordTooLong": "密码太长，请换一个短一些的密码。",
   "netUdpBadge": "{protocol} · UDP",
-  "@netUdpBadge": {"placeholders":{"protocol":{"type":"String"}}}
+  "@netUdpBadge": {"placeholders":{"protocol":{"type":"String"}}},
+  "netWindowsOff": "系统代理已关闭",
+  "netWindowsPending": "Windows 代理设置有变化。播放结束后，播放器会自动更新连接。",
+  "netWindowsUnavailable": "无法使用当前的 Windows 代理设置。"
 }
