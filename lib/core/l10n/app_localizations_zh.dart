@@ -2609,4 +2609,117 @@ class AppLocalizationsZh extends AppLocalizations {
   String unwatchedCount(int count) {
     return '$count 项未看';
   }
+
+  @override
+  String get roomJoinTab => '加入房间';
+
+  @override
+  String get roomCreateTab => '创建房间';
+
+  @override
+  String get roomEmptyChoice => '仅建空房间，稍后选片';
+
+  @override
+  String get roomCreateEmpty => '创建房间';
+
+  @override
+  String get roomSignedIn => '已登录';
+
+  @override
+  String get roomSignedOut => '未登录';
+
+  @override
+  String get roomAuthorizing => '请在浏览器中完成登录…';
+
+  @override
+  String get roomConnecting => '正在连接房间…';
+
+  @override
+  String get roomEntryPolicy => '入房方式';
+
+  @override
+  String get roomEntryCode => '凭房间码加入';
+
+  @override
+  String get roomEntryPassword => '凭房间码和密码加入';
+
+  @override
+  String get roomEntryApproval => '申请通过后加入';
+
+  @override
+  String get roomEntryInvite => '仅限一次性邀请';
+
+  @override
+  String roomEntryWarning(String method) {
+    return '改为「$method」后，之前的申请和邀请都会失效。';
+  }
+
+  @override
+  String get roomEntrySave => '确认更改';
+
+  @override
+  String get roomLocked => '房间已锁定';
+
+  @override
+  String get roomUnlocked => '房间已解锁';
+
+  @override
+  String get roomAdminLocked => '网站管理员已锁定房间，暂时无法接纳新成员。';
+
+  @override
+  String get roomRequests => '入房申请';
+
+  @override
+  String get roomRequestsEmpty => '暂时没有人申请加入。';
+
+  @override
+  String roomRequestNumber(String device, String number) {
+    return '$device · 申请号 $number';
+  }
+
+  @override
+  String get roomApprove => '同意';
+
+  @override
+  String get roomReject => '拒绝';
+
+  @override
+  String get roomRequestExpired => '这条申请已过期或已处理。';
+
+  @override
+  String get roomCreateInvite => '生成并复制一次性邀请链接';
+
+  @override
+  String get roomInviteExpiry => '每条链接限用一次，10 分钟内有效。';
+
+  @override
+  String get roomRefreshRequests => '刷新入房申请';
+
+  @override
+  String get roomCopyRetry => '复制失败，请重试。';
+
+  @override
+  String roomDeviceCount(int online, int total) {
+    return '房间设备 · $online/$total 在线';
+  }
+
+  @override
+  String get roomRemoveMember => '移出房间';
+
+  @override
+  String roomRemovePrompt(String device) {
+    return '将 $device 所属的成员移出房间？该成员的所有设备都会断开。';
+  }
+
+  @override
+  String get roomSettingsChanged => '房间设置已更新，请核对后再试。';
+
+  @override
+  String get roomPasswordRequired => '请设置房间密码';
+
+  @override
+  String get roomWaitingDecision => '等待房主同意';
+
+  @override
+  String get roomNotSynced => '当前播放还没有与房间同步。';
 }

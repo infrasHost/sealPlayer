@@ -2848,4 +2848,127 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get roomJoinTab => 'Join';
+
+  @override
+  String get roomCreateTab => 'Create';
+
+  @override
+  String get roomEmptyChoice => 'Start with an empty room';
+
+  @override
+  String get roomCreateEmpty => 'Create room';
+
+  @override
+  String get roomSignedIn => 'Signed in';
+
+  @override
+  String get roomSignedOut => 'Signed out';
+
+  @override
+  String get roomAuthorizing => 'Finish signing in with your browser…';
+
+  @override
+  String get roomConnecting => 'Connecting to the room…';
+
+  @override
+  String get roomEntryPolicy => 'How people join';
+
+  @override
+  String get roomEntryCode => 'Room code';
+
+  @override
+  String get roomEntryPassword => 'Room code and password';
+
+  @override
+  String get roomEntryApproval => 'Approval required';
+
+  @override
+  String get roomEntryInvite => 'One-time invitation only';
+
+  @override
+  String roomEntryWarning(String method) {
+    return 'Switching to “$method” will cancel all pending requests and invitations.';
+  }
+
+  @override
+  String get roomEntrySave => 'Confirm change';
+
+  @override
+  String get roomLocked => 'Room locked';
+
+  @override
+  String get roomUnlocked => 'Room unlocked';
+
+  @override
+  String get roomAdminLocked =>
+      'The site administrator has locked the room. New members cannot join.';
+
+  @override
+  String get roomRequests => 'Join requests';
+
+  @override
+  String get roomRequestsEmpty => 'No pending requests.';
+
+  @override
+  String roomRequestNumber(String device, String number) {
+    return '$device · Request $number';
+  }
+
+  @override
+  String get roomApprove => 'Approve';
+
+  @override
+  String get roomReject => 'Decline';
+
+  @override
+  String get roomRequestExpired =>
+      'This request has expired or has already been handled.';
+
+  @override
+  String get roomCreateInvite => 'Create and copy invitation link';
+
+  @override
+  String get roomInviteExpiry =>
+      'Each link works once and expires in 10 minutes.';
+
+  @override
+  String get roomRefreshRequests => 'Refresh requests';
+
+  @override
+  String get roomCopyRetry => 'Could not copy. Try again.';
+
+  @override
+  String roomDeviceCount(int online, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: 'Room devices · $online of $total online',
+      one: 'Room device · $online online',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get roomRemoveMember => 'Remove from room';
+
+  @override
+  String roomRemovePrompt(String device) {
+    return 'Remove the member using $device? All their devices will leave the room.';
+  }
+
+  @override
+  String get roomSettingsChanged =>
+      'Room settings changed. Check them and try again.';
+
+  @override
+  String get roomPasswordRequired => 'Set a room password';
+
+  @override
+  String get roomWaitingDecision => 'Waiting for approval';
+
+  @override
+  String get roomNotSynced => 'Playback is not synced to the room yet.';
 }

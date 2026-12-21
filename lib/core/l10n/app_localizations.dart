@@ -5017,6 +5017,216 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{count} 项未看'**
   String unwatchedCount(int count);
+
+  /// No description provided for @roomJoinTab.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入房间'**
+  String get roomJoinTab;
+
+  /// No description provided for @roomCreateTab.
+  ///
+  /// In zh, this message translates to:
+  /// **'创建房间'**
+  String get roomCreateTab;
+
+  /// No description provided for @roomEmptyChoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅建空房间，稍后选片'**
+  String get roomEmptyChoice;
+
+  /// No description provided for @roomCreateEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'创建房间'**
+  String get roomCreateEmpty;
+
+  /// No description provided for @roomSignedIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'已登录'**
+  String get roomSignedIn;
+
+  /// No description provided for @roomSignedOut.
+  ///
+  /// In zh, this message translates to:
+  /// **'未登录'**
+  String get roomSignedOut;
+
+  /// No description provided for @roomAuthorizing.
+  ///
+  /// In zh, this message translates to:
+  /// **'请在浏览器中完成登录…'**
+  String get roomAuthorizing;
+
+  /// No description provided for @roomConnecting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在连接房间…'**
+  String get roomConnecting;
+
+  /// No description provided for @roomEntryPolicy.
+  ///
+  /// In zh, this message translates to:
+  /// **'入房方式'**
+  String get roomEntryPolicy;
+
+  /// No description provided for @roomEntryCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'凭房间码加入'**
+  String get roomEntryCode;
+
+  /// No description provided for @roomEntryPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'凭房间码和密码加入'**
+  String get roomEntryPassword;
+
+  /// No description provided for @roomEntryApproval.
+  ///
+  /// In zh, this message translates to:
+  /// **'申请通过后加入'**
+  String get roomEntryApproval;
+
+  /// No description provided for @roomEntryInvite.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅限一次性邀请'**
+  String get roomEntryInvite;
+
+  /// No description provided for @roomEntryWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'改为「{method}」后，之前的申请和邀请都会失效。'**
+  String roomEntryWarning(String method);
+
+  /// No description provided for @roomEntrySave.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认更改'**
+  String get roomEntrySave;
+
+  /// No description provided for @roomLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'房间已锁定'**
+  String get roomLocked;
+
+  /// No description provided for @roomUnlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'房间已解锁'**
+  String get roomUnlocked;
+
+  /// No description provided for @roomAdminLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'网站管理员已锁定房间，暂时无法接纳新成员。'**
+  String get roomAdminLocked;
+
+  /// No description provided for @roomRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'入房申请'**
+  String get roomRequests;
+
+  /// No description provided for @roomRequestsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时没有人申请加入。'**
+  String get roomRequestsEmpty;
+
+  /// No description provided for @roomRequestNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'{device} · 申请号 {number}'**
+  String roomRequestNumber(String device, String number);
+
+  /// No description provided for @roomApprove.
+  ///
+  /// In zh, this message translates to:
+  /// **'同意'**
+  String get roomApprove;
+
+  /// No description provided for @roomReject.
+  ///
+  /// In zh, this message translates to:
+  /// **'拒绝'**
+  String get roomReject;
+
+  /// No description provided for @roomRequestExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'这条申请已过期或已处理。'**
+  String get roomRequestExpired;
+
+  /// No description provided for @roomCreateInvite.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成并复制一次性邀请链接'**
+  String get roomCreateInvite;
+
+  /// No description provided for @roomInviteExpiry.
+  ///
+  /// In zh, this message translates to:
+  /// **'每条链接限用一次，10 分钟内有效。'**
+  String get roomInviteExpiry;
+
+  /// No description provided for @roomRefreshRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新入房申请'**
+  String get roomRefreshRequests;
+
+  /// No description provided for @roomCopyRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制失败，请重试。'**
+  String get roomCopyRetry;
+
+  /// No description provided for @roomDeviceCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'房间设备 · {online}/{total} 在线'**
+  String roomDeviceCount(int online, int total);
+
+  /// No description provided for @roomRemoveMember.
+  ///
+  /// In zh, this message translates to:
+  /// **'移出房间'**
+  String get roomRemoveMember;
+
+  /// No description provided for @roomRemovePrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'将 {device} 所属的成员移出房间？该成员的所有设备都会断开。'**
+  String roomRemovePrompt(String device);
+
+  /// No description provided for @roomSettingsChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'房间设置已更新，请核对后再试。'**
+  String get roomSettingsChanged;
+
+  /// No description provided for @roomPasswordRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请设置房间密码'**
+  String get roomPasswordRequired;
+
+  /// No description provided for @roomWaitingDecision.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待房主同意'**
+  String get roomWaitingDecision;
+
+  /// No description provided for @roomNotSynced.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前播放还没有与房间同步。'**
+  String get roomNotSynced;
 }
 
 class _AppLocalizationsDelegate

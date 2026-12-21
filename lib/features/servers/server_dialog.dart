@@ -27,6 +27,7 @@ class ServerDialog extends StatelessWidget {
     this.onClose,
     this.maxWidth = 520,
     this.scrollable = true,
+    this.overVideo = false,
   });
 
   final String title;
@@ -40,6 +41,14 @@ class ServerDialog extends StatelessWidget {
 
   final double maxWidth;
   final bool scrollable;
+  final bool overVideo;
+
+  Widget _surface({required Widget child}) => overVideo
+      ? child
+      : BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: child,
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -57,8 +66,7 @@ class ServerDialog extends StatelessWidget {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(20),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: _surface(
                 child: ContentDialog(
                   constraints: BoxConstraints(
                     maxWidth: width,

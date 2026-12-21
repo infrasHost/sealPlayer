@@ -45,6 +45,9 @@ class BeaconRoom extends ChangeNotifier {
   String? get source => snapshot['sourceSessionId'];
   bool get publishing => source == id && can('playback.publish');
   String? get policy => snapshot['settings']?['bufferPolicy'];
+  String get joinPolicy => snapshot['settings']?['joinPolicy'] ?? 'code';
+  bool get locked => snapshot['settings']?['locked'] == true;
+  bool get adminLocked => snapshot['adminLocked'] == true;
   List<Json> get devices => (snapshot['sessions'] as List? ?? []).cast<Json>();
   bool can(String permission) =>
       snapshot['permissions']?.contains(permission) == true;
@@ -128,6 +131,106 @@ class BeaconRoom extends ChangeNotifier {
     }
     snapshot = next;
     notifyListeners();
+  }
+
+  Future<Json> _manage(
+    String permission,
+    String suffix, {
+    String method = 'GET',
+    Json? body,
+  }) async {
+    if (!ready) throw const BeaconError('network');
+    if (!can(permission)) throw const BeaconError('forbidden');
+    try {
+      return await call(suffix, method: method, body: body);
+    } on BeaconError catch (e) {
+      if (e.code == 'invalid_session') _expire();
+      if (e.code == 'stale_revision' ||
+          e.code == 'forbidden' ||
+          e.code == 'locked') {
+        await refresh();
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> updateSettings({
+    bool? locked,
+    String? joinPolicy,
+    String? password,
+  }) async {
+    await _manage(
+      'room.settings',
+      '/settings',
+      method: 'PATCH',
+      body: {
+        // The room revision is independent of the media revision used by playback.
+        'revision': snapshot['revision'],
+        'locked': ?locked,
+        'joinPolicy': ?joinPolicy,
+        'password': ?password,
+      },
+    );
+    await refresh();
+  }
+
+  Future<List<Json>> joinRequests() async {
+    final result = await _manage('join.approve', '/join-requests');
+    if (!ready || !can('join.approve') || joinPolicy != 'approval') return [];
+    final requests = (result['requests'] as List)
+        .cast<Json>()
+        .where((r) => r['requestId'] is String && r['expiresAtMs'] > now)
+        .toList();
+    requests.sort(
+      (a, b) => (a['expiresAtMs'] as int).compareTo(b['expiresAtMs']),
+    );
+    return requests;
+  }
+
+  Future<void> decideJoin(String requestId, {required bool approved}) async {
+    if (approved && (locked || adminLocked)) throw const BeaconError('locked');
+    await _manage(
+      'join.approve',
+      '/join-requests/${Uri.encodeComponent(requestId)}',
+      method: 'PUT',
+      body: {'approved': approved},
+    );
+  }
+
+  Future<String> createInvite() async {
+    if (locked || adminLocked) throw const BeaconError('locked');
+    if (joinPolicy != 'invite') throw const BeaconError('invalid_invite');
+    final result = await _manage('member.invite', '/invites', method: 'POST');
+    if (!ready || !can('member.invite') || joinPolicy != 'invite') {
+      throw const BeaconError('forbidden');
+    }
+    final secret = result['invite'];
+    if (secret is! String || !RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(secret)) {
+      throw const BeaconError('invalid_invite');
+    }
+    final link = '$origin/join/$code#invite=$secret';
+    parseInvitation(link, origin);
+    return link;
+  }
+
+  bool canRemove(String member) {
+    final me = snapshot['memberId'];
+    if (!can('member.remove') || member == me) return false;
+    final members = (snapshot['members'] as List? ?? []).cast<Json>();
+    String? role(Object? id) =>
+        members.where((m) => m['memberId'] == id).firstOrNull?['role'];
+    return role(member) == 'member' ||
+        role(member) == 'admin' && role(me) == 'owner';
+  }
+
+  Future<void> removeMember(String member) async {
+    if (!canRemove(member)) throw const BeaconError('forbidden');
+    await _manage(
+      'member.remove',
+      '/members/${Uri.encodeComponent(member)}',
+      method: 'DELETE',
+    );
+    await refresh();
   }
 
   Future<void> assign(String device) async {

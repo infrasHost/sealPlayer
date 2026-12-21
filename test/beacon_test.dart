@@ -263,7 +263,13 @@ void main() {
       final api = StubHttpAdapter((r) {
         final now = DateTime.now().millisecondsSinceEpoch;
         if (r.uri.path.endsWith('/time')) return {'t1': now, 't2': now};
-        if (r.uri.path.endsWith('/snapshot')) return {...snapshot, 'seq': 12};
+        if (r.uri.path.endsWith('/snapshot')) {
+          return {
+            ...snapshot,
+            'seq': 12,
+            'settings': {'locked': true},
+          };
+        }
         if (r.uri.queryParameters['after'] == '12') {
           caughtUp.complete();
           return pending.future;
@@ -299,6 +305,7 @@ void main() {
       await caughtUp.future.timeout(const Duration(seconds: 2));
       expect(count, 1);
       expect(room.cursor, 12);
+      expect(room.locked, isTrue);
       expect(room.diagnostics['applied'], 1);
       expect(room.diagnostics['lastDelayMs'], isA<int>());
       pending.complete({'events': []});
@@ -491,6 +498,245 @@ void main() {
       home: ScaffoldPage(content: SingleChildScrollView(child: BeaconPanel())),
     ),
   );
+
+  testWidgets(
+    'hosts decide requests, lock the room and copy one-time invites',
+    (tester) async {
+      var policy = 'approval';
+      var locked = false;
+      var revision = 42;
+      Json snapshot() => {
+        ...entry['snapshot'] as Json,
+        'media': null,
+        'revision': revision,
+        'settings': {'joinPolicy': policy, 'locked': locked},
+        'permissions': [
+          'room.settings',
+          'join.approve',
+          'member.invite',
+          'member.remove',
+        ],
+        'memberId': 'me',
+        'members': [
+          {'memberId': 'me', 'role': 'owner'},
+          {'memberId': 'other', 'role': 'admin'},
+        ],
+      };
+      final decisions = <String, bool>{};
+      final revisions = <int>[];
+      final api = StubHttpAdapter((r) {
+        expect(r.headers['Authorization'], 'Bearer session');
+        final name = r.uri.pathSegments.last;
+        if (name == 'join-requests') {
+          return {
+            'requests': [
+              for (final id in ['first', 'second', 'expired'])
+                if (!decisions.containsKey(id))
+                  {
+                    'requestId': id,
+                    'client': 'player',
+                    'expiresAtMs': id == 'expired' ? 0 : 4000000000000,
+                  },
+            ],
+          };
+        }
+        if (name == 'settings') {
+          expect(r.method, 'PATCH');
+          revisions.add(r.data['revision']);
+          revision++;
+          locked = r.data['locked'] ?? locked;
+          policy = r.data['joinPolicy'] ?? policy;
+          return (204, null);
+        }
+        if (name == 'snapshot') return snapshot();
+        if (name == 'invites') {
+          expect(r.method, 'POST');
+          return {'invite': 'single_use'};
+        }
+
+        expect(r.method, 'PUT');
+        decisions[name] = r.data['approved'];
+        return (204, null);
+      });
+      final http = Dio()..httpClientAdapter = api;
+      final beacon = Beacon(storage, saved(), dio: http);
+      addTearDown(beacon.dispose);
+      final room = BeaconRoom(http, origin, caps, {
+        ...entry,
+        'snapshot': snapshot(),
+      });
+      beacon.room = room;
+      await tester.pumpWidget(panel(beacon));
+      await tester.pumpAndSettle();
+      expect(find.text('Approve'), findsNWidgets(2));
+      await tester.tap(find.text('Approve').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Decline'));
+      await tester.pumpAndSettle();
+      expect(decisions, {'first': true, 'second': false});
+      expect(find.text('No pending requests.'), findsOneWidget);
+      for (final next in [true, false]) {
+        await tester.tap(find.byType(ToggleSwitch));
+        await tester.pumpAndSettle();
+        expect(room.locked, next);
+        expect(
+          find.text(next ? 'Room locked' : 'Room unlocked'),
+          findsOneWidget,
+        );
+      }
+      await tester.tap(find.text('Approval required'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('One-time invitation only').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm change'));
+      await tester.pumpAndSettle();
+      expect(revisions, [42, 43, 44]);
+      await tester.pumpAndSettle();
+      expect(find.text('Join requests'), findsNothing);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      String? copied;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.tap(find.text('Create and copy invitation link'));
+      await tester.pumpAndSettle();
+      expect(copied, '$origin/join/K7M3-X9PA#invite=single_use');
+      expect(find.text('Copied'), findsOneWidget);
+      expect(find.textContaining('single_use'), findsNothing);
+      expect(room.canRemove('me'), isFalse);
+      expect(room.canRemove('other'), isTrue);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  test('a host can remove another member with the room session', () async {
+    final snapshot = {
+      ...entry['snapshot'] as Json,
+      'memberId': 'me',
+      'members': [
+        {'memberId': 'me', 'role': 'owner'},
+        {'memberId': 'other', 'role': 'admin'},
+      ],
+      'permissions': ['member.remove'],
+    };
+    final api = StubHttpAdapter(
+      (r) => r.method == 'DELETE' ? (204, null) : snapshot,
+    );
+    final room = BeaconRoom(Dio()..httpClientAdapter = api, origin, caps, {
+      ...entry,
+      'snapshot': snapshot,
+    });
+    addTearDown(room.dispose);
+    await room.removeMember('other');
+    expect(api.requests.first.method, 'DELETE');
+    expect(api.requests.first.uri.path, '/api/v1/rooms/shared/members/other');
+    expect(api.requests.first.headers['Authorization'], 'Bearer session');
+    expect(api.requests.last.uri.path, endsWith('/snapshot'));
+  });
+
+  testWidgets('ordinary members cannot manage the room', (tester) async {
+    final api = StubHttpAdapter((_) => {});
+    final http = Dio()..httpClientAdapter = api;
+    final beacon = Beacon(storage, saved(), dio: http);
+    addTearDown(beacon.dispose);
+    final room = BeaconRoom(http, origin, caps, {
+      ...entry,
+      'snapshot': {
+        ...entry['snapshot'] as Json,
+        'media': null,
+        'settings': {'joinPolicy': 'invite'},
+      },
+    });
+    beacon.room = room;
+    await tester.pumpWidget(panel(beacon));
+    await tester.pumpAndSettle();
+    expect(find.text('Create and copy invitation link'), findsNothing);
+    expect(find.byType(ToggleSwitch), findsNothing);
+    for (final action in [
+      room.createInvite,
+      room.joinRequests,
+      () => room.updateSettings(locked: true),
+      () => room.decideJoin('test', approved: true),
+    ]) {
+      await expectLater(
+        action(),
+        throwsA(isA<BeaconError>().having((e) => e.code, 'code', 'forbidden')),
+      );
+    }
+    expect(api.requests, isEmpty);
+  });
+
+  testWidgets('closing and reopening the panel preserves a pending request', (
+    tester,
+  ) async {
+    final api = StubHttpAdapter((r) => (202, {'requestId': 'pending'}));
+    final beacon = Beacon(
+      storage,
+      saved(),
+      dio: Dio()..httpClientAdapter = api,
+    );
+    addTearDown(beacon.dispose);
+    await tester.pumpWidget(panel(beacon));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).last, 'K7M3-X9PA');
+    await tester.pump();
+    await tester.tap(find.text('Join room'));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 5));
+    expect(beacon.waiting, isTrue);
+    await tester.pumpWidget(panel(beacon));
+    await tester.pump();
+    expect(find.textContaining('request number ending'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pump(const Duration(seconds: 3));
+    expect(beacon.busy, isFalse);
+    expect(api.requests, hasLength(1));
+  });
+
+  testWidgets('creating a room starts empty by default', (tester) async {
+    final poll = Completer<Object?>();
+    final api = StubHttpAdapter((r) {
+      if (r.uri.path.endsWith('/rooms')) {
+        expect(r.data, {
+          'client': 'player',
+          'mode': 'emby',
+          'bufferPolicy': 'independent',
+        });
+        return (
+          201,
+          {
+            ...entry,
+            'snapshot': {...entry['snapshot'] as Json, 'media': null},
+          },
+        );
+      }
+      if (r.uri.path.endsWith('/time')) return {'t1': 1, 't2': 1};
+      return poll.future;
+    });
+    final beacon = Beacon(
+      storage,
+      saved(),
+      dio: Dio()..httpClientAdapter = api,
+    );
+    await tester.pumpWidget(panel(beacon));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start with an empty room'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('createRoom')));
+    await tester.pumpAndSettle();
+    expect(beacon.room, isNotNull);
+    expect(beacon.room!.media, isNull);
+    await tester.pumpWidget(const SizedBox());
+    beacon.dispose();
+    poll.complete({'events': []});
+  });
 
   testWidgets(
     'switching to an invited instance needs confirmation and hides the secret',

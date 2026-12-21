@@ -1,6 +1,28 @@
 part of 'playback_session.dart';
 
 extension WatchTogether on PlaybackSession {
+  /// Start publishing the picture already on screen without reopening mpv.
+  void shareCurrent(RoomLaunch launch, String itemId) {
+    final active = launch.room;
+    if (_disposed ||
+        _party != null ||
+        loading ||
+        live ||
+        error != null ||
+        item?.id != itemId ||
+        source == null ||
+        !_fileLoaded ||
+        !active.ready ||
+        !active.publishing ||
+        !active.can('media.update') ||
+        launch.shareEpoch != active.epoch ||
+        launch.revision != active.revision) {
+      throw const BeaconError('stale_media');
+    }
+    _party = _WatchParty(this, launch)..fileLoaded();
+    _changed();
+  }
+
   Future<void> openRoom(
     RoomLaunch launch,
     String itemId,

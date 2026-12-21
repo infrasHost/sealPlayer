@@ -114,6 +114,10 @@ String beaconOrigin(String address) {
   return uri.origin;
 }
 
+String approvalNumberFor(String requestId) => requestId.length <= 6
+    ? requestId
+    : requestId.substring(requestId.length - 6);
+
 typedef Invitation = ({String origin, String code, String? invite});
 Invitation parseInvitation(String input, String instance) {
   final text = input.trim();
@@ -228,6 +232,7 @@ class Beacon extends ChangeNotifier {
   String? notice;
   CancelToken? _pending;
   bool get busy => _pending != null;
+  bool signingIn = false;
   String? approvalNumber;
   bool get waiting => approvalNumber != null;
   bool _disposed = false;
@@ -263,9 +268,13 @@ class Beacon extends ChangeNotifier {
     }
   }
 
-  Future<void> _run(Future<void> Function(CancelToken) work) async {
+  Future<void> _run(
+    Future<void> Function(CancelToken) work, {
+    bool login = false,
+  }) async {
     if (busy) throw const BeaconError('busy');
     final cancel = _pending = CancelToken();
+    signingIn = login;
     notice = null;
     notifyListeners();
     try {
@@ -277,6 +286,7 @@ class Beacon extends ChangeNotifier {
       throw BeaconError(cancel.isCancelled ? 'cancelled' : _failure(e));
     } finally {
       _pending = null;
+      signingIn = false;
       approvalNumber = null;
       if (notice == 'retry_approval') notice = null;
       if (!_disposed) notifyListeners();
@@ -431,7 +441,7 @@ class Beacon extends ChangeNotifier {
     _expires = DateTime.now().millisecondsSinceEpoch + expires * 1000;
     _caps = caps;
     await _save();
-  });
+  }, login: true);
 
   Future<void> logout() => _run((_) async {
     if (room != null) throw const BeaconError('leave_first');
@@ -443,6 +453,7 @@ class Beacon extends ChangeNotifier {
     Invitation? invitation,
     String password = '',
     String bufferPolicy = 'independent',
+    String joinPolicy = 'code',
   }) => _run((cancel) async {
     if (!signedIn) throw const BeaconError('invalid_access');
     if (room != null) throw const BeaconError('leave_first');
@@ -457,7 +468,8 @@ class Beacon extends ChangeNotifier {
       if (invitation == null) ...{
         'mode': 'emby',
         'bufferPolicy': bufferPolicy,
-        if (password.isNotEmpty) 'joinPolicy': 'password',
+        if (password.isNotEmpty || joinPolicy != 'code')
+          'joinPolicy': password.isNotEmpty ? 'password' : joinPolicy,
       } else ...{
         'code': invitation.code,
         'invite': ?invitation.invite,
@@ -475,9 +487,7 @@ class Beacon extends ChangeNotifier {
       cancel: cancel,
     );
     if (result['requestId'] case final String requestId) {
-      approvalNumber = requestId.length <= 6
-          ? requestId
-          : requestId.substring(requestId.length - 6);
+      approvalNumber = approvalNumberFor(requestId);
       notifyListeners();
       while (result['roomId'] == null) {
         await Future.any([
