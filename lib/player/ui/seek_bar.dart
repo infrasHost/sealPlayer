@@ -45,13 +45,13 @@ class _SeekBarState extends State<SeekBar> {
           label: AppLocalizations.of(context).playerPosition,
           value: formatPosition(_drag ?? session.position),
           increasedValue: formatPosition(
-            (session.position + 5).clamp(0.0, session.duration),
+            (session.position + session.forward).clamp(0.0, session.duration),
           ),
           decreasedValue: formatPosition(
-            (session.position - 5).clamp(0.0, session.duration),
+            (session.position - session.rewind).clamp(0.0, session.duration),
           ),
-          onIncrease: enabled ? () => session.seekBy(5) : null,
-          onDecrease: enabled ? () => session.seekBy(-5) : null,
+          onIncrease: enabled ? () => session.seekBy(session.forward) : null,
+          onDecrease: enabled ? () => session.seekBy(-session.rewind) : null,
           child: FocusBorder(
             focused: _focused,
             child: Focus(
@@ -62,10 +62,13 @@ class _SeekBarState extends State<SeekBar> {
                   return KeyEventResult.ignored;
                 }
                 final step = switch (event.logicalKey) {
+                  // Right bubbles to the player for tap vs hold handling.
                   LogicalKeyboardKey.arrowLeft ||
-                  LogicalKeyboardKey.arrowDown => -5.0,
-                  LogicalKeyboardKey.arrowRight ||
-                  LogicalKeyboardKey.arrowUp => 5.0,
+                  LogicalKeyboardKey.arrowDown => session.seekStep(
+                    ahead: false,
+                    large: HardwareKeyboard.instance.isControlPressed,
+                  ),
+                  LogicalKeyboardKey.arrowUp => session.forward,
                   _ => null,
                 };
                 if (step == null) return KeyEventResult.ignored;

@@ -7,6 +7,11 @@ import 'package:go_router/go_router.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/router/router.dart';
+import 'package:sealplayer2/core/servers/servers.dart';
+import 'package:sealplayer2/core/widgets/glass_menu.dart';
+import 'package:sealplayer2/player/player_prefs.dart';
+import 'package:sealplayer2/features/settings/network_settings.dart';
 import 'package:sealplayer2/core/theme/theme.dart';
 import 'package:sealplayer2/core/widgets/seal_slider.dart';
 import 'package:sealplayer2/core/widgets/windows_ime.dart';
@@ -25,6 +30,95 @@ void main() {
     cache = await Hive.openBox<Object?>('cache', bytes: Uint8List(0));
   });
   tearDown(Hive.close);
+
+  testWidgets(
+    'startup routes, twelve categories, legacy links and grouped narrow choices',
+    (t) async {
+      await state.putAll({
+        'startPage': 'favorites',
+        'servers':
+            '[{"id":"s","name":"Home","username":"me","userId":"1","routes":[{"name":"","url":"http://test.invalid"}]}]',
+      });
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(1200, 1024);
+      addTearDown(t.view.reset);
+      final container = ProviderContainer(
+        overrides: [
+          stateBoxProvider.overrideWithValue(state),
+          cacheBoxProvider.overrideWithValue(cache),
+          supportDirProvider.overrideWithValue('build'),
+          deviceIdProvider.overrideWithValue('device'),
+          embyProvider.overrideWithValue(null),
+          audioDevicesProvider.overrideWith((_) async => []),
+          mpvVersionProvider.overrideWith((_) async => 'test'),
+        ],
+      );
+      addTearDown(container.dispose);
+      final router = container.read(routerProvider);
+      expect(router.routeInformationProvider.value.uri.path, '/favorites');
+      router.go('/settings?tab=network&section=2');
+      await t.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: FluentApp.router(
+            routerConfig: router,
+            theme: sealTheme,
+            locale: const Locale('zh'),
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              FluentLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        t.widget<NetworkSettings>(find.byType(NetworkSettings)).initialTab,
+        2,
+      );
+      const labels = {
+        'general': '常规',
+        'library': '媒体库',
+        'network': '网络',
+        'beacon': '一起看',
+        'trakt': '观影记录同步',
+        'backup': '备份与还原',
+        'operations': '操作与截图',
+        'playback': '播放配置',
+        'cache': '播放缓存',
+        'subtitles': '字幕',
+        'danmaku': '弹幕',
+        'about': '关于 Seal Player',
+      };
+      for (final label in labels.values) {
+        expect(find.text(label), findsWidgets);
+      }
+      t.view.physicalSize = const Size(400, 640);
+      for (final entry in labels.entries) {
+        router.go('/settings?tab=${entry.key}');
+        await t.pumpAndSettle();
+        expect(
+          find.text(entry.value),
+          findsAtLeastNWidgets(2),
+          reason: entry.key,
+        );
+        expect(t.takeException(), isNull, reason: entry.key);
+      }
+      await t.tap(find.text('关于 Seal Player').first);
+      await t.pumpAndSettle();
+      expect(find.byType(GlassMenuRow), findsNWidgets(15));
+      for (final group in ['通用', '播放器', '关于']) {
+        expect(
+          find.descendant(
+            of: find.byType(GlassMenu),
+            matching: find.text(group),
+          ),
+          findsOneWidget,
+        );
+      }
+    },
+  );
 
   testWidgets('backup and Trakt actions wrap with large English text', (
     tester,
@@ -199,13 +293,11 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(
-          find.text(locale.languageCode == 'zh' ? '应用' : 'App'),
+          find.text(locale.languageCode == 'zh' ? '通用' : 'General'),
           findsOneWidget,
         );
         expect(
-          find.text(
-            locale.languageCode == 'zh' ? '播放体验' : 'Playback experience',
-          ),
+          find.text(locale.languageCode == 'zh' ? '播放器' : 'Player'),
           findsOneWidget,
         );
         expect(

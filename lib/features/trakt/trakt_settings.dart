@@ -10,10 +10,38 @@ import '../../core/log/app_log.dart';
 import '../../core/theme/tokens.dart';
 import '../servers/server_dialog.dart';
 import '../settings/settings_widgets.dart';
+import '../../player/player_prefs.dart';
+import '../../player/ui/side_panels.dart';
 import 'trakt.dart';
 
-class TraktSettings extends ConsumerWidget {
+class TraktSettings extends StatelessWidget {
   const TraktSettings({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return SettingsColumn(
+      children: [
+        SettingsSection(
+          children: [
+            PrefSlider(
+              label: l10n.settingsWatchedAt,
+              pref: prefWatchedPercent,
+              min: 70,
+              max: 95,
+              divisions: 25,
+              format: (v) => '${v.round()}%',
+            ),
+          ],
+        ),
+        const _TraktService(),
+      ],
+    );
+  }
+}
+
+class _TraktService extends ConsumerWidget {
+  const _TraktService();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -22,80 +50,79 @@ class TraktSettings extends ConsumerWidget {
     final canSignIn =
         ref.watch(secretTraktClientId.provider).isNotEmpty ||
         traktClientId.isNotEmpty;
-    return SettingsColumn(
+    return SettingsSection(
+      title: l10n.settingsTrakt,
       children: [
-        SettingsSection(
-          title: l10n.settingsTrakt,
-          children: [
-            Hint(l10n.traktHint),
-            if (trakt.signedIn)
-              Wrap(
-                runSpacing: SealSpace.sm,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: SealSpace.md,
-                children: [
-                  const Icon(
-                    FluentIcons.completed,
-                    size: 16,
-                    color: SealColors.success,
-                  ),
-                  Text(
-                    trakt.username.isEmpty
-                        ? l10n.traktSignedIn
-                        : l10n.traktSignedInAs(trakt.username),
-                  ),
-                  Button(
-                    onPressed: () => ref.read(traktProvider.notifier).signOut(),
-                    child: Text(l10n.traktSignOut),
-                  ),
-                ],
-              )
-            else ...[
-              Wrap(
-                runSpacing: SealSpace.sm,
-                spacing: SealSpace.sm,
-                children: [
-                  FilledButton(
-                    onPressed: canSignIn
-                        ? () => showDialog<void>(
-                            context: context,
-                            builder: (context) => const _BrowserSignInDialog(),
-                          )
-                        : null,
-                    child: Text(l10n.traktBrowserSignIn),
-                  ),
-                  Button(
-                    onPressed: canSignIn
-                        ? () => showDialog<void>(
-                            context: context,
-                            builder: (context) => const _SignInDialog(),
-                          )
-                        : null,
-                    child: Text(l10n.traktDeviceSignIn),
-                  ),
-                ],
-              ),
-              if (!canSignIn) Hint(l10n.traktNeedsClientId),
-            ],
-            if (trakt.pending > 0)
-              SettingsSub(
-                Wrap(
-                  runSpacing: SealSpace.sm,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: SealSpace.md,
-                  children: [
-                    Text(l10n.traktPending(trakt.pending)),
-                    if (trakt.signedIn)
-                      Button(
-                        onPressed: () =>
-                            ref.read(traktProvider.notifier).flush(),
-                        child: Text(l10n.traktSyncNow),
-                      ),
-                  ],
-                ),
-              ),
-          ],
+        Check(
+          label: l10n.settingsTraktEnabled,
+          pref: prefTraktEnabled,
+          hint: l10n.traktHint,
         ),
+        if (trakt.signedIn)
+          Wrap(
+            runSpacing: SealSpace.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: SealSpace.md,
+            children: [
+              const Icon(
+                FluentIcons.completed,
+                size: 16,
+                color: SealColors.success,
+              ),
+              Text(
+                trakt.username.isEmpty
+                    ? l10n.traktSignedIn
+                    : l10n.traktSignedInAs(trakt.username),
+              ),
+              Button(
+                onPressed: () => ref.read(traktProvider.notifier).signOut(),
+                child: Text(l10n.traktSignOut),
+              ),
+            ],
+          )
+        else ...[
+          Wrap(
+            runSpacing: SealSpace.sm,
+            spacing: SealSpace.sm,
+            children: [
+              FilledButton(
+                onPressed: canSignIn
+                    ? () => showDialog<void>(
+                        context: context,
+                        builder: (context) => const _BrowserSignInDialog(),
+                      )
+                    : null,
+                child: Text(l10n.traktBrowserSignIn),
+              ),
+              Button(
+                onPressed: canSignIn
+                    ? () => showDialog<void>(
+                        context: context,
+                        builder: (context) => const _SignInDialog(),
+                      )
+                    : null,
+                child: Text(l10n.traktDeviceSignIn),
+              ),
+            ],
+          ),
+          if (!canSignIn) Hint(l10n.traktNeedsClientId),
+        ],
+        if (trakt.pending > 0)
+          SettingsSub(
+            Wrap(
+              runSpacing: SealSpace.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: SealSpace.md,
+              children: [
+                Text(l10n.traktPending(trakt.pending)),
+                if (trakt.signedIn && ref.watch(prefTraktEnabled.provider))
+                  Button(
+                    onPressed: () => ref.read(traktProvider.notifier).flush(),
+                    child: Text(l10n.traktSyncNow),
+                  ),
+              ],
+            ),
+          ),
       ],
     );
   }

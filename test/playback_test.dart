@@ -19,6 +19,16 @@ MediaStream _stream(int index, MediaStreamType type, {bool external = false}) =>
     MediaStream(index: index, type: type, isExternal: external);
 
 void main() {
+  test('watched threshold and end/credits share one report per viewing', () {
+    final progress = WatchedProgress();
+    expect(progress.reached(84.99,100,85), isFalse);
+    expect(progress.reached(85,100,85), isTrue);
+    expect(progress.reached(95,100,85), isFalse);
+    expect(progress.reached(100,100,85,ended:true), isFalse);
+    progress.reset();
+    expect(progress.reached(20,0,70),isFalse);
+    expect(progress.reached(75,100,95,ended:true),isTrue);
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('PlaybackSession retry', () {

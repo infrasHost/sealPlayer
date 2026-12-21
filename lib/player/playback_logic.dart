@@ -127,6 +127,19 @@ int? embeddedTrackId(MediaSourceInfo source, MediaStream stream) {
   return position < 0 ? null : position + 1;
 }
 
+/// Retries and version switches are part of the same viewing.
+class WatchedProgress {
+  bool _sent = false;
+
+  void reset() => _sent = false;
+
+  bool reached(double position, double duration, double percent, {bool ended = false}) {
+    if (_sent || !ended && !(duration > 0 && position * 100 >= duration * percent)) return false;
+    _sent = true;
+    return true;
+  }
+}
+
 /// keep-open reports the end of the file for a dropped connection too. A real end is
 /// near the known duration; anything earlier is a failure to recover from.
 bool endedEarly({required double position, required double duration}) =>

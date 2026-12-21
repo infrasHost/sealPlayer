@@ -24,7 +24,9 @@ extension PlaybackControls on PlaybackSession {
     if (!canSeek || !_fileLoaded || live || !seconds.isFinite) return;
     if (_party case final party? when !party.publishing) {
       party.manualSeek();
-      return party.request({'positionMs': (seconds.clamp(0.0, duration) * 1000).round()});
+      return party.request({
+        'positionMs': (seconds.clamp(0.0, duration) * 1000).round(),
+      });
     }
     _seekTo(seconds);
   }
@@ -83,6 +85,35 @@ extension PlaybackControls on PlaybackSession {
 
   void seekBy(double seconds) => seek(position + seconds);
 
+  double seekStep({required bool ahead, bool large = false}) {
+    final seconds = ahead ? forward : rewind;
+    final step = large ? (seconds * 3).clamp(30.0, 180.0) : seconds;
+    return ahead ? step : -step;
+  }
+
+  /// Delay the single jump until release, so holding never skips a frame first.
+  void beginForward() {
+    if (_forwardTimer != null || live || _disposed) return;
+    _forwardTimer = Timer(const Duration(milliseconds: 350), () {
+      if (loading || finished || !canSetSpeed || error != null) return;
+      _normalSpeed = speed;
+      setSpeed(holdRate);
+    });
+  }
+
+  void endForward({bool cancel = false}) {
+    if (_forwardTimer == null) return;
+    _forwardTimer!.cancel();
+    _forwardTimer = null;
+    final previous = _normalSpeed;
+    _normalSpeed = null;
+    if (previous != null) {
+      setSpeed(previous);
+    } else if (!cancel) {
+      seekBy(forward);
+    }
+  }
+
   void previousChapter() {
     final target = previousChapterStart(chapterStarts, position);
     if (target != null) seek(target);
@@ -94,7 +125,7 @@ extension PlaybackControls on PlaybackSession {
   }
 
   void setVolume(int value) {
-    final clamped = value.clamp(0, 100);
+    final clamped = value.clamp(0, volumeMax);
     _state.put('volume', clamped);
     _player?.setProperty('volume', '$clamped');
     if (muted && clamped > 0) {
@@ -284,12 +315,12 @@ extension PlaybackControls on PlaybackSession {
       return seek(skipSegments(item!.chapters).introEnd!);
     }
     if (kind != SkipKind.credits) return;
+    _reportWatched(ended: true);
     final episode = next;
     if (episode == null) return seek(duration);
     // Leaving at the credits counts as having watched the episode.
     final reporter = _reporter, id = item!.id, client = _client;
     history?.finish();
-    onWatched?.call(item!);
     unawaited(() async {
       await reporter?.stopped();
       try {

@@ -826,7 +826,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onlineSubNeedsKey =>
-      'No key for this source yet. Add it in Settings > Subtitles and danmaku.';
+      'Enter the key for this source in Settings > Subtitles.';
 
   @override
   String get onlineSubFailed =>
@@ -914,7 +914,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get danmakuNeedsCredentials =>
-      'No dandanplay AppId and AppSecret yet. Add them in Settings > Subtitles and danmaku.';
+      'Enter your dandanplay AppId and AppSecret in Settings > Danmaku.';
 
   @override
   String get danmakuLoading => 'Loading danmaku…';
@@ -983,7 +983,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get danmakuKeywordsHint => 'Separate with commas or new lines';
 
   @override
-  String get settingsPlayback => 'Playback';
+  String get settingsPlayback => 'Playback settings';
 
   @override
   String get settingsAudioDevice => 'Audio output device';
@@ -1114,13 +1114,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'When a channel has its own stream address (an IPTV source), the player connects to it directly instead of going through the Emby server. Turn this off if channels fail to play.';
 
   @override
-  String get settingsGeneral => 'General';
+  String get settingsGeneral => 'Preferences';
 
   @override
-  String get settingsGroupApplication => 'App';
+  String get settingsGroupApplication => 'General';
 
   @override
-  String get settingsGroupPlayback => 'Playback experience';
+  String get settingsGroupPlayback => 'Player';
 
   @override
   String get settingsSubtitlesDanmaku => 'Subtitles and danmaku';
@@ -1214,7 +1214,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get traktHint =>
-      'When signed in, every movie or episode you finish is added to your Trakt history. Marking an item as played on its page adds it too.';
+      'When signed in, sync titles to Trakt at the selected progress or when you mark them as watched. You can pause syncing and stay signed in.';
 
   @override
   String get traktSignIn => 'Sign in to Trakt';
@@ -3248,4 +3248,60 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cacheFailed => 'Couldn’t access the cache. Try again later.';
+
+  @override
+  String get settingsAboutPlayer => 'About Seal Player';
+
+  @override
+  String get settingsOperations => 'Controls and screenshots';
+
+  @override
+  String get settingsPlayCache => 'Playback cache';
+
+  @override
+  String get settingsWatchSync => 'Watch history sync';
+
+  @override
+  String get settingsSeek => 'Seeking';
+
+  @override
+  String get settingsForward => 'Skip forward by';
+
+  @override
+  String get settingsRewind => 'Skip back by';
+
+  @override
+  String get settingsHoldRate => 'Speed while holding the right arrow';
+
+  @override
+  String get settingsAutoplay => 'Play the next episode automatically';
+
+  @override
+  String get settingsCountdown => 'Next episode countdown';
+
+  @override
+  String get settingsVolume => 'Volume';
+
+  @override
+  String get settingsVolumeMax => 'Maximum volume';
+
+  @override
+  String get settingsVolumeStep => 'Volume change per scroll or key press';
+
+  @override
+  String settingsSeconds(int value) {
+    return '$value s';
+  }
+
+  @override
+  String get settingsCacheMB => 'Maximum memory buffer';
+
+  @override
+  String get settingsCacheSecs => 'Maximum buffer duration';
+
+  @override
+  String get settingsTraktEnabled => 'Sync to Trakt';
+
+  @override
+  String get settingsWatchedAt => 'Mark as watched at';
 }

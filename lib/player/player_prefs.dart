@@ -10,6 +10,17 @@ import '../core/storage/pref.dart';
 import 'mpv/mpv_player.dart';
 import 'playback_logic.dart';
 
+final prefForward = Pref<double>('seek.forward', 5);
+final prefRewind = Pref<double>('seek.rewind', 5);
+final prefHoldRate = Pref<double>('seek.holdSpeed', 2);
+final prefAutoplay = Pref('play.autoplay', true);
+final prefCountdown = Pref('play.countdown', 10);
+final prefVolumeMax = Pref<double>('play.volumeMax', 100);
+final prefVolumeStep = Pref('play.volumeStep', 5);
+final prefCacheMB = Pref<double>('player.cacheMB', 150);
+final prefCacheSeconds = Pref<double>('player.cacheSeconds', 30);
+final prefWatchedPercent = Pref<double>('sync.watchedAt', 85);
+
 /// Empty means the "Seal Player" folder in the user's Pictures.
 final prefScreenshotDir = Pref<String>('screenshotDir', '');
 final prefScreenshotFormat = Pref<String>('screenshotFormat', 'png');
@@ -81,7 +92,13 @@ String versionKey(String? account, String item) => account == null ? 'version.$i
 const passthroughCodecs = 'ac3,eac3,dts-hd,truehd';
 
 /// mpv options from the settings, applied when a player is created.
-final playerOptionsProvider = Provider<Map<String, String>>((ref) => {
+final playerOptionsProvider = Provider<Map<String, String>>((ref) {
+  final mb = ref.watch(prefCacheMB.provider).round().clamp(100, 2048);
+  return {
+      'volume-max': '${ref.watch(prefVolumeMax.provider).round().clamp(100, 150)}',
+      'demuxer-max-bytes': '${mb}MiB',
+      'demuxer-max-back-bytes': '${mb ~/ 2}MiB',
+      'cache-secs': '${ref.watch(prefCacheSeconds.provider).round().clamp(30, 1200)}',
       ...ref.watch(subtitleStyleProvider),
       // The subtitle author's styling and positioning are left alone.
       'sub-ass-override': 'no',
@@ -89,7 +106,8 @@ final playerOptionsProvider = Provider<Map<String, String>>((ref) => {
       'audio-device': ref.watch(prefAudioDevice.provider),
       'audio-spdif': ref.watch(prefAudioPassthrough.provider) ? passthroughCodecs : '',
       'audio-exclusive': ref.watch(prefAudioExclusive.provider) ? 'yes' : 'no',
-    });
+  };
+});
 
 final userMpvConfProvider = Provider((ref) => parseMpvConf(ref.watch(prefMpvConf.provider)));
 

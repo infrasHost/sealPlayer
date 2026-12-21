@@ -764,7 +764,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onlineSubTitle => '在线搜索字幕';
 
   @override
-  String get onlineSubNeedsKey => '还没有填这个来源的密钥。请到 设置 > 字幕与弹幕 填写。';
+  String get onlineSubNeedsKey => '请先在“设置 > 字幕”中填写这个来源的密钥。';
 
   @override
   String get onlineSubFailed => '请求失败。请检查网络和密钥后重试。';
@@ -844,7 +844,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get danmakuNeedsCredentials =>
-      '还没有填弹弹play 的 AppId 和 AppSecret。请到 设置 > 字幕与弹幕 填写。';
+      '请先在“设置 > 弹幕”填写弹弹play 的 AppId 和 AppSecret。';
 
   @override
   String get danmakuLoading => '正在加载弹幕…';
@@ -906,7 +906,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get danmakuKeywordsHint => '用逗号或换行分隔';
 
   @override
-  String get settingsPlayback => '播放';
+  String get settingsPlayback => '播放配置';
 
   @override
   String get settingsAudioDevice => '音频输出设备';
@@ -1031,10 +1031,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsGeneral => '常规';
 
   @override
-  String get settingsGroupApplication => '应用';
+  String get settingsGroupApplication => '通用';
 
   @override
-  String get settingsGroupPlayback => '播放体验';
+  String get settingsGroupPlayback => '播放器';
 
   @override
   String get settingsSubtitlesDanmaku => '字幕与弹幕';
@@ -1121,7 +1121,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get certificatesConfirm => '仍然开启';
 
   @override
-  String get traktHint => '登录后，每看完一部电影或一集，就把它记到你的 Trakt 观看历史。在详情页标记为已看时也会记录。';
+  String get traktHint =>
+      '登录并开启同步后，播放达到设定进度或在详情页标记已看时，会将影片记入 Trakt。关闭同步后会保留登录状态。';
 
   @override
   String get traktSignIn => '登录 Trakt';
@@ -2971,4 +2972,60 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cacheFailed => '无法访问缓存，请稍后重试。';
+
+  @override
+  String get settingsAboutPlayer => '关于 Seal Player';
+
+  @override
+  String get settingsOperations => '操作与截图';
+
+  @override
+  String get settingsPlayCache => '播放缓存';
+
+  @override
+  String get settingsWatchSync => '观影记录同步';
+
+  @override
+  String get settingsSeek => '快进与快退';
+
+  @override
+  String get settingsForward => '快进时间';
+
+  @override
+  String get settingsRewind => '快退时间';
+
+  @override
+  String get settingsHoldRate => '长按右方向键时的倍速';
+
+  @override
+  String get settingsAutoplay => '自动连播下一集';
+
+  @override
+  String get settingsCountdown => '连播倒计时';
+
+  @override
+  String get settingsVolume => '音量';
+
+  @override
+  String get settingsVolumeMax => '音量上限';
+
+  @override
+  String get settingsVolumeStep => '滚轮和方向键每次调整';
+
+  @override
+  String settingsSeconds(int value) {
+    return '$value 秒';
+  }
+
+  @override
+  String get settingsCacheMB => '最大内存缓存';
+
+  @override
+  String get settingsCacheSecs => '最大缓存时长';
+
+  @override
+  String get settingsTraktEnabled => '同步到 Trakt';
+
+  @override
+  String get settingsWatchedAt => '标记为已观看的进度';
 }

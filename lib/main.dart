@@ -45,8 +45,7 @@ Future<Widget> _initialize() async {
   final support = (await getApplicationSupportDirectory()).path;
   AppLog.init(support);
   final storage = await openStorage(support);
-  final days = storage.state.get(prefImageDays.key);
-  final lifetime = days is int ? days : prefImageDays.fallback;
+  final lifetime = prefImageDays.read(storage.state);
   if (lifetime > 0) {
     unawaited(
       imageCacheBytes(

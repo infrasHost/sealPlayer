@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive_ce/hive.dart';
 
 import 'app_storage.dart';
 
@@ -13,6 +14,11 @@ class Pref<T> {
   final String key;
   final T fallback;
 
+  T read(Box<Object?> box) {
+    final value = box.get(key);
+    return value is T ? value : fallback;
+  }
+
   late final provider = NotifierProvider<PrefNotifier<T>, T>(() => PrefNotifier(this));
 }
 
@@ -22,11 +28,7 @@ class PrefNotifier<T> extends Notifier<T> {
   final Pref<T> _pref;
 
   @override
-  T build() {
-    // A stored value of the wrong type (after a setting changes type) falls back.
-    final stored = ref.watch(stateBoxProvider).get(_pref.key);
-    return stored is T ? stored : _pref.fallback;
-  }
+  T build() => _pref.read(ref.watch(stateBoxProvider));
 
   void set(T value) {
     ref.read(stateBoxProvider).put(_pref.key, value);

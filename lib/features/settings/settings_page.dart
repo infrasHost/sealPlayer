@@ -3,7 +3,6 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import '../../core/widgets/glass_menu.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,18 +12,20 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
 import '../../core/servers/servers.dart';
 import '../../core/storage/app_storage.dart';
+import '../../core/storage/library_prefs.dart';
 import '../../core/storage/pref.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/content_motion.dart';
-import '../../core/storage/library_prefs.dart';
-import 'library_settings.dart';
+import '../../core/widgets/glass_menu.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/smooth_scroll.dart';
 import '../../player/player_prefs.dart';
+import '../../player/ui/side_panels.dart';
 import '../backup/backup_settings.dart';
 import '../beacon/beacon_panel.dart';
 import '../trakt/trakt_settings.dart';
 import '../tray/window_controller.dart';
+import 'library_settings.dart';
 import 'network_settings.dart';
 import 'playback_settings.dart';
 import 'settings_widgets.dart';
@@ -37,12 +38,15 @@ const _narrowWidth = 680.0;
 enum _Category {
   general(FluentIcons.settings),
   library(FluentIcons.library),
-  playback(FluentIcons.play),
-  subtitles(FluentIcons.closed_caption),
   network(FluentIcons.globe),
   beacon(FluentIcons.people),
   trakt(FluentIcons.history),
   backup(FluentIcons.cloud_upload),
+  operations(FluentIcons.camera),
+  playback(FluentIcons.play),
+  cache(FluentIcons.database),
+  subtitles(FluentIcons.closed_caption),
+  danmaku(FluentIcons.comment),
   about(FluentIcons.info);
 
   const _Category(this.icon);
@@ -52,18 +56,24 @@ enum _Category {
     general => l10n.settingsGeneral,
     library => l10n.navLibrary,
     playback => l10n.settingsPlayback,
-    subtitles => l10n.settingsSubtitlesDanmaku,
+    operations => l10n.settingsOperations,
+    cache => l10n.settingsPlayCache,
+    subtitles => l10n.mediaSubtitles,
+    danmaku => l10n.danmaku,
     network => l10n.settingsNetwork,
     beacon => l10n.watchTogether,
-    trakt => l10n.settingsTrakt,
+    trakt => l10n.settingsWatchSync,
     backup => l10n.settingsBackup,
-    about => l10n.settingsAbout,
+    about => l10n.settingsAboutPlayer,
   };
 
   Widget _content(int networkTab) => switch (this) {
     general => const _GeneralSettings(),
     library => const LibrarySettings(),
+    operations => const _Operations(),
     playback => const PlaybackSettings(),
+    cache => const _PlaybackCache(),
+    danmaku => const DanmakuSettings(),
     subtitles => const SubtitleSettings(),
     network => NetworkSettings(initialTab: networkTab),
     beacon => const BeaconSettings(),
@@ -83,7 +93,13 @@ enum _Group {
     _Category.trakt,
     _Category.backup,
   ]),
-  player([_Category.playback, _Category.subtitles]),
+  player([
+    _Category.operations,
+    _Category.playback,
+    _Category.cache,
+    _Category.subtitles,
+    _Category.danmaku,
+  ]),
   about([_Category.about]);
 
   const _Group(this.categories);
@@ -92,7 +108,7 @@ enum _Group {
   String label(AppLocalizations l10n) => switch (this) {
     general => l10n.settingsGroupApplication,
     player => l10n.settingsGroupPlayback,
-    about => '',
+    about => l10n.settingsAbout,
   };
 }
 
@@ -150,23 +166,22 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: const EdgeInsets.fromLTRB(32, SealSpace.sm, 4, pageInset),
       children: [
         for (final group in _Group.values) ...[
-          if (group.label(l10n).isNotEmpty)
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                SealSpace.sm,
-                group == _Group.general ? SealSpace.sm : SealSpace.xl,
-                SealSpace.sm,
-                SealSpace.xs,
-              ),
-              child: Text(
-                group.label(l10n),
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: SealColors.textFaint,
-                ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              SealSpace.sm,
+              group == _Group.general ? SealSpace.sm : SealSpace.xl,
+              SealSpace.sm,
+              SealSpace.xs,
+            ),
+            child: Text(
+              group.label(l10n),
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: SealColors.textFaint,
               ),
             ),
+          ),
           for (final category in group.categories)
             HoverButton(
               onPressed: () => _select(category),
@@ -223,25 +238,35 @@ class _SettingsPageState extends State<SettingsPage> {
           value: _category,
           isExpanded: true,
           items: [
-            for (final category in _Group.values.expand(
-              (group) => group.categories,
-            ))
+            for (final group in _Group.values) ...[
               ComboBoxItem(
-                value: category,
-                child: Row(
-                  spacing: SealSpace.sm,
-                  children: [
-                    Icon(category.icon, size: 14),
-                    Flexible(
-                      child: Text(
-                        category.label(l10n),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+                enabled: false,
+                child: Text(
+                  group.label(l10n),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: SealColors.textFaint,
+                  ),
                 ),
               ),
+              for (final category in group.categories)
+                ComboBoxItem(
+                  value: category,
+                  child: Row(
+                    spacing: SealSpace.sm,
+                    children: [
+                      Icon(category.icon, size: 14),
+                      Flexible(
+                        child: Text(
+                          category.label(l10n),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           ],
           onChanged: (value) {
             if (value != null) _select(value);
@@ -327,6 +352,69 @@ class _GeneralSettings extends ConsumerWidget {
             ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+class _Operations extends ConsumerWidget {
+  const _Operations();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    return SettingsColumn(
+      children: [
+        SettingsSection(
+          title: l10n.settingsSeek,
+          children: [
+            for (final (label, pref) in [
+              (l10n.settingsForward, prefForward),
+              (l10n.settingsRewind, prefRewind),
+            ])
+              PrefSlider(
+                label: label,
+                pref: pref,
+                min: 3,
+                max: 60,
+                divisions: 57,
+                format: (v) => l10n.settingsSeconds(v.round()),
+              ),
+            PrefSlider(
+              label: l10n.settingsHoldRate,
+              pref: prefHoldRate,
+              min: 1.5,
+              max: 4,
+              divisions: 10,
+              format: (v) => '$v×',
+            ),
+          ],
+        ),
+        SettingsSection(
+          children: [
+            Check(label: l10n.settingsAutoplay, pref: prefAutoplay),
+            if (ref.watch(prefAutoplay.provider))
+              PrefChoice(l10n.settingsCountdown, prefCountdown, {
+                for (final n in [5, 10, 15]) n: l10n.settingsSeconds(n),
+              }),
+          ],
+        ),
+        SettingsSection(
+          title: l10n.settingsVolume,
+          children: [
+            PrefSlider(
+              label: l10n.settingsVolumeMax,
+              pref: prefVolumeMax,
+              min: 100,
+              max: 150,
+              divisions: 50,
+              format: (v) => '${v.round()}%',
+            ),
+            PrefChoice(l10n.settingsVolumeStep, prefVolumeStep, {
+              for (final n in [2, 5, 10]) n: '$n%',
+            }),
+          ],
+        ),
         SettingsSection(
           title: l10n.settingsScreenshots,
           children: [
@@ -358,6 +446,34 @@ class _GeneralSettings extends ConsumerWidget {
               icon: FluentIcons.closed_caption,
             ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+class _PlaybackCache extends StatelessWidget {
+  const _PlaybackCache();
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return SettingsSection(
+      children: [
+        PrefSlider(
+          label: l.settingsCacheMB,
+          pref: prefCacheMB,
+          min: 100,
+          max: 2048,
+          divisions: 1948,
+          format: (v) => '${v.round()} MB',
+        ),
+        PrefSlider(
+          label: l.settingsCacheSecs,
+          pref: prefCacheSeconds,
+          min: 30,
+          max: 1200,
+          divisions: 117,
+          format: (v) => l.settingsSeconds(v.round()),
         ),
       ],
     );

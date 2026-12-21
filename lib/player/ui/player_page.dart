@@ -79,7 +79,8 @@ class _Player extends ConsumerStatefulWidget {
   ConsumerState<_Player> createState() => _PlayerPageState();
 }
 
-class _PlayerPageState extends ConsumerState<_Player> {
+class _PlayerPageState extends ConsumerState<_Player>
+    with WidgetsBindingObserver {
   late final PlaybackSession _session;
   late final ProviderContainer _container;
   late final ProviderContainer _root;
@@ -111,6 +112,7 @@ class _PlayerPageState extends ConsumerState<_Player> {
   void initState() {
     super.initState();
     CrtExit.prepare();
+    WidgetsBinding.instance.addObserver(this);
     FocusManager.instance.addListener(_panelFocusChanged);
     _container = ProviderScope.containerOf(context, listen: false);
     final account = ref.read(currentServerProvider)?.id;
@@ -164,6 +166,7 @@ class _PlayerPageState extends ConsumerState<_Player> {
     _hideTimer?.cancel();
     _toastTimer?.cancel();
     FocusManager.instance.removeListener(_panelFocusChanged);
+    WidgetsBinding.instance.removeObserver(this);
     _focus.dispose();
     _session.removeListener(_changed);
     _danmaku.dispose();
@@ -303,7 +306,13 @@ class _PlayerPageState extends ConsumerState<_Player> {
         focused?.findAncestorWidgetOfExactType<EditableText>() != null;
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _session.endForward(cancel: true);
+  }
+
   void _panelFocusChanged() {
+    if (!_focus.hasFocus || _editingText) _session.endForward(cancel: true);
     final typing = _panel != null && _focus.hasFocus && _editingText;
     if (_typing == typing) return;
     _typing = typing;
@@ -358,7 +367,7 @@ class _PlayerPageState extends ConsumerState<_Player> {
   }
 
   void _volume(int delta) {
-    _session.setVolume(_session.volume + delta);
+    _session.setVolume(_session.volume + delta * _session.volumeStep);
     _say(AppLocalizations.of(context).playerVolume(_session.volume));
   }
 
@@ -389,7 +398,12 @@ class _PlayerPageState extends ConsumerState<_Player> {
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) {
+      if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+        _session.endForward(cancel: event.synthesized);
+      }
+      return KeyEventResult.ignored;
+    }
     final ctrl = HardwareKeyboard.instance.isControlPressed;
     final key = event.logicalKey;
     if (key != LogicalKeyboardKey.escape && _editingText) {
@@ -398,13 +412,18 @@ class _PlayerPageState extends ConsumerState<_Player> {
     if (key == LogicalKeyboardKey.space) {
       _session.togglePause();
     } else if (key == LogicalKeyboardKey.arrowLeft) {
-      _session.seekBy(ctrl ? -30 : -5);
+      _session.seekBy(_session.seekStep(ahead: false, large: ctrl));
     } else if (key == LogicalKeyboardKey.arrowRight) {
-      _session.seekBy(ctrl ? 30 : 5);
+      if (ctrl && !_session.holdingForward) {
+        _session.endForward(cancel: true);
+        _session.seekBy(_session.seekStep(ahead: true, large: true));
+      } else if (event is KeyDownEvent) {
+        _session.beginForward();
+      }
     } else if (key == LogicalKeyboardKey.arrowUp) {
-      _volume(5);
+      _volume(1);
     } else if (key == LogicalKeyboardKey.arrowDown) {
-      _volume(-5);
+      _volume(-1);
     } else if (key == LogicalKeyboardKey.keyF) {
       _session.setFullscreen(!_session.fullscreen);
     } else if (key == LogicalKeyboardKey.escape) {
@@ -496,7 +515,7 @@ class _PlayerPageState extends ConsumerState<_Player> {
             if (signal is PointerScrollEvent &&
                 _openMenus == 0 &&
                 _panel == null) {
-              _volume(signal.scrollDelta.dy < 0 ? 5 : -5);
+              _volume(signal.scrollDelta.dy < 0 ? 1 : -1);
             }
           },
           child: MouseRegion(
@@ -597,10 +616,16 @@ class _PlayerPageState extends ConsumerState<_Player> {
                         ),
                       ),
                     ),
-                  if (_toast != null)
+                  if (session.holdingForward || _toast != null)
                     Align(
                       alignment: const Alignment(0, -0.7),
-                      child: IgnorePointer(child: Pill(_toast!)),
+                      child: IgnorePointer(
+                        child: Pill(
+                          session.holdingForward
+                              ? '▶▶  ${session.speed}×'
+                              : _toast!,
+                        ),
+                      ),
                     ),
                   if (session.countdown != null && next != null)
                     Positioned(

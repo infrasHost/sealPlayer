@@ -357,6 +357,7 @@ class PlayerBottomBar extends StatelessWidget {
                           : 96,
                       child: SealSlider(
                         semanticLabel: l.playerVolume(session.volume),
+                        max:session.volumeMax.toDouble(),
                         value: session.muted ? 0 : session.volume.toDouble(),
                         onChanged: (value) => session.setVolume(value.round()),
                       ),

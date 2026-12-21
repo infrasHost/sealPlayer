@@ -1,5 +1,5 @@
 // Trakt: sign in through the browser (PKCE) or with a device code, and add what the user
-// watched to their Trakt history. Signed in means on; there is no separate switch.
+// watched to their Trakt history.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -16,6 +16,9 @@ import '../../core/net/business_http.dart';
 import '../../core/servers/servers.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/storage/secret.dart';
+import '../../core/storage/pref.dart';
+
+final prefTraktEnabled = Pref('trakt.enabled', true);
 
 /// Client ID baked in at build time with `--dart-define=TRAKT_CLIENT_ID=...`. Empty when the
 /// build has none, and then sign-in stays disabled.
@@ -181,6 +184,9 @@ class TraktNotifier extends Notifier<TraktState> {
     // step itself, so it is never rebuilt in the middle of one of its own requests.
     final token = _token(ref.read(secretTraktToken.provider));
     final pending = _queue().length;
+    ref.listen(prefTraktEnabled.provider, (_, on) {
+      if (on && state.signedIn) unawaited(flush());
+    });
     // What could not be sent last time goes out at startup.
     if (token != null && pending > 0) Future.microtask(flush);
     return (signedIn: token != null, username: token?['username'] as String? ?? '', pending: pending);
@@ -440,7 +446,7 @@ class TraktNotifier extends Notifier<TraktState> {
   /// Adds [item] to the Trakt history as watched now. Does nothing when signed out, and logs
   /// when Emby has no id for the item that Trakt knows.
   Future<void> watched(BaseItem item, {EmbyClient? source}) async {
-    if (!state.signedIn) return;
+    if (!state.signedIn || !ref.read(prefTraktEnabled.provider)) return;
     try {
       final now = DateTime.now();
       var entry = traktEntry(item, now);
@@ -452,6 +458,7 @@ class TraktNotifier extends Notifier<TraktState> {
         AppLog.info('trakt: no usable id for ${item.type} ${item.id}, not synced');
         return;
       }
+      if (!state.signedIn || !ref.read(prefTraktEnabled.provider)) return;
       _saveQueue([..._queue(), {'kind': entry.kind, 'entry': entry.entry}]);
       await flush();
     } on Object catch (error, stack) {
@@ -463,13 +470,13 @@ class TraktNotifier extends Notifier<TraktState> {
   Future<void> flush() {
     // Sign-in flushes even an empty queue. Do not let that completed no-op
     // absorb the first watched item added before its completion callback runs.
-    if (_queue().isEmpty) return Future<void>.value();
+    if (!ref.read(prefTraktEnabled.provider) || _queue().isEmpty) return Future<void>.value();
     return _flushing ??= _flush().whenComplete(() => _flushing = null);
   }
 
   Future<void> _flush() async {
     final queue = _queue();
-    if (queue.isEmpty) return;
+    if (!ref.read(prefTraktEnabled.provider) || queue.isEmpty) return;
     try {
       final response = await _authorized(
         (access) => _dio.post<dynamic>('$_api/sync/history', data: traktHistoryBody(queue), options: _options(access)),

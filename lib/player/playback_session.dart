@@ -24,14 +24,13 @@ import 'media_relay.dart';
 import 'mpv/mpv_player.dart';
 import 'playback_logic.dart';
 import 'playback_reporter.dart';
-import 'player_prefs.dart' show versionKey;
+import 'player_prefs.dart';
 import 'watch_sync.dart';
 
 part 'session_controls.dart';
 part 'watch_party.dart';
 
 const _host = MethodChannel('sealplayer/video_host');
-const nextEpisodeCountdown = 10;
 
 typedef _OpenRequest = ({
   String id,
@@ -89,7 +88,7 @@ class PlaybackSession extends ChangeNotifier {
   final bool liveDirect;
   final bool strmDirect;
 
-  /// Called when an item has been watched to its end, or left at the credits.
+  /// Once per play, at the chosen threshold, end of file or skipped credits.
   final void Function(BaseItem item)? onWatched;
   final WatchTracker? history;
 
@@ -109,6 +108,10 @@ class PlaybackSession extends ChangeNotifier {
   final _pendingStops = <PlaybackReporter, Future<void>>{};
   Timer? _retryTimer;
   Timer? _seekTimer;
+  Timer? _forwardTimer;
+  double? _normalSpeed;
+  bool get holdingForward => _normalSpeed != null;
+  final _watched = WatchedProgress();
   bool get seeking => _seekTimer != null;
   bool scrubbing = false;
   Timer? _slowTimer;
@@ -122,9 +125,11 @@ class PlaybackSession extends ChangeNotifier {
   BeaconRoom? get room => _party?.room;
   bool get canChangeMedia => _party == null || _party!.canChangeMedia;
   bool get canSeek => _party == null || _party!.allowed('seek');
-  bool get seekBarEnabled => canSeek && !loading && error == null && duration > 0;
+  bool get seekBarEnabled =>
+      canSeek && !loading && error == null && duration > 0;
   bool get canPause => _party == null || _party!.allowed('pause');
-  bool get canSetSpeed => _party == null || _party!.publishing && _party!._mismatch == null;
+  bool get canSetSpeed =>
+      _party == null || _party!.publishing && _party!._mismatch == null;
   bool get waitingForGroup => _party?.waiting ?? false;
   String? get roomProblem => _party?.problem;
   int _retries = 0;
@@ -203,7 +208,22 @@ class PlaybackSession extends ChangeNotifier {
   /// Seconds until the next episode starts by itself; null when not counting.
   int? countdown;
 
-  int get volume => (_state.get('volume') as int?) ?? 100;
+  int get volumeMax =>
+      (int.tryParse(options['volume-max'] ?? '') ?? 100).clamp(100, 150);
+  int get volume => ((_state.get('volume') as int?) ?? 100).clamp(0, volumeMax);
+  int get volumeStep => prefVolumeStep.read(_state).clamp(2, 10);
+  double get forward => prefForward.read(_state).clamp(3, 60);
+  double get rewind => prefRewind.read(_state).clamp(3, 60);
+  double get holdRate => prefHoldRate.read(_state).clamp(1.5, 4);
+  late final _watchedAt = prefWatchedPercent.read(_state).clamp(70.0, 95.0);
+
+  void _reportWatched({bool ended = false}) {
+    if (!live &&
+        onWatched != null &&
+        _watched.reached(position, duration, _watchedAt, ended: ended)) {
+      onWatched!(item!);
+    }
+  }
 
   List<double> get chapterStarts => [
     for (final chapter in item?.chapters ?? const <ChapterInfo>[])
@@ -211,7 +231,8 @@ class PlaybackSession extends ChangeNotifier {
   ];
 
   /// The intro or credits the position is inside, when the server marked them.
-  SkipKind? get skippable => item == null || finished || !_fileLoaded || !canChangeMedia || !canSeek
+  SkipKind? get skippable =>
+      item == null || finished || !_fileLoaded || !canChangeMedia || !canSeek
       ? null
       : skipAt(skipSegments(item!.chapters), position, duration);
 
@@ -230,11 +251,18 @@ class PlaybackSession extends ChangeNotifier {
   }) async {
     if (!canChangeMedia) return;
     if (_party case final party?) party.shareEpoch = party.room.epoch;
-    await _open((id: itemId, startTicks: startTicks, selection: selection, localSubtitle: null));
+    await _open((
+      id: itemId,
+      startTicks: startTicks,
+      selection: selection,
+      localSubtitle: null,
+    ));
   }
 
   Future<void> _open(_OpenRequest request) async {
     if (_disposed) return;
+    endForward(cancel: true);
+    if (item?.id != request.id || finished) _watched.reset();
     _resumePaused =
         paused && !finished && (_party != null || item?.id == request.id);
     _pendingOpen = request;
@@ -275,7 +303,9 @@ class PlaybackSession extends ChangeNotifier {
       final loaded = await _client.getItem(itemId);
       if (_disposed || generation != _generation) return;
       final live = loaded.type == 'TvChannel';
-      if (_party != null && (loaded.id != itemId || live)) throw const BeaconError('bad_item');
+      if (_party != null && (loaded.id != itemId || live)) {
+        throw const BeaconError('bad_item');
+      }
       final info = await _client.getPlaybackInfo(
         itemId,
         PlaybackInfoRequest(
@@ -600,6 +630,7 @@ class PlaybackSession extends ChangeNotifier {
         final firstSample = _party?.measured() ?? false;
         if (!live && !paused && !buffering && _relay != null) {
           history?.advance(item!, position, duration);
+          _reportWatched();
         }
         if (_retries > 0 && seconds > _retryFrom + 5) _retries = 0;
         unawaited(_reporter?.tick());
@@ -689,9 +720,10 @@ class PlaybackSession extends ChangeNotifier {
     _revoke();
     if (duration > 0) position = duration;
     unawaited(_reporter?.stopped());
-    onWatched?.call(item!);
-    if (next != null && canChangeMedia) {
-      countdown = nextEpisodeCountdown;
+    _reportWatched(ended: true);
+    endForward(cancel: true);
+    if (next != null && canChangeMedia && prefAutoplay.read(_state)) {
+      countdown = prefCountdown.read(_state).clamp(5, 15);
       _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
         countdown = countdown! - 1;
         if (countdown! <= 0) {
@@ -764,6 +796,7 @@ class PlaybackSession extends ChangeNotifier {
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
+    _forwardTimer?.cancel();
     _party?.detach();
     _disposed = true;
     _revoke();

@@ -454,6 +454,20 @@ void main() {
       expect(body.containsKey('client_secret'), isFalse);
     });
 
+    test('turning sync off preserves the sign-in and blocks both recording and flush', () async {
+      final adapter = StubHttpAdapter((_) => (201, <String,Object?>{}));
+      final container = await signedIn(adapter);
+      final notifier = container.read(traktProvider.notifier);
+      container.read(prefTraktEnabled.provider.notifier).set(false);
+      await notifier.watched(movie('tt1'));
+      await notifier.flush();
+      expect(container.read(traktProvider), (signedIn:true,username:'me',pending:0));
+      expect(adapter.requests,isEmpty);
+      container.read(prefTraktEnabled.provider.notifier).set(true);
+      await notifier.watched(movie('tt2'));
+      expect(movies(adapter.requests.single),hasLength(1));
+    });
+
     test('a refused access token is renewed once, and the history is sent again', () async {
       final adapter = StubHttpAdapter((request) {
         if (request.uri.path == '/oauth/token') {

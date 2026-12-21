@@ -1553,7 +1553,7 @@ abstract class AppLocalizations {
   /// No description provided for @onlineSubNeedsKey.
   ///
   /// In zh, this message translates to:
-  /// **'还没有填这个来源的密钥。请到 设置 > 字幕与弹幕 填写。'**
+  /// **'请先在“设置 > 字幕”中填写这个来源的密钥。'**
   String get onlineSubNeedsKey;
 
   /// No description provided for @onlineSubFailed.
@@ -1703,7 +1703,7 @@ abstract class AppLocalizations {
   /// No description provided for @danmakuNeedsCredentials.
   ///
   /// In zh, this message translates to:
-  /// **'还没有填弹弹play 的 AppId 和 AppSecret。请到 设置 > 字幕与弹幕 填写。'**
+  /// **'请先在“设置 > 弹幕”填写弹弹play 的 AppId 和 AppSecret。'**
   String get danmakuNeedsCredentials;
 
   /// No description provided for @danmakuLoading.
@@ -1823,7 +1823,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsPlayback.
   ///
   /// In zh, this message translates to:
-  /// **'播放'**
+  /// **'播放配置'**
   String get settingsPlayback;
 
   /// No description provided for @settingsAudioDevice.
@@ -2057,13 +2057,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsGroupApplication.
   ///
   /// In zh, this message translates to:
-  /// **'应用'**
+  /// **'通用'**
   String get settingsGroupApplication;
 
   /// No description provided for @settingsGroupPlayback.
   ///
   /// In zh, this message translates to:
-  /// **'播放体验'**
+  /// **'播放器'**
   String get settingsGroupPlayback;
 
   /// No description provided for @settingsSubtitlesDanmaku.
@@ -2231,7 +2231,7 @@ abstract class AppLocalizations {
   /// No description provided for @traktHint.
   ///
   /// In zh, this message translates to:
-  /// **'登录后，每看完一部电影或一集，就把它记到你的 Trakt 观看历史。在详情页标记为已看时也会记录。'**
+  /// **'登录并开启同步后，播放达到设定进度或在详情页标记已看时，会将影片记入 Trakt。关闭同步后会保留登录状态。'**
   String get traktHint;
 
   /// No description provided for @traktSignIn.
@@ -5683,6 +5683,114 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'无法访问缓存，请稍后重试。'**
   String get cacheFailed;
+
+  /// No description provided for @settingsAboutPlayer.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于 Seal Player'**
+  String get settingsAboutPlayer;
+
+  /// No description provided for @settingsOperations.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作与截图'**
+  String get settingsOperations;
+
+  /// No description provided for @settingsPlayCache.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放缓存'**
+  String get settingsPlayCache;
+
+  /// No description provided for @settingsWatchSync.
+  ///
+  /// In zh, this message translates to:
+  /// **'观影记录同步'**
+  String get settingsWatchSync;
+
+  /// No description provided for @settingsSeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'快进与快退'**
+  String get settingsSeek;
+
+  /// No description provided for @settingsForward.
+  ///
+  /// In zh, this message translates to:
+  /// **'快进时间'**
+  String get settingsForward;
+
+  /// No description provided for @settingsRewind.
+  ///
+  /// In zh, this message translates to:
+  /// **'快退时间'**
+  String get settingsRewind;
+
+  /// No description provided for @settingsHoldRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'长按右方向键时的倍速'**
+  String get settingsHoldRate;
+
+  /// No description provided for @settingsAutoplay.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动连播下一集'**
+  String get settingsAutoplay;
+
+  /// No description provided for @settingsCountdown.
+  ///
+  /// In zh, this message translates to:
+  /// **'连播倒计时'**
+  String get settingsCountdown;
+
+  /// No description provided for @settingsVolume.
+  ///
+  /// In zh, this message translates to:
+  /// **'音量'**
+  String get settingsVolume;
+
+  /// No description provided for @settingsVolumeMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'音量上限'**
+  String get settingsVolumeMax;
+
+  /// No description provided for @settingsVolumeStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'滚轮和方向键每次调整'**
+  String get settingsVolumeStep;
+
+  /// No description provided for @settingsSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'{value} 秒'**
+  String settingsSeconds(int value);
+
+  /// No description provided for @settingsCacheMB.
+  ///
+  /// In zh, this message translates to:
+  /// **'最大内存缓存'**
+  String get settingsCacheMB;
+
+  /// No description provided for @settingsCacheSecs.
+  ///
+  /// In zh, this message translates to:
+  /// **'最大缓存时长'**
+  String get settingsCacheSecs;
+
+  /// No description provided for @settingsTraktEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步到 Trakt'**
+  String get settingsTraktEnabled;
+
+  /// No description provided for @settingsWatchedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'标记为已观看的进度'**
+  String get settingsWatchedAt;
 }
 
 class _AppLocalizationsDelegate

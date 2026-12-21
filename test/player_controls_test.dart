@@ -72,6 +72,30 @@ void main() {
     await session.close();
     await Hive.close();
   });
+  test('cache and volume limits reach mpv and the volume control', () async {
+    final box = Hive.box<Object?>('controls');
+    final container = ProviderContainer(overrides: [
+      stateBoxProvider.overrideWithValue(box),supportDirProvider.overrideWithValue('build'),
+    ]);
+    addTearDown(container.dispose);
+    final defaults = container.read(playerOptionsProvider);
+    expect(defaults['demuxer-max-bytes'],'150MiB');
+    expect(defaults['demuxer-max-back-bytes'],'75MiB');
+    expect(defaults['cache-secs'],'30');
+    container.read(prefVolumeMax.provider.notifier).set(135);
+    container.read(prefCacheMB.provider.notifier).set(1025);
+    container.read(prefCacheSeconds.provider.notifier).set(300);
+    final options = container.read(playerOptionsProvider);
+    expect(options['demuxer-max-bytes'],'1025MiB');
+    expect(options['demuxer-max-back-bytes'],'512MiB');
+    expect(options['cache-secs'],'300');
+    final player = PlaybackSession(stubClient(StubHttpAdapter((_) => {})),box,options:options);
+    player.setVolume(180);
+    expect(player.volume,135);
+    expect(session.volume,100);
+    await player.close();
+  });
+
   Future<void> show(WidgetTester t, double width) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = Size(width, 680);
@@ -209,6 +233,27 @@ void main() {
       ..loading = false
       ..item = session.item;
     player.setVolume(80);
+    await t.pumpAndSettle();
+    await box.putAll({prefHoldRate.key: 3.5, prefForward.key: 12.0, prefRewind.key: 6.0, prefVolumeStep.key: 10});
+    expect(player.seekStep(ahead:true, large:true),36);
+    expect(player.seekStep(ahead:false),-6);
+    player.setSpeed(1.25);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    await t.pump(const Duration(milliseconds: 250));
+    expect(player.speed,1.25);
+    await t.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+    await t.pump(const Duration(milliseconds: 150));
+    expect(player.speed,3.5);
+    expect(find.textContaining('▶▶'),findsOneWidget);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    expect(player.speed,1.25);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pump(const Duration(milliseconds: 450));
+    expect(player.holdingForward,isFalse);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    expect(player.volume,90);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    player.setSpeed(1);
     await t.pumpAndSettle();
     final labels = AppLocalizations.of(t.element(find.byType(PlayerPage)));
     Future<void> choose(String label) async {

@@ -140,6 +140,18 @@ class SubtitleSettings extends StatelessWidget {
             SecretBox(label: l10n.settingsAssrtToken, secret: secretAssrtToken),
           ],
         ),
+      ],
+    );
+  }
+}
+
+class DanmakuSettings extends StatelessWidget {
+  const DanmakuSettings({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return SettingsColumn(
+      children: [
         SettingsSection(
           title: l10n.settingsDanmaku,
           children: [
