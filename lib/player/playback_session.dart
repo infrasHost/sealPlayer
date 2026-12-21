@@ -57,6 +57,7 @@ class PlaybackSession extends ChangeNotifier {
     this.onWatched,
     this.history,
   }) {
+    softwareDecoding = (userOptions['hwdec'] ?? options['hwdec']) == 'no';
     active = this;
     _network = coreChanges.listen((_) {
       if (_disposed || _url == null || finished || error != null) return;
@@ -230,11 +231,21 @@ class PlaybackSession extends ChangeNotifier {
       ticksToSeconds(chapter.startPositionTicks),
   ];
 
-  /// The intro or credits the position is inside, when the server marked them.
-  SkipKind? get skippable =>
+  bool get showChapterMarks => prefChapterMarks.read(_state);
+  AutoSkip _autoSkip = AutoSkip();
+  SkipSegments _segments = skipSegments(const []);
+  SkipKind? get _segment =>
       item == null || finished || !_fileLoaded || !canChangeMedia || !canSeek
       ? null
-      : skipAt(skipSegments(item!.chapters), position, duration);
+      : skipAt(_segments, position, duration);
+
+  String _skipMode(SkipKind kind) =>
+      (kind == SkipKind.intro ? prefIntro : prefCredits).read(_state);
+
+  SkipKind? get skippable {
+    final kind = _segment;
+    return kind != null && _skipMode(kind) == 'button' ? kind : null;
+  }
 
   void _changed() => notifyListeners();
 
@@ -262,7 +273,10 @@ class PlaybackSession extends ChangeNotifier {
   Future<void> _open(_OpenRequest request) async {
     if (_disposed) return;
     endForward(cancel: true);
-    if (item?.id != request.id || finished) _watched.reset();
+    if (item?.id != request.id || finished) {
+      _watched.reset();
+      _autoSkip = AutoSkip();
+    }
     _resumePaused =
         paused && !finished && (_party != null || item?.id == request.id);
     _pendingOpen = request;
@@ -321,6 +335,7 @@ class PlaybackSession extends ChangeNotifier {
         throw EmbyApiException('no playable version');
       }
       item = loaded;
+      _segments = skipSegments(loaded.chapters);
       openedItems.add((
         id: loaded.id,
         seriesId: loaded.seriesId,
@@ -336,7 +351,13 @@ class PlaybackSession extends ChangeNotifier {
       if (_party != null && requested.sourceId != null && explicit == null) {
         throw VersionMissing(requested.sourceId!, sources);
       }
-      final chosen = explicit ?? chooseSource(sources, remembered);
+      final chosen =
+          explicit ??
+          chooseSource(
+            sources,
+            remembered,
+            rules: prefVersionRules.read(_state),
+          );
       source = chosen;
       // Track indexes belong to the version they were picked in. When the server no longer
       // offers that version, the fallback version's own defaults are used instead of its
@@ -348,6 +369,9 @@ class PlaybackSession extends ChangeNotifier {
             : PlaybackSelection(
                 subtitleIndex: requested.subtitleIndex == -1 ? -1 : null,
               ),
+        secondaryLanguage: prefSecondary.read(_state)
+            ? prefSecondaryLanguage.read(_state)
+            : '',
       );
       audioIndex = tracks.audio;
       subtitleIndex = tracks.subtitle;
@@ -470,10 +494,11 @@ class PlaybackSession extends ChangeNotifier {
       final hwnd = await _host.invokeMethod<int>('create');
       hostCreated = true;
       if (_disposed) return;
-      final player = MpvPlayer({
-        ...mpvOptions(hwnd!),
-        ...options,
-      }, lenient: userOptions);
+      final player = MpvPlayer(
+        {...mpvOptions(hwnd!), ...options},
+        lenient: userOptions,
+        onLog: prefPlayerLogging.read(_state) ? AppLog.player : null,
+      );
       if (player.rejected.isNotEmpty) {
         AppLog.info('mpv rejected user options: ${player.rejected.join(', ')}');
       }
@@ -491,6 +516,7 @@ class PlaybackSession extends ChangeNotifier {
         player.observe(name);
       }
       player.setProperty('volume', '$volume');
+      if (prefFullscreen.read(_state) && !_disposed) await setFullscreen(true);
       ready = true;
     } finally {
       if (!ready) await _releasePlayer(hostCreated: hostCreated);
@@ -631,6 +657,14 @@ class PlaybackSession extends ChangeNotifier {
         if (!live && !paused && !buffering && _relay != null) {
           history?.advance(item!, position, duration);
           _reportWatched();
+          final kind = _segment;
+          if (!scrubbing &&
+              kind != null &&
+              _skipMode(kind) == 'auto' &&
+              _autoSkip.take(kind)) {
+            _skip(kind, automatic: true);
+            return;
+          }
         }
         if (_retries > 0 && seconds > _retryFrom + 5) _retries = 0;
         unawaited(_reporter?.tick());

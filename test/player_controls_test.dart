@@ -13,6 +13,7 @@ import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/widgets/seal_slider.dart';
 import 'package:sealplayer2/player/player_prefs.dart';
+import 'package:sealplayer2/features/settings/playback_settings.dart';
 import 'package:sealplayer2/player/ui/player_page.dart';
 import 'package:sealplayer2/player/ui/search_dialogs.dart';
 import 'package:sealplayer2/player/ui/side_panels.dart';
@@ -74,27 +75,104 @@ void main() {
   });
   test('cache and volume limits reach mpv and the volume control', () async {
     final box = Hive.box<Object?>('controls');
-    final container = ProviderContainer(overrides: [
-      stateBoxProvider.overrideWithValue(box),supportDirProvider.overrideWithValue('build'),
-    ]);
+    final container = ProviderContainer(
+      overrides: [
+        stateBoxProvider.overrideWithValue(box),
+        supportDirProvider.overrideWithValue('build'),
+      ],
+    );
     addTearDown(container.dispose);
     final defaults = container.read(playerOptionsProvider);
-    expect(defaults['demuxer-max-bytes'],'150MiB');
-    expect(defaults['demuxer-max-back-bytes'],'75MiB');
-    expect(defaults['cache-secs'],'30');
+    expect(defaults['demuxer-max-bytes'], '150MiB');
+    expect(defaults['demuxer-max-back-bytes'], '75MiB');
+    expect(defaults['cache-secs'], '30');
     container.read(prefVolumeMax.provider.notifier).set(135);
     container.read(prefCacheMB.provider.notifier).set(1025);
     container.read(prefCacheSeconds.provider.notifier).set(300);
+    container.read(prefHwdec.provider.notifier).set('d3d11va-copy');
+    container.read(prefVideoOutput.provider.notifier).set('gpu');
+    container.read(prefFastDecode.provider.notifier).set(true);
+    container.read(prefStretchSubs.provider.notifier).set(true);
+    container.read(prefHdr.provider.notifier).set(false);
+    container.read(prefStereo.provider.notifier).set(true);
+    container.read(prefAudioPassthrough.provider.notifier).set(true);
+    container.read(prefAssOverride.provider.notifier).set('strip');
+    container.read(prefSecondAssOverride.provider.notifier).set('force');
     final options = container.read(playerOptionsProvider);
-    expect(options['demuxer-max-bytes'],'1025MiB');
-    expect(options['demuxer-max-back-bytes'],'512MiB');
-    expect(options['cache-secs'],'300');
-    final player = PlaybackSession(stubClient(StubHttpAdapter((_) => {})),box,options:options);
+    expect(options['hwdec'], 'd3d11va-copy');
+    expect(options['vo'], 'gpu');
+    expect(options['target-colorspace-hint'], 'no');
+    expect(options['vd-lavc-fast'], 'yes');
+    expect(options['stretch-image-subs-to-screen'], 'yes');
+    expect(options['audio-channels'], 'stereo');
+    expect(options['audio-spdif'], '');
+    expect(options['sub-ass-override'], 'strip');
+    expect(options['secondary-sub-ass-override'], 'force');
+    expect(options['demuxer-max-bytes'], '1025MiB');
+    expect(options['demuxer-max-back-bytes'], '512MiB');
+    expect(options['cache-secs'], '300');
+    final player = PlaybackSession(
+      stubClient(StubHttpAdapter((_) => {})),
+      box,
+      options: options,
+    );
     player.setVolume(180);
-    expect(player.volume,135);
-    expect(session.volume,100);
+    expect(player.volume, 135);
+    expect(session.volume, 100);
     await player.close();
   });
+
+  testWidgets(
+    'style controls, live preview and player properties use the same settings',
+    (t) async {
+      final box = Hive.box<Object?>('controls');
+      final c = ProviderContainer(
+        overrides: [
+          stateBoxProvider.overrideWithValue(box),
+          supportDirProvider.overrideWithValue('build'),
+        ],
+      );
+      addTearDown(c.dispose);
+      await t.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: FluentApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ScaffoldPage(
+              content: SingleChildScrollView(child: SubtitleSettings()),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(subtitleStylePrefs, hasLength(11));
+      await t.tap(find.byType(SealSlider).first);
+      await t.pumpAndSettle();
+      expect(c.read(subtitleStyleProvider)['sub-font-size'], '60.0');
+      c.read(prefSubBold.provider.notifier).set(true);
+      c.read(prefSubShadow.provider.notifier).set(4);
+      await t.pumpAndSettle();
+      final sample = find.descendant(
+        of: find.byType(SubtitlePreview),
+        matching: find.byType(Text),
+      );
+      expect(t.widget<Text>(sample.last).style!.fontWeight, FontWeight.bold);
+      expect(
+        t.widget<Text>(sample.first).style!.shadows!.first.offset,
+        const Offset(4, 4),
+      );
+      final reset = find.text(
+        AppLocalizations.of(t.element(sample.first)).subStyleReset,
+      );
+      await t.ensureVisible(reset);
+      await t.tap(reset);
+      await t.pumpAndSettle();
+      expect(c.read(subtitleStyleProvider)['sub-font-size'], '40.0');
+      expect(c.read(subtitleStyleProvider)['sub-bold'], 'no');
+    },
+  );
 
   Future<void> show(WidgetTester t, double width) async {
     t.view.devicePixelRatio = 1;
@@ -234,24 +312,29 @@ void main() {
       ..item = session.item;
     player.setVolume(80);
     await t.pumpAndSettle();
-    await box.putAll({prefHoldRate.key: 3.5, prefForward.key: 12.0, prefRewind.key: 6.0, prefVolumeStep.key: 10});
-    expect(player.seekStep(ahead:true, large:true),36);
-    expect(player.seekStep(ahead:false),-6);
+    await box.putAll({
+      prefHoldRate.key: 3.5,
+      prefForward.key: 12.0,
+      prefRewind.key: 6.0,
+      prefVolumeStep.key: 10,
+    });
+    expect(player.seekStep(ahead: true, large: true), 36);
+    expect(player.seekStep(ahead: false), -6);
     player.setSpeed(1.25);
     await t.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
     await t.pump(const Duration(milliseconds: 250));
-    expect(player.speed,1.25);
+    expect(player.speed, 1.25);
     await t.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
     await t.pump(const Duration(milliseconds: 150));
-    expect(player.speed,3.5);
-    expect(find.textContaining('▶▶'),findsOneWidget);
+    expect(player.speed, 3.5);
+    expect(find.textContaining('▶▶'), findsOneWidget);
     await t.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
-    expect(player.speed,1.25);
+    expect(player.speed, 1.25);
     await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await t.pump(const Duration(milliseconds: 450));
-    expect(player.holdingForward,isFalse);
+    expect(player.holdingForward, isFalse);
     await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-    expect(player.volume,90);
+    expect(player.volume, 90);
     await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     player.setSpeed(1);
     await t.pumpAndSettle();

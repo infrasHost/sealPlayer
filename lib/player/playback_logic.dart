@@ -42,9 +42,32 @@ Map<String, String> mpvOptions(int wid) => {
       'screenshot-high-bit-depth': 'no',
     };
 
-/// The version to play: the one the user picked last time for this item, else the server's first.
-MediaSourceInfo chooseSource(List<MediaSourceInfo> sources, String? rememberedId) =>
-    sources.where((s) => s.id == rememberedId).firstOrNull ?? sources.first;
+/// An explicit choice for this item wins. Otherwise try each rule against all
+/// versions in order, then fall back to the server's first version.
+MediaSourceInfo chooseSource(List<MediaSourceInfo> sources, String? rememberedId, {String rules = ''}) {
+  final remembered = sources.where((s) => s.id == rememberedId).firstOrNull;
+  if (remembered != null) return remembered;
+  for (final line in rules.split('\n')) {
+    final rule = line.trim();
+    if (rule.isEmpty) continue;
+    final delimited = rule.length >= 2 && rule.startsWith('/') && rule.endsWith('/');
+    final pattern = delimited ? rule.substring(1, rule.length-1) : rule;
+    if (pattern.isEmpty) continue;
+    if (!delimited) {
+      final literal = rule.toLowerCase();
+      final match = sources.where((source) => source.name?.toLowerCase().contains(literal) == true).firstOrNull;
+      if (match != null) return match;
+    }
+    try {
+      final regex = RegExp(pattern, caseSensitive: false);
+      final match = sources.where((source) => regex.hasMatch(source.name ?? '')).firstOrNull;
+      if (match != null) return match;
+    } on FormatException {
+      // A malformed expression cannot stop the remaining priorities.
+    }
+  }
+  return sources.first;
+}
 
 /// The version, audio and subtitles chosen on the detail page for one playback.
 ///
@@ -85,7 +108,7 @@ int? _validIndex(MediaSourceInfo source, int? index, bool Function(MediaStream s
 /// falls back to the source's default. Subtitles stay off for -1 and follow the default for null.
 ({int? audio, int? subtitle, int? secondary}) resolveSelection(
   MediaSourceInfo source,
-  PlaybackSelection requested,
+  PlaybackSelection requested, {String secondaryLanguage = ''}
 ) {
   final fallbackSubtitle = switch (source.defaultSubtitleStreamIndex) {
     final index? when index >= 0 => index,
@@ -102,10 +125,38 @@ int? _validIndex(MediaSourceInfo source, int? index, bool Function(MediaStream s
   } else {
     subtitle = _validIndex(source, requested.subtitleIndex, (s) => s.isSubtitle) ?? fallbackSubtitle;
   }
-  final secondary = requested.secondaryIndex == null || requested.secondaryIndex! < 0
-      ? null
-      : _validIndex(source, requested.secondaryIndex, (s) => s.isSubtitle);
+  final index = requested.secondaryIndex;
+  final secondary = index == null
+      ? _preferredSubtitle(source, subtitle, secondaryLanguage)
+      : index < 0 || index == subtitle ? null : _validIndex(source,index,(s)=>s.isSubtitle);
   return (audio: audio, subtitle: subtitle, secondary: secondary);
+}
+
+int? _preferredSubtitle(MediaSourceInfo source, int? primary, String language) {
+  if (language.isEmpty) return null;
+  int? genericChinese;
+  for (final stream in source.subtitleStreams) {
+    if (stream.index == primary || stream.index < 0) continue;
+    final text = [stream.language,stream.displayLanguage,stream.title,stream.displayTitle]
+        .whereType<String>().join(' ').toLowerCase().replaceAll('_','-');
+    if (language == 'zh-CN' || language == 'zh-TW') {
+      final simplified = RegExp(r'简|簡|chs|hans|zh-cn|zh-sg|simplified').hasMatch(text);
+      final traditional = RegExp(r'繁|cht|hant|zh-tw|zh-hk|traditional').hasMatch(text);
+      if (language == 'zh-CN' ? simplified : traditional) return stream.index;
+      if (!simplified && !traditional && RegExp(r'中文|汉语|漢語|chinese|\b(zh|chi|zho|cmn)\b').hasMatch(text)) {
+        genericChinese ??= stream.index;
+      }
+      continue;
+    }
+    final pattern = switch(language) {
+      'en' => r'\b(en|eng|english)\b|英[语語文]',
+      'ja' => r'\b(ja|jpn|japanese)\b|日本語|日[语語文]',
+      'ko' => r'\b(ko|kor|korean)\b|한국어|韩语|韓語',
+      _ => null,
+    };
+    if (pattern != null && RegExp(pattern).hasMatch(text)) return stream.index;
+  }
+  return genericChinese;
 }
 
 List<MediaStream> audioStreams(MediaSourceInfo source) => [
@@ -215,6 +266,22 @@ SkipKind? skipAt(SkipSegments segments, double position, double duration) {
     return SkipKind.credits;
   }
   return null;
+}
+
+/// An automatic jump is consumed once per viewing. Dragging back over a
+/// marker (or deliberately landing inside it) opts out for that segment.
+class AutoSkip {
+  final _handled = <SkipKind>{};
+
+  void manualSeek(SkipSegments segments, double from, double to, double duration) {
+    final landed = skipAt(segments,to,duration);
+    if (landed != null) _handled.add(landed);
+    if (to >= from) return;
+    if (segments.introStart case final start? when from >= start && to <= start) _handled.add(SkipKind.intro);
+    if (segments.creditsStart case final start? when from >= start && to <= start) _handled.add(SkipKind.credits);
+  }
+
+  bool take(SkipKind kind) => _handled.add(kind);
 }
 
 /// Options the app must control itself, plus their aliases. User entries with these names are

@@ -26,6 +26,7 @@ import 'package:sealplayer2/player/media_relay.dart';
 import 'package:sealplayer2/player/mpv/mpv_player.dart';
 import 'package:sealplayer2/player/playback_logic.dart';
 import 'package:sealplayer2/player/playback_session.dart';
+import 'package:sealplayer2/player/player_prefs.dart';
 import 'package:sealplayer2/player/watch_sync.dart';
 
 import 'support/fake_emby.dart';
@@ -252,7 +253,10 @@ void main() {
       );
       addTearDown(box.close);
       final root = ProviderContainer(
-        overrides: [stateBoxProvider.overrideWithValue(box)],
+        overrides: [
+          stateBoxProvider.overrideWithValue(box),
+          supportDirProvider.overrideWithValue(dir.path),
+        ],
       );
       addTearDown(root.dispose);
       const account = 'fixture';
@@ -331,13 +335,21 @@ void main() {
         (c) async => c.method == 'create' ? 0 : null,
       );
       addTearDown(() => messenger.setMockMethodCallHandler(host, null));
+      final watched = <String>[];
+      await box.put(prefWatchedPercent.key, 70.0);
       final session = PlaybackSession(
         sessionClient,
         box,
         accountId: account,
         history: history,
         strmDirect: true,
-        options: {'vo': 'null', 'ao': 'null', 'hwdec': 'no'},
+        options: {
+          ...root.read(playerOptionsProvider),
+          'vo': 'null',
+          'ao': 'null',
+          'hwdec': 'no',
+        },
+        onWatched: (item) => watched.add(item.id),
       );
       addTearDown(session.close);
       await session.open(
@@ -405,7 +417,10 @@ void main() {
       expect(hits['missing-strm'], 1);
       expect(hits['stream'], greaterThanOrEqualTo(1));
       final secondHandle = session.playbackHandle!;
+      await until(() => watched.contains('next'), 'watch threshold');
+      expect(session.finished, isFalse);
       await until(() => session.finished, 'session EOF');
+      expect(watched.where((id) => id == 'next'), hasLength(1));
       await history.pending;
       final latest = root.read(accountHistoryProvider(account)).firstOrNull;
       expect(latest?.id, 'next');
@@ -617,6 +632,7 @@ void main() {
       expect(viewer.speed, 1.25);
       await viewer.close();
       distant.clear();
+      final logs = <String>[];
       final player = MpvPlayer({
         ...mpvOptions(0),
         'vo': 'null',
@@ -624,8 +640,9 @@ void main() {
         'hwdec': 'no',
         'keep-open': 'no',
         'cache': 'no',
-      });
+      }, onLog: logs.add);
       addTearDown(player.dispose);
+      await until(() => logs.isNotEmpty, 'native verbose log events');
       Future<MediaRelay> start(String path, {bool allow = true}) async {
         final relay = await MediaRelay.bind(
           core.authority,

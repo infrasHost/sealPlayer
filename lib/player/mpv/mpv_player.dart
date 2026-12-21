@@ -23,6 +23,14 @@ final class _MpvEventProperty extends Struct {
   external Pointer<Void> data;
 }
 
+final class _MpvLogMessage extends Struct {
+  external Pointer<Utf8> prefix;
+  external Pointer<Utf8> level;
+  external Pointer<Utf8> text;
+  @Int32()
+  external int logLevel;
+}
+
 final class _MpvEventEndFile extends Struct {
   @Int32()
   external int reason;
@@ -33,6 +41,7 @@ final class _MpvEventEndFile extends Struct {
 const _formatString = 1;
 const _eventNone = 0;
 const _eventShutdown = 1;
+const _eventLog = 2;
 const _eventEndFile = 7;
 const _eventFileLoaded = 8;
 const _eventPropertyChange = 22;
@@ -64,6 +73,9 @@ final _commandAsync = _lib.lookupFunction<
 final _observeProperty = _lib.lookupFunction<
     Int32 Function(_Handle, Uint64, Pointer<Utf8>, Int32),
     int Function(_Handle, int, Pointer<Utf8>, int)>('mpv_observe_property');
+final _requestLogs = _lib.lookupFunction<
+    Int32 Function(_Handle, Pointer<Utf8>),
+    int Function(_Handle, Pointer<Utf8>)>('mpv_request_log_messages');
 final _waitEvent = _lib.lookupFunction<
     Pointer<_MpvEvent> Function(_Handle, Double),
     Pointer<_MpvEvent> Function(_Handle, double)>('mpv_wait_event');
@@ -101,8 +113,11 @@ class MpvEndFile extends MpvEvent {
 class MpvPlayer {
   /// [options] are applied before mpv_initialize, so `wid`, `vo`, `config` etc. belong here.
   /// [lenient] options come from the user; one that mpv does not accept ends up in [rejected].
-  MpvPlayer(Map<String, String> options, {Map<String, String> lenient = const {}}) : _ctx = _create() {
+  MpvPlayer(Map<String, String> options, {Map<String, String> lenient = const {}, this.onLog}) : _ctx = _create() {
     if (_ctx == nullptr) throw StateError('mpv_create failed');
+    if (onLog != null) {
+      _withStrings(['v'], (p) => _requestLogs(_ctx, p.first));
+    }
     options.forEach((name, value) {
       _check('option $name', _withStrings([name, value], (p) => _setOptionString(_ctx, p[0], p[1])));
     });
@@ -115,6 +130,7 @@ class MpvPlayer {
     _pump = Timer.periodic(const Duration(milliseconds: 16), (_) => _drain());
   }
 
+  final void Function(String message)? onLog;
   final _Handle _ctx;
   final rejected = <String>[];
   final _events = StreamController<MpvEvent>.broadcast();
@@ -180,6 +196,13 @@ class MpvPlayer {
       switch (event.eventId) {
         case _eventNone || _eventShutdown:
           return;
+        case _eventLog:
+          final log = event.data.cast<_MpvLogMessage>().ref;
+          try {
+            onLog?.call('[${log.prefix.toDartString()}/${log.level.toDartString()}] ${log.text.toDartString().trimRight()}');
+          } on FormatException {
+            // Native file names may use the local code page instead of UTF-8.
+          }
         case _eventPropertyChange:
           final property = event.data.cast<_MpvEventProperty>().ref;
           final value = property.format == _formatString

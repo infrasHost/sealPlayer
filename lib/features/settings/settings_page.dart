@@ -1,17 +1,13 @@
 // The settings page: groups of categories on the left, the chosen category's rows on the right.
 // A narrow window moves the category choice into the page.
-import 'dart:io';
-
 import 'package:file_selector/file_selector.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:path/path.dart' as p;
 
 import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
 import '../../core/servers/servers.dart';
-import '../../core/storage/app_storage.dart';
 import '../../core/storage/library_prefs.dart';
 import '../../core/storage/pref.dart';
 import '../../core/theme/tokens.dart';
@@ -507,12 +503,7 @@ class _About extends ConsumerWidget {
               hint: l10n.settingsLogsHint,
               icon: FluentIcons.folder_open,
               controlWidth: 160,
-              child: Button(
-                onPressed: () => Process.run('explorer.exe', [
-                  p.join(ref.read(supportDirProvider), 'logs'),
-                ]),
-                child: Text(l10n.settingsOpenFolder),
-              ),
+              child: const LogsButton(),
             ),
             SettingsRow(
               label: l10n.settingsLicenses,

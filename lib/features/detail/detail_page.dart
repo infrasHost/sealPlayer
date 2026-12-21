@@ -24,6 +24,7 @@ import '../../core/widgets/smooth_scroll.dart';
 import '../servers/server_editor.dart';
 import '../trakt/trakt.dart';
 import '../search/search_page.dart' show notifyFavoriteChanged;
+import '../../player/player_prefs.dart';
 import '../../player/playback_logic.dart'
     show PlaybackSelection, chooseSource, formatPosition;
 import '../home/home_page.dart' show resumeProvider;
@@ -851,7 +852,12 @@ class _DetailState extends ConsumerState<_Detail> {
     final selection = ref.watch(detailSelectionProvider(item.id));
     final source = sources.isEmpty
         ? null
-        : chooseSource(sources, selection.sourceId);
+        : chooseSource(
+            sources,
+            selection.sourceId,
+            rules: ref.watch(prefVersionRules.provider),
+          );
+    final second = ref.watch(prefSecondary.provider);
     final hydrated = identical(sources, item.mediaSources) || sources.isEmpty
         ? item
         : BaseItem.fromJson({
@@ -865,9 +871,10 @@ class _DetailState extends ConsumerState<_Detail> {
           item.id,
           startTicks: ticks,
           selection: PlaybackSelection(
-            sourceId: source?.id,
+            sourceId: selection.sourceId == source?.id ? source?.id : null,
             audioIndex: selection.audioIndex,
             subtitleIndex: selection.subtitleIndex,
+            secondaryIndex: second ? selection.secondaryIndex : null,
           ),
         ),
       ),

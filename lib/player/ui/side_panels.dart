@@ -86,17 +86,17 @@ class SidePanel extends StatelessWidget {
   }
 }
 
-class _PrefText extends ConsumerStatefulWidget {
-  const _PrefText(this.pref, this.placeholder, {this.maxLines = 1});
+class PrefText extends ConsumerStatefulWidget {
+  const PrefText(this.pref, this.placeholder, {super.key,this.maxLines = 1});
   final Pref<String> pref;
   final String placeholder;
   final int maxLines;
 
   @override
-  ConsumerState<_PrefText> createState() => _PrefTextState();
+  ConsumerState<PrefText> createState() => _PrefTextState();
 }
 
-class _PrefTextState extends ConsumerState<_PrefText> {
+class _PrefTextState extends ConsumerState<PrefText> {
   late final _controller = TextEditingController(
     text: ref.read(widget.pref.provider),
   );
@@ -210,9 +210,9 @@ class PrefColor extends ConsumerStatefulWidget {
     super.key,
     required this.label,
     required this.pref,
-    required this.onMenu,
+    this.onMenu,
   });
-  final ValueChanged<bool> onMenu;
+  final ValueChanged<bool>? onMenu;
   final String label;
   final Pref<int> pref;
 
@@ -242,7 +242,7 @@ class _PrefColorState extends ConsumerState<PrefColor> {
             child: Button(
               onPressed: () async {
                 final notify = widget.onMenu;
-                notify(true);
+                notify?.call(true);
                 try {
                   await _flyout.showFlyout<void>(
                     placementMode: FlyoutPlacementMode.leftCenter,
@@ -259,7 +259,7 @@ class _PrefColorState extends ConsumerState<PrefColor> {
                     ),
                   );
                 } finally {
-                  notify(false);
+                  notify?.call(false);
                 }
               },
               child: Container(
@@ -342,88 +342,95 @@ class SubtitleStylePanel extends ConsumerWidget {
             ],
           ),
         ),
-        PrefSlider(
-          label: l10n.subStyleFontSize,
-          pref: prefSubFontSize,
-          min: 20,
-          max: 100,
-          divisions: 80,
-        ),
-        PrefSlider(
-          label: l10n.subStyleScale,
-          pref: prefSubScale,
-          min: 0.5,
-          max: 3,
-          divisions: 25,
-        ),
-        PrefSlider(
-          label: l10n.subStylePosition,
-          pref: prefSubPos,
-          min: 0,
-          max: 150,
-          divisions: 150,
-        ),
-        PrefSlider(
-          label: l10n.subStyleSecondPosition,
-          pref: prefSecondarySubPos,
-          min: 0,
-          max: 150,
-          divisions: 150,
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: SealSpace.md),
-          child: InfoLabel(
-            label: l10n.subStyleFont,
-            child: _PrefText(prefSubFont, l10n.subStyleFontHint),
-          ),
-        ),
-        PrefSwitch(label: l10n.subStyleBold, pref: prefSubBold),
-        PrefColor(
-          onMenu: onMenu,
-          label: l10n.subStyleColor,
-          pref: prefSubColor,
-        ),
-        PrefSlider(
-          label: l10n.subStyleBorder,
-          pref: prefSubBorderSize,
-          min: 0,
-          max: 12,
-          divisions: 24,
-        ),
-        PrefColor(
-          onMenu: onMenu,
-          label: l10n.subStyleBorderColor,
-          pref: prefSubBorderColor,
-        ),
-        PrefSlider(
-          label: l10n.subStyleShadow,
-          pref: prefSubShadow,
-          min: 0,
-          max: 20,
-          divisions: 40,
-        ),
-        PrefColor(
-          onMenu: onMenu,
-          label: l10n.subStyleShadowColor,
-          pref: prefSubShadowColor,
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: SealSpace.lg),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Button(
-              onPressed: () {
-                for (final pref in subtitleStylePrefs) {
-                  ref.read(pref.provider.notifier).set(pref.fallback);
-                }
-              },
-              child: Text(l10n.subStyleReset),
-            ),
-          ),
-        ),
+        ...subtitleStyleControls(context, ref, onMenu: onMenu),
       ],
     );
   }
+}
+
+List<Widget> subtitleStyleControls(
+  BuildContext context,
+  WidgetRef ref, {
+  ValueChanged<bool>? onMenu,
+}) {
+  final l10n = AppLocalizations.of(context);
+  return [
+    PrefSlider(
+      label: l10n.subStyleFontSize,
+      pref: prefSubFontSize,
+      min: 20,
+      max: 100,
+      divisions: 80,
+    ),
+    PrefSlider(
+      label: l10n.subStyleScale,
+      pref: prefSubScale,
+      min: 0.5,
+      max: 3,
+      divisions: 25,
+    ),
+    PrefSlider(
+      label: l10n.subStylePosition,
+      pref: prefSubPos,
+      min: 0,
+      max: 150,
+      divisions: 150,
+    ),
+    PrefSlider(
+      label: l10n.subStyleSecondPosition,
+      pref: prefSecondarySubPos,
+      min: 0,
+      max: 150,
+      divisions: 150,
+    ),
+    Padding(
+      padding: const EdgeInsets.only(top: SealSpace.md),
+      child: InfoLabel(
+        label: l10n.subStyleFont,
+        child: PrefText(prefSubFont, l10n.subStyleFontHint),
+      ),
+    ),
+    PrefSwitch(label: l10n.subStyleBold, pref: prefSubBold),
+    PrefColor(onMenu: onMenu, label: l10n.subStyleColor, pref: prefSubColor),
+    PrefSlider(
+      label: l10n.subStyleBorder,
+      pref: prefSubBorderSize,
+      min: 0,
+      max: 12,
+      divisions: 24,
+    ),
+    PrefColor(
+      onMenu: onMenu,
+      label: l10n.subStyleBorderColor,
+      pref: prefSubBorderColor,
+    ),
+    PrefSlider(
+      label: l10n.subStyleShadow,
+      pref: prefSubShadow,
+      min: 0,
+      max: 20,
+      divisions: 40,
+    ),
+    PrefColor(
+      onMenu: onMenu,
+      label: l10n.subStyleShadowColor,
+      pref: prefSubShadowColor,
+    ),
+    Padding(
+      padding: const EdgeInsets.only(top: SealSpace.lg),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Button(
+          onPressed: () {
+            for (final pref in subtitleStylePrefs) {
+              ref.read(pref.provider.notifier).set(pref.fallback);
+            }
+          },
+          child: Text(l10n.subStyleReset),
+        ),
+      ),
+    ),
+  ];
 }
 
 class DanmakuPanel extends ConsumerWidget {
@@ -539,7 +546,7 @@ class DanmakuPanel extends ConsumerWidget {
           padding: const EdgeInsets.only(top: SealSpace.md),
           child: InfoLabel(
             label: l10n.danmakuKeywords,
-            child: _PrefText(
+            child: PrefText(
               prefDanmakuKeywords,
               l10n.danmakuKeywordsHint,
               maxLines: 3,

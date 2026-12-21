@@ -52,6 +52,19 @@ void main() {
     expect(container().read(pref.provider), 100);
   });
 
+  test('verbose mpv logs discard whole URLs, query strings, and sensitive headers', () {
+    for (final line in [
+      'GET /relay/abc?ticket=private HTTP/1.1',
+      'Opening https://user:private@host/file',
+      'Authorization: Basic private', 'X-Emby-Token: private',
+      '"password":"private"', 'Cookie: private', 'api_key=private',
+      'http-header-fields=custom: private', 'Bearer private',
+    ]) {
+      expect(AppLog.redactPlayerLog(line), isNot(contains('private')));
+    }
+    expect(AppLog.redactPlayerLog('[vd/v] decoded hevc frame'), contains('decoded hevc frame'));
+  });
+
   test('redactSecrets removes tokens and shortens identifiers', () {
     const line = 'GET /Videos/1/stream?api_key=abc123&DeviceId=0123456789 '
         'X-Emby-Token: zzz authorization: Bearer aaa.bbb password=hunter2';

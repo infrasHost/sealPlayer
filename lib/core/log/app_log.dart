@@ -24,6 +24,23 @@ abstract final class AppLog {
     }
   }
 
+  // mpv diagnostics may include a whole request (including headers), an
+  // upstream URL, or the loopback relay capability. Drop the entire payload
+  // of those messages before writing to disk. Never mirror them to stdout.
+  static final _privatePlayerLine = RegExp(
+    r'://|%3a%2f|[?&]|\b(?:GET|POST|HEAD|CONNECT)\s+/|(?:^|\s)/[^\s]+/|'
+    r'token|api[_-]?key|authorization|bearer|cookie|password|passwd|secret|'
+    r'headers?|signature|session[_-]?id|device[_-]?id|x-emby|credentials?|\bkey\s*[:=]',
+    caseSensitive: false,
+  );
+
+  static String redactPlayerLog(String message) =>
+      _privatePlayerLine.hasMatch(message) ? '[redacted]' : redactSecrets(message);
+
+  static void player(String message) {
+    _sink?.writeln('${DateTime.now().toIso8601String()} mpv ${redactPlayerLog(message)}');
+  }
+
   static void info(String message) => _write('I', message);
 
   // Network exceptions may contain whole URLs and secret path segments. Log

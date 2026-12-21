@@ -13,6 +13,7 @@ import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/widgets/glass_menu.dart';
 import 'package:sealplayer2/features/detail/detail_playback.dart';
 import 'package:sealplayer2/player/playback_logic.dart';
+import 'package:sealplayer2/player/player_prefs.dart';
 
 MediaStream _stream(int index, MediaStreamType type, {String? codec, String? language}) =>
     MediaStream(index: index, type: type, codec: codec, language: language);
@@ -35,6 +36,29 @@ BaseItem _item() => BaseItem(id: 'i', name: 'Movie', type: 'Movie', mediaSources
 
 void main() {
   group('PlaybackSelection', () {
+    test('manual versions, ordered keywords, regular expressions and invalid input', () {
+      final sources = [_source('regular'),_source('2160p HDR'),_source('1080p SDR')];
+      expect(chooseSource(sources,null,rules:'/[broken/\n1080P\n2160p').id,'1080p SDR');
+      expect(chooseSource(sources,'removed',rules:r'/^21\d+p/').id,'2160p HDR');
+      expect(chooseSource(sources,'regular',rules:'HDR').id,'regular');
+      expect(chooseSource(sources,null,rules:'[\n8K').id,'regular');
+    });
+
+    test('second language skips the primary and prefers an exact Chinese script', () {
+      final source = MediaSourceInfo(id:'a',defaultAudioStreamIndex:0,defaultSubtitleStreamIndex:1,mediaStreams:[
+        _stream(0,MediaStreamType.audio,language:'eng'),
+        _stream(1,MediaStreamType.subtitle,language:'eng'),
+        _stream(2,MediaStreamType.subtitle,language:'chi'),
+        _stream(3,MediaStreamType.subtitle,language:'zh-TW'),
+        _stream(4,MediaStreamType.subtitle,language:'zh-Hans'),
+        _stream(5,MediaStreamType.subtitle,language:'jpn'),
+      ]);
+      for (final (language,expected) in [('en',null),('ja',5),('zh-CN',4),('zh-TW',3),('',null)]) {
+        expect(resolveSelection(source,PlaybackSelection.none,secondaryLanguage:language),(audio:0,subtitle:1,secondary:expected));
+      }
+      expect(resolveSelection(source,const PlaybackSelection(secondaryIndex:-1),secondaryLanguage:'ja').secondary,isNull);
+    });
+
     test('technical track fields survive an item round trip, including fractional frame rates', () {
       final stream = MediaStream.fromJson({'Type':'Video', 'Index':0, 'DisplayLanguage':'French', 'BitRate':'12900000', 'AspectRatio':'224:135', 'RealFrameRate':'23.976025', 'AverageFrameRate':0});
       final restored = MediaStream.fromJson(stream.toJson());
@@ -146,6 +170,28 @@ void main() {
       notifier.chooseSubtitle(3);
       await tester.pumpAndSettle();
       expect(find.descendant(of: find.byKey(const ValueKey('track-B-Subtitle-3')), matching: find.text('Current selection')), findsOneWidget);
+    });
+
+    testWidgets('enabling secondary shows a separate picker with the automatic choice', (tester) async {
+      final c=container();
+      c.read(prefSecondary.provider.notifier).set(true);
+      c.read(prefSecondaryLanguage.provider.notifier).set('en');
+      c.read(prefVersionRules.provider.notifier).set('B');
+      await tester.pumpWidget(UncontrolledProviderScope(container:c,child:FluentApp(
+        locale:const Locale('en'),localizationsDelegates:AppLocalizations.localizationsDelegates,
+        supportedLocales:AppLocalizations.supportedLocales,
+        home:ScaffoldPage(content:PlaybackSelectors(item:_item())),
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('B'),findsOneWidget);
+      final button = find.ancestor(of:find.byIcon(FluentIcons.subscript),matching:find.byType(Button));
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.byType(GlassMenuRow),findsNWidgets(2));
+      await tester.tap(find.byType(GlassMenuRow).first);
+      await tester.pumpAndSettle();
+      expect(c.read(detailSelectionProvider('i')).secondaryIndex,-1);
+      expect(c.read(detailSelectionProvider('i')).subtitleIndex,isNull);
     });
 
     testWidgets('selectors offer the primary subtitle line but no second line', (tester) async {

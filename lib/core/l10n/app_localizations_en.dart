@@ -862,7 +862,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subStyleAssNote =>
-      'These apply to plain-text subtitles such as SRT. ASS subtitles keep their own styling.';
+      'ASS and SSA subtitles include their own styling. Choose how to override it in Settings > Subtitles.';
 
   @override
   String get subStyleDelay => 'Subtitle delay';
@@ -1023,19 +1023,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsOpenFolder => 'Open folder';
 
   @override
-  String get settingsMpvConf => 'Custom mpv options';
+  String get settingsMpvConf => 'Custom playback options (mpv.conf)';
 
   @override
   String get settingsMpvConfHint =>
-      'One name=value per line, as in mpv.conf. Used from the next playback.';
+      'Use one name=value pair per line. These options take priority over the settings above, starting with the next playback.';
 
   @override
   String settingsMpvConfIgnored(String names) {
-    return 'These options are controlled by the app and were ignored: $names';
+    return 'These options are unsupported or managed by the player and were skipped: $names';
   }
 
   @override
-  String get settingsOnlineSub => 'Online subtitles';
+  String get settingsOnlineSub => 'Online subtitle sources';
 
   @override
   String get settingsOpenSubtitlesKey => 'OpenSubtitles API key';
@@ -3304,4 +3304,122 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsWatchedAt => 'Mark as watched at';
+
+  @override
+  String get settingsVideo => 'Video';
+
+  @override
+  String get settingsDecode => 'Video decoding';
+
+  @override
+  String get decodeSafe => 'Automatic hardware decoding';
+
+  @override
+  String get decodeHardware => 'Use hardware decoding';
+
+  @override
+  String get decodeCopy => 'Hardware with copy-back';
+
+  @override
+  String get decodeSoftware => 'Software only';
+
+  @override
+  String get decodeHint =>
+      'If the picture is distorted or black, try copy-back or software decoding.';
+
+  @override
+  String get settingsRenderer => 'Video output';
+
+  @override
+  String get renderModern => 'Modern';
+
+  @override
+  String get renderCompatibility => 'Compatibility';
+
+  @override
+  String get settingsHDR => 'Pass HDR through to the display';
+
+  @override
+  String get settingsHDRHint =>
+      'Turn on HDR in Windows first if your display supports it.';
+
+  @override
+  String get settingsStereo => 'Force stereo output';
+
+  @override
+  String get settingsStereoHint =>
+      'Mix surround sound into left and right channels. Audio passthrough pauses while this is on.';
+
+  @override
+  String get settingsFullscreen => 'Start playback in full screen';
+
+  @override
+  String get settingsVersions => 'Preferred versions';
+
+  @override
+  String get settingsVersionsHint =>
+      'Enter one keyword per line, in order of preference. Use /…/ for a regular expression. Manual selections take priority. If nothing matches, the default version plays.';
+
+  @override
+  String get settingsSecond => 'Choose a second subtitle on the details page';
+
+  @override
+  String get settingsSecondLanguage => 'Preferred second subtitle language';
+
+  @override
+  String get settingsSkipButton => 'Show skip button';
+
+  @override
+  String get settingsSkipAuto => 'Skip automatically';
+
+  @override
+  String get settingsMarkers => 'Show chapter marks on the timeline';
+
+  @override
+  String get settingsFast => 'Use faster, lower-quality decoding';
+
+  @override
+  String get settingsFastHint =>
+      'Reduce decoding work if your computer struggles with playback.';
+
+  @override
+  String get settingsStretch => 'Stretch image subtitles to fit the screen';
+
+  @override
+  String get settingsStretchHint =>
+      'Resize image subtitles along with the video.';
+
+  @override
+  String get settingsPlayerLog => 'Record detailed player logs';
+
+  @override
+  String get settingsPlayerLogHint =>
+      'Turn this on to troubleshoot playback. Details go to the app’s log folder starting with the next playback.';
+
+  @override
+  String get settingsOpenLogs => 'Open log folder';
+
+  @override
+  String get settingsSubPreview => 'Stars reflect on the water';
+
+  @override
+  String get settingsAss => 'Override ASS / SSA styling';
+
+  @override
+  String get assOriginal => 'Keep original style';
+
+  @override
+  String get assScale => 'Scale only';
+
+  @override
+  String get assStyle => 'Override style';
+
+  @override
+  String get assForce => 'Force override';
+
+  @override
+  String get assPlain => 'Remove effects';
+
+  @override
+  String get settingsOnlineLanguage => 'Default search language';
 }

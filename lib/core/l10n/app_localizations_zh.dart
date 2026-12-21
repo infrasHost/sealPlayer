@@ -684,7 +684,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playerSubtitleOff => '关闭';
 
   @override
-  String get playerSecondSubtitle => '第二字幕';
+  String get playerSecondSubtitle => '次字幕';
 
   @override
   String get playerChapters => '章节';
@@ -792,7 +792,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subStyleTitle => '字幕样式';
 
   @override
-  String get subStyleAssNote => '这些样式只作用于纯文本字幕（如 SRT）。ASS 特效字幕保持原样。';
+  String get subStyleAssNote => 'ASS 和 SSA 字幕自带样式。可在“设置 > 字幕”中选择要覆盖的样式。';
 
   @override
   String get subStyleDelay => '字幕延迟';
@@ -807,7 +807,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subStylePosition => '位置';
 
   @override
-  String get subStyleSecondPosition => '第二字幕位置';
+  String get subStyleSecondPosition => '次字幕位置';
 
   @override
   String get subStyleFont => '字体';
@@ -939,18 +939,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsOpenFolder => '打开文件夹';
 
   @override
-  String get settingsMpvConf => '自定义 mpv 选项';
+  String get settingsMpvConf => '自定义播放选项（mpv.conf）';
 
   @override
-  String get settingsMpvConfHint => '每行一个 名称=值，与 mpv.conf 写法相同。下次播放时生效。';
+  String get settingsMpvConfHint => '每行填写一项，格式为“名称=值”。自定义选项会优先于上方设置，下次播放时生效。';
 
   @override
   String settingsMpvConfIgnored(String names) {
-    return '以下选项由应用控制，已忽略：$names';
+    return '以下选项不受支持或由播放器管理，已忽略：$names';
   }
 
   @override
-  String get settingsOnlineSub => '在线字幕';
+  String get settingsOnlineSub => '在线字幕源';
 
   @override
   String get settingsOpenSubtitlesKey => 'OpenSubtitles API Key';
@@ -3028,4 +3028,116 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsWatchedAt => '标记为已观看的进度';
+
+  @override
+  String get settingsVideo => '视频';
+
+  @override
+  String get settingsDecode => '解码方式';
+
+  @override
+  String get decodeSafe => '自动硬解';
+
+  @override
+  String get decodeHardware => '强制硬解';
+
+  @override
+  String get decodeCopy => '显存拷贝兼容';
+
+  @override
+  String get decodeSoftware => '纯软件解码';
+
+  @override
+  String get decodeHint => '遇到花屏或黑屏时，可尝试显存拷贝兼容或纯软件解码。';
+
+  @override
+  String get settingsRenderer => '视频输出驱动';
+
+  @override
+  String get renderModern => '现代渲染';
+
+  @override
+  String get renderCompatibility => '传统兼容';
+
+  @override
+  String get settingsHDR => 'HDR 画面直通';
+
+  @override
+  String get settingsHDRHint => '在支持 HDR 的屏幕上使用，请先在 Windows 中开启 HDR。';
+
+  @override
+  String get settingsStereo => '强制输出立体声';
+
+  @override
+  String get settingsStereoHint => '将多声道声音混合成左右两个声道。开启后会暂停音频直通。';
+
+  @override
+  String get settingsFullscreen => '播放时默认全屏';
+
+  @override
+  String get settingsVersions => '首选版本';
+
+  @override
+  String get settingsVersionsHint =>
+      '每行一个关键词，越靠前越优先。用 /…/ 表示正则表达式。手动选过的版本优先，其余影片没有匹配时播放默认版本。';
+
+  @override
+  String get settingsSecond => '在详情页选择次字幕';
+
+  @override
+  String get settingsSecondLanguage => '首选次字幕语言';
+
+  @override
+  String get settingsSkipButton => '显示跳过按钮';
+
+  @override
+  String get settingsSkipAuto => '自动跳过';
+
+  @override
+  String get settingsMarkers => '显示章节标记';
+
+  @override
+  String get settingsFast => '低质量视频解码';
+
+  @override
+  String get settingsFastHint => '降低部分解码工作量，适合播放卡顿的设备。';
+
+  @override
+  String get settingsStretch => '拉伸图形字幕以匹配画面';
+
+  @override
+  String get settingsStretchHint => '缩放画面后，图形字幕也会随画面调整。';
+
+  @override
+  String get settingsPlayerLog => '记录播放器详细日志';
+
+  @override
+  String get settingsPlayerLogHint => '排查播放问题时开启。下次播放起生效，日志保存在应用日志目录。';
+
+  @override
+  String get settingsOpenLogs => '打开日志目录';
+
+  @override
+  String get settingsSubPreview => '星光映在海面上';
+
+  @override
+  String get settingsAss => '覆盖 ASS / SSA 字幕样式';
+
+  @override
+  String get assOriginal => '不覆盖';
+
+  @override
+  String get assScale => '仅缩放';
+
+  @override
+  String get assStyle => '覆盖样式';
+
+  @override
+  String get assForce => '强制覆盖';
+
+  @override
+  String get assPlain => '移除特效';
+
+  @override
+  String get settingsOnlineLanguage => '默认在线搜索语言';
 }

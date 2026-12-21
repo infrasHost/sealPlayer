@@ -20,7 +20,7 @@ final secretAssrtToken = Secret('assrt.token');
 final prefSubtitleProvider = Pref<String>('onlineSub.provider', 'assrt');
 final prefSubtitleLanguage = Pref<String>('onlineSub.language', 'zh-CN');
 
-const _languages = {'zh-CN': '简体中文', 'zh-TW': '繁體中文', 'en': 'English', 'ja': '日本語', 'ko': '한국어'};
+const subtitleLanguages = {'zh-CN': '简体中文', 'zh-TW': '繁體中文', 'en': 'English', 'ja': '日本語', 'ko': '한국어'};
 
 String _message(AppLocalizations l10n, Object error) => switch (error) {
       SubtitleException(:final message) when message == 'rar' || message == '7z' => l10n.onlineSubArchive(message),
@@ -167,7 +167,7 @@ class _OnlineSubtitleDialogState extends ConsumerState<OnlineSubtitleDialog> {
               if (provider == SubtitleProvider.openSubtitles)
                 GlassCombo<String>(
                   value: ref.watch(prefSubtitleLanguage.provider),
-                  items: [for (final e in _languages.entries) ComboBoxItem(value: e.key, child: Text(e.value))],
+                  items: [for (final e in subtitleLanguages.entries) ComboBoxItem(value: e.key, child: Text(e.value))],
                   onChanged: (value) => ref.read(prefSubtitleLanguage.provider.notifier).set(value!),
                 ),
             ],

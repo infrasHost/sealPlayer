@@ -14,7 +14,7 @@ import '../../core/theme/tokens.dart';
 import '../../core/widgets/section_rail.dart';
 import '../../core/widgets/media.dart' show SectionTitle, pageInset;
 import '../../player/playback_logic.dart';
-import '../../player/player_prefs.dart' show versionKey;
+import '../../player/player_prefs.dart';
 import '../../core/servers/servers.dart';
 
 /// The selection for one item, read by the play buttons. Persists only the version;
@@ -53,6 +53,7 @@ class DetailSelection extends Notifier<PlaybackSelection> {
       sourceId: state.sourceId,
       audioIndex: index,
       subtitleIndex: state.subtitleIndex,
+      secondaryIndex: state.secondaryIndex,
     ),
   );
 
@@ -61,6 +62,18 @@ class DetailSelection extends Notifier<PlaybackSelection> {
       sourceId: state.sourceId,
       audioIndex: state.audioIndex,
       subtitleIndex: index,
+      secondaryIndex: state.secondaryIndex == index
+          ? null
+          : state.secondaryIndex,
+    ),
+  );
+
+  void chooseSecondary(int index) => _set(
+    PlaybackSelection(
+      sourceId: state.sourceId,
+      audioIndex: state.audioIndex,
+      subtitleIndex: state.subtitleIndex,
+      secondaryIndex: index,
     ),
   );
 }
@@ -90,10 +103,21 @@ class PlaybackSelectors extends ConsumerWidget {
       ]);
     }
     final selection = ref.watch(detailSelectionProvider(item.id));
-    final source = chooseSource(item.mediaSources, selection.sourceId);
+    final source = chooseSource(
+      item.mediaSources,
+      selection.sourceId,
+      rules: ref.watch(prefVersionRules.provider),
+    );
     final audio = audioStreams(source);
     final subtitles = subtitleStreams(source);
-    final tracks = resolveSelection(source, selection);
+    final second = ref.watch(prefSecondary.provider);
+    final tracks = resolveSelection(
+      source,
+      selection,
+      secondaryLanguage: second
+          ? ref.watch(prefSecondaryLanguage.provider)
+          : '',
+    );
     final controller = ref.read(detailSelectionProvider(item.id).notifier);
 
     MenuFlyoutItem choice(String text, bool selected, VoidCallback onPressed) =>
@@ -161,6 +185,26 @@ class PlaybackSelectors extends ConsumerWidget {
                 stream.index == tracks.subtitle,
                 () => controller.chooseSubtitle(stream.index),
               ),
+          ],
+        ),
+      if (second && subtitles.isNotEmpty)
+        _SelectMenu(
+          icon: FluentIcons.subscript,
+          tooltip: l10n.playerSecondSubtitle,
+          label: labelOf(subtitles, tracks.secondary, l10n.playerSubtitleOff),
+          items: () => [
+            choice(
+              l10n.playerSubtitleOff,
+              tracks.secondary == null,
+              () => controller.chooseSecondary(-1),
+            ),
+            for (final stream in subtitles)
+              if (stream.index != tracks.subtitle)
+                choice(
+                  stream.label,
+                  stream.index == tracks.secondary,
+                  () => controller.chooseSecondary(stream.index),
+                ),
           ],
         ),
     ]);
@@ -289,8 +333,19 @@ class PlaybackTechCards extends ConsumerWidget {
     }
     final l10n = AppLocalizations.of(context);
     final selection = ref.watch(detailSelectionProvider(item.id));
-    final source = chooseSource(item.mediaSources, selection.sourceId);
-    final tracks = resolveSelection(source, selection);
+    final source = chooseSource(
+      item.mediaSources,
+      selection.sourceId,
+      rules: ref.watch(prefVersionRules.provider),
+    );
+    final second = ref.watch(prefSecondary.provider);
+    final tracks = resolveSelection(
+      source,
+      selection,
+      secondaryLanguage: second
+          ? ref.watch(prefSecondaryLanguage.provider)
+          : '',
+    );
 
     return LayoutBuilder(
       builder: (context, bounds) {
@@ -392,7 +447,10 @@ class PlaybackTechCards extends ConsumerWidget {
                                         ? identical(stream, video)
                                         : stream.isAudio
                                         ? stream.index == tracks.audio
-                                        : stream.index == tracks.subtitle);
+                                        : stream.index == tracks.subtitle ||
+                                              second &&
+                                                  stream.index ==
+                                                      tracks.secondary);
                                 return SizedBox(
                                   key: ValueKey(
                                     'track-${option.id}-${stream.type.wire}-${stream.index}',

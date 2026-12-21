@@ -518,11 +518,11 @@ class TraktNotifier extends Notifier<TraktState> {
     if (token == null) return null;
     final expires = DateTime.fromMillisecondsSinceEpoch((token['expires'] as num?)?.toInt() ?? 0);
     if (expires.difference(DateTime.now()) < const Duration(hours: 1)) token = await _refresh(token);
-    if (token == null) return null;
+    if (token == null || !ref.read(prefTraktEnabled.provider)) return null;
     final response = await send(token['access'] as String);
     if (response.statusCode != 401) return response;
     token = await _refresh(token);
-    return token == null ? response : send(token['access'] as String);
+    return token == null || !ref.read(prefTraktEnabled.provider) ? response : send(token['access'] as String);
   }
 
   /// A refresh token works once: the answer replaces both tokens. When Trakt refuses it, the

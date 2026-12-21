@@ -32,6 +32,17 @@ void main() {
     expect(skipAt(skipSegments([_marker('IntroStart', 60)]), 70, 1400), isNull);
   });
 
+  test('automatic intro and credits skips are independent and respect a deliberate rewind', () {
+    final clips = skipSegments([_marker('IntroStart',10),_marker('IntroEnd',20),_marker('CreditsStart',90)]);
+    final first = AutoSkip();
+    expect(first.take(SkipKind.intro),true);
+    expect(first.take(SkipKind.intro),false);
+    expect(first.take(SkipKind.credits),true);
+    final rewind = AutoSkip()..manualSeek(clips,50,5,100)..manualSeek(clips,20,92,100);
+    expect(rewind.take(SkipKind.intro),false);
+    expect(rewind.take(SkipKind.credits),false);
+  });
+
   test('parseMpvConf reads mpv.conf syntax and drops options the app controls', () {
     final parsed = parseMpvConf('''
 # comment

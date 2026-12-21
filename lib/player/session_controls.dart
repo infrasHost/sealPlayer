@@ -28,6 +28,7 @@ extension PlaybackControls on PlaybackSession {
         'positionMs': (seconds.clamp(0.0, duration) * 1000).round(),
       });
     }
+    _autoSkip.manualSeek(_segments, position, seconds, duration);
     _seekTo(seconds);
   }
 
@@ -160,7 +161,15 @@ extension PlaybackControls on PlaybackSession {
   /// Switches between hardware and software decoding; stays in force for later items.
   void toggleSoftwareDecoding() {
     softwareDecoding = !softwareDecoding;
-    _player?.setProperty('hwdec', softwareDecoding ? 'no' : 'auto-safe');
+    final configured = userOptions['hwdec'] ?? options['hwdec'];
+    _player?.setProperty(
+      'hwdec',
+      softwareDecoding
+          ? 'no'
+          : configured == null || configured == 'no'
+          ? 'auto-safe'
+          : configured,
+    );
     _changed();
   }
 
@@ -311,13 +320,16 @@ extension PlaybackControls on PlaybackSession {
   /// Jumps over the intro, or past the credits: to the next episode when there is one.
   void skip() {
     final kind = skippable;
-    if (kind == SkipKind.intro) {
-      return seek(skipSegments(item!.chapters).introEnd!);
-    }
-    if (kind != SkipKind.credits) return;
+    if (kind != null) _skip(kind, automatic: false);
+  }
+
+  void _skip(SkipKind kind, {required bool automatic}) {
+    if (kind == SkipKind.intro) return _seekTo(_segments.introEnd!);
     _reportWatched(ended: true);
     final episode = next;
-    if (episode == null) return seek(duration);
+    if (episode == null || automatic && !prefAutoplay.read(_state)) {
+      return _seekTo(duration);
+    }
     // Leaving at the credits counts as having watched the episode.
     final reporter = _reporter, id = item!.id, client = _client;
     history?.finish();

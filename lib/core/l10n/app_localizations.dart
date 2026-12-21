@@ -1409,7 +1409,7 @@ abstract class AppLocalizations {
   /// No description provided for @playerSecondSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'第二字幕'**
+  /// **'次字幕'**
   String get playerSecondSubtitle;
 
   /// No description provided for @playerChapters.
@@ -1601,7 +1601,7 @@ abstract class AppLocalizations {
   /// No description provided for @subStyleAssNote.
   ///
   /// In zh, this message translates to:
-  /// **'这些样式只作用于纯文本字幕（如 SRT）。ASS 特效字幕保持原样。'**
+  /// **'ASS 和 SSA 字幕自带样式。可在“设置 > 字幕”中选择要覆盖的样式。'**
   String get subStyleAssNote;
 
   /// No description provided for @subStyleDelay.
@@ -1631,7 +1631,7 @@ abstract class AppLocalizations {
   /// No description provided for @subStyleSecondPosition.
   ///
   /// In zh, this message translates to:
-  /// **'第二字幕位置'**
+  /// **'次字幕位置'**
   String get subStyleSecondPosition;
 
   /// No description provided for @subStyleFont.
@@ -1883,25 +1883,25 @@ abstract class AppLocalizations {
   /// No description provided for @settingsMpvConf.
   ///
   /// In zh, this message translates to:
-  /// **'自定义 mpv 选项'**
+  /// **'自定义播放选项（mpv.conf）'**
   String get settingsMpvConf;
 
   /// No description provided for @settingsMpvConfHint.
   ///
   /// In zh, this message translates to:
-  /// **'每行一个 名称=值，与 mpv.conf 写法相同。下次播放时生效。'**
+  /// **'每行填写一项，格式为“名称=值”。自定义选项会优先于上方设置，下次播放时生效。'**
   String get settingsMpvConfHint;
 
   /// No description provided for @settingsMpvConfIgnored.
   ///
   /// In zh, this message translates to:
-  /// **'以下选项由应用控制，已忽略：{names}'**
+  /// **'以下选项不受支持或由播放器管理，已忽略：{names}'**
   String settingsMpvConfIgnored(String names);
 
   /// No description provided for @settingsOnlineSub.
   ///
   /// In zh, this message translates to:
-  /// **'在线字幕'**
+  /// **'在线字幕源'**
   String get settingsOnlineSub;
 
   /// No description provided for @settingsOpenSubtitlesKey.
@@ -5791,6 +5791,228 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'标记为已观看的进度'**
   String get settingsWatchedAt;
+
+  /// No description provided for @settingsVideo.
+  ///
+  /// In zh, this message translates to:
+  /// **'视频'**
+  String get settingsVideo;
+
+  /// No description provided for @settingsDecode.
+  ///
+  /// In zh, this message translates to:
+  /// **'解码方式'**
+  String get settingsDecode;
+
+  /// No description provided for @decodeSafe.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动硬解'**
+  String get decodeSafe;
+
+  /// No description provided for @decodeHardware.
+  ///
+  /// In zh, this message translates to:
+  /// **'强制硬解'**
+  String get decodeHardware;
+
+  /// No description provided for @decodeCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'显存拷贝兼容'**
+  String get decodeCopy;
+
+  /// No description provided for @decodeSoftware.
+  ///
+  /// In zh, this message translates to:
+  /// **'纯软件解码'**
+  String get decodeSoftware;
+
+  /// No description provided for @decodeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'遇到花屏或黑屏时，可尝试显存拷贝兼容或纯软件解码。'**
+  String get decodeHint;
+
+  /// No description provided for @settingsRenderer.
+  ///
+  /// In zh, this message translates to:
+  /// **'视频输出驱动'**
+  String get settingsRenderer;
+
+  /// No description provided for @renderModern.
+  ///
+  /// In zh, this message translates to:
+  /// **'现代渲染'**
+  String get renderModern;
+
+  /// No description provided for @renderCompatibility.
+  ///
+  /// In zh, this message translates to:
+  /// **'传统兼容'**
+  String get renderCompatibility;
+
+  /// No description provided for @settingsHDR.
+  ///
+  /// In zh, this message translates to:
+  /// **'HDR 画面直通'**
+  String get settingsHDR;
+
+  /// No description provided for @settingsHDRHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在支持 HDR 的屏幕上使用，请先在 Windows 中开启 HDR。'**
+  String get settingsHDRHint;
+
+  /// No description provided for @settingsStereo.
+  ///
+  /// In zh, this message translates to:
+  /// **'强制输出立体声'**
+  String get settingsStereo;
+
+  /// No description provided for @settingsStereoHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'将多声道声音混合成左右两个声道。开启后会暂停音频直通。'**
+  String get settingsStereoHint;
+
+  /// No description provided for @settingsFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放时默认全屏'**
+  String get settingsFullscreen;
+
+  /// No description provided for @settingsVersions.
+  ///
+  /// In zh, this message translates to:
+  /// **'首选版本'**
+  String get settingsVersions;
+
+  /// No description provided for @settingsVersionsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每行一个关键词，越靠前越优先。用 /…/ 表示正则表达式。手动选过的版本优先，其余影片没有匹配时播放默认版本。'**
+  String get settingsVersionsHint;
+
+  /// No description provided for @settingsSecond.
+  ///
+  /// In zh, this message translates to:
+  /// **'在详情页选择次字幕'**
+  String get settingsSecond;
+
+  /// No description provided for @settingsSecondLanguage.
+  ///
+  /// In zh, this message translates to:
+  /// **'首选次字幕语言'**
+  String get settingsSecondLanguage;
+
+  /// No description provided for @settingsSkipButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示跳过按钮'**
+  String get settingsSkipButton;
+
+  /// No description provided for @settingsSkipAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动跳过'**
+  String get settingsSkipAuto;
+
+  /// No description provided for @settingsMarkers.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示章节标记'**
+  String get settingsMarkers;
+
+  /// No description provided for @settingsFast.
+  ///
+  /// In zh, this message translates to:
+  /// **'低质量视频解码'**
+  String get settingsFast;
+
+  /// No description provided for @settingsFastHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'降低部分解码工作量，适合播放卡顿的设备。'**
+  String get settingsFastHint;
+
+  /// No description provided for @settingsStretch.
+  ///
+  /// In zh, this message translates to:
+  /// **'拉伸图形字幕以匹配画面'**
+  String get settingsStretch;
+
+  /// No description provided for @settingsStretchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'缩放画面后，图形字幕也会随画面调整。'**
+  String get settingsStretchHint;
+
+  /// No description provided for @settingsPlayerLog.
+  ///
+  /// In zh, this message translates to:
+  /// **'记录播放器详细日志'**
+  String get settingsPlayerLog;
+
+  /// No description provided for @settingsPlayerLogHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'排查播放问题时开启。下次播放起生效，日志保存在应用日志目录。'**
+  String get settingsPlayerLogHint;
+
+  /// No description provided for @settingsOpenLogs.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开日志目录'**
+  String get settingsOpenLogs;
+
+  /// No description provided for @settingsSubPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'星光映在海面上'**
+  String get settingsSubPreview;
+
+  /// No description provided for @settingsAss.
+  ///
+  /// In zh, this message translates to:
+  /// **'覆盖 ASS / SSA 字幕样式'**
+  String get settingsAss;
+
+  /// No description provided for @assOriginal.
+  ///
+  /// In zh, this message translates to:
+  /// **'不覆盖'**
+  String get assOriginal;
+
+  /// No description provided for @assScale.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅缩放'**
+  String get assScale;
+
+  /// No description provided for @assStyle.
+  ///
+  /// In zh, this message translates to:
+  /// **'覆盖样式'**
+  String get assStyle;
+
+  /// No description provided for @assForce.
+  ///
+  /// In zh, this message translates to:
+  /// **'强制覆盖'**
+  String get assForce;
+
+  /// No description provided for @assPlain.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除特效'**
+  String get assPlain;
+
+  /// No description provided for @settingsOnlineLanguage.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认在线搜索语言'**
+  String get settingsOnlineLanguage;
 }
 
 class _AppLocalizationsDelegate

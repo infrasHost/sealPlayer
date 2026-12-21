@@ -113,7 +113,7 @@ class _SeekBarState extends State<SeekBar> {
                               position: _drag ?? session.position,
                               buffered: session.buffered,
                               duration: session.duration,
-                              chapters: session.chapterStarts,
+                              chapters: session.showChapterMarks ? session.chapterStarts : const [],
                               active: shown != null,
                             ),
                           ),

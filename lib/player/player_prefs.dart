@@ -21,6 +21,23 @@ final prefCacheMB = Pref<double>('player.cacheMB', 150);
 final prefCacheSeconds = Pref<double>('player.cacheSeconds', 30);
 final prefWatchedPercent = Pref<double>('sync.watchedAt', 85);
 
+final prefHwdec = Pref('video.decode', 'auto-safe');
+final prefVideoOutput = Pref('video.output', 'gpu-next');
+final prefHdr = Pref('video.hdr', true);
+final prefFastDecode = Pref('video.fast', false);
+final prefStretchSubs = Pref('sub.stretch', false);
+final prefStereo = Pref('audio.stereo', false);
+final prefFullscreen = Pref('play.fullscreen', false);
+final prefVersionRules = Pref('play.versions', '');
+final prefSecondary = Pref('sub.secondary', false);
+final prefSecondaryLanguage = Pref('sub.secondaryLanguage', '');
+final prefIntro = Pref('play.intro', 'button');
+final prefCredits = Pref('play.credits', 'button');
+final prefChapterMarks = Pref('play.chapterMarks', true);
+final prefPlayerLogging = Pref('play.logging', false);
+final prefAssOverride = Pref('sub.assOverride', 'no');
+final prefSecondAssOverride = Pref('sub.secondAssOverride', 'no');
+
 /// Empty means the "Seal Player" folder in the user's Pictures.
 final prefScreenshotDir = Pref<String>('screenshotDir', '');
 final prefScreenshotFormat = Pref<String>('screenshotFormat', 'png');
@@ -65,7 +82,13 @@ String _color(int argb) => '#${argb.toRadixString(16).padLeft(8, '0').toUpperCas
 final subtitleStyleProvider = Provider<Map<String, String>>((ref) {
   T get<T>(Pref<T> pref) => ref.watch(pref.provider);
   final font = get(prefSubFont).trim();
+  String override(Pref<String> pref) {
+    final mode = get(pref);
+    return const {'no','scale','yes','force','strip'}.contains(mode) ? mode : pref.fallback;
+  }
   return {
+    'sub-ass-override': override(prefAssOverride),
+    'secondary-sub-ass-override': override(prefSecondAssOverride),
     'sub-font-size': '${get(prefSubFontSize)}',
     'sub-scale': '${get(prefSubScale)}',
     'sub-pos': '${get(prefSubPos)}',
@@ -93,6 +116,8 @@ const passthroughCodecs = 'ac3,eac3,dts-hd,truehd';
 
 /// mpv options from the settings, applied when a player is created.
 final playerOptionsProvider = Provider<Map<String, String>>((ref) {
+  final hwdec = ref.watch(prefHwdec.provider);
+  final stereo = ref.watch(prefStereo.provider);
   final mb = ref.watch(prefCacheMB.provider).round().clamp(100, 2048);
   return {
       'volume-max': '${ref.watch(prefVolumeMax.provider).round().clamp(100, 150)}',
@@ -100,11 +125,15 @@ final playerOptionsProvider = Provider<Map<String, String>>((ref) {
       'demuxer-max-back-bytes': '${mb ~/ 2}MiB',
       'cache-secs': '${ref.watch(prefCacheSeconds.provider).round().clamp(30, 1200)}',
       ...ref.watch(subtitleStyleProvider),
-      // The subtitle author's styling and positioning are left alone.
-      'sub-ass-override': 'no',
+      'hwdec': const {'auto-safe','d3d11va','d3d11va-copy','no'}.contains(hwdec) ? hwdec : 'auto-safe',
+      'vo': ref.watch(prefVideoOutput.provider) == 'gpu' ? 'gpu' : 'gpu-next',
+      'target-colorspace-hint': ref.watch(prefHdr.provider) ? 'yes' : 'no',
+      'vd-lavc-fast': ref.watch(prefFastDecode.provider) ? 'yes' : 'no',
+      'stretch-image-subs-to-screen': ref.watch(prefStretchSubs.provider) ? 'yes' : 'no',
+      if (stereo) 'audio-channels': 'stereo',
       'sub-fonts-dir': subtitleFontsDir(ref.watch(supportDirProvider)),
       'audio-device': ref.watch(prefAudioDevice.provider),
-      'audio-spdif': ref.watch(prefAudioPassthrough.provider) ? passthroughCodecs : '',
+      'audio-spdif': !stereo && ref.watch(prefAudioPassthrough.provider) ? passthroughCodecs : '',
       'audio-exclusive': ref.watch(prefAudioExclusive.provider) ? 'yes' : 'no',
   };
 });
