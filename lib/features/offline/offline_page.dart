@@ -9,6 +9,7 @@ import '../../core/widgets/glass_menu.dart';
 import '../../core/widgets/media.dart' show SealHeader;
 import '../../core/widgets/panel_segments.dart';
 import '../settings/settings_widgets.dart';
+import 'offline_controls.dart';
 import 'offline_manager.dart';
 import 'offline_paths.dart';
 import 'offline_record.dart';
@@ -141,7 +142,11 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
         header: SealHeader(
           windowBar: true,
           title: l.offlineCenter,
-          trailing: OfflineBadge(l.offlineAvailable),
+          trailing: OfflineBadge(
+            l.offlineAvailable,
+            color: SealColors.success,
+            dot: true,
+          ),
         ),
         content: ListView(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),

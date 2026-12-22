@@ -11,6 +11,7 @@ import '../../core/router/window_chrome.dart';
 import '../../core/theme/tokens.dart';
 import '../servers/server_dialog.dart';
 import '../settings/settings_widgets.dart';
+import 'offline_controls.dart';
 import 'offline_manager.dart';
 import 'offline_paths.dart';
 import 'offline_record.dart';
@@ -137,9 +138,9 @@ Future<void> removeOffline(
       : row.done
       ? l.offlineDelete
       : l.offlineCancel;
-  final approved = await showDialog<bool>(
+  final approved = await showOfflineDialog<bool>(
     context: context,
-    builder: (dialog) => ServerDialog(
+    builder: (dialog) => OfflineDialog(
       title: action,
       onClose: () => Navigator.pop(dialog),
       content: Text(
@@ -163,9 +164,9 @@ Future<void> removeOffline(
     await manager.remove(row.id);
   } catch (e) {
     if (!context.mounted) return;
-    await showDialog<void>(
+    await showOfflineDialog<void>(
       context: context,
-      builder: (dialog) => ServerDialog(
+      builder: (dialog) => OfflineDialog(
         title: action,
         onClose: () => Navigator.pop(dialog),
         content: Text(
@@ -277,7 +278,9 @@ class DownloadTile extends ConsumerWidget {
                         alignment: Alignment.centerLeft,
                         child: OfflineBadge(
                           row.pending ? l.offlinePending : l.offlineSynced,
-                          positive: !row.pending,
+                          color: row.pending
+                              ? offlinePending
+                              : SealColors.success,
                         ),
                       ),
                   ],
@@ -330,27 +333,6 @@ class DownloadTile extends ConsumerWidget {
       ),
     );
   }
-}
-
-class OfflineBadge extends StatelessWidget {
-  const OfflineBadge(this.label, {super.key, this.positive = true});
-  final String label;
-  final bool positive;
-  @override
-  Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: SealColors.glassHover,
-      borderRadius: BorderRadius.circular(14),
-    ),
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-    child: Text(
-      label,
-      style: TextStyle(
-        fontSize: 12,
-        color: positive ? SealColors.success : SealColors.textPrimary,
-      ),
-    ),
-  );
 }
 
 class OfflinePanel extends ConsumerWidget {

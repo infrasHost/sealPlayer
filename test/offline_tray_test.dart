@@ -12,6 +12,7 @@ import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/theme/theme.dart';
+import 'package:sealplayer2/features/offline/offline_controls.dart';
 import 'package:sealplayer2/features/offline/offline_manager.dart';
 import 'package:sealplayer2/features/offline/offline_paths.dart';
 import 'package:sealplayer2/features/offline/offline_record.dart';
@@ -136,6 +137,11 @@ void main() {
         await send('close');
         await tester.pumpAndSettle();
         expect(find.text('还有影片正在下载'), findsOneWidget);
+        expect(
+          tester.getSize(find.byType(OfflineIconButton)),
+          const Size.square(28),
+        );
+        expect(tester.getSize(find.byType(FilledButton)).width, lessThan(220));
         await tester.tap(find.text(choice));
         await tester.pumpAndSettle();
         await pending;

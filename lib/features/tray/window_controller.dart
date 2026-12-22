@@ -12,6 +12,7 @@ import '../../core/router/router.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/storage/pref.dart';
 import '../../player/playback_session.dart';
+import '../offline/offline_controls.dart';
 import '../offline/offline_manager.dart';
 import '../offline/offline_paths.dart';
 import '../offline/offline_record.dart';
@@ -206,24 +207,31 @@ class _CloseDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    void cancel() => Navigator.pop(context);
+    final actions = [
+      Button(onPressed: cancel, child: Text(l10n.cancel)),
+      Button(
+        onPressed: () => Navigator.pop(context, 'exit'),
+        child: Text(downloading ? l10n.offlineExit : l10n.closeExit),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, 'tray'),
+        child: Text(downloading ? l10n.offlineTray : l10n.closeToTray),
+      ),
+    ];
+    if (downloading) {
+      return OfflineDialog(
+        onClose: cancel,
+        title: l10n.offlineCloseTitle,
+        content: Text(l10n.offlineCloseBody),
+        actions: actions,
+      );
+    }
     return ServerDialog(
-      onClose: () => Navigator.pop(context),
-      title: downloading ? l10n.offlineCloseTitle : l10n.closeAskTitle,
-      content: Text(downloading ? l10n.offlineCloseBody : l10n.closeAskBody),
-      actions: [
-        Button(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l10n.cancel),
-        ),
-        Button(
-          onPressed: () => Navigator.pop(context, 'exit'),
-          child: Text(downloading ? l10n.offlineExit : l10n.closeExit),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, 'tray'),
-          child: Text(downloading ? l10n.offlineTray : l10n.closeToTray),
-        ),
-      ],
+      onClose: cancel,
+      title: l10n.closeAskTitle,
+      content: Text(l10n.closeAskBody),
+      actions: actions,
     );
   }
 }
