@@ -3702,13 +3702,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlineStart => 'Start download';
 
   @override
-  String get offlineEstimate => 'Estimated size';
+  String get offlineChooseVersion =>
+      'Choose a version (matches your selection on the details page)';
+
+  @override
+  String get offlineResources => 'Offline extras';
 
   @override
   String get offlineSubtitles => 'Include external subtitles';
 
   @override
-  String get offlineArtwork => 'Save artwork and chapters';
+  String get offlineArtwork => 'Save cover art, backdrops and chapter markers';
+
+  @override
+  String offlineSaveTo(Object path) {
+    return 'Save to: $path';
+  }
+
+  @override
+  String offlineSpaceLeft(Object size) {
+    return '$size free';
+  }
 
   @override
   String get offlineBatch => 'Download episodes';
@@ -3720,21 +3734,40 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlineUnwatched => 'Select unwatched';
 
   @override
-  String get offlineSelectSeason => 'Select season';
+  String get offlineSelectSeason => 'Select available';
 
   @override
-  String get offlineClear => 'Clear selection';
+  String get offlineClear => 'Clear';
 
   @override
-  String offlineSelected(Object count) {
-    return 'Episodes selected: $count';
+  String get offlineEpisodeSaved => 'Downloaded';
+
+  @override
+  String offlineEpisodeProgress(Object percent) {
+    return '$percent% watched';
   }
 
   @override
-  String get offlinePreparing => 'Checking versions and sizes…';
+  String get offlineVersionPolicy => 'Use preferred playback versions';
 
   @override
-  String get offlinePartial => 'Some sizes unknown';
+  String offlineSelected(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count episodes selected',
+      one: '1 episode selected',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String offlineEstimate(Object size) {
+    return 'about $size';
+  }
+
+  @override
+  String get offlineAddToQueue => 'Add to queue';
 
   @override
   String get offlineLoadFailed => 'Can’t load video details. Try again.';

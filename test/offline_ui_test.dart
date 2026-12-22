@@ -14,12 +14,12 @@ import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/features/detail/detail_playback.dart';
+import 'package:sealplayer2/features/offline/offline_controls.dart';
 import 'package:sealplayer2/features/offline/offline_manager.dart';
 import 'package:sealplayer2/features/offline/offline_page.dart';
 import 'package:sealplayer2/features/offline/offline_paths.dart';
 import 'package:sealplayer2/features/offline/offline_record.dart';
 import 'package:sealplayer2/features/offline/offline_widgets.dart';
-import 'package:sealplayer2/features/servers/server_dialog.dart';
 import 'package:sealplayer2/features/settings/network_setup.dart';
 import 'package:sealplayer2/player/player_prefs.dart';
 
@@ -193,7 +193,12 @@ void main() {
               'Container': 'mp4',
               'Size': 1 << 30,
               'MediaStreams': [
-                {'Type': 'Subtitle', 'Index': 1, 'IsExternal': true},
+                {
+                  'Type': 'Subtitle',
+                  'Index': 1,
+                  'IsExternal': true,
+                  'DisplayLanguage': '简体中文',
+                },
                 {'Type': 'Subtitle', 'Index': 2},
               ],
             },
@@ -215,27 +220,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('删除本地文件'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, '离线播放'), findsOneWidget);
-    await tester.tap(find.byType(PanelCloseButton));
+    await tester.tap(
+      find.widgetWithIcon(OfflineIconButton, FluentIcons.chrome_close),
+    );
     await tester.pumpAndSettle();
     select.chooseSource('hd');
     await tester.pumpAndSettle();
     expect(find.text('离线播放'), findsNothing);
     await tester.tap(download);
     await tester.pumpAndSettle();
+    expect(find.text('离线下载 · Storm'), findsOneWidget);
     expect(
-      find.descendant(of: version, matching: find.text('HD')),
-      findsOneWidget,
+      tester.widget<OfflineDialog>(find.byType(OfflineDialog)).maxWidth,
+      480,
     );
-    final subtitles = find.widgetWithText(Checkbox, '同时下载外挂字幕 (1)');
-    expect(tester.widget<Checkbox>(subtitles).checked, isTrue);
+    expect(
+      tester.widget<RadioGroup<MediaSourceInfo>>(version).groupValue?.id,
+      'hd',
+    );
+    expect(
+      find.descendant(
+        of: version,
+        matching: find.byType(RadioButton<MediaSourceInfo>),
+      ),
+      findsNWidgets(4),
+    );
+    final subtitles = find.text('同时下载外挂字幕 (1) · 简体中文');
+    expect(subtitles, findsOneWidget);
+    expect(find.text('开始下载 (1.0 GB)'), findsOneWidget);
+    expect(find.byTooltip(root.path), findsOneWidget);
+    expect(find.text('暂时未知'), findsNothing);
     expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
-    await tester.tap(version);
+    tester.view.physicalSize = const Size(400, 600);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('4K').last);
+    expect(tester.takeException(), isNull);
+    await tester.tap(
+      find.descendant(of: version, matching: find.text('4K · MP4')),
+    );
     await tester.pumpAndSettle();
+    expect(find.text('开始下载 (8.0 GB)'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('剩余 8.0 GB')).style?.color,
+      offlineDanger,
+    );
     expect(find.textContaining('空间不足'), findsOneWidget);
     expect(tester.widget<FilledButton>(start).onPressed, isNull);
     await tester.tap(find.text('取消'));
+    tester.view.physicalSize = const Size(1280, 950);
     await tester.pumpAndSettle();
     select.chooseSource('half');
     await tester.pumpAndSettle();
@@ -263,7 +294,8 @@ void main() {
         'IndexNumber': n,
         'SeasonId': n < 5 ? 'one' : 'two',
         'ParentIndexNumber': n < 5 ? 1 : 2,
-        'UserData': {'Played': n == 4},
+        'RunTimeTicks': 24 * 60 * 10000000,
+        'UserData': {'Played': n == 4, if (n == 3) 'PlayedPercentage': 45},
       });
       var fail = true;
       respond = (r) {
@@ -283,6 +315,7 @@ void main() {
                 'Name': 'Autumn',
                 'Type': 'Season',
                 'IndexNumber': 2,
+                'ChildCount': 1,
               },
             ],
           };
@@ -323,33 +356,70 @@ void main() {
       await tester.pumpAndSettle();
       Checkbox check(int n) =>
           tester.widget<Checkbox>(find.byKey(ValueKey('offlineEpisode-e$n')));
+      final spring = find.widgetWithText(ToggleButton, 'Spring (4 集)');
+      final autumn = find.widgetWithText(ToggleButton, 'Autumn (1 集)');
+      expect(find.text('批量离线下载 · Clouds'), findsOneWidget);
+      expect(
+        tester.widget<OfflineDialog>(find.byType(OfflineDialog)).maxWidth,
+        580,
+      );
+      expect(tester.widget<ToggleButton>(spring).checked, isTrue);
+      expect(tester.widget<ToggleButton>(autumn).checked, isFalse);
+      for (final label in ['已离线', '已暂停', '观看至 45%', '已看']) {
+        expect(find.widgetWithText(OfflineBadge, label), findsOneWidget);
+      }
+      expect(find.text('暂时未知'), findsNothing);
+      expect(find.text('清空'), findsNothing);
+      expect(tester.widget<FilledButton>(start).onPressed, isNull);
+      expect(check(1).checked, isTrue);
       expect(check(1).onChanged, isNull);
       expect(check(2).onChanged, isNull);
-      await tester.tap(find.text('全选未看'));
+      await tester.tap(find.text('仅选未看'));
       await tester.pumpAndSettle();
       expect(check(3).checked, isTrue);
       expect(check(4).checked, isFalse);
+      expect(find.text('已选 1 集'), findsOneWidget);
       expect(tester.widget<FilledButton>(start).onPressed, isNull);
       fail = false;
       await tester.tap(find.text('重试').last);
       await tester.pumpAndSettle();
       expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
-      await tester.tap(find.text('全选本季'));
+      expect(find.text('24 分钟 · 1.00 GB'), findsOneWidget);
+      await tester.tap(find.text('全选可下'));
       await tester.pumpAndSettle();
-      expect(find.text('已选 2 集'), findsOneWidget);
-      await tester.tap(find.text('清空选择'));
+      expect(find.text('已选 2 集 · 约 2.00 GB'), findsOneWidget);
+      await tester.tap(find.text('仅选未看'));
+      await tester.pumpAndSettle();
+      expect(check(3).checked, isTrue);
+      expect(check(4).checked, isFalse);
+      await tester.tap(find.text('清空'));
       await tester.pumpAndSettle();
       expect(check(3).checked, isFalse);
-      await tester.tap(find.text('全选未看'));
-      await tester.tap(find.widgetWithText(ToggleButton, 'Autumn'));
+      tester.view.physicalSize = const Size(400, 600);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('全选本季'));
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('仅选未看'));
       await tester.pumpAndSettle();
-      expect(find.text('已选 2 集'), findsOneWidget);
+      await tester.tap(autumn);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ToggleButton>(spring).checked, isFalse);
+      expect(tester.widget<ToggleButton>(autumn).checked, isTrue);
+      expect(find.widgetWithText(OfflineBadge, '未看'), findsOneWidget);
+      await tester.tap(find.text('全选可下'));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 2 集 · 约 2.00 GB'), findsOneWidget);
+      expect(find.text('加入下载队列 (2 集)'), findsOneWidget);
+      await tester.tap(find.text('同时下载外挂字幕'));
+      await tester.pumpAndSettle();
       await tester.tap(start);
+      tester.view.physicalSize = const Size(1280, 950);
       await tester.pumpAndSettle();
       expect(queue.added.map((e) => e.item.id), ['e3', 'e5']);
       expect(queue.added.map((e) => e.source.id), everyElement('small'));
+      expect(
+        queue.added.every((e) => !e.withSubtitles && e.withArtwork),
+        isTrue,
+      );
       final season = find.byKey(const ValueKey('season-two'));
       await tester.ensureVisible(season);
       await tester.pumpAndSettle();

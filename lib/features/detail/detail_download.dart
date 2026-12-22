@@ -14,18 +14,16 @@ import '../../core/router/router.dart';
 import '../../core/router/window_chrome.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
-import '../../core/widgets/glass_menu.dart';
-import '../../core/widgets/media.dart' show episodeCode;
 import '../../player/playback_logic.dart' show chooseSource;
 import '../../player/player_prefs.dart';
+import '../offline/offline_controls.dart';
 import '../offline/offline_downloader.dart';
 import '../offline/offline_manager.dart';
 import '../offline/offline_paths.dart';
 import '../offline/offline_record.dart';
 import '../offline/offline_widgets.dart';
-import '../servers/server_dialog.dart';
 import '../settings/settings_widgets.dart' show OpenFolderButton;
-import 'detail_page.dart' show episodesProvider;
+import 'detail_page.dart' show episodesProvider, formatRuntime;
 import 'detail_playback.dart' show sourceTitle;
 import 'detail_series.dart' show seriesSeasonsProvider;
 
@@ -129,14 +127,22 @@ class DetailDownloadButton extends ConsumerWidget {
   ) async {
     final l = AppLocalizations.of(context);
     final manager = ref.read(offlineProvider.notifier);
-    final choice = await showDialog<String>(
+    final choice = await showOfflineDialog<String>(
       context: context,
-      builder: (dialog) => ServerDialog(
-        title: row.item.displayTitle,
+      builder: (dialog) => OfflineDialog(
+        title: '${l.offlineDownloads} · ${row.item.displayTitle}',
         onClose: () => Navigator.pop(dialog),
         content: row.status == DownloadStatus.missing
             ? Text(l.offlineMissing)
-            : OpenFolderButton(row.dir),
+            : _optionCard([
+                _folderLabel(l, row.dir),
+                ButtonTheme(
+                  data: ButtonThemeData(
+                    defaultButtonStyle: offlineButtonStyle(),
+                  ),
+                  child: OpenFolderButton(row.dir),
+                ),
+              ]),
         actions: [
           Button(
             onPressed: () => Navigator.pop(dialog, 'delete'),
@@ -172,7 +178,7 @@ Future<void> showDownloads(
   // The root navigator can sit above an account-specific detail page.
   final container = ProviderScope.containerOf(context, listen: false);
   ref.invalidate(freeSpaceProvider);
-  await showDialog<void>(
+  await showOfflineDialog<void>(
     context: context,
     builder: (_) => UncontrolledProviderScope(
       container: container,
@@ -214,12 +220,17 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
   final _resolved = <String, _Selection>{};
   final _loading = <String>{};
   final _failed = <String>{};
+  final _seasonCounts = <String, int>{};
   bool get _series => widget.item.type == 'Series';
 
-  void _select(Iterable<BaseItem> items, bool selected) {
+  void _select(
+    Iterable<BaseItem> items,
+    bool selected, {
+    bool unwatchedOnly = false,
+  }) {
     setState(() {
       for (final item in items) {
-        if (selected) {
+        if (selected && (!unwatchedOnly || item.userData?.played != true)) {
           _selected[item.id] = item;
         } else {
           _selected.remove(item.id);
@@ -293,38 +304,81 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
   }
 
   Widget _versions(AppLocalizations l) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
+    final sources = widget.item.mediaSources;
+    return RadioGroup<MediaSourceInfo>(
+      key: const Key('offlineVersion'),
+      groupValue: sources.where((s) => s.id == _source?.id).firstOrNull,
+      onChanged: (value) {
+        if (value != null) setState(() => _source = value);
+      },
+      child: _optionCard([
+        Text(l.offlineChooseVersion, style: _caption),
+        for (final (i, source) in sources.indexed)
+          RadioButton<MediaSourceInfo>(
+            value: source,
+            enabled: sources.length > 1,
+            content: _versionLabel(source, i),
+          ),
+      ]),
+    );
+  }
+
+  Widget _versionLabel(MediaSourceInfo source, int index) {
+    final title = sourceTitle(context, source, index);
+    final video = source.mediaStreams.where((s) => s.isVideo).firstOrNull;
+    final label = [
+      title,
+      for (final fact in [video?.codec, source.container])
+        if (fact != null &&
+            fact.isNotEmpty &&
+            !title.toUpperCase().contains(fact.toUpperCase()))
+          fact.toUpperCase(),
+    ].join(' · ');
+    return Row(
+      spacing: 8,
       children: [
-        Text(
-          widget.item.displayTitle,
-          style: FluentTheme.of(context).typography.bodyStrong,
+        Expanded(
+          child: Tooltip(
+            message: label,
+            child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+          ),
         ),
-        Text(l.playerVersion),
-        GlassCombo<MediaSourceInfo>(
-          key: const Key('offlineVersion'),
-          value: widget.item.mediaSources
-              .where((s) => s.id == _source?.id)
-              .firstOrNull,
-          isExpanded: true,
-          items: [
-            for (final (i, s) in widget.item.mediaSources.indexed)
-              ComboBoxItem(
-                value: s,
-                child: Text(
-                  sourceTitle(context, s, i),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          onChanged: (choice) {
-            if (choice != null) setState(() => _source = choice);
-          },
-        ),
+        if (!source.isStrm && (source.size ?? 0) > 0)
+          Text(
+            formatBytes(source.size!),
+            style: const TextStyle(color: SealColors.textSecondary),
+          ),
       ],
     );
+  }
+
+  Widget _resources(AppLocalizations l) {
+    final streams = _source?.subtitleStreams.where((s) => s.isExternal);
+    final languages = streams
+        ?.map((s) => (s.displayLanguage ?? s.language ?? '').trim())
+        .where((s) => s.isNotEmpty)
+        .toSet();
+    final subtitleLabel = streams == null
+        ? l.offlineSubtitles
+        : [
+            '${l.offlineSubtitles} (${streams.length})',
+            if (languages != null && languages.isNotEmpty)
+              languages.join(' / '),
+          ].join(' · ');
+    final options = [
+      _checkRow(
+        checked: _subtitles,
+        onChanged: (v) => setState(() => _subtitles = v == true),
+        child: Text(subtitleLabel),
+      ),
+      _checkRow(
+        checked: _artwork,
+        onChanged: (v) => setState(() => _artwork = v == true),
+        child: Text(l.offlineArtwork),
+      ),
+    ];
+    if (_series) return Wrap(spacing: 18, runSpacing: 8, children: options);
+    return _optionCard([Text(l.offlineResources, style: _caption), ...options]);
   }
 
   Widget _episodes(AppLocalizations l, Map<String, OfflineRecord> existing) {
@@ -332,7 +386,7 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
     final seasons = ref.watch(seriesSeasonsProvider(seriesId));
     Widget retry(VoidCallback action) => InfoBar.error(
       title: Text(l.offlineLoadFailed),
-      action: Button(onPressed: action, child: Text(l.retry)),
+      action: Button(style: _pill, onPressed: action, child: Text(l.retry)),
     );
     if (seasons.hasError) {
       return retry(() => ref.invalidate(seriesSeasonsProvider(seriesId)));
@@ -350,66 +404,62 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
     final all = episodes.value ?? const <BaseItem>[];
     final available = all.where((e) => !existing.containsKey(e.id));
     final rules = ref.watch(prefVersionRules.provider);
-    String size(BaseItem item) {
-      final chosen =
-          _resolved[item.id]?.source ??
-          (item.mediaSources.isEmpty
-              ? null
-              : chooseSource(item.mediaSources, null, rules: rules));
-      final bytes = chosen?.isStrm == true ? null : chosen?.size ?? item.size;
-      return bytes == null || bytes <= 0
-          ? l.offlineUnknown
-          : formatBytes(bytes);
+    if (episodes.hasValue) _seasonCounts[season.id] = all.length;
+    String seasonLabel(BaseItem s) {
+      final count = _seasonCounts[s.id] ?? s.childCount;
+      return count == null ? s.name : '${s.name} (${l.episodeCount(count)})';
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
+      spacing: 13,
       children: [
         Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final s in list)
-              ToggleButton(
-                checked: s.id == season.id,
-                onChanged: (_) => setState(() => _seasonId = s.id),
-                style: const ToggleButtonThemeData(
-                  checkedButtonStyle: ButtonStyle(
-                    shape: WidgetStatePropertyAll(StadiumBorder()),
-                  ),
-                  uncheckedButtonStyle: ButtonStyle(
-                    shape: WidgetStatePropertyAll(StadiumBorder()),
-                  ),
-                ),
-                child: Text(s.name),
-              ),
-          ],
-        ),
-        Wrap(
+          alignment: WrapAlignment.spaceBetween,
           spacing: 8,
           runSpacing: 6,
           children: [
-            Button(
-              onPressed: available.isEmpty
-                  ? null
-                  : () => _select(
-                      available.where((e) => e.userData?.played != true),
-                      true,
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final s in list)
+                  ToggleButton(
+                    checked: s.id == season.id,
+                    onChanged: (_) => setState(() => _seasonId = s.id),
+                    style: ToggleButtonThemeData(
+                      checkedButtonStyle: _selectedPill,
+                      uncheckedButtonStyle: _pill,
                     ),
-              child: Text(l.offlineUnwatched),
+                    child: Text(seasonLabel(s)),
+                  ),
+              ],
             ),
-            Button(
-              onPressed: available.isEmpty
-                  ? null
-                  : () => _select(available, true),
-              child: Text(l.offlineSelectSeason),
-            ),
-            Button(
-              onPressed: _selected.isEmpty
-                  ? null
-                  : () => _select(_selected.values.toList(), false),
-              child: Text(l.offlineClear),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                Button(
+                  style: _pill,
+                  onPressed: available.isEmpty
+                      ? null
+                      : () => _select(available, true, unwatchedOnly: true),
+                  child: Text(l.offlineUnwatched),
+                ),
+                Button(
+                  style: _pill,
+                  onPressed: available.isEmpty
+                      ? null
+                      : () => _select(available, true),
+                  child: Text(l.offlineSelectSeason),
+                ),
+                if (_selected.isNotEmpty)
+                  Button(
+                    style: _pill,
+                    onPressed: () => _select(_selected.values.toList(), false),
+                    child: Text(l.offlineClear),
+                  ),
+              ],
             ),
           ],
         ),
@@ -418,42 +468,126 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
         else if (!episodes.hasValue)
           const ProgressBar()
         else if (all.isEmpty)
-          Text(l.offlineNoEpisodes),
-        for (final item in all)
-          Row(
-            spacing: 10,
-            children: [
-              Expanded(
-                child: Checkbox(
-                  key: ValueKey('offlineEpisode-${item.id}'),
-                  checked:
-                      existing.containsKey(item.id) ||
-                      _selected.containsKey(item.id),
-                  onChanged: existing.containsKey(item.id)
-                      ? null
-                      : (value) => _select([item], value == true),
-                  content: Text(
-                    '${episodeCode(item)}  ${item.name}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+          Text(l.offlineNoEpisodes)
+        else
+          Container(
+            constraints: const BoxConstraints(maxHeight: 300),
+            decoration: _surface(const Color(0xB30C1117)),
+            clipBehavior: Clip.antiAlias,
+            child: ListView.separated(
+              key: ValueKey(season.id),
+              primary: false,
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: all.length,
+              separatorBuilder: (_, _) => Container(
+                height: 1,
+                color: offlineLine.withValues(alpha: .55),
               ),
-              if (existing[item.id] case final row?)
-                Text(downloadState(l, row.status))
-              else if (_failed.contains(item.id))
-                Button(
-                  onPressed: () => _select([item], true),
-                  child: Text(l.retry),
-                )
-              else
-                Text(
-                  size(item),
-                  style: const TextStyle(color: SealColors.textSecondary),
-                ),
-            ],
+              itemBuilder: (context, i) {
+                final item = all[i];
+                final row = existing[item.id];
+                final source =
+                    row?.source ??
+                    _resolved[item.id]?.source ??
+                    (item.mediaSources.isEmpty
+                        ? null
+                        : chooseSource(item.mediaSources, null, rules: rules));
+                return _episode(l, item, row, source);
+              },
+            ),
           ),
       ],
+    );
+  }
+
+  Widget _episode(
+    AppLocalizations l,
+    BaseItem item,
+    OfflineRecord? row,
+    MediaSourceInfo? source,
+  ) {
+    final ticks =
+        item.runTimeTicks ??
+        source?.runTimeTicks ??
+        _resolved[item.id]?.item.runTimeTicks ??
+        0;
+    final bytes = switch (row) {
+      OfflineRecord(status: DownloadStatus.completed) => row.bytes,
+      OfflineRecord(expectedBytes: > 0) => row.expectedBytes,
+      _ => source?.isStrm == true ? 0 : source?.size ?? item.size ?? 0,
+    };
+    final details = [
+      if (ticks > 0) formatRuntime(l, ticks),
+      if (bytes > 0) _episodeBytes(bytes),
+    ].join(' · ');
+    return _checkRow(
+      key: ValueKey('offlineEpisode-${item.id}'),
+      checked: row != null || _selected.containsKey(item.id),
+      onChanged: row == null ? (value) => _select([item], value == true) : null,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      child: Wrap(
+        spacing: 9,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Tooltip(
+            message: item.name,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  if (item.indexNumber case final n?)
+                    TextSpan(
+                      text: 'E${n.toString().padLeft(2, '0')} ',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  TextSpan(text: item.name),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (details.isNotEmpty) Text(details, style: _secondary),
+        ],
+      ),
+      trailing: row == null && _failed.contains(item.id)
+          ? Button(
+              style: _pill,
+              onPressed: () => _select([item], true),
+              child: Text(l.retry),
+            )
+          : _episodeBadge(l, item, ticks, row),
+    );
+  }
+
+  OfflineBadge _episodeBadge(
+    AppLocalizations l,
+    BaseItem item,
+    int ticks,
+    OfflineRecord? row,
+  ) {
+    if (row != null) {
+      if (row.status == DownloadStatus.completed) {
+        return OfflineBadge(l.offlineEpisodeSaved, color: SealColors.success);
+      }
+      return OfflineBadge(
+        downloadState(l, row.status),
+        color: switch (row.status) {
+          DownloadStatus.failed || DownloadStatus.missing => offlineDanger,
+          DownloadStatus.paused => SealColors.textSecondary,
+          _ => SealColors.textPrimary,
+        },
+      );
+    }
+    final data = item.userData;
+    if (data?.played == true) return OfflineBadge(l.filterPlayed);
+    final position = data?.playbackPositionTicks ?? 0;
+    final percent =
+        data?.playedPercentage ?? (ticks > 0 ? 100 * position / ticks : 0);
+    return OfflineBadge(
+      percent > 0
+          ? l.offlineEpisodeProgress(percent.round().clamp(1, 100))
+          : l.filterUnplayed,
     );
   }
 
@@ -512,12 +646,6 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
         .map((e) => e.source.isStrm ? 0 : e.source.size ?? 0)
         .toList();
     final bytes = sizes.fold<int>(0, (a, b) => a + b);
-    final estimate = bytes == 0
-        ? l.offlineUnknown
-        : [
-            formatBytes(bytes),
-            if (sizes.contains(0)) l.offlinePartial,
-          ].join(' · ');
     final blocked = space.value?.check(bytes, largest: sizes.fold<int>(0, max));
     final duplicate = _series
         ? null
@@ -544,7 +672,6 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
     } on FormatException {
       issue = l.offlineLongPath;
     }
-    final count = _source?.subtitleStreams.where((s) => s.isExternal).length;
     final enabled =
         !_saving &&
         !pending &&
@@ -552,54 +679,83 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
         issue == null &&
         space.hasValue &&
         !space.isLoading;
-    return ServerDialog(
-      title: _series ? l.offlineBatch : l.offlineDownloads,
-      maxWidth: _series ? 700 : 520,
+    final free = space.hasValue
+        ? l.offlineSpaceLeft(formatBytes(space.requireValue.free))
+        : null;
+    final selection = [
+      l.offlineSelected(ids.length),
+      if (!pending && bytes > 0 && sizes.every((n) => n > 0))
+        l.offlineEstimate(_episodeBytes(bytes)),
+    ].join(' · ');
+    final start = _series
+        ? '${l.offlineAddToQueue} (${l.episodeCount(ids.length)})'
+        : bytes > 0
+        ? '${l.offlineStart} (${formatBytes(bytes)})'
+        : l.offlineStart;
+    return OfflineDialog(
+      title:
+          '${_series ? l.offlineBatch : l.offlineDownloads} · ${widget.item.displayTitle}',
+      maxWidth: _series ? 580 : 480,
       onClose: _saving ? null : () => Navigator.pop(context),
       content: AbsorbPointer(
         absorbing: _saving,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
+          spacing: 13,
           children: [
             if (_series) _episodes(l, existing) else _versions(l),
-            const Divider(),
-            Checkbox(
-              checked: _subtitles,
-              onChanged: (v) => setState(() => _subtitles = v == true),
-              content: Text(
-                count == null
-                    ? l.offlineSubtitles
-                    : '${l.offlineSubtitles} ($count)',
-              ),
+            _resources(l),
+            Container(
+              decoration: _surface(const Color(0x08FFFFFF), radius: 8),
+              padding: _series
+                  ? const EdgeInsets.symmetric(horizontal: 12, vertical: 9)
+                  : const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+              child: _series
+                  ? Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 10,
+                      runSpacing: 4,
+                      children: [
+                        Tooltip(
+                          message: l.offlineSaveTo(root),
+                          child: Text(
+                            [l.offlineVersionPolicy, ?free].join(' · '),
+                            style: _secondary,
+                          ),
+                        ),
+                        Text(
+                          selection,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(child: _folderLabel(l, root)),
+                        if (free != null)
+                          Text(
+                            free,
+                            style: _secondary.copyWith(
+                              color: blocked == null
+                                  ? SealColors.success
+                                  : offlineDanger,
+                            ),
+                          ),
+                      ],
+                    ),
             ),
-            Checkbox(
-              checked: _artwork,
-              onChanged: (v) => setState(() => _artwork = v == true),
-              content: Text(l.offlineArtwork),
-            ),
-            Text(root, style: const TextStyle(color: SealColors.textSecondary)),
           ],
         ),
       ),
-      notice: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        spacing: 6,
-        children: [
-          if (_series) Text(l.offlineSelected(ids.length)),
-          Text(
-            '${l.offlineEstimate}  $estimate   ·   ${l.offlineFree}  ${space.hasValue ? formatBytes(space.requireValue.free) : l.offlineUnknown}',
-          ),
-          if (issue != null)
-            InfoBar.warning(title: Text(issue))
-          else if (_saveFailed)
-            InfoBar.warning(title: Text(l.offlineDisk))
-          else if (pending)
-            Text(l.offlinePreparing),
-          if (_saving) const ProgressBar(),
-        ],
-      ),
+      notice: issue != null || _saveFailed
+          ? InfoBar.warning(title: Text(issue ?? l.offlineDisk))
+          : _saving
+          ? const ProgressBar()
+          : null,
       actions: [
         Button(
           onPressed: _saving ? null : () => Navigator.pop(context),
@@ -608,9 +764,126 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
         FilledButton(
           key: const Key('startDownload'),
           onPressed: enabled ? () => _enqueue(selections, root) : null,
-          child: Text(l.offlineStart),
+          child: Text(start),
         ),
       ],
     );
   }
 }
+
+const _caption = TextStyle(
+  color: SealColors.textFaint,
+  fontWeight: FontWeight.w600,
+  fontSize: 11.5,
+);
+const _secondary = TextStyle(color: SealColors.textSecondary, fontSize: 11.5);
+
+String _episodeBytes(int bytes) => bytes >= 1 << 30 && bytes < 1 << 40
+    ? '${(bytes / (1 << 30)).toStringAsFixed(2)} GB'
+    : formatBytes(bytes);
+
+Widget _folderLabel(AppLocalizations l, String root) => Tooltip(
+  message: root,
+  child: Text(
+    l.offlineSaveTo(root),
+    style: _secondary,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+  ),
+);
+
+BoxDecoration _surface(Color color, {double radius = 10}) => BoxDecoration(
+  color: color,
+  border: Border.all(color: offlineLine),
+  borderRadius: BorderRadius.circular(radius),
+);
+
+Widget _optionCard(List<Widget> children) => Container(
+  decoration: _surface(const Color(0x0AFFFFFF)),
+  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+  child: DefaultTextStyle.merge(
+    style: const TextStyle(fontSize: 12.5),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: children,
+    ),
+  ),
+);
+
+final _pill = _pillStyle(false);
+final _selectedPill = _pillStyle(true);
+ButtonStyle _pillStyle(bool selected) => ButtonStyle(
+  padding: const WidgetStatePropertyAll(
+    EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+  ),
+  shape: WidgetStatePropertyAll(
+    StadiumBorder(
+      side: BorderSide(color: selected ? const Color(0x61FFFFFF) : offlineLine),
+    ),
+  ),
+  textStyle: WidgetStatePropertyAll(
+    TextStyle(
+      fontSize: 12,
+      height: 1.45,
+      fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+    ),
+  ),
+  foregroundColor: WidgetStateProperty.resolveWith(
+    (s) => s.isDisabled
+        ? SealColors.textFaint
+        : selected || s.isHovered
+        ? SealColors.textPrimary
+        : SealColors.textSecondary,
+  ),
+  backgroundColor: WidgetStateProperty.resolveWith(
+    (s) => selected
+        ? const Color(0xFF434955)
+        : s.isPressed
+        ? SealColors.glassSelected
+        : s.isHovered
+        ? SealColors.glassHover
+        : const Color(0x0DFFFFFF),
+  ),
+);
+
+Widget _checkRow({
+  Key? key,
+  required bool checked,
+  required ValueChanged<bool?>? onChanged,
+  required Widget child,
+  Widget? trailing,
+  EdgeInsets padding = EdgeInsets.zero,
+}) => HoverButton(
+  focusEnabled: false,
+  onPressed: onChanged == null ? null : () => onChanged(!checked),
+  builder: (context, states) => Container(
+    padding: padding,
+    color: states.isHovered && !states.isDisabled
+        ? const Color(0x0DFFFFFF)
+        : null,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 10,
+      children: [
+        SizedBox.square(
+          dimension: 16,
+          child: Checkbox(key: key, checked: checked, onChanged: onChanged),
+        ),
+        Flexible(
+          fit: trailing == null ? FlexFit.loose : FlexFit.tight,
+          child: DefaultTextStyle.merge(
+            style: TextStyle(
+              fontSize: 12.5,
+              color: onChanged == null
+                  ? SealColors.textFaint
+                  : SealColors.textPrimary,
+            ),
+            child: child,
+          ),
+        ),
+        ?trailing,
+      ],
+    ),
+  ),
+);

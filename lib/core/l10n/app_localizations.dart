@@ -6524,11 +6524,17 @@ abstract class AppLocalizations {
   /// **'开始下载'**
   String get offlineStart;
 
-  /// No description provided for @offlineEstimate.
+  /// No description provided for @offlineChooseVersion.
   ///
   /// In zh, this message translates to:
-  /// **'预计大小'**
-  String get offlineEstimate;
+  /// **'选择片源版本（已同步详情页选择）'**
+  String get offlineChooseVersion;
+
+  /// No description provided for @offlineResources.
+  ///
+  /// In zh, this message translates to:
+  /// **'离线伴随资源'**
+  String get offlineResources;
 
   /// No description provided for @offlineSubtitles.
   ///
@@ -6539,13 +6545,25 @@ abstract class AppLocalizations {
   /// No description provided for @offlineArtwork.
   ///
   /// In zh, this message translates to:
-  /// **'保存海报、剧照和章节'**
+  /// **'保存封面、背景图与章节标记'**
   String get offlineArtwork;
+
+  /// No description provided for @offlineSaveTo.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存目录：{path}'**
+  String offlineSaveTo(Object path);
+
+  /// No description provided for @offlineSpaceLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩余 {size}'**
+  String offlineSpaceLeft(Object size);
 
   /// No description provided for @offlineBatch.
   ///
   /// In zh, this message translates to:
-  /// **'批量离线'**
+  /// **'批量离线下载'**
   String get offlineBatch;
 
   /// No description provided for @offlineSeason.
@@ -6557,38 +6575,56 @@ abstract class AppLocalizations {
   /// No description provided for @offlineUnwatched.
   ///
   /// In zh, this message translates to:
-  /// **'全选未看'**
+  /// **'仅选未看'**
   String get offlineUnwatched;
 
   /// No description provided for @offlineSelectSeason.
   ///
   /// In zh, this message translates to:
-  /// **'全选本季'**
+  /// **'全选可下'**
   String get offlineSelectSeason;
 
   /// No description provided for @offlineClear.
   ///
   /// In zh, this message translates to:
-  /// **'清空选择'**
+  /// **'清空'**
   String get offlineClear;
+
+  /// No description provided for @offlineEpisodeSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已离线'**
+  String get offlineEpisodeSaved;
+
+  /// No description provided for @offlineEpisodeProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'观看至 {percent}%'**
+  String offlineEpisodeProgress(Object percent);
+
+  /// No description provided for @offlineVersionPolicy.
+  ///
+  /// In zh, this message translates to:
+  /// **'版本策略：跟随「播放版本偏好」'**
+  String get offlineVersionPolicy;
 
   /// No description provided for @offlineSelected.
   ///
   /// In zh, this message translates to:
   /// **'已选 {count} 集'**
-  String offlineSelected(Object count);
+  String offlineSelected(int count);
 
-  /// No description provided for @offlinePreparing.
+  /// No description provided for @offlineEstimate.
   ///
   /// In zh, this message translates to:
-  /// **'正在获取所选剧集的版本和大小…'**
-  String get offlinePreparing;
+  /// **'约 {size}'**
+  String offlineEstimate(Object size);
 
-  /// No description provided for @offlinePartial.
+  /// No description provided for @offlineAddToQueue.
   ///
   /// In zh, this message translates to:
-  /// **'部分大小未知'**
-  String get offlinePartial;
+  /// **'加入下载队列'**
+  String get offlineAddToQueue;
 
   /// No description provided for @offlineLoadFailed.
   ///

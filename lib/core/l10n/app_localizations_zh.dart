@@ -3404,39 +3404,65 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offlineStart => '开始下载';
 
   @override
-  String get offlineEstimate => '预计大小';
+  String get offlineChooseVersion => '选择片源版本（已同步详情页选择）';
+
+  @override
+  String get offlineResources => '离线伴随资源';
 
   @override
   String get offlineSubtitles => '同时下载外挂字幕';
 
   @override
-  String get offlineArtwork => '保存海报、剧照和章节';
+  String get offlineArtwork => '保存封面、背景图与章节标记';
 
   @override
-  String get offlineBatch => '批量离线';
+  String offlineSaveTo(Object path) {
+    return '保存目录：$path';
+  }
+
+  @override
+  String offlineSpaceLeft(Object size) {
+    return '剩余 $size';
+  }
+
+  @override
+  String get offlineBatch => '批量离线下载';
 
   @override
   String get offlineSeason => '下载本季';
 
   @override
-  String get offlineUnwatched => '全选未看';
+  String get offlineUnwatched => '仅选未看';
 
   @override
-  String get offlineSelectSeason => '全选本季';
+  String get offlineSelectSeason => '全选可下';
 
   @override
-  String get offlineClear => '清空选择';
+  String get offlineClear => '清空';
 
   @override
-  String offlineSelected(Object count) {
+  String get offlineEpisodeSaved => '已离线';
+
+  @override
+  String offlineEpisodeProgress(Object percent) {
+    return '观看至 $percent%';
+  }
+
+  @override
+  String get offlineVersionPolicy => '版本策略：跟随「播放版本偏好」';
+
+  @override
+  String offlineSelected(int count) {
     return '已选 $count 集';
   }
 
   @override
-  String get offlinePreparing => '正在获取所选剧集的版本和大小…';
+  String offlineEstimate(Object size) {
+    return '约 $size';
+  }
 
   @override
-  String get offlinePartial => '部分大小未知';
+  String get offlineAddToQueue => '加入下载队列';
 
   @override
   String get offlineLoadFailed => '暂时无法获取影片信息，请重试。';
