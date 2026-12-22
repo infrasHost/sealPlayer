@@ -9,6 +9,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/app.dart';
+import 'package:sealplayer2/core/emby/models/base_item.dart';
+import 'package:sealplayer2/core/emby/models/media_source_info.dart';
 import 'package:sealplayer2/core/net/core_process.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/features/network/network_panel.dart';
@@ -24,10 +26,18 @@ import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/widgets/glass_menu.dart';
 import 'package:sealplayer2/features/home/home_page.dart';
+import 'package:sealplayer2/features/offline/offline_manager.dart';
+import 'package:sealplayer2/features/offline/offline_record.dart';
 import 'package:sealplayer2/features/servers/login_page.dart';
 import 'package:sealplayer2/features/settings/network_setup.dart';
 import 'package:sealplayer2/features/startup/startup.dart';
 import 'package:sealplayer2/features/trakt/trakt.dart';
+import 'package:sealplayer2/player/playback_session.dart';
+
+class _LocalPlayback extends Fake implements PlaybackSession {
+  @override
+  bool get offline => true;
+}
 
 class _Core extends Fake implements CoreProcess {
   _Core(this.number);
@@ -600,6 +610,61 @@ rules: ["MATCH,Region"]''',
       await tester.runAsync(boot.shutdown);
     },
   );
+
+  for (final playing in [true, false]) {
+    testWidgets(
+      'core recovery preserves ${playing ? 'offline playback' : 'a reconnecting download'} through failure and retry',
+      (tester) async {
+        await boot.apply(const NetworkProfile(NetworkMode.direct));
+        final row = OfflineRecord.create(
+          root: Directory.current.path,
+          serverId: 'a',
+          serverName: 'Library',
+          item: BaseItem(id: 'x', name: 'Film'),
+          source: MediaSourceInfo(id: 's'),
+        ).copyWith(status: DownloadStatus.reconnecting);
+        if (playing) {
+          PlaybackSession.active = _LocalPlayback();
+          addTearDown(() => PlaybackSession.active = null);
+        }
+        boot.latency = 42;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              stateBoxProvider.overrideWithValue(state),
+              offlineProvider.overrideWithBuild(
+                (_, _) => {if (!playing) row.id: row},
+              ),
+            ],
+            child: NetworkGate(boot: boot, child: quickPanel()),
+          ),
+        );
+        final panel = find.byType(NetworkPanel);
+        final original = tester.element(panel);
+        boot.starting = Completer<void>();
+        boot.refuse = true;
+        boot.launches.single.exit.complete(1);
+        await tester.pump();
+        await tester.pump();
+        expect(boot.phase, BootPhase.starting);
+        expect(tester.element(panel), same(original));
+        boot.starting!.complete();
+        await tester.pumpAndSettle();
+        expect(boot.phase, BootPhase.failed);
+        expect(tester.element(panel), same(original));
+        final retry = find.descendant(of: panel, matching: find.text('Retry'));
+        expect(retry.hitTestable(), findsOneWidget);
+        boot.refuse = false;
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+        expect(boot.phase, BootPhase.ready);
+        expect(tester.element(panel), same(original));
+        expect(retry, findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        await tester.runAsync(boot.shutdown);
+      },
+    );
+  }
 
   test(
     'unreferenced Windows changes leave the direct core and requests alone',

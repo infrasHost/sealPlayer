@@ -57,19 +57,26 @@ class NetworkPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final boot = ref.watch(networkBootProvider);
-    final offline = InfoBar.warning(
-      title: Text(AppLocalizations.of(context).netError),
-    );
-    if (boot == null) return offline;
+    final labels = AppLocalizations.of(context);
+    if (boot == null) return InfoBar.warning(title: Text(labels.netError));
     return ListenableBuilder(
       listenable: boot,
-      builder: (_, _) => boot.profile == null
-          ? offline
-          : _NetworkControls(
-              key: ObjectKey(boot),
-              boot: boot,
-              onManageFeeds: onManageFeeds,
-            ),
+      builder: (_, _) {
+        if (boot.phase == BootPhase.failed) {
+          return InfoBar.warning(
+            title: Text(labels.netError),
+            action: Button(onPressed: boot.retry, child: Text(labels.retry)),
+          );
+        }
+        if (boot.profile == null) {
+          return InfoBar.warning(title: Text(labels.netError));
+        }
+        return _NetworkControls(
+          key: ObjectKey(boot),
+          boot: boot,
+          onManageFeeds: onManageFeeds,
+        );
+      },
     );
   }
 }

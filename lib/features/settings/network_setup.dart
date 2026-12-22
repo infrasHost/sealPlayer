@@ -9,6 +9,9 @@ import '../../core/storage/pref.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/glass_menu.dart';
 import '../../core/widgets/windows_ime.dart';
+import '../../player/playback_session.dart';
+import '../offline/offline_manager.dart';
+import '../offline/offline_record.dart';
 import '../servers/server_dialog.dart';
 import '../startup/setup_page.dart';
 import '../startup/startup.dart';
@@ -42,6 +45,7 @@ class NetworkGate extends ConsumerStatefulWidget {
 
 class _NetworkGateState extends ConsumerState<NetworkGate> {
   bool _offline = false;
+  bool _wasReady = false;
   NetworkBoot get boot => widget.boot;
 
   @override
@@ -53,7 +57,25 @@ class _NetworkGateState extends ConsumerState<NetworkGate> {
     return ListenableBuilder(
       listenable: boot,
       builder: (ctx, _) {
-        if (boot.phase == BootPhase.ready || _offline) return widget.child;
+        if (boot.phase == BootPhase.ready) {
+          _wasReady = true;
+          _offline = false;
+          return widget.child;
+        }
+        // Replacing the app during recovery would close the local player and
+        // replace the tray handler while downloads wait for a new connection.
+        if (_wasReady) {
+          _wasReady = false;
+          _offline =
+              PlaybackSession.active?.offline == true ||
+              ref
+                  .read(offlineProvider)
+                  .values
+                  .any(
+                    (row) => row.running || row.status == DownloadStatus.queued,
+                  );
+        }
+        if (_offline) return widget.child;
         return StartupWindow(
           locale: lang.isEmpty ? null : Locale(lang),
           setup: boot.phase == BootPhase.setup,
