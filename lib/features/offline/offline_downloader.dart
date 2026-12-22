@@ -28,7 +28,10 @@ class DownloadBudget {
       final rate = bytesPerSecond();
       if (rate <= 0) return;
       final now = _clock.elapsedMicroseconds;
-      _available = min(rate / 10, _available + rate * (now - _last) / 1e6);
+      _available = min(
+        max(1.0, rate / 10),
+        _available + rate * (now - _last) / 1e6,
+      );
       _last = now;
       final used = min(bytes, _available.floor());
       bytes -= used;
@@ -43,21 +46,43 @@ class DownloadBudget {
 }
 
 bool unsupportedSource(MediaSourceInfo source) =>
-    source.isHls ||
+    (source.isHls &&
+        !source.supportsDirectPlay &&
+        !source.supportsDirectStream) ||
+    (source.liveStreamId?.isNotEmpty ?? false) ||
     source.container?.toLowerCase() == 'm3u8' ||
-    (source.path ?? '').toLowerCase().endsWith('.m3u8');
+    RegExp(
+      r'\.m3u8(?:[?#]|$)',
+      caseSensitive: false,
+    ).hasMatch(source.path ?? '');
 
-void _checkHeader(List<int> bytes) {
+void _checkMime(Headers headers) {
+  final mime =
+      headers.value('content-type')?.split(';').first.toLowerCase() ?? '';
+  if (mime.contains('mpegurl')) throw DownloadError.unsupported;
+  if (mime.contains('html') || mime.contains('json')) {
+    throw DownloadError.invalid;
+  }
+}
+
+void _checkHeader(List<int> bytes, {bool videoStart = true}) {
   final head = utf8
       .decode(bytes, allowMalformed: true)
       .trimLeft()
       .toLowerCase();
   if (head.startsWith('#extm3u')) throw DownloadError.unsupported;
-  if (head.isEmpty ||
+  if (bytes.isEmpty ||
       head.startsWith('<!doctype') ||
       head.startsWith('<html') ||
-      head.startsWith('{') ||
-      head.startsWith('[')) {
+      head.startsWith('<head>') ||
+      head.startsWith('<body') ||
+      head.startsWith('<error>') ||
+      head.startsWith('{"') ||
+      (videoStart &&
+          (head.isEmpty ||
+              head.startsWith('<?xml') ||
+              head.startsWith('{') ||
+              head.startsWith('[')))) {
     throw DownloadError.invalid;
   }
 }
@@ -100,6 +125,13 @@ class OfflineDownloader {
     if (_request.isCancelled) throw _request.cancelError!;
   }
 
+  // Stopping a Dio stream listener alone leaves the upstream body running.
+  void _abortResponse() {
+    _check();
+    _request.cancel();
+    _request = CancelToken();
+  }
+
   void _update(OfflineRecord value) {
     record = value;
     onChange(value);
@@ -119,6 +151,7 @@ class OfflineDownloader {
         throw DownloadError.disk;
       }
       var attempts = 0;
+      download:
       while (!_stopped.isCompleted) {
         if (!coreReady || attempts > 0 || _request.isCancelled) {
           _update(record.copyWith(status: DownloadStatus.reconnecting));
@@ -129,15 +162,13 @@ class OfflineDownloader {
                 Duration(milliseconds: 250 << min(attempts, 4)),
               ),
             ]);
-            if (_stopped.isCompleted) {
-              return record.copyWith(status: DownloadStatus.paused);
-            }
+            if (_stopped.isCompleted) break download;
           } while (!coreReady);
         }
         _request = CancelToken();
         _update(record.copyWith(status: DownloadStatus.downloading));
         try {
-          await _attempt();
+          await _attempt(retrying: attempts > 0);
           _check();
           await record.part.rename(record.movie.path);
           return record.copyWith(
@@ -150,8 +181,12 @@ class OfflineDownloader {
             attempts = 0;
             continue;
           }
-          if (error is DownloadError || error is FileSystemException) rethrow;
+          if (error is FileSystemException ||
+              (error is DownloadError && error != DownloadError.size)) {
+            rethrow;
+          }
           if (++attempts > 3) rethrow;
+          _abortResponse();
         }
       }
       return record.copyWith(
@@ -164,12 +199,13 @@ class OfflineDownloader {
     }
   }
 
-  Future<void> _attempt() async {
+  Future<void> _attempt({required bool retrying}) async {
     final itemId = record.item.id;
     final response = await client.getPlaybackInfo(
       itemId,
       PlaybackInfoRequest(
         userId: client.credentials.userId,
+        mediaSourceId: record.source.id,
         deviceProfile: DeviceProfile.libmpvDefault(),
         isPlayback: false,
         autoOpenLiveStream: false,
@@ -181,54 +217,84 @@ class OfflineDownloader {
         .firstOrNull;
     if (source == null) throw DownloadError.source;
     if (unsupportedSource(source)) throw DownloadError.unsupported;
-    final expected = source.isStrm
-        ? record.expectedBytes
-        : source.size ?? record.expectedBytes;
-    _update(record.copyWith(source: source, expectedBytes: expected));
-    final offset = await record.part.exists() ? await record.part.length() : 0;
-    final space = await disk(record.dir);
+    final size = source.isStrm ? 0 : source.size ?? 0;
+    var offset = await record.part.exists() ? await record.part.length() : 0;
+    if (size > 0 &&
+        record.expectedBytes > 0 &&
+        size != record.expectedBytes &&
+        offset > 0) {
+      await record.part.delete();
+      offset = 0;
+    }
+    final expected = size > 0 || offset == 0 ? size : record.expectedBytes;
+    _update(
+      record.copyWith(
+        source: source,
+        expectedBytes: expected,
+        bytes: offset,
+        etag: offset == 0 ? '' : record.etag,
+      ),
+    );
+    var space = await disk(record.dir);
     final issue = space.check(expected, existing: offset);
     if (issue != null) throw issue;
     _check();
     if (expected <= 0 || offset != expected) {
-      final urls = [
+      final routes = [
         if (strmDirect &&
             source.isStrm &&
             (source.directStreamUrl?.isNotEmpty ?? false))
-          client.buildStreamUrl(itemId, source),
-        client.buildStreamUrl(itemId, source, forceStatic: true),
+          false,
+        true,
       ];
-      for (final (i, url) in urls.indexed) {
+      for (final forceStatic in routes) {
         try {
-          await _transfer(url, space);
+          final url = client.buildStreamUrl(
+            itemId,
+            source,
+            forceStatic: forceStatic,
+          );
+          while (await _transfer(url, size, space)) {
+            space = await disk(record.dir);
+          }
           break;
         } on Object catch (e) {
-          if (i == urls.length - 1 ||
+          if (forceStatic ||
+              (!retrying && e is EmbyApiException && e.statusCode != null) ||
               e is FileSystemException ||
+              e == DownloadError.disk ||
               e == DownloadError.space ||
               e == DownloadError.fat32) {
             rethrow;
           }
-          _check();
+          _abortResponse();
+          space = await disk(record.dir);
           AppLog.error('Offline direct stream unavailable', e);
         }
       }
     }
+    final length = await record.part.length();
     _update(
       record.copyWith(
         status: DownloadStatus.verifying,
-        bytes: await record.part.length(),
+        bytes: length,
+        expectedBytes: record.expectedBytes > 0 ? record.expectedBytes : length,
       ),
     );
     if (record.expectedBytes > 0 && record.bytes != record.expectedBytes) {
       if (record.bytes > record.expectedBytes) await record.part.delete();
       throw DownloadError.size;
     }
-    final handle = await record.part.open();
     try {
-      _checkHeader(await handle.read(1024));
-    } finally {
-      await handle.close();
+      final handle = await record.part.open();
+      try {
+        _checkHeader(await handle.read(1024));
+      } finally {
+        await handle.close();
+      }
+    } on DownloadError {
+      await record.part.delete();
+      rethrow;
     }
     await _attachments();
     await record.save();
@@ -251,57 +317,55 @@ class OfflineDownloader {
         ),
       );
 
-  Future<void> _transfer(String url, DiskSpace space) async {
+  // A CDN can cap the range. Return true when another range is needed.
+  Future<bool> _transfer(String url, int size, DiskSpace space) async {
     final part = record.part;
-    var offset = await part.exists() ? await part.length() : 0;
+    final existing = await part.exists() ? await part.length() : 0;
+    var offset = existing;
     final response = await _get(url, offset: offset);
     final code = response.statusCode;
     final stream = response.data!.stream;
     final headers = response.headers;
-    final tag = headers.value('etag') ?? '';
-    int total = record.expectedBytes;
+    final previous = record;
+    final tag = headers.value('etag') ?? (code == 206 ? record.etag : '');
+    int total = size;
+    int end = 0;
     try {
-      if (code == 416) {
-        if (await part.exists()) await part.delete();
-        throw const HttpException('Range expired');
+      if (code == 403 || code == 410 || code == 416) {
+        if (code == 416 && existing > 0) await part.delete();
+        throw EmbyApiException('Stream expired', statusCode: code);
       }
       if (code != 200 && code != 206) {
         throw const HttpException('Stream unavailable');
       }
-      final mime =
-          headers
-              .value('content-type')
-              ?.split(';')
-              .first
-              .trim()
-              .toLowerCase() ??
-          '';
-      if (mime.contains('mpegurl')) throw DownloadError.unsupported;
-      if (mime.contains('html') || mime.contains('json')) {
-        throw DownloadError.invalid;
-      }
+      _checkMime(headers);
+      final length = int.tryParse(headers.value('content-length') ?? '');
       if (code == 206) {
         final range = RegExp(
           r'^bytes (\d+)-(\d+)/(\d+)$',
+          caseSensitive: false,
         ).firstMatch(headers.value('content-range') ?? '');
+        end = int.parse(range?[2] ?? '0') + 1;
+        total = int.parse(range?[3] ?? '0');
         if (range == null ||
             int.parse(range[1]!) != offset ||
-            int.parse(range[2]!) >= int.parse(range[3]!) ||
-            (record.etag.isNotEmpty && tag.isNotEmpty && record.etag != tag)) {
+            end <= offset ||
+            end > total ||
+            (length != null && length != end - offset) ||
+            (record.expectedBytes > 0 && total != record.expectedBytes) ||
+            (record.etag.isNotEmpty && record.etag != tag)) {
           if (await part.exists()) await part.delete();
           throw const HttpException('Range changed');
         }
-        final length = int.parse(range[3]!);
-        if (total > 0 && total != length) throw DownloadError.size;
-        total = length;
       } else {
         offset = 0;
-        if (total <= 0) {
-          total = int.tryParse(headers.value('content-length') ?? '') ?? 0;
-        }
+        if (total <= 0) total = length ?? record.expectedBytes;
+        end = total;
       }
-      final issue = space.check(total, existing: offset);
+      final issue = space.check(total, existing: existing);
       if (issue != null) throw issue;
+      // Never associate a replacement ETag with the old file during a pause.
+      if (offset == 0 && existing > 0) await part.delete();
       _update(
         record.copyWith(
           bytes: offset,
@@ -320,13 +384,20 @@ class OfflineDownloader {
     );
     final watch = Stopwatch()..start();
     final head = <int>[];
+    final start = offset;
     var since = offset;
     try {
       await for (final chunk in stream) {
         _check();
-        if (offset < 1024 && head.length == offset) {
+        if (head.length < 1024) {
           head.addAll(chunk.take(1024 - head.length));
-          if (head.length >= 16) _checkHeader(head);
+          if (head.length >= 16) _checkHeader(head, videoStart: start == 0);
+        }
+        final next = offset + chunk.length;
+        if (end > 0 && next > end) throw DownloadError.size;
+        if (total <= 0) {
+          final issue = space.check(next, existing: existing);
+          if (issue != null) throw issue;
         }
         await budget.take(chunk.length, _request);
         await handle.writeFrom(chunk);
@@ -344,6 +415,19 @@ class OfflineDownloader {
         }
       }
       _check();
+      _checkHeader(head, videoStart: start == 0);
+    } on DownloadError catch (error) {
+      if (error != DownloadError.space && error != DownloadError.fat32) {
+        await handle.truncate(start);
+        _update(
+          previous.copyWith(
+            bytes: start,
+            expectedBytes: start == 0 ? size : previous.expectedBytes,
+            etag: start == 0 ? '' : previous.etag,
+          ),
+        );
+      }
+      rethrow;
     } finally {
       try {
         await handle.flush();
@@ -351,31 +435,37 @@ class OfflineDownloader {
         await handle.close();
       }
     }
+    if (end > 0 && offset != end) throw DownloadError.size;
+    return offset < total;
   }
 
-  Future<bool> _asset(String url, File file) async {
+  Future<bool> _asset(String Function() url, File file) async {
     try {
-      final response = await _get(url);
+      final response = await _get(url());
+      if (response.statusCode != 200) throw DownloadError.invalid;
+      _checkMime(response.headers);
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in response.data!.stream) {
         _check();
-        if (response.statusCode != 200 ||
-            bytes.length + chunk.length > 32 << 20) {
+        if (bytes.length + chunk.length > 32 << 20) {
           throw DownloadError.invalid;
         }
         await budget.take(chunk.length, _request);
         bytes.add(chunk);
       }
-      if (bytes.isEmpty) throw DownloadError.invalid;
+      final data = bytes.takeBytes();
+      _checkHeader(data.take(1024).toList(), videoStart: false);
+      final issue = (await disk(record.dir)).check(data.length);
+      if (issue != null) throw issue;
       await file.parent.create(recursive: true);
       if (await FileSystemEntity.isLink(file.parent.path) ||
           await FileSystemEntity.isLink(file.path)) {
         throw DownloadError.disk;
       }
-      await file.writeAsBytes(bytes.takeBytes());
+      await file.writeAsBytes(data);
       return true;
     } catch (error) {
-      _check();
+      _abortResponse();
       AppLog.error('Optional offline resource skipped', error);
       return false;
     }
@@ -394,13 +484,10 @@ class OfflineDownloader {
         ).replaceAll(RegExp('[^a-zA-Z0-9_-]'), '_');
         final ext = safeExtension(sub.codec, 'srt');
         final name = 'sub_${sub.index}_$lang.$ext';
-        final url = client.buildSubtitleUrl(
-          item.id,
-          source.id,
-          sub,
-          format: ext,
-        );
-        if (await _asset(url, File(p.join(record.dir, 'subtitles', name)))) {
+        if (await _asset(
+          () => client.buildSubtitleUrl(item.id, source.id, sub, format: ext),
+          File(p.join(record.dir, 'subtitles', name)),
+        )) {
           paths[sub.index] = 'subtitles/$name';
         }
       }
@@ -408,11 +495,12 @@ class OfflineDownloader {
     }
     if (record.withArtwork) {
       await _asset(
-        client.imageUrl(item.seriesId ?? item.id, 'Primary', maxWidth: 500),
+        () =>
+            client.imageUrl(item.seriesId ?? item.id, 'Primary', maxWidth: 500),
         record.poster,
       );
       await _asset(
-        client.imageUrl(
+        () => client.imageUrl(
           item.parentBackdropItemId ?? item.seriesId ?? item.id,
           'Backdrop',
           maxWidth: 1600,

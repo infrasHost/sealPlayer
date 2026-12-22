@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/emby/models/media_source_info.dart';
+import 'package:sealplayer2/core/emby/models/media_stream.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/features/offline/offline_downloader.dart';
 import 'package:sealplayer2/features/offline/offline_paths.dart';
@@ -72,8 +73,18 @@ void main() {
     });
   });
   test('static stream verifies before atomic rename', () async {
+    row = row.copyWith(
+      source: MediaSourceInfo(
+        id: 's',
+        container: 'mp4',
+        supportsDirectPlay: true,
+        transcodingSubProtocol: 'hls',
+        directStreamUrl: 'http://cdn.test/video',
+      ),
+    );
     respond = (r, res) {
       expect(row.movie.existsSync(), isFalse);
+      expect(r.uri.path, '/Videos/x/stream.mp4');
       expect(r.uri.queryParameters['Static'], 'true');
       res.write(bytes);
     };
@@ -83,18 +94,146 @@ void main() {
     expect(await row.movie.readAsString(), bytes);
     expect(await row.part.exists(), isFalse);
   });
+  for (final direct in ['ftp://invalid.test/movie', 'http://cdn.test/link']) {
+    test('bad STRM direct link $direct falls back to static', () async {
+      row = row.copyWith(
+        source: MediaSourceInfo(
+          id: 's',
+          container: 'strm',
+          directStreamUrl: direct,
+          size: 2,
+        ),
+      );
+      respond = (r, res) {
+        if (r.uri.host == 'cdn.test') {
+          expect(r.headers.value('X-Emby-Token'), isNull);
+          res.contentLength = 6;
+          res.write('<html>');
+          return;
+        }
+        expect(r.uri.queryParameters['Static'], 'true');
+        expect(r.headers.value('Range'), isNull);
+        res.write(bytes);
+      };
+      await transfer.run();
+      expect(await row.movie.readAsString(), bytes);
+      expect(requests, hasLength(direct.startsWith('ftp:') ? 1 : 2));
+    });
+  }
+  test('expired STRM URL refreshes PlaybackInfo before fallback', () async {
+    MediaSourceInfo strm(int id) => MediaSourceInfo(
+      id: 's',
+      container: 'strm',
+      directStreamUrl: 'http://cdn.test/link$id',
+    );
+    row = row.copyWith(source: strm(1));
+    respond = (r, res) {
+      if (r.uri.path == '/link1') {
+        row = row.copyWith(source: strm(2));
+        res.statusCode = 410;
+      } else {
+        res.write(bytes);
+      }
+    };
+    await transfer.run();
+    expect(requests.map((r) => r.uri.path), ['/link1', '/link2']);
+    expect(resolves, 2);
+  });
+  test(
+    '416 discards stale inferred size and restarts with fresh info',
+    () async {
+      await row.part.writeAsString('old');
+      transfer.record = row.copyWith(expectedBytes: 40, etag: '"old"');
+      respond = (r, res) {
+        if (resolves == 1) {
+          res.statusCode = 416;
+          return;
+        }
+        expect(r.headers.value('Range'), isNull);
+        res.contentLength = bytes.length;
+        res.write(bytes);
+      };
+      await transfer.run();
+      expect(resolves, 2);
+      expect(await row.movie.readAsString(), bytes);
+    },
+  );
+  test('206 cannot append more bytes than its declared range', () async {
+    await row.part.writeAsString('012');
+    respond = (r, res) {
+      if (resolves == 1) {
+        res.statusCode = 206;
+        res.headers.set('Content-Range', 'bytes 3-5/36');
+        res.write('!' * 33);
+        return;
+      }
+      res.write(bytes);
+    };
+    await transfer.run();
+    expect(await row.movie.readAsString(), bytes);
+  });
+  test('capped 206 ranges retain the original strong validator', () async {
+    await row.part.writeAsString('012');
+    transfer.record = row.copyWith(etag: '"same"');
+    respond = (r, res) {
+      final first = requests.length == 1;
+      expect(r.headers.value('If-Range'), '"same"');
+      expect(r.headers.value('Range'), first ? 'bytes=3-' : 'bytes=6-');
+      res.statusCode = 206;
+      res.headers.set(
+        'Content-Range',
+        first ? 'bytes 3-5/36' : 'bytes 6-35/36',
+      );
+      res.write(first ? '345' : bytes.substring(6));
+    };
+    await transfer.run();
+    expect(resolves, 1);
+    expect(await row.movie.readAsString(), bytes);
+  });
+  test('short stream retries with its on-disk prefix', () async {
+    row = row.copyWith(
+      source: MediaSourceInfo(id: 's', size: bytes.length),
+    );
+    respond = (r, res) {
+      if (resolves == 1) {
+        res.write('012');
+        return;
+      }
+      expect(r.headers.value('Range'), 'bytes=3-');
+      res.statusCode = 206;
+      res.headers.set('Content-Range', 'bytes 3-35/36');
+      res.write(bytes.substring(3));
+    };
+    await transfer.run();
+    expect(resolves, 2);
+    expect(await row.movie.readAsString(), bytes);
+  });
+  test('a disguised 206 body cannot corrupt the saved prefix', () async {
+    await row.part.writeAsString('012');
+    respond = (r, res) {
+      res.statusCode = 206;
+      res.headers.set('Content-Range', 'bytes 3-8/9');
+      res.write('<html>');
+    };
+    await expectLater(transfer.run(), throwsA(DownloadError.invalid));
+    expect(await row.part.readAsString(), '012');
+    expect(transfer.record.expectedBytes, 0);
+  });
   for (final partial in [true, false]) {
     test(
       'resume with ${partial ? 206 : 200} preserves exact content',
       () async {
         await row.part.writeAsString(bytes.substring(0, 6));
         transfer.record = row.copyWith(etag: '"same"');
+        space = DiskSpace((512 << 20) + bytes.length - 6);
         respond = (r, res) {
           expect(r.headers.value('Range'), 'bytes=6-');
           expect(r.headers.value('If-Range'), '"same"');
           if (partial) {
             res.statusCode = 206;
             res.headers.set('Content-Range', 'bytes 6-35/36');
+          } else {
+            res.contentLength = bytes.length;
           }
           res.write(partial ? bytes.substring(6) : bytes);
         };
@@ -189,6 +328,52 @@ void main() {
     await expectLater(transfer.run(), throwsA(DownloadError.space));
     expect(requests, isEmpty);
   });
+  test('chunked stream also respects the disk reserve', () async {
+    space = const DiskSpace((512 << 20) + 8);
+    await expectLater(transfer.run(), throwsA(DownloadError.space));
+    expect(await row.movie.exists(), isFalse);
+  });
+  test(
+    'bad optional subtitle cannot block other subtitles or images',
+    () async {
+      row = transfer.record = OfflineRecord.create(
+        root: root.path,
+        serverId: row.serverId,
+        serverName: row.serverName,
+        item: row.item,
+        source: MediaSourceInfo(
+          id: 's',
+          container: 'mp4',
+          mediaStreams: [
+            for (final index in [1, 2])
+              MediaStream.fromJson({
+                'Type': 'Subtitle',
+                'Index': index,
+                'IsExternal': true,
+                'Codec': 'ass',
+                if (index == 1) 'DeliveryUrl': 'ftp://invalid.test/sub',
+              }),
+          ],
+        ),
+      );
+      respond = (r, res) {
+        if (r.uri.path.endsWith('Stream.ass')) {
+          res.write('[Script Info]');
+        } else if (r.uri.path.endsWith('Backdrop')) {
+          res.headers.contentType = ContentType.html;
+          res.write('<html>');
+        } else {
+          res.write(bytes);
+        }
+      };
+      final saved = await transfer.run();
+      expect(saved.subtitles.keys, [2]);
+      expect(await File(saved.subtitlePath(2)).readAsString(), '[Script Info]');
+      expect(await saved.poster.exists(), isTrue);
+      expect(await saved.backdrop.exists(), isFalse);
+      expect(await saved.movie.readAsString(), bytes);
+    },
+  );
   test('token budget shares a live rate', () async {
     var rate = 1000;
     final budget = DownloadBudget(() => rate);
@@ -198,9 +383,13 @@ void main() {
       budget.take(120, CancelToken()),
     ]);
     expect(clock.elapsedMilliseconds, greaterThanOrEqualTo(220));
+    final pending = budget.take(
+      utf8.encode(bytes).length * 1000,
+      CancelToken(),
+    );
     rate = 0;
-    await budget
-        .take(utf8.encode(bytes).length * 1000, CancelToken())
-        .timeout(const Duration(seconds: 1));
+    await pending.timeout(const Duration(seconds: 1));
+    rate = 8;
+    await budget.take(1, CancelToken()).timeout(const Duration(seconds: 1));
   });
 }
