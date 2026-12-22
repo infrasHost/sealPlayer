@@ -25,8 +25,9 @@ Future<bool> _matches(File file, String hash, {String? copyTo}) async {
     final size = await file.length();
     if (size <= 0 || size > _maxBytes) return false;
     final check = copyTo == null ? file : await file.copy(copyTo);
-    if ((await sha256.bind(check.openRead()).first).toString() == hash)
+    if ((await sha256.bind(check.openRead()).first).toString() == hash) {
       return true;
+    }
     if (copyTo != null) await check.delete();
     return false;
   } on FileSystemException {

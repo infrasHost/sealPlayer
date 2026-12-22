@@ -678,8 +678,9 @@ class Beacon extends ChangeNotifier {
     } on BeaconError catch (e) {
       if (identity != _identity ||
           e.status != 401 ||
-          e.code == 'invalid_session')
+          e.code == 'invalid_session') {
         rethrow;
+      }
       if (!canRefresh) {
         if (e.code == 'invalid_access') await _expired();
         rethrow;

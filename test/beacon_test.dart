@@ -157,8 +157,9 @@ void main() {
     () async {
       final api = StubHttpAdapter((r) {
         if (r.uri.path == '/token') return rotated;
-        if (r.headers['Authorization'] == 'Bearer access')
+        if (r.headers['Authorization'] == 'Bearer access') {
           return (401, {'code': 'invalid_access'});
+        }
         expect(r.headers['Authorization'], 'Bearer renewed');
         return (403, {'code': 'forbidden'});
       });
@@ -188,11 +189,12 @@ void main() {
       await storage.write(key: beaconKey, value: persisted);
       var status = 503;
       final api = StubHttpAdapter((r) {
-        if (status == 0)
+        if (status == 0) {
           throw DioException.connectionTimeout(
             timeout: Duration.zero,
             requestOptions: r,
           );
+        }
         return (status, {'error': 'invalid_grant'});
       });
       final beacon = Beacon(
