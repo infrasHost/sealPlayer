@@ -1124,5 +1124,10 @@
   "languageKorean": "Korean",
   "settingsOnlineLanguageHint": "OpenSubtitles searches in this language. ASSRT shows results in all languages.",
   "syncRegistrationPending": "Temporarily unavailable while app registration is pending.",
-  "settingsAdapter": "D3D11 graphics adapter"
+  "settingsAdapter": "D3D11 graphics adapter",
+  "settingsRememberZoom": "Remember video zoom",
+  "videoZoom": "Zoom and aspect ratio",
+  "videoFit": "Fit to window",
+  "videoFill": "Fill and crop",
+  "videoStretch": "Stretch to fill"
 }

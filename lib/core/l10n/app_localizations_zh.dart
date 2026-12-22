@@ -3243,4 +3243,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAdapter => 'D3D11 渲染显卡';
+
+  @override
+  String get settingsRememberZoom => '记忆画面缩放模式';
+
+  @override
+  String get videoZoom => '画面缩放与比例';
+
+  @override
+  String get videoFit => '适应窗口';
+
+  @override
+  String get videoFill => '填充裁切';
+
+  @override
+  String get videoStretch => '拉伸铺满';
 }

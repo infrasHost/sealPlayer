@@ -231,6 +231,23 @@ class PlaybackSession extends ChangeNotifier {
       ticksToSeconds(chapter.startPositionTicks),
   ];
 
+  VideoZoom _initialZoom() => prefRememberZoom.read(_state)
+      ? VideoZoom.values.where((mode) => mode.name == prefZoom.read(_state)).firstOrNull ?? VideoZoom.fit
+      : VideoZoom.fit;
+  late VideoZoom zoom = _initialZoom();
+
+  void setZoom(VideoZoom mode) {
+    zoom = mode;
+    if (prefRememberZoom.read(_state)) _state.put(prefZoom.key, mode.name);
+    _applyZoom();
+    _changed();
+  }
+
+  void _applyZoom() {
+    final player = _player;
+    if (player != null) zoom.properties.forEach(player.setProperty);
+  }
+
   bool get showChapterMarks => prefChapterMarks.read(_state);
   AutoSkip _autoSkip = AutoSkip();
   SkipSegments _segments = skipSegments(const []);
@@ -275,6 +292,7 @@ class PlaybackSession extends ChangeNotifier {
     endForward(cancel: true);
     if (item?.id != request.id || finished) {
       _watched.reset();
+      zoom = _initialZoom();
       _autoSkip = AutoSkip();
     }
     _resumePaused =
@@ -636,6 +654,7 @@ class PlaybackSession extends ChangeNotifier {
         retrying = 0;
         buffering ? _armSlowTimer() : _clearSlow();
         _applyTracks();
+        _applyZoom();
         unawaited(_reporter?.tick());
         notifyListeners();
       case MpvEndFile(:final reason):

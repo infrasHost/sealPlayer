@@ -166,6 +166,19 @@ class PlayerBottomBar extends StatelessWidget {
             caption: speedLabel,
           );
         }
+        group(l.videoZoom, FluentIcons.aspect_ratio, () => [
+          for (final mode in VideoZoom.values)
+            _choice(
+              switch (mode) {
+                VideoZoom.fit => l.videoFit,
+                VideoZoom.fill => l.videoFill,
+                VideoZoom.stretch => l.videoStretch,
+                _ => mode.ratio!,
+              },
+              session.zoom == mode,
+              () => session.setZoom(mode),
+            ),
+        ]);
         if (audio.length > 1) {
           group(
             l.mediaAudio,

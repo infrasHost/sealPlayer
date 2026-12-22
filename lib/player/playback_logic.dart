@@ -3,6 +3,19 @@ import '../core/emby/models/base_item.dart';
 import '../core/emby/models/media_source_info.dart';
 import '../core/emby/models/media_stream.dart';
 
+enum VideoZoom {
+  fit, fill, stretch, wide('16:9'), standard('4:3'), cinema('2.35:1');
+
+  const VideoZoom([this.ratio]);
+  final String? ratio;
+
+  Map<String, String> get properties => {
+    'panscan': this == fill ? '1' : '0',
+    'keepaspect': this == stretch ? 'no' : 'yes',
+    'video-aspect-override': ratio ?? '-1',
+  };
+}
+
 /// mpv options fixed for the lifetime of a player. [wid] is the native video window.
 Map<String, String> mpvOptions(int wid) => {
       'wid': '$wid',

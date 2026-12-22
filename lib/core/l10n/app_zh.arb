@@ -1268,5 +1268,10 @@
   "languageKorean": "韩语",
   "settingsOnlineLanguageHint": "OpenSubtitles 会按所选语言搜索。ASSRT 会列出所有语言的结果。",
   "syncRegistrationPending": "暂未开放，应用注册申请正在审核中。",
-  "settingsAdapter": "D3D11 渲染显卡"
+  "settingsAdapter": "D3D11 渲染显卡",
+  "settingsRememberZoom": "记忆画面缩放模式",
+  "videoZoom": "画面缩放与比例",
+  "videoFit": "适应窗口",
+  "videoFill": "填充裁切",
+  "videoStretch": "拉伸铺满"
 }

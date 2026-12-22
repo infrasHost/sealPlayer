@@ -28,6 +28,7 @@ import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/widgets/glass_menu.dart';
 import 'package:sealplayer2/player/playback_session.dart';
+import 'package:sealplayer2/player/playback_logic.dart';
 import 'package:sealplayer2/player/ui/player_controls.dart';
 import 'package:sealplayer2/player/ui/seek_bar.dart';
 import 'support/fake_emby.dart';
@@ -217,6 +218,31 @@ void main() {
     );
     await t.pumpAndSettle();
   }
+
+  testWidgets('video zoom changes the active view and only persists when enabled', (t) async {
+    final box = Hive.box<Object?>('controls');
+    await show(t, 1280);
+    await t.tap(find.byIcon(FluentIcons.aspect_ratio));
+    await t.pumpAndSettle();
+    await t.tap(find.text('16:9'));
+    await t.pumpAndSettle();
+    expect(session.zoom, VideoZoom.wide);
+    expect(box.get(prefZoom.key), isNull);
+    expect(VideoZoom.fill.properties['panscan'], '1');
+    expect(VideoZoom.stretch.properties['keepaspect'], 'no');
+    expect(VideoZoom.fit.properties, {'keepaspect':'yes','panscan':'0','video-aspect-override':'-1'});
+    await box.put(prefRememberZoom.key, true);
+    session.setZoom(VideoZoom.cinema);
+    Future<VideoZoom> nextZoom() async {
+      final player = PlaybackSession(stubClient(StubHttpAdapter((_) => {})), box);
+      final zoom = player.zoom;
+      await player.close();
+      return zoom;
+    }
+    expect(await nextZoom(), VideoZoom.cinema);
+    await box.put(prefRememberZoom.key, false);
+    expect(await nextZoom(), VideoZoom.fit);
+  });
 
   void expectEpisodeFocus(WidgetTester tester, String label) {
     final cell = find.ancestor(

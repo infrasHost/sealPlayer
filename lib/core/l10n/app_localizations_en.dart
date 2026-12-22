@@ -3529,4 +3529,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAdapter => 'D3D11 graphics adapter';
+
+  @override
+  String get settingsRememberZoom => 'Remember video zoom';
+
+  @override
+  String get videoZoom => 'Zoom and aspect ratio';
+
+  @override
+  String get videoFit => 'Fit to window';
+
+  @override
+  String get videoFill => 'Fill and crop';
+
+  @override
+  String get videoStretch => 'Stretch to fill';
 }

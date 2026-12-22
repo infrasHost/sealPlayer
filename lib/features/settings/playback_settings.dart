@@ -106,6 +106,7 @@ class PlaybackSettings extends ConsumerWidget {
         SettingsSection(
           children: [
             Check(label: l10n.settingsFullscreen, pref: prefFullscreen),
+            Check(label: l10n.settingsRememberZoom, pref: prefRememberZoom),
             PrefChoice(l10n.playerSkipIntro, prefIntro, skipChoices),
             PrefChoice(l10n.playerSkipCredits, prefCredits, skipChoices),
             Check(label: l10n.settingsMarkers, pref: prefChapterMarks),

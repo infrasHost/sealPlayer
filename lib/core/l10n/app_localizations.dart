@@ -6205,6 +6205,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'D3D11 渲染显卡'**
   String get settingsAdapter;
+
+  /// No description provided for @settingsRememberZoom.
+  ///
+  /// In zh, this message translates to:
+  /// **'记忆画面缩放模式'**
+  String get settingsRememberZoom;
+
+  /// No description provided for @videoZoom.
+  ///
+  /// In zh, this message translates to:
+  /// **'画面缩放与比例'**
+  String get videoZoom;
+
+  /// No description provided for @videoFit.
+  ///
+  /// In zh, this message translates to:
+  /// **'适应窗口'**
+  String get videoFit;
+
+  /// No description provided for @videoFill.
+  ///
+  /// In zh, this message translates to:
+  /// **'填充裁切'**
+  String get videoFill;
+
+  /// No description provided for @videoStretch.
+  ///
+  /// In zh, this message translates to:
+  /// **'拉伸铺满'**
+  String get videoStretch;
 }
 
 class _AppLocalizationsDelegate
