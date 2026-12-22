@@ -6283,6 +6283,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'悬停或拖动时显示预览。需要 Emby 服务器已生成缩略图。'**
   String get settingsSeekPreviewHint;
+
+  /// No description provided for @danmakuExact.
+  ///
+  /// In zh, this message translates to:
+  /// **'精准匹配（文件前 16 MB 校验）'**
+  String get danmakuExact;
+
+  /// No description provided for @danmakuExactHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'额外读取视频开头 16 MB，帮助识别番剧和集数。匹配失败时会按片名搜索。'**
+  String get danmakuExactHint;
+
+  /// No description provided for @danmakuHeat.
+  ///
+  /// In zh, this message translates to:
+  /// **'进度条弹幕热力图'**
+  String get danmakuHeat;
 }
 
 class _AppLocalizationsDelegate

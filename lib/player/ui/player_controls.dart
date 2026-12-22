@@ -43,6 +43,7 @@ class PlayerBottomBar extends StatelessWidget {
   const PlayerBottomBar({
     super.key,
     required this.session,
+    this.density = const [],
     required this.onScreenshot,
     required this.onMenu,
     required this.onSubtitleSearch,
@@ -54,6 +55,7 @@ class PlayerBottomBar extends StatelessWidget {
   });
 
   final PlaybackSession session;
+  final List<double> density;
   final VoidCallback onScreenshot, onSubtitleSearch, onSubtitleStyle, onDanmaku;
   final List<String> routes;
   final int route;
@@ -311,7 +313,7 @@ class PlayerBottomBar extends StatelessWidget {
                 else ...[
                   IgnorePointer(
                     ignoring: !session.seekBarEnabled,
-                    child: SeekBar(session: session),
+                    child: SeekBar(session: session, density: density),
                   ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,

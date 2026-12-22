@@ -25,6 +25,105 @@ void main() {
   );
   tearDown(Hive.close);
 
+  test(
+    'exact matching posts the file digest, then falls back on a miss or an unsupported range',
+    () async {
+      var hit = true;
+      final adapter = StubHttpAdapter(
+        (r) => switch (r.path.split('/').last) {
+          'match' => {
+            'isMatched': hit,
+            'matches': [
+              {'episodeId': 99, 'animeTitle': 'Exact'},
+            ],
+          },
+          'anime' => {
+            'animes': [
+              {'animeId': 7, 'animeTitle': 'Title'},
+            ],
+          },
+          '7' => {
+            'bangumi': {
+              'episodes': [
+                {'episodeId': 8, 'episodeNumber': '1'},
+              ],
+            },
+          },
+          _ => {
+            'comments': [
+              {'p': '8,1', 'm': 'ok'},
+            ],
+          },
+        },
+      );
+      final loader = DanmakuLoader(state)
+        ..client = DandanplayClient(
+          appId: 'id',
+          appSecret: 'secret',
+          dio: Dio()..httpClientAdapter = adapter,
+        );
+      addTearDown(loader.dispose);
+      final item = BaseItem(
+        id: 'episode',
+        name: 'A',
+        type: 'Episode',
+        indexNumber: 1,
+      );
+      var reads = 0;
+      Future<({String hash, int size})?> prefix() async {
+        reads++;
+        return (hash: 'a' * 32, size: 20000000);
+      }
+
+      await loader.load(item, fingerprint: prefix);
+      expect(reads, 0);
+      expect(loader.matched, 'Title');
+      await state.put(prefDanmakuExact.key, true);
+      adapter.requests.clear();
+      await loader.load(item, fingerprint: prefix, seconds: 3600);
+      expect(loader.matched, 'Exact');
+      expect(adapter.requests.first.uri.path, '/api/v2/match');
+      expect(adapter.requests.first.method, 'POST');
+      expect(adapter.requests.first.data, {
+        'fileName': 'A',
+        'fileHash': 'a' * 32,
+        'fileSize': 20000000,
+        'videoDuration': 3600,
+        'matchMode': 'hashOnly',
+      });
+      expect(adapter.requests.last.uri.path, '/api/v2/comment/99');
+      expect(adapter.requests.length, 2);
+      hit = false;
+      await loader.load(item, fingerprint: prefix);
+      expect(loader.matched, 'Title');
+      await loader.load(item, fingerprint: () async => null);
+      expect(loader.matched, 'Title');
+      expect(
+        adapter.requests.where((r) => r.uri.path.endsWith('/match')),
+        hasLength(2),
+      );
+    },
+  );
+
+  test(
+    'comment density smooths a peak and ignores out-of-range or absent comments',
+    () {
+      const comments = [
+        DanmakuComment(time: 10, text: 'a'),
+        DanmakuComment(time: 10, text: 'b'),
+        DanmakuComment(time: 30, text: 'late'),
+      ];
+      final activity = danmakuDensity(comments, 20, offset: 2);
+      expect(activity[8], 1);
+      expect(activity[7], greaterThan(0));
+      expect(activity[7], activity[9]);
+      expect(activity.last, 0);
+      expect(danmakuDensity(const [], 20), isEmpty);
+      expect(danmakuDensity(comments, 0), isEmpty);
+      expect(prefDanmakuHeat.read(state), isTrue);
+    },
+  );
+
   test('lane budgets and spacing are independent of the playback clock', () {
     expect(danmakuLineHeight(1, 5), 30);
     expect(danmakuLineHeight(2, 15), 65);

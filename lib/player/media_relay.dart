@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
 
 import '../core/emby/emby_auth.dart';
 import '../core/net/core_process.dart';
@@ -212,6 +215,31 @@ class MediaRelay {
     } catch (_) {
       await close();
       throw _invalid;
+    }
+  }
+
+  /// A separate bounded read through the same route and origin policy as playback.
+  Future<({String hash, int size})?> fingerprint() async {
+    final resource = _paths[Uri.parse(root).path];
+    if (resource == null || resource.kind != _Kind.media) return null;
+    const limit = 16 << 20;
+    final read = await _open(resource.uri, 'bytes=0-${limit - 1}');
+    try {
+      final response = read.response;
+      if (response.statusCode != HttpStatus.partialContent) return null;
+      final range = RegExp(
+        r'^bytes 0-(\d+)/(\d+)$',
+      ).firstMatch(response.headers.value('content-range') ?? '');
+      if (range == null) return null;
+      final size = int.parse(range[2]!);
+      final length = min(size, limit);
+      if (length < 1 || int.parse(range[1]!) != length - 1) return null;
+      final bytes = await read.limited(length);
+      if (bytes.length != length || _closed) return null;
+      final hash = await Isolate.run(() => md5.convert(bytes).toString());
+      return (hash: hash, size: size);
+    } finally {
+      _release(read.http);
     }
   }
 

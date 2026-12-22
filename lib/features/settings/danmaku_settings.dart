@@ -45,6 +45,7 @@ class _DanmakuSettingsState extends ConsumerState<DanmakuSettings> {
           title: l.danmakuAppearance,
           children: [
             Check(label: l.danmakuShow, pref: prefDanmakuOn),
+            Check(label: l.danmakuHeat, pref: prefDanmakuHeat),
             ...danmakuAppearance(l),
             Check(label: l.danmakuSyncSpeed, pref: prefDanmakuSyncSpeed),
           ],
@@ -81,6 +82,11 @@ class _DanmakuSettingsState extends ConsumerState<DanmakuSettings> {
         SettingsSection(
           title: l.danmakuMatchSettings,
           children: [
+            Check(
+              label: l.danmakuExact,
+              hint: l.danmakuExactHint,
+              pref: prefDanmakuExact,
+            ),
             Check(label: l.danmakuRemember, pref: prefDanmakuRemember),
             Button(onPressed: _forget, child: Text(l.danmakuForget)),
             if (_cleared case final success?)

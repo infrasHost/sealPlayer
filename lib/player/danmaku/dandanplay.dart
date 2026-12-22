@@ -31,6 +31,8 @@ final prefDanmakuSources = Pref<List<dynamic>>('danmaku.sources', const [
   {'url': defaultDanmakuUrl, 'enabled': true},
 ]);
 final prefDanmakuConvert = Pref('danmaku.chConvert', 0);
+final prefDanmakuExact = Pref('danmaku.exact', false);
+final prefDanmakuHeat = Pref('danmaku.heat', true);
 final prefDanmakuRemember = Pref('danmaku.remember', true);
 
 typedef DanmakuSource = ({String url, bool enabled});
@@ -99,21 +101,24 @@ class DandanplayClient {
 
   /// Only the original service receives signed headers. Compatible servers can
   /// also work without an account. A malformed or empty reply tries the next URL.
-  Future<List<T>> _get<T>(
+  Future<List<T>> _request<T>(
     String path,
     Map<String, Object>? query,
-    List<T> Function(Map<String, dynamic>) parse,
-  ) async {
+    List<T> Function(Map<String, dynamic>) parse, {
+    Map<String, Object>? data,
+  }) async {
     var empty = false;
     for (final url in _sources) {
       final signed = url == _signedBase;
       if (signed && !_hasKeys) continue;
       final timestamp = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       try {
-        final response = await _dio.get<Map<String, dynamic>>(
+        final response = await _dio.request<Map<String, dynamic>>(
           '$url$path',
           queryParameters: query,
+          data: data,
           options: Options(
+            method: data == null ? 'GET' : 'POST',
             headers: {
               'Accept': 'application/json',
               'User-Agent': 'Seal Player v$appVersion',
@@ -144,7 +149,36 @@ class DandanplayClient {
     throw StateError('No danmaku source responded');
   }
 
-  Future<List<DanmakuAnime>> searchAnime(String keyword) => _get(
+  Future<({int episodeId, String title})?> match(
+    String name,
+    String hash,
+    int size,
+    int seconds,
+  ) async {
+    final matches = await _request(
+      '/api/v2/match',
+      null,
+      (body) => [
+        if (body case {
+          'isMatched': true,
+          'matches': [
+            {'episodeId': final int id, 'animeTitle': final String title},
+          ],
+        })
+          (episodeId: id, title: title),
+      ],
+      data: {
+        'fileName': name,
+        'fileHash': hash,
+        'fileSize': size,
+        'videoDuration': seconds,
+        'matchMode': 'hashOnly',
+      },
+    );
+    return matches.firstOrNull;
+  }
+
+  Future<List<DanmakuAnime>> searchAnime(String keyword) => _request(
     '/api/v2/search/anime',
     {'keyword': keyword},
     (body) => [
@@ -157,7 +191,7 @@ class DandanplayClient {
     ],
   );
 
-  Future<List<({int id, String number})>> episodes(int animeId) => _get(
+  Future<List<({int id, String number})>> episodes(int animeId) => _request(
     '/api/v2/bangumi/$animeId',
     null,
     (body) => [
@@ -169,7 +203,7 @@ class DandanplayClient {
     ],
   );
 
-  Future<List<DanmakuComment>> comments(int episodeId) => _get(
+  Future<List<DanmakuComment>> comments(int episodeId) => _request(
     '/api/v2/comment/$episodeId',
     {'withRelated': 'true', 'chConvert': chConvert.clamp(0, 2)},
     (body) => [
@@ -227,7 +261,11 @@ class DanmakuLoader extends ChangeNotifier {
 
   /// Loads the comments for [item]: from the anime remembered for its series, else from the
   /// first search result for its title.
-  Future<void> load(BaseItem item) => _run(item, (client) async {
+  Future<void> load(
+    BaseItem item, {
+    Future<({String hash, int size})?> Function()? fingerprint,
+    int seconds = 0,
+  }) => _run(item, (client) async {
     final saved = prefDanmakuRemember.read(_state)
         ? _state.get(_key(item))
         : null;
@@ -237,10 +275,35 @@ class DanmakuLoader extends ChangeNotifier {
           ? int.tryParse(saved.substring(0, separator))
           : null;
       if (id != null) {
-        return (id: id, title: saved.substring(separator + 1), type: '');
+        return (id: id, episodeId: null, title: saved.substring(separator + 1));
       }
     }
-    return (await client.searchAnime(item.seriesName ?? item.name)).firstOrNull;
+    if (fingerprint != null && prefDanmakuExact.read(_state)) {
+      final generation = _generation;
+      try {
+        final file = await fingerprint();
+        if (generation != _generation) return null;
+        if (file != null) {
+          final result = await client.match(
+            item.name,
+            file.hash,
+            file.size,
+            seconds,
+          );
+          if (result != null)
+            return (id: null, episodeId: result.episodeId, title: result.title);
+        }
+      } on Object {
+        // Range support and a hash database are optional. Title lookup works without either.
+      }
+      if (generation != _generation) return null;
+    }
+    final anime = (await client.searchAnime(
+      item.seriesName ?? item.name,
+    )).firstOrNull;
+    return anime == null
+        ? null
+        : (id: anime.id, episodeId: null, title: anime.title);
   });
 
   /// Uses [anime] for this item, optionally saving it for the season.
@@ -252,12 +315,18 @@ class DanmakuLoader extends ChangeNotifier {
       await _state.put(_key(item), '${anime.id}|${anime.title}');
       if (generation != _generation) return;
     }
-    await _run(item, (_) async => anime);
+    await _run(
+      item,
+      (_) async => (id: anime.id, episodeId: null, title: anime.title),
+    );
   }
 
   Future<void> _run(
     BaseItem item,
-    Future<DanmakuAnime?> Function(DandanplayClient client) find,
+    Future<({int? id, int? episodeId, String title})?> Function(
+      DandanplayClient client,
+    )
+    find,
   ) async {
     final generation = ++_generation;
     final client = this.client;
@@ -278,10 +347,11 @@ class DanmakuLoader extends ChangeNotifier {
       if (generation != _generation) return;
       final episodeId = anime == null
           ? null
-          : matchEpisodeId(
-              await client.episodes(anime.id),
-              item.type == 'Episode' ? item.indexNumber : null,
-            );
+          : anime.episodeId ??
+                matchEpisodeId(
+                  await client.episodes(anime.id!),
+                  item.type == 'Episode' ? item.indexNumber : null,
+                );
       if (generation != _generation) return;
       final loaded = episodeId == null
           ? const <DanmakuComment>[]

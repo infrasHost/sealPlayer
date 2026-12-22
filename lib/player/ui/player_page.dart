@@ -103,7 +103,9 @@ class _PlayerPageState extends ConsumerState<_Player>
     ref.read(stateBoxProvider),
     _session.accountId,
   );
-  String? _danmakuItem;
+  (String, String?)? _danmakuItem;
+  Object? _densitySource;
+  List<double> _density = const [];
   Object? _thumbnailTarget;
   List<DanmakuComment> _shown = const [];
   Object? _shownFrom;
@@ -234,12 +236,14 @@ class _PlayerPageState extends ConsumerState<_Player>
         isCurrent: () => _thumbnailTarget == target,
       );
     }
+    final match = (item?.id, _session.source?.id);
     if (item != null &&
-        item.id != _danmakuItem &&
+        !_session.loading &&
+        match != _danmakuItem &&
         !_session.live &&
         ref.read(prefDanmakuOn.provider)) {
-      _danmakuItem = item.id;
-      unawaited(_danmaku.load(item));
+      _danmakuItem = (item.id, _session.source?.id);
+      unawaited(_danmaku.load(item, fingerprint: _session.fingerprint, seconds: _session.duration.round()));
     }
     setState(() {});
   }
@@ -485,6 +489,13 @@ class _PlayerPageState extends ConsumerState<_Player>
       _shownFrom = source;
       _shown = filterDanmaku(_danmaku.comments, filter);
     }
+    final heat = ref.watch(prefDanmakuHeat.provider) && ref.watch(prefDanmakuOn.provider);
+    final offset = ref.watch(prefDanmakuOffset.provider);
+    final densitySource = (_shown, session.duration, offset, heat);
+    if (_densitySource != densitySource) {
+      _densitySource = densitySource;
+      _density = heat ? danmakuDensity(_shown, session.duration, offset: offset) : const [];
+    }
     final back = BackButton(onPressed: _leave);
     final tools = [
       _toolbarButton(
@@ -693,6 +704,7 @@ class _PlayerPageState extends ConsumerState<_Player>
                           if (!failed)
                             PlayerBottomBar(
                               session: session,
+                              density: _density,
                               onScreenshot: _screenshot,
                               onSubtitleSearch: _searchSubtitles,
                               onSubtitleStyle: () =>

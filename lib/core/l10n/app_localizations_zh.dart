@@ -3282,4 +3282,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsSeekPreviewHint => '悬停或拖动时显示预览。需要 Emby 服务器已生成缩略图。';
+
+  @override
+  String get danmakuExact => '精准匹配（文件前 16 MB 校验）';
+
+  @override
+  String get danmakuExactHint => '额外读取视频开头 16 MB，帮助识别番剧和集数。匹配失败时会按片名搜索。';
+
+  @override
+  String get danmakuHeat => '进度条弹幕热力图';
 }

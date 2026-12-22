@@ -255,6 +255,8 @@ class PlaybackSession extends ChangeNotifier {
     if (player != null) zoom.properties.forEach(player.setProperty);
   }
 
+  Future<({String hash, int size})?> fingerprint() async => _relay?.fingerprint();
+
   SeekPreview? preview;
 
   bool get showChapterMarks => prefChapterMarks.read(_state);

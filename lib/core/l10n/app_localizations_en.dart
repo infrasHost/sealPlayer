@@ -3570,4 +3570,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsSeekPreviewHint =>
       'Preview frames while hovering or dragging. Your Emby server needs to generate thumbnails first.';
+
+  @override
+  String get danmakuExact => 'Match by file content';
+
+  @override
+  String get danmakuExactHint =>
+      'Read the first 16 MB of the video to identify the series and episode. If no match is found, search by title.';
+
+  @override
+  String get danmakuHeat => 'Show comment activity on the seek bar';
 }

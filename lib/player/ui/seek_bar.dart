@@ -11,7 +11,8 @@ import '../seek_preview.dart';
 
 /// Position, buffered range and chapter marks. Click or drag to seek.
 class SeekBar extends StatefulWidget {
-  const SeekBar({super.key, required this.session});
+  const SeekBar({super.key, required this.session, this.density = const []});
+  final List<double> density;
   final PlaybackSession session;
 
   @override
@@ -120,6 +121,7 @@ class _SeekBarState extends State<SeekBar> {
                                   ? session.chapterStarts
                                   : const [],
                               active: shown != null,
+                              density: widget.density,
                             ),
                           ),
                         ),
@@ -263,6 +265,7 @@ class _SeekPainter extends CustomPainter {
     required this.duration,
     required this.chapters,
     required this.active,
+    required this.density,
   });
 
   final double position;
@@ -270,6 +273,7 @@ class _SeekPainter extends CustomPainter {
   final double duration;
   final List<double> chapters;
   final bool active;
+  final List<double> density;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -289,6 +293,27 @@ class _SeekPainter extends CustomPainter {
     );
     bar(size.width, const Color(0x40FFFFFF));
     if (duration <= 0) return;
+    if (density.isNotEmpty) {
+      final baseline = y - 4;
+      final dx = size.width / density.length;
+      final curve = Path()..moveTo(0, baseline);
+      for (var i = 0; i < density.length; i++) {
+        final level = density[i];
+        final next = i + 1 < density.length ? density[i + 1] : 0;
+        curve.quadraticBezierTo(
+          (i + .5) * dx,
+          baseline - 8 * level,
+          (i + 1) * dx,
+          baseline - 4 * (level + next),
+        );
+      }
+      curve.lineTo(size.width, baseline);
+      curve.close();
+      canvas.drawPath(
+        curve,
+        Paint()..color = SealColors.accentBright.withValues(alpha: .48),
+      );
+    }
     bar(x(buffered), const Color(0x59FFFFFF));
     bar(x(position), SealColors.accent);
     // Chapter starts as gaps in the bar.
@@ -312,5 +337,6 @@ class _SeekPainter extends CustomPainter {
       old.buffered != buffered ||
       old.duration != duration ||
       old.active != active ||
+      old.density != density ||
       old.chapters.length != chapters.length;
 }

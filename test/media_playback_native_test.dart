@@ -736,6 +736,7 @@ void main() {
         'long.wav',
       ]) {
         final relay = await start(path);
+        if (path == 'master.m3u8') expect(await relay.fingerprint(), isNull);
         player.setProperty('http-proxy', relay.address);
         final loaded = player.events
             .where(
@@ -749,6 +750,13 @@ void main() {
           reason: '$path: hits=$hits; subtitle/log probes complete',
         );
         if (path == 'long.wav') {
+          final prefix = Uint8List(16 << 20)
+            ..setAll(0, wave.buffer.asUint8List());
+          final fingerprint = await relay.fingerprint();
+          expect(fingerprint, (
+            hash: md5.convert(prefix).toString(),
+            size: size,
+          ));
           final snapshot = await core.connections();
           expect(snapshot.down, greaterThan(0));
           expect(currentCoreAuthority == core.authority, true);

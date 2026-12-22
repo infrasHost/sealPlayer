@@ -1137,5 +1137,8 @@
   "diskCacheClear": "Clear disk cache",
   "diskCacheBusy": "Files in use were skipped.",
   "settingsSeekPreview": "Seek bar previews",
-  "settingsSeekPreviewHint": "Preview frames while hovering or dragging. Your Emby server needs to generate thumbnails first."
+  "settingsSeekPreviewHint": "Preview frames while hovering or dragging. Your Emby server needs to generate thumbnails first.",
+  "danmakuExact": "Match by file content",
+  "danmakuExactHint": "Read the first 16 MB of the video to identify the series and episode. If no match is found, search by title.",
+  "danmakuHeat": "Show comment activity on the seek bar"
 }

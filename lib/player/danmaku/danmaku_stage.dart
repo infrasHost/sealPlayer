@@ -99,6 +99,24 @@ List<DanmakuComment> filterDanmaku(
   ]..sort((a, b) => a.time.compareTo(b.time));
 }
 
+/// Bucket once per comment list and smooth adjacent bins for the seek bar.
+List<double> danmakuDensity(List<DanmakuComment> comments, double duration, {double offset = 0}) {
+  if (comments.isEmpty || duration <= 0 || !duration.isFinite) return const [];
+  final count = duration.ceil().clamp(16, 180);
+  final totals = List<double>.filled(count + 2, 0);
+  for (final comment in comments) {
+    final time = comment.time - offset;
+    if (time < 0 || time > duration || !time.isFinite) continue;
+    final i = (time / duration * count).floor().clamp(0, count - 1);
+    totals[i]++;
+    totals[i+1] += 2;
+    totals[i+2]++;
+  }
+  final peak = totals.reduce(max);
+  if (peak == 0) return const [];
+  return [for (var i=1; i<=count; i++) sqrt(totals[i] / peak)];
+}
+
 class DanmakuItem {
   DanmakuItem(this.comment, this.start, this.lane, this.width);
   final DanmakuComment comment;

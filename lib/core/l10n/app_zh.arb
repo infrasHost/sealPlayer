@@ -1281,5 +1281,8 @@
   "diskCacheClear": "清空磁盘缓存",
   "diskCacheBusy": "部分文件正在使用，已跳过。",
   "settingsSeekPreview": "进度条预览缩略图",
-  "settingsSeekPreviewHint": "悬停或拖动时显示预览。需要 Emby 服务器已生成缩略图。"
+  "settingsSeekPreviewHint": "悬停或拖动时显示预览。需要 Emby 服务器已生成缩略图。",
+  "danmakuExact": "精准匹配（文件前 16 MB 校验）",
+  "danmakuExactHint": "额外读取视频开头 16 MB，帮助识别番剧和集数。匹配失败时会按片名搜索。",
+  "danmakuHeat": "进度条弹幕热力图"
 }
