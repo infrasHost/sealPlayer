@@ -3788,6 +3788,98 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlineAvailable => 'Available offline';
 
   @override
+  String get offlineSettings => 'Download settings';
+
+  @override
+  String get offlineOpenFolder => 'Open downloads folder';
+
+  @override
+  String offlineStorage(Object size) {
+    return 'Downloads use $size';
+  }
+
+  @override
+  String offlineSummary(int titles, int files) {
+    String _temp0 = intl.Intl.pluralLogic(
+      titles,
+      locale: localeName,
+      other: '$titles titles',
+      one: '1 title',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      files,
+      locale: localeName,
+      other: '$files files',
+      one: '1 file',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
+  String get offlineClearFilters => 'Clear filters';
+
+  @override
+  String offlineQueueHint(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Up to $count simultaneous downloads',
+      one: 'One download at a time',
+    );
+    return '$_temp0 · Downloads resume after proxy changes';
+  }
+
+  @override
+  String get offlineLocalPlay => 'Play offline';
+
+  @override
+  String get offlineContinue => 'Resume';
+
+  @override
+  String offlineFrom(Object server) {
+    return 'From $server';
+  }
+
+  @override
+  String offlineAudio(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count audio tracks',
+      one: '1 audio track',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String offlineSeries(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count episodes offline',
+      one: '1 episode offline',
+    );
+    return 'Series · $_temp0';
+  }
+
+  @override
+  String offlineWatchedTo(Object time) {
+    return 'Watched to $time';
+  }
+
+  @override
+  String get offlineWatched => 'Watched';
+
+  @override
+  String get offlineManageSeries => 'Expand to play and manage episodes';
+
+  @override
+  String get offlineExpand => 'Expand';
+
+  @override
+  String get offlineCollapse => 'Collapse';
+
+  @override
   String get offlineDownloads => 'Downloads';
 
   @override
@@ -3921,7 +4013,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlinePending => 'Sync pending';
 
   @override
-  String get offlineSynced => 'Synced';
+  String get offlineSynced => 'Progress synced';
 
   @override
   String get offlineSync => 'Sync progress now';

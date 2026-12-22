@@ -517,8 +517,11 @@ final openFolderProvider = Provider<Future<void> Function(String)>(
 );
 
 class OpenFolderButton extends ConsumerStatefulWidget {
-  const OpenFolderButton(this.directory, {super.key});
+  const OpenFolderButton(this.directory, {super.key, this.builder});
   final String directory;
+
+  /// Compact actions report errors in an overlay instead of resizing their row.
+  final Widget Function(VoidCallback? open)? builder;
   @override
   ConsumerState<OpenFolderButton> createState() => _OpenFolderButtonState();
 }
@@ -542,7 +545,15 @@ class _OpenFolderButtonState extends ConsumerState<OpenFolderButton> {
       ).create(recursive: true);
       await open(folder.path);
     } on Object {
-      _failed = true;
+      if (mounted && widget.builder != null) {
+        final message = AppLocalizations.of(context).settingsFolderError;
+        displayInfoBar(
+          context,
+          builder: (_, _) => InfoBar.error(title: Text(message)),
+        );
+      } else {
+        _failed = true;
+      }
     } finally {
       if (mounted) setState(() => _opening = false);
     }
@@ -551,6 +562,9 @@ class _OpenFolderButtonState extends ConsumerState<OpenFolderButton> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    if (widget.builder case final builder?) {
+      return builder(_opening ? null : _open);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

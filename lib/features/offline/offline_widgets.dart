@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math';
 
 import 'package:fluent_ui/fluent_ui.dart';
@@ -11,7 +10,6 @@ import '../../core/router/router.dart';
 import '../../core/router/window_chrome.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart' show videoStreamBadge;
-import '../settings/settings_widgets.dart';
 import 'offline_controls.dart';
 import 'offline_manager.dart';
 import 'offline_paths.dart';
@@ -300,161 +298,6 @@ Future<void> removeOffline(
   }
 }
 
-class DownloadTile extends ConsumerWidget {
-  const DownloadTile(
-    this.row, {
-    super.key,
-    this.compact = false,
-    this.onNavigate,
-  });
-  final OfflineRecord row;
-  final bool compact;
-  final ValueChanged<VoidCallback>? onNavigate;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = AppLocalizations.of(context);
-    final manager = ref.read(offlineProvider.notifier);
-    final missing = row.status == DownloadStatus.missing;
-    final active = row.running || row.status == DownloadStatus.queued;
-    final height = row.source.mediaStreams
-        .where((s) => s.isVideo)
-        .firstOrNull
-        ?.height;
-    final runtime = row.source.runTimeTicks ?? row.item.runTimeTicks ?? 0;
-    final seen = row.localPlayed
-        ? 1.0
-        : runtime > 0
-        ? (row.localPositionTicks / runtime).clamp(0.0, 1.0)
-        : 0.0;
-    final details = [
-      if (!row.done || missing) downloadState(l, row.status),
-      if (row.done) ...[
-        row.serverName,
-        if (height != null) '${height}p',
-        ?row.source.container?.toUpperCase(),
-        formatBytes(row.bytes),
-      ] else ...[
-        '${formatBytes(row.bytes)} / ${row.expectedBytes > 0 ? formatBytes(row.expectedBytes) : l.offlineUnknown}',
-        if (row.status == DownloadStatus.downloading) formatRate(row.speed),
-      ],
-    ];
-    final router = GoRouter.maybeOf(context);
-    void play() => router?.push(offlinePlayPath(row.id));
-    Widget action(String label, IconData icon, VoidCallback pressed) => Tooltip(
-      message: label,
-      child: IconButton(icon: Icon(icon, size: 16), onPressed: pressed),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 6,
-        children: [
-          Row(
-            spacing: 10,
-            children: [
-              if (row.done && !compact)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: SizedBox(
-                    width: 68,
-                    height: 96,
-                    child: Image.file(
-                      row.poster,
-                      fit: BoxFit.cover,
-                      cacheWidth: 180,
-                      errorBuilder: (_, _, _) => const ColoredBox(
-                        color: SealColors.surface,
-                        child: Icon(FluentIcons.video),
-                      ),
-                    ),
-                  ),
-                ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 5,
-                  children: [
-                    Text(
-                      row.item.displayTitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: FluentTheme.of(context).typography.bodyStrong,
-                    ),
-                    Text(
-                      details.join(' · '),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: SealColors.textSecondary,
-                      ),
-                    ),
-                    if (!missing)
-                      ProgressBar(
-                        value: 100 * (row.done ? seen : row.fraction),
-                      ),
-                    if (row.done && !compact)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: OfflineBadge(
-                          row.pending ? l.offlinePending : l.offlineSynced,
-                          color: row.pending
-                              ? offlinePending
-                              : SealColors.success,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (row.status == DownloadStatus.completed)
-                action(l.offlinePlay, FluentIcons.play, () {
-                  if (onNavigate == null) {
-                    play();
-                  } else {
-                    onNavigate!(play);
-                  }
-                }),
-              if (!row.done)
-                action(
-                  active
-                      ? l.offlinePause
-                      : row.status == DownloadStatus.failed
-                      ? l.retry
-                      : l.offlineResume,
-                  active ? FluentIcons.pause : FluentIcons.play,
-                  () {
-                    if (active) {
-                      unawaited(manager.pause(row.id));
-                    } else {
-                      unawaited(manager.resume(row.id));
-                    }
-                  },
-                ),
-              if (!row.done || !compact)
-                action(
-                  missing
-                      ? l.offlineRemove
-                      : row.done
-                      ? l.offlineDelete
-                      : l.offlineCancel,
-                  row.done ? FluentIcons.delete : FluentIcons.cancel,
-                  () => removeOffline(context, manager, row),
-                ),
-            ],
-          ),
-          if (row.error case final error? when !missing)
-            InfoBar.error(title: Text(downloadMessage(l, error))),
-          if (row.done && !compact && !missing)
-            Align(
-              alignment: Alignment.centerRight,
-              child: OpenFolderButton(row.dir),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 String offlineSpec(OfflineRecord row, {bool compact = false}) {
   final video = row.source.mediaStreams.where((s) => s.isVideo).firstOrNull;
   if (video == null) return '';
@@ -612,23 +455,20 @@ class DownloadTaskCard extends ConsumerWidget {
                     ? SealColors.textPrimary
                     : SealColors.textFaint,
               ),
-            Row(
+            Wrap(
               spacing: 8,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              runSpacing: 3,
+              alignment: WrapAlignment.spaceBetween,
               children: [
-                Expanded(child: Text(details, style: style)),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: compact ? 100 : 200),
-                  child: Text(
-                    status,
-                    textAlign: TextAlign.end,
-                    style: style.copyWith(
-                      color: failed
-                          ? offlineDanger
-                          : !compact && downloading
-                          ? SealColors.success
-                          : null,
-                    ),
+                Text(details, style: style),
+                Text(
+                  status,
+                  style: style.copyWith(
+                    color: failed
+                        ? offlineDanger
+                        : !compact && downloading
+                        ? SealColors.success
+                        : null,
                   ),
                 ),
               ],

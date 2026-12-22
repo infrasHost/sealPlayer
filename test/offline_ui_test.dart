@@ -9,10 +9,13 @@ import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/app.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/emby/models/media_source_info.dart';
+import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/net/network_boot.dart';
 import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/theme/tokens.dart';
+import 'package:sealplayer2/core/widgets/glass_menu.dart';
 import 'package:sealplayer2/features/detail/detail_playback.dart';
 import 'package:sealplayer2/features/offline/offline_controls.dart';
 import 'package:sealplayer2/features/offline/offline_manager.dart';
@@ -73,7 +76,9 @@ void main() {
         deviceIdProvider.overrideWithValue('test-device'),
         supportDirProvider.overrideWithValue(root.path),
         offlineProvider.overrideWith(() => queue),
-        diskProbeProvider.overrideWithValue((_) async => DiskSpace(free)),
+        diskProbeProvider.overrideWithValue(
+          (_) async => DiskSpace(free, total: 32 << 30),
+        ),
         accountClientProvider.overrideWith(
           (ref, id) => stubClient(StubHttpAdapter((req) => respond(req))),
         ),
@@ -123,6 +128,14 @@ void main() {
     await launch(tester);
     tester.view.physicalSize = const Size(1280, 950);
     container.read(routerProvider).go(itemPath(id));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openCenter(WidgetTester tester) async {
+    await tester.runAsync(() => container.read(offlineProvider.notifier).ready);
+    await launch(tester);
+    tester.view.physicalSize = const Size(1100, 720);
+    container.read(routerProvider).go(offlinePath);
     await tester.pumpAndSettle();
   }
 
@@ -519,6 +532,209 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('offline center header, storage, empty tabs and settings', (
+    tester,
+  ) async {
+    await openCenter(tester);
+    final title = tester.getRect(find.text('离线中心'));
+    final badge = find.widgetWithText(OfflineBadge, '支持断网本地播放');
+    expect(tester.widget<OfflineBadge>(badge).color, SealColors.success);
+    expect(tester.getCenter(badge).dy, closeTo(title.center.dy, 3));
+    expect(tester.getRect(badge).left - title.right, inInclusiveRange(0, 24));
+    final storage = find.byKey(const Key('offlineStorage'));
+    expect(tester.widget(storage), isA<OfflineProgress>());
+    expect(tester.getSize(storage).height, 6);
+
+    final tabs = tester.getRect(find.byKey(const Key('offlineTabs')));
+    expect(tabs.left, lessThan(100));
+    expect(tabs.width, lessThan(400));
+    expect(find.text('已下载 (0)'), findsOneWidget);
+    expect(find.widgetWithText(OfflineEmpty, '还没有离线影片'), findsOneWidget);
+    final l = AppLocalizations.of(tester.element(find.byType(OfflinePage)));
+    expect(find.text(l.offlineEmptyHint), findsOneWidget);
+    await tester.tap(find.text('下载中 (0)'));
+    await tester.pumpAndSettle();
+    expect(find.text('当前没有下载任务'), findsOneWidget);
+    await tester.tap(find.text('下载设置'));
+    await tester.pumpAndSettle();
+    expect(
+      container.read(routerProvider).state.uri.toString(),
+      '/settings?tab=offline',
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('offline queue shows progress, controls and current disk usage', (
+    tester,
+  ) async {
+    await openCenter(tester);
+    final running =
+        OfflineRecord.create(
+          root: root.path,
+          serverId: 'A',
+          serverName: 'Server A',
+          item: BaseItem(id: 'running', name: 'Storm'),
+          source: MediaSourceInfo(id: 's', size: 2 << 30),
+        ).copyWith(
+          status: DownloadStatus.downloading,
+          bytes: 1 << 30,
+          speed: 8 << 20,
+        );
+    final waiting = running.copyWith(
+      item: BaseItem(id: 'waiting', name: 'Waiting'),
+      status: DownloadStatus.queued,
+      bytes: 0,
+    );
+    queue
+      ..publish(waiting)
+      ..publish(running);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('下载中 (2)'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DownloadTaskCard), findsNWidgets(2));
+    expect(find.text('排队 #1'), findsOneWidget);
+    expect(find.text('8.0 MB/s · 剩余约 2 分 8 秒'), findsOneWidget);
+    expect(
+      tester.widget<Button>(find.widgetWithText(Button, '全部暂停')).onPressed,
+      isNotNull,
+    );
+    expect(
+      tester.widget<Button>(find.widgetWithText(Button, '全部继续')).onPressed,
+      isNull,
+    );
+    final storage = tester.widget<OfflineProgress>(
+      find.byKey(const Key('offlineStorage')),
+    );
+    expect(storage.fraction, 1 / 32);
+    queue.publish(running.copyWith(status: DownloadStatus.paused));
+    await tester.pumpAndSettle();
+    expect(find.text('已暂停'), findsOneWidget);
+    expect(
+      tester.widget<Button>(find.widgetWithText(Button, '全部继续')).onPressed,
+      isNotNull,
+    );
+    tester.view.physicalSize = const Size(360, 520);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('offline search clears its query or resets both filters', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await seed(BaseItem(id: 'a', name: 'Storm', type: 'Movie'));
+      await seed(
+        BaseItem(id: 'b', name: 'Rain', type: 'Movie'),
+        server: 'B',
+      );
+    });
+    await openCenter(tester);
+    final search = find.byKey(const Key('offlineSearch'));
+    final clear = find.byKey(const Key('offlineClearSearch'));
+    final server = find.byKey(const Key('offlineServer'));
+    final field = tester.widget<TextBox>(search);
+    expect(tester.getSize(search).height, 34);
+    const focused = {WidgetState.focused};
+    for (final states in [<WidgetState>{}, focused]) {
+      expect(
+        field.decoration!.resolve(states).borderRadius,
+        BorderRadius.circular(17),
+      );
+      expect(
+        field.foregroundDecoration?.resolve(states),
+        const BoxDecoration(border: Border()),
+      );
+    }
+    double brightness(Set<WidgetState> states) => Color.alphaBlend(
+      field.decoration!.resolve(states).border!.top.color,
+      SealColors.settingsBackground,
+    ).computeLuminance();
+    expect(brightness(focused), greaterThan(brightness({})));
+
+    expect(clear, findsNothing);
+    await tester.tap(server);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Server A').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(search, 'rain');
+    await tester.pumpAndSettle();
+    expect(find.text('没有找到匹配的影片'), findsOneWidget);
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    expect(clear, findsNothing);
+    expect(find.text('Storm'), findsOneWidget);
+    expect(find.text('Rain'), findsNothing);
+    await tester.enterText(search, 'rain');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('清空筛选'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextBox>(search).controller!.text, isEmpty);
+    expect(tester.widget<GlassCombo<String>>(server).value, '');
+    expect(find.text('Storm'), findsOneWidget);
+    expect(find.text('Rain'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'offline series resumes the locally watched episode in both views',
+    (tester) async {
+      BaseItem episode(int n) => BaseItem(
+        id: 'e$n',
+        name: 'Episode $n',
+        type: 'Episode',
+        seriesName: 'Clouds',
+        seriesId: 'c',
+        seasonId: 'one',
+        seasonName: 'Season One',
+        parentIndexNumber: 1,
+        indexNumber: n,
+        runTimeTicks: 24 * 60 * 10000000,
+      );
+      final episodes = await tester.runAsync(() async {
+        final row = await seed(episode(2));
+        final first = await seed(episode(1));
+        return (first, row);
+      });
+      await openCenter(tester);
+      final watched = episodes!.$2.copyWith(
+        localPositionTicks: 10 * 60 * 10000000,
+        progressUpdatedAt: DateTime.utc(2026),
+      );
+      // A later download carrying server progress must not steal local resume.
+      queue
+        ..publish(watched)
+        ..publish(episodes.$1.copyWith(localPositionTicks: 30000000));
+      await tester.pumpAndSettle();
+      OfflinePlayAction action(String label) =>
+          tester.widget<OfflinePlayAction>(
+            find.widgetWithText(OfflinePlayAction, label),
+          );
+      expect(action('续播 E02').row, same(watched));
+      await tester.tap(find.text('Clouds'));
+      await tester.pumpAndSettle();
+      expect(action('续播').row, same(watched));
+      expect(action('续播').primary, isTrue);
+      expect(action('播放').row.item.id, 'e1');
+      expect(action('播放').primary, isFalse);
+
+      queue.publish(watched.copyWith(status: DownloadStatus.missing));
+      await tester.pumpAndSettle();
+      expect(action('续播 E01').row.item.id, 'e1');
+      expect(find.text('剧集 · 已离线 1 集'), findsOneWidget);
+      expect(find.text('本地文件缺失'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(360, 520);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'offline cold start, flyout, filters, season expansion and missing-file cleanup',

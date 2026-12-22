@@ -103,8 +103,9 @@ enum DownloadError {
 }
 
 class DiskSpace {
-  const DiskSpace(this.free, {this.fat32 = false, this.volume});
+  const DiskSpace(this.free, {this.total, this.fat32 = false, this.volume});
   final int free;
+  final int? total;
   final bool fat32;
   final String? volume;
   DownloadError? check(int bytes, {int existing = 0, int? largest}) {
@@ -130,8 +131,9 @@ Future<DiskSpace> diskSpace(String path) => Isolate.run(() {
   }
   return using((arena) {
     final free = arena<Uint64>();
+    final total = arena<Uint64>();
     final dir = arena.pcwstr(folder.path);
-    if (!GetDiskFreeSpaceEx(dir, free, null, null).value) {
+    if (!GetDiskFreeSpaceEx(dir, free, total, null).value) {
       throw DownloadError.disk;
     }
     final fs = arena.pwstrBuffer(32);
@@ -152,6 +154,7 @@ Future<DiskSpace> diskSpace(String path) => Isolate.run(() {
         fs.toDartString().toUpperCase() == 'FAT32';
     return DiskSpace(
       free.value,
+      total: total.value,
       fat32: fat,
       volume: mounted ? volume.toDartString() : null,
     );

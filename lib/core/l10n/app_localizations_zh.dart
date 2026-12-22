@@ -3480,7 +3480,69 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offlineOpen => '打开离线中心（管理全部已下载）';
 
   @override
-  String get offlineAvailable => '断网可播';
+  String get offlineAvailable => '支持断网本地播放';
+
+  @override
+  String get offlineSettings => '下载设置';
+
+  @override
+  String get offlineOpenFolder => '打开下载目录';
+
+  @override
+  String offlineStorage(Object size) {
+    return '离线占用 $size';
+  }
+
+  @override
+  String offlineSummary(int titles, int files) {
+    return '$titles 部 · $files 文件';
+  }
+
+  @override
+  String get offlineClearFilters => '清空筛选';
+
+  @override
+  String offlineQueueHint(int count) {
+    return '最多同时下载 $count 个文件 · 切换代理节点后自动断点续传';
+  }
+
+  @override
+  String get offlineLocalPlay => '本地播放';
+
+  @override
+  String get offlineContinue => '续播';
+
+  @override
+  String offlineFrom(Object server) {
+    return '来自：$server';
+  }
+
+  @override
+  String offlineAudio(int count) {
+    return '内封 $count 条音轨';
+  }
+
+  @override
+  String offlineSeries(int count) {
+    return '剧集 · 已离线 $count 集';
+  }
+
+  @override
+  String offlineWatchedTo(Object time) {
+    return '观看至 $time';
+  }
+
+  @override
+  String get offlineWatched => '已看完';
+
+  @override
+  String get offlineManageSeries => '展开逐集管理与播放';
+
+  @override
+  String get offlineExpand => '展开';
+
+  @override
+  String get offlineCollapse => '收起';
 
   @override
   String get offlineDownloads => '离线下载';
@@ -3607,7 +3669,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offlinePending => '进度待回传';
 
   @override
-  String get offlineSynced => '已同步';
+  String get offlineSynced => '进度已同步';
 
   @override
   String get offlineSync => '立即同步进度';

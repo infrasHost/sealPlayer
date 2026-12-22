@@ -6659,8 +6659,104 @@ abstract class AppLocalizations {
   /// No description provided for @offlineAvailable.
   ///
   /// In zh, this message translates to:
-  /// **'断网可播'**
+  /// **'支持断网本地播放'**
   String get offlineAvailable;
+
+  /// No description provided for @offlineSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载设置'**
+  String get offlineSettings;
+
+  /// No description provided for @offlineOpenFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开下载目录'**
+  String get offlineOpenFolder;
+
+  /// No description provided for @offlineStorage.
+  ///
+  /// In zh, this message translates to:
+  /// **'离线占用 {size}'**
+  String offlineStorage(Object size);
+
+  /// No description provided for @offlineSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'{titles} 部 · {files} 文件'**
+  String offlineSummary(int titles, int files);
+
+  /// No description provided for @offlineClearFilters.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空筛选'**
+  String get offlineClearFilters;
+
+  /// No description provided for @offlineQueueHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多同时下载 {count} 个文件 · 切换代理节点后自动断点续传'**
+  String offlineQueueHint(int count);
+
+  /// No description provided for @offlineLocalPlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地播放'**
+  String get offlineLocalPlay;
+
+  /// No description provided for @offlineContinue.
+  ///
+  /// In zh, this message translates to:
+  /// **'续播'**
+  String get offlineContinue;
+
+  /// No description provided for @offlineFrom.
+  ///
+  /// In zh, this message translates to:
+  /// **'来自：{server}'**
+  String offlineFrom(Object server);
+
+  /// No description provided for @offlineAudio.
+  ///
+  /// In zh, this message translates to:
+  /// **'内封 {count} 条音轨'**
+  String offlineAudio(int count);
+
+  /// No description provided for @offlineSeries.
+  ///
+  /// In zh, this message translates to:
+  /// **'剧集 · 已离线 {count} 集'**
+  String offlineSeries(int count);
+
+  /// No description provided for @offlineWatchedTo.
+  ///
+  /// In zh, this message translates to:
+  /// **'观看至 {time}'**
+  String offlineWatchedTo(Object time);
+
+  /// No description provided for @offlineWatched.
+  ///
+  /// In zh, this message translates to:
+  /// **'已看完'**
+  String get offlineWatched;
+
+  /// No description provided for @offlineManageSeries.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开逐集管理与播放'**
+  String get offlineManageSeries;
+
+  /// No description provided for @offlineExpand.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开'**
+  String get offlineExpand;
+
+  /// No description provided for @offlineCollapse.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get offlineCollapse;
 
   /// No description provided for @offlineDownloads.
   ///
@@ -6881,7 +6977,7 @@ abstract class AppLocalizations {
   /// No description provided for @offlineSynced.
   ///
   /// In zh, this message translates to:
-  /// **'已同步'**
+  /// **'进度已同步'**
   String get offlineSynced;
 
   /// No description provided for @offlineSync.
