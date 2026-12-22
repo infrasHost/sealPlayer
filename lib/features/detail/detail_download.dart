@@ -521,7 +521,8 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
       if (ticks > 0) formatRuntime(l, ticks),
       if (bytes > 0) _episodeBytes(bytes),
     ].join(' · ');
-    return _checkRow(
+    final retry = row == null && _failed.contains(item.id);
+    final check = _checkRow(
       key: ValueKey('offlineEpisode-${item.id}'),
       checked: row != null || _selected.containsKey(item.id),
       onChanged: row == null ? (value) => _select([item], value == true) : null,
@@ -550,13 +551,25 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
           if (details.isNotEmpty) Text(details, style: _secondary),
         ],
       ),
-      trailing: row == null && _failed.contains(item.id)
-          ? Button(
-              style: _pill,
-              onPressed: () => _select([item], true),
-              child: Text(l.retry),
-            )
-          : _episodeBadge(l, item, ticks, row),
+      trailing: retry ? null : _episodeBadge(l, item, ticks, row),
+    );
+    if (!retry) return check;
+    // HoverButton merges its descendants into one accessibility action.
+    return Row(
+      children: [
+        Expanded(child: check),
+        Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: Button(
+            style: _pill,
+            onPressed: () => _select([item], true),
+            child: Text(
+              l.retry,
+              semanticsLabel: '${l.retry} · ${item.displayTitle}',
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -753,8 +766,8 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
       ),
       notice: issue != null || _saveFailed
           ? InfoBar.warning(title: Text(issue ?? l.offlineDisk))
-          : _saving
-          ? const ProgressBar()
+          : _saving || pending
+          ? ProgressBar(semanticLabel: _saving ? start : l.offlineBatch)
           : null,
       actions: [
         Button(

@@ -168,6 +168,11 @@ Future<T?> showOfflineDialog<T>({
 }) => showDialog<T>(
   context: context,
   barrierColor: const Color(0xAD080B0F),
+  // Fluent's default transition still scales the dialog after it settles.
+  transitionBuilder: (_, animation, _, child) => FadeTransition(
+    opacity: animation.drive(CurveTween(curve: Curves.easeOut)),
+    child: child,
+  ),
   builder: (dialog) => BackdropFilter(
     filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
     child: builder(dialog),
@@ -256,12 +261,29 @@ class OfflineDialog extends StatelessWidget {
               ],
             ),
             Flexible(
-              child: SingleChildScrollView(
-                primary: false,
-                child: Column(
+              child: LayoutBuilder(
+                builder: (_, bounds) => Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 13,
-                  children: [content, ?notice],
+                  children: [
+                    Flexible(
+                      child: SingleChildScrollView(
+                        primary: false,
+                        child: content,
+                      ),
+                    ),
+                    if (notice != null)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: bounds.maxHeight * .4,
+                        ),
+                        child: SingleChildScrollView(
+                          primary: false,
+                          child: notice,
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
