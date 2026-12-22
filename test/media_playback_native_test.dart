@@ -396,6 +396,9 @@ void main() {
       expect(session.secondaryIndex, 2);
       final cleared = await diskUsage(session.diskDirectory!, clear: true);
       expect(session.buffered, greaterThan(session.position));
+      stdout.writeln(
+        'Disk cache: ${cleared.bytes} B, position=${session.position}, end=${session.buffered}',
+      );
       expect(cleared.skipped, isTrue);
       expect(cleared.bytes, greaterThan(0));
       expect(fullscreen, [true]);
@@ -652,7 +655,12 @@ void main() {
       final idle = await core.connections();
       expect(idle.rows.length, lessThanOrEqualTo(1));
       await Future<void>.delayed(const Duration(milliseconds: 500));
-      expect((await core.connections()).down, idle.down);
+      final paused = await core.connections();
+      stdout.writeln(
+        'Paused: position=${viewer.position}, end=$firstEnd -> $painted, '
+        'connections=${idle.rows.length}, down=${idle.down} -> ${paused.down} B / 500 ms',
+      );
+      expect(paused.down, idle.down);
       viewer.togglePause();
       await until(() => !viewer.paused, 'leaving pause');
       final seeks = writes.where((w) => w['type'] == 'playback.seek');
@@ -778,7 +786,30 @@ void main() {
       final closed = await core.connections();
       expect(closed.rows, isEmpty);
       await Future<void>.delayed(const Duration(milliseconds: 500));
-      expect((await core.connections()).down, closed.down);
+      final stopped = await core.connections();
+      stdout.writeln(
+        'Closed: connections=${closed.rows.length}, down=${closed.down} -> ${stopped.down} B / 500 ms',
+      );
+      expect(stopped.down, closed.down);
+      // Use a large, throttled body to verify the real Dio adapter releases
+      // oversized preview downloads before the next hover or session close.
+      final previews = EmbyClient(
+        serverUrl: origin,
+        credentials: auth,
+        ignoreCertificateErrors: true,
+      );
+      addTearDown(previews.close);
+      await expectLater(
+        previews.previewBytes('/long.wav', {}, CancelToken()),
+        throwsFormatException,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final rejected = await core.connections();
+      stdout.writeln(
+        'Oversized preview: connections=${rejected.rows.length}, received=${rejected.down - stopped.down} B',
+      );
+      expect(rejected.rows, isEmpty);
+      expect(rejected.down - stopped.down, lessThan(1 << 20));
       distant.clear();
       final logs = <String>[];
       final player = MpvPlayer({

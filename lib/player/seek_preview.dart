@@ -223,12 +223,13 @@ class SeekPreview {
   Future<PreviewFrame?> _thumbnail(int milliseconds, CancelToken token) async {
     try {
       if (_thumbnails == null) {
-        final result = await client.previewBytes('/Items/$_id/ThumbnailSet', {
-          'Width': 320,
-          'MediaSourceId': source,
-        }, token);
+        final result = await client.previewBytes(
+          '/Items/$_id/ThumbnailSet',
+          {'Width': 320, 'MediaSourceId': source},
+          token,
+          maxBytes: 2 << 20,
+        );
         if (token.isCancelled) return null;
-        if (result.bytes.length > 2 << 20) throw const FormatException();
         _thumbnails =
             jsonDecode(utf8.decode(result.bytes))['Thumbnails'] as List;
       }

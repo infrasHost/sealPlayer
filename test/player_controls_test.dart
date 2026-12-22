@@ -78,6 +78,7 @@ void main() {
   });
   test('cache timestamps, contiguous ranges and relative fallback are bounded', () {
     expect(bufferedEnd({'cache-end': 55}, 25, 9437, 51, 8), 55);
+    expect(bufferedEnd({'cache-end': 0}, 25, 9437, 51, 8), 51);
     expect(bufferedEnd({}, 25, 9437, 53, 3), 53);
     expect(bufferedEnd({}, 25, 9437, double.nan, 30), 55);
     expect(bufferedEnd({'cache-duration': 33}, 25, 54, null, null), 54);

@@ -20,6 +20,7 @@ Uint8List bif() {
 class _Images extends StubHttpAdapter {
   _Images(this.mode) : super((_) => {});
   final String mode;
+  bool rejectedReadClosed = false;
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -27,11 +28,19 @@ class _Images extends StubHttpAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
-    if (mode == 'thumbnail') {
+    if (mode == 'thumbnail' || mode == 'oversized range') {
       if (options.path.endsWith('.bif')) {
+        if (mode == 'oversized range') {
+          return ResponseBody.fromBytes(
+            Uint8List(65537),
+            206,
+            onClose: () => rejectedReadClosed = true,
+          );
+        }
         return ResponseBody.fromBytes(
           [0],
           200,
+          onClose: () => rejectedReadClosed = true,
           headers: {
             'content-length': ['31000000'],
           },
@@ -126,21 +135,24 @@ void main() {
       }
     },
   );
-  test(
-    'a large whole BIF uses Emby thumbnail timestamps and reuses each image',
-    () async {
-      final adapter = _Images('thumbnail');
-      final preview = SeekPreview(stubClient(adapter), item, 'v2');
-      expect((await preview.frame(6400))!.bytes, [255, 216, 3, 4]);
-      expect((await preview.frame(8000))!.bytes, [255, 216, 3, 4]);
-      expect(adapter.requests, hasLength(3));
-      final last = adapter.requests.last;
-      expect(last.path, '/Items/video/Images/Thumbnail');
-      expect(last.queryParameters['PositionTicks'], 50000000);
-      expect(last.queryParameters['Tag'], 'tag');
-      expect(last.queryParameters['MediaSourceId'], 'v2');
-    },
-  );
+  for (final mode in ['thumbnail', 'oversized range']) {
+    test(
+      'aborts oversized BIF before reusing Emby thumbnails ($mode)',
+      () async {
+        final adapter = _Images(mode);
+        final preview = SeekPreview(stubClient(adapter), item, 'v2');
+        expect((await preview.frame(6400))!.bytes, [255, 216, 3, 4]);
+        expect(adapter.rejectedReadClosed, isTrue);
+        expect((await preview.frame(8000))!.bytes, [255, 216, 3, 4]);
+        expect(adapter.requests, hasLength(3));
+        final last = adapter.requests.last;
+        expect(last.path, '/Items/video/Images/Thumbnail');
+        expect(last.queryParameters['PositionTicks'], 50000000);
+        expect(last.queryParameters['Tag'], 'tag');
+        expect(last.queryParameters['MediaSourceId'], 'v2');
+      },
+    );
+  }
   test(
     'missing tiles and BIF silently fall back to time without further requests',
     () async {

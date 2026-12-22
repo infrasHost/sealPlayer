@@ -859,26 +859,38 @@ class EmbyClient {
     CancelToken cancel, {
     int? start,
     int? end,
+    int maxBytes = 24 << 20,
   }) async {
+    // Dio keeps reading a streamed body when only its listener stops. Abort
+    // this request on overflow, leaving the frame's fallback requests usable.
+    final read = CancelToken();
+    cancel.whenCancel.then((_) => read.cancel());
     final response = await _dio.get<ResponseBody>(
       path,
       queryParameters: query,
-      cancelToken: cancel,
+      cancelToken: read,
       options: Options(
         responseType: ResponseType.stream,
+        receiveDataWhenStatusError: false,
         receiveTimeout: const Duration(seconds: 5),
         headers: {if (start != null) 'Range': 'bytes=$start-$end'},
       ),
     );
     final partial = response.statusCode == 206;
     final bytes = BytesBuilder(copy: false);
-    final limit = partial && start != null && end != null ? end - start + 1 : 24 << 20;
-    final declared = response.data!.contentLength;
-    await for (final chunk in response.data!.stream) {
-      if (declared > limit || chunk.length > limit - bytes.length || cancel.isCancelled) {
-        throw const FormatException();
+    final limit = partial && start != null && end != null ? end - start + 1 : maxBytes;
+    final body = response.data!;
+    try {
+      if (body.contentLength > limit) throw const FormatException();
+      await for (final chunk in body.stream) {
+        if (chunk.length > limit - bytes.length || cancel.isCancelled) {
+          throw const FormatException();
+        }
+        bytes.add(chunk);
       }
-      bytes.add(chunk);
+    } on Object {
+      read.cancel();
+      rethrow;
     }
     return (bytes: bytes.takeBytes(), partial: partial);
   }

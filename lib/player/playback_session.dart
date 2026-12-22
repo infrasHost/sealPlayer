@@ -857,9 +857,12 @@ class PlaybackSession extends ChangeNotifier {
         // The seek bar does not need every frame.
         if (!firstSample && (seconds - _notifiedPosition).abs() < 0.25) return;
         _notifiedPosition = seconds;
+        // Duration-only demuxers may keep the same lead while playback advances.
+        _updateBuffer();
         if (!paused && !buffering && !scrubbing) _maybePreload();
       case 'duration':
         _readDuration(value);
+        _updateBuffer();
       case 'pause':
         paused = value == 'yes';
         if (paused) history?.suspend();

@@ -121,8 +121,9 @@ double bufferedEnd(
       value is num && value.isFinite && value >= 0 ? value.toDouble() : null;
   double bound(double value) =>
       duration > 0 ? value.clamp(0.0, duration) : value;
-  final end = valid(state['cache-end']) ?? valid(time);
+  final end = valid(state['cache-end']);
   if (end != null && end > position) return bound(end);
+  if (time != null && time.isFinite && time > position) return bound(time);
   if (state['seekable-ranges'] case final List ranges) {
     for (final range in ranges) {
       if (range case {
