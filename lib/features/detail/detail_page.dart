@@ -368,9 +368,7 @@ class _DetailState extends ConsumerState<_Detail> {
       } else {
         await client.setPlayed(item.id, value);
         if (mounted && value && client == ref.read(embyProvider)) {
-          unawaited(
-            ref.read(traktProvider.notifier).watched(item, source: client),
-          );
+          recordWatched(ref, item, client);
         }
       }
       if (!mounted || client != ref.read(embyProvider)) return;

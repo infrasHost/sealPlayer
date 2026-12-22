@@ -2165,7 +2165,7 @@ abstract class AppLocalizations {
   /// No description provided for @proxyOthersHint.
   ///
   /// In zh, this message translates to:
-  /// **'Trakt、OpenSubtitles、ASSRT、弹弹play 和 WebDAV。'**
+  /// **'Trakt、Simkl、WeTrakr、OpenSubtitles、ASSRT、弹弹play 和 WebDAV。'**
   String get proxyOthersHint;
 
   /// No description provided for @proxyHint.
@@ -2219,14 +2219,14 @@ abstract class AppLocalizations {
   /// No description provided for @traktHint.
   ///
   /// In zh, this message translates to:
-  /// **'登录并开启同步后，播放达到设定进度或在详情页标记已看时，会将影片记入 Trakt。关闭同步后会保留登录状态。'**
+  /// **'播放达到设定进度或手动标记已看时同步。关闭同步后会保留登录状态。'**
   String get traktHint;
 
   /// No description provided for @traktSignIn.
   ///
   /// In zh, this message translates to:
-  /// **'登录 Trakt'**
-  String get traktSignIn;
+  /// **'登录 {service}'**
+  String traktSignIn(String service);
 
   /// No description provided for @traktSignOut.
   ///
@@ -2237,8 +2237,8 @@ abstract class AppLocalizations {
   /// No description provided for @traktSignedIn.
   ///
   /// In zh, this message translates to:
-  /// **'已登录 Trakt'**
-  String get traktSignedIn;
+  /// **'已登录 {service}'**
+  String traktSignedIn(String service);
 
   /// No description provided for @traktSignedInAs.
   ///
@@ -2273,25 +2273,25 @@ abstract class AppLocalizations {
   /// No description provided for @traktBrowserSteps.
   ///
   /// In zh, this message translates to:
-  /// **'浏览器会打开 Trakt 的登录页。在网页上完成后，回到这个窗口。'**
+  /// **'请在浏览器中完成登录，然后回到这个窗口。'**
   String get traktBrowserSteps;
 
   /// No description provided for @traktSignInUnavailable.
   ///
   /// In zh, this message translates to:
-  /// **'无法启动本机登录监听。请改用设备码。'**
+  /// **'无法在浏览器中登录，请试试设备码。'**
   String get traktSignInUnavailable;
 
   /// No description provided for @traktRequesting.
   ///
   /// In zh, this message translates to:
-  /// **'正在向 Trakt 申请验证码…'**
+  /// **'正在获取验证码…'**
   String get traktRequesting;
 
   /// No description provided for @traktSteps.
   ///
   /// In zh, this message translates to:
-  /// **'在浏览器打开下面的网址，登录 Trakt 后输入这个验证码：'**
+  /// **'在浏览器中打开下方网址，登录后输入验证码。'**
   String get traktSteps;
 
   /// No description provided for @traktOpenPage.
@@ -2327,13 +2327,13 @@ abstract class AppLocalizations {
   /// No description provided for @traktBrowserTimeout.
   ///
   /// In zh, this message translates to:
-  /// **'Trakt 长时间没有响应。请重试。'**
+  /// **'登录超时，请重试。'**
   String get traktBrowserTimeout;
 
   /// No description provided for @traktFailed.
   ///
   /// In zh, this message translates to:
-  /// **'没能登录 Trakt，请检查网络连接后重试。'**
+  /// **'登录失败，请检查网络连接后重试。'**
   String get traktFailed;
 
   /// No description provided for @backupHint.
@@ -3995,7 +3995,7 @@ abstract class AppLocalizations {
   /// No description provided for @historyDeleteHint.
   ///
   /// In zh, this message translates to:
-  /// **'不会更改 Emby 或 Trakt。下次手动同步时，Emby 上的记录会重新导入。'**
+  /// **'只删除本机记录。下次手动同步时，Emby 上的记录会重新导入。'**
   String get historyDeleteHint;
 
   /// No description provided for @clear.
@@ -5759,8 +5759,8 @@ abstract class AppLocalizations {
   /// No description provided for @settingsTraktEnabled.
   ///
   /// In zh, this message translates to:
-  /// **'同步到 Trakt'**
-  String get settingsTraktEnabled;
+  /// **'同步到 {service}'**
+  String settingsTraktEnabled(String service);
 
   /// No description provided for @settingsWatchedAt.
   ///
@@ -6193,6 +6193,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'OpenSubtitles 会按所选语言搜索。ASSRT 会列出所有语言的结果。'**
   String get settingsOnlineLanguageHint;
+
+  /// No description provided for @syncRegistrationPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂未开放，应用注册申请正在审核中。'**
+  String get syncRegistrationPending;
 }
 
 class _AppLocalizationsDelegate

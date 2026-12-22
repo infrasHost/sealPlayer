@@ -135,9 +135,7 @@ class _PlayerPageState extends ConsumerState<_Player>
       subtitleDir: subtitleFilesDir(ref.read(supportDirProvider), account),
       liveDirect: ref.read(prefLiveDirect.provider),
       strmDirect: ref.read(currentServerProvider)?.strmDirect ?? false,
-      onWatched: (item) => ref
-          .read(traktProvider.notifier)
-          .watched(item, source: ref.read(embyProvider)),
+      onWatched: (item) => recordWatched(ref, item, widget.client),
     );
     // After the assignment: opening notifies at once, and the listener reads `_session`.
     _session.addListener(_changed);

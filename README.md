@@ -69,7 +69,13 @@ Seal Player 是面向 Windows x64 的 Emby 客户端，使用 Flutter 和 libmpv
 
 使用 Windows x64、Flutter 3.44.4、Visual Studio 2022（桌面 C++ 工作负载、Windows SDK 及 x64 VC++ Redist）和 Inno Setup 6.7.3。首次构建需准备固定版本的 mihomo、libmpv、MiSans 和 Vulkan Loader，脚本按 SHA-256 校验依赖。网络组件的版本及校验值见 `tool/mihomo-phase1.lock.json`。不要用来源不明的系统 DLL 替换随包依赖。
 
-Trakt 登录需要为 Seal Player 注册一个 Trakt 应用，回调地址填 `http://127.0.0.1:45873/callback`，并把公开的 Client ID 通过环境变量 `TRAKT_CLIENT_ID` 交给构建脚本；`flutter run` 时改用 `--dart-define=TRAKT_CLIENT_ID=...`。没有 Client ID 时应用照常构建，只是 Trakt 登录不可用。
+观影记录同步使用公开桌面应用的 Client ID。构建脚本读取下表中的环境变量，GitHub Actions 读取同名仓库变量。本地运行可用 `--dart-define=SIMKL_CLIENT_ID=...` 等参数覆盖。登录支持浏览器与设备码，浏览器登录需注册对应回调地址。
+
+| 服务 | 构建变量 | 回调地址 | 默认状态 |
+| --- | --- | --- | --- |
+| Trakt | `TRAKT_CLIENT_ID` | `http://127.0.0.1:45873/callback` | 配置后可登录 |
+| Simkl | `SIMKL_CLIENT_ID` | `http://127.0.0.1:45874/callback` | 内置公开 ID，授权范围为 `media:read media:write` |
+| WeTrakr | `WETRAKR_CLIENT_ID` | `http://127.0.0.1:45875/callback` | 未配置时卡片置灰，注入后启用 |
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tool/build.ps1

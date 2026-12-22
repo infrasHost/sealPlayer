@@ -18,10 +18,12 @@ try {
     try {
         flutter pub get --enforce-lockfile
         if ($LASTEXITCODE) { throw 'Locked dependency resolution failed' }
-        # The Trakt Client ID is public; without one the app still builds, but Trakt sign-in
-        # stays disabled.
+        # Only public desktop IDs. Omit empty values to retain built-in defaults.
         $buildArgs = @('build', 'windows', '--release', '--no-pub')
-        if ($env:TRAKT_CLIENT_ID) { $buildArgs += "--dart-define=TRAKT_CLIENT_ID=$env:TRAKT_CLIENT_ID" }
+        foreach ($key in 'TRAKT_CLIENT_ID','SIMKL_CLIENT_ID','WETRAKR_CLIENT_ID') {
+            $value = [Environment]::GetEnvironmentVariable($key)
+            if ($value) { $buildArgs += "--dart-define=$key=$value" }
+        }
         flutter @buildArgs
         if ($LASTEXITCODE) { throw 'Release build failed' }
     } finally { Pop-Location }

@@ -1087,7 +1087,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get proxyOthers => '第三方服务';
 
   @override
-  String get proxyOthersHint => 'Trakt、OpenSubtitles、ASSRT、弹弹play 和 WebDAV。';
+  String get proxyOthersHint =>
+      'Trakt、Simkl、WeTrakr、OpenSubtitles、ASSRT、弹弹play 和 WebDAV。';
 
   @override
   String get proxyHint => '只支持 HTTP 代理，不支持 SOCKS。改动对之后的请求和下一次播放生效。';
@@ -1115,17 +1116,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get certificatesConfirm => '仍然开启';
 
   @override
-  String get traktHint =>
-      '登录并开启同步后，播放达到设定进度或在详情页标记已看时，会将影片记入 Trakt。关闭同步后会保留登录状态。';
+  String get traktHint => '播放达到设定进度或手动标记已看时同步。关闭同步后会保留登录状态。';
 
   @override
-  String get traktSignIn => '登录 Trakt';
+  String traktSignIn(String service) {
+    return '登录 $service';
+  }
 
   @override
   String get traktSignOut => '退出登录';
 
   @override
-  String get traktSignedIn => '已登录 Trakt';
+  String traktSignedIn(String service) {
+    return '已登录 $service';
+  }
 
   @override
   String traktSignedInAs(String name) {
@@ -1147,16 +1151,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get traktDeviceSignIn => '使用设备码';
 
   @override
-  String get traktBrowserSteps => '浏览器会打开 Trakt 的登录页。在网页上完成后，回到这个窗口。';
+  String get traktBrowserSteps => '请在浏览器中完成登录，然后回到这个窗口。';
 
   @override
-  String get traktSignInUnavailable => '无法启动本机登录监听。请改用设备码。';
+  String get traktSignInUnavailable => '无法在浏览器中登录，请试试设备码。';
 
   @override
-  String get traktRequesting => '正在向 Trakt 申请验证码…';
+  String get traktRequesting => '正在获取验证码…';
 
   @override
-  String get traktSteps => '在浏览器打开下面的网址，登录 Trakt 后输入这个验证码：';
+  String get traktSteps => '在浏览器中打开下方网址，登录后输入验证码。';
 
   @override
   String get traktOpenPage => '打开网页';
@@ -1174,10 +1178,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get traktExpired => '验证码已过期。请重试。';
 
   @override
-  String get traktBrowserTimeout => 'Trakt 长时间没有响应。请重试。';
+  String get traktBrowserTimeout => '登录超时，请重试。';
 
   @override
-  String get traktFailed => '没能登录 Trakt，请检查网络连接后重试。';
+  String get traktFailed => '登录失败，请检查网络连接后重试。';
 
   @override
   String get backupHint => '备份包含所有服务器（含私密服务器）、登录信息、应用设置和服务密钥，不包含本机观看历史。';
@@ -2072,7 +2076,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get historyDeleteConfirm => '删除这条本机记录？';
 
   @override
-  String get historyDeleteHint => '不会更改 Emby 或 Trakt。下次手动同步时，Emby 上的记录会重新导入。';
+  String get historyDeleteHint => '只删除本机记录。下次手动同步时，Emby 上的记录会重新导入。';
 
   @override
   String get clear => '清空';
@@ -3012,7 +3016,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsCacheSecs => '最大缓存时长';
 
   @override
-  String get settingsTraktEnabled => '同步到 Trakt';
+  String settingsTraktEnabled(String service) {
+    return '同步到 $service';
+  }
 
   @override
   String get settingsWatchedAt => '标记为已观看的进度';
@@ -3231,4 +3237,7 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get settingsOnlineLanguageHint =>
       'OpenSubtitles 会按所选语言搜索。ASSRT 会列出所有语言的结果。';
+
+  @override
+  String get syncRegistrationPending => '暂未开放，应用注册申请正在审核中。';
 }

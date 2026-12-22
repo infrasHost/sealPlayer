@@ -22,3 +22,5 @@ jobs:
         shell: pwsh
         env:
           TRAKT_CLIENT_ID: ${{ vars.TRAKT_CLIENT_ID }}
+          SIMKL_CLIENT_ID: ${{ vars.SIMKL_CLIENT_ID }}
+          WETRAKR_CLIENT_ID: ${{ vars.WETRAKR_CLIENT_ID }}

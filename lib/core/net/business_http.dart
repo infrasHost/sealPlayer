@@ -56,6 +56,8 @@ class _BusinessAdapter implements HttpClientAdapter {
               'x-emby-token',
               'api-key',
               'trakt-api-key',
+              'simkl-api-key',
+              'wetrakr-api-key',
               'authorization',
               'x-signature',
               'x-appid',

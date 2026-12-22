@@ -1177,7 +1177,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get proxyOthersHint =>
-      'Trakt, OpenSubtitles, ASSRT, dandanplay and WebDAV.';
+      'Trakt, Simkl, WeTrakr, OpenSubtitles, ASSRT, dandanplay and WebDAV.';
 
   @override
   String get proxyHint =>
@@ -1209,16 +1209,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get traktHint =>
-      'When signed in, sync titles to Trakt at the selected progress or when you mark them as watched. You can pause syncing and stay signed in.';
+      'Sync at the selected progress or when you mark a title as watched. You can pause syncing and stay signed in.';
 
   @override
-  String get traktSignIn => 'Sign in to Trakt';
+  String traktSignIn(String service) {
+    return 'Sign in to $service';
+  }
 
   @override
   String get traktSignOut => 'Sign out';
 
   @override
-  String get traktSignedIn => 'Signed in to Trakt';
+  String traktSignedIn(String service) {
+    return 'Signed in to $service';
+  }
 
   @override
   String traktSignedInAs(String name) {
@@ -1247,18 +1251,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get traktBrowserSteps =>
-      'Your browser opens Trakt\'s sign-in page. Finish there, then come back to this window.';
+      'Sign in through your browser, then return to this window.';
 
   @override
   String get traktSignInUnavailable =>
-      'The local sign-in listener could not start. Try the device code instead.';
+      'Browser sign-in is unavailable. Try a device code.';
 
   @override
-  String get traktRequesting => 'Asking Trakt for a code…';
+  String get traktRequesting => 'Requesting a code…';
 
   @override
   String get traktSteps =>
-      'Open this address in a browser, sign in to Trakt, and enter this code:';
+      'Open this page in your browser, sign in and enter the code below.';
 
   @override
   String get traktOpenPage => 'Open the page';
@@ -1277,11 +1281,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get traktExpired => 'The code has expired. Try again.';
 
   @override
-  String get traktBrowserTimeout => 'Trakt did not answer in time. Try again.';
+  String get traktBrowserTimeout => 'Sign-in timed out. Please try again.';
 
   @override
   String get traktFailed =>
-      'Could not sign in to Trakt. Check your connection and try again.';
+      'Could not sign in. Check your connection and try again.';
 
   @override
   String get backupHint =>
@@ -2259,7 +2263,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get historyDeleteHint =>
-      'Emby and Trakt will stay unchanged. The next manual sync can restore entries from Emby.';
+      'Only local records are deleted. The next manual sync can restore entries from Emby.';
 
   @override
   String get clear => 'Clear';
@@ -3288,7 +3292,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsCacheSecs => 'Maximum buffer duration';
 
   @override
-  String get settingsTraktEnabled => 'Sync to Trakt';
+  String settingsTraktEnabled(String service) {
+    return 'Sync to $service';
+  }
 
   @override
   String get settingsWatchedAt => 'Mark as watched at';
@@ -3516,4 +3522,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsOnlineLanguageHint =>
       'OpenSubtitles searches in this language. ASSRT shows results in all languages.';
+
+  @override
+  String get syncRegistrationPending =>
+      'Temporarily unavailable while app registration is pending.';
 }

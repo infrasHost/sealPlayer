@@ -19,6 +19,7 @@ import 'package:sealplayer2/features/backup/backup_settings.dart';
 import 'package:sealplayer2/features/beacon/beacon.dart';
 import 'package:sealplayer2/features/beacon/beacon_panel.dart';
 import 'package:sealplayer2/features/settings/settings_page.dart';
+import 'package:sealplayer2/features/trakt/trakt.dart';
 import 'package:sealplayer2/features/trakt/trakt_settings.dart';
 import 'package:sealplayer2/player/watch_sync.dart';
 
@@ -178,6 +179,43 @@ void main() {
         await t.pumpAndSettle();
         expect(t.takeException(), isNull, reason: '$tab at $width');
       }
+    }
+  });
+
+  testWidgets('WeTrakr card and every control follow the build ID', (t) async {
+    for (final id in ['', 'configured']) {
+      await t.pumpWidget(
+        ProviderScope(
+          key: ValueKey(id),
+          overrides: [
+            stateBoxProvider.overrideWithValue(state),
+            weTrakr.buildId.overrideWithValue(id),
+          ],
+          child: FluentApp(
+            theme: sealTheme,
+            locale: const Locale('en'),
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              FluentLocalizations.delegate,
+            ],
+            home: const ScaffoldPage(
+              content: SingleChildScrollView(child: TraktSettings()),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final card = find.byKey(const ValueKey('wetrakr'));
+      expect(card, findsOneWidget);
+      expect(
+        find.textContaining('registration is pending'),
+        id.isEmpty ? findsOneWidget : findsNothing,
+      );
+      T control<T extends Widget>() =>
+          t.widget<T>(find.descendant(of: card, matching: find.byType(T)));
+      expect(control<ToggleSwitch>().onChanged == null, id.isEmpty);
+      expect(control<Button>().onPressed == null, id.isEmpty);
+      expect(control<FilledButton>().onPressed == null, id.isEmpty);
     }
   });
 

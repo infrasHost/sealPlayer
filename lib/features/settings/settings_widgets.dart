@@ -358,10 +358,12 @@ class Check extends ConsumerWidget {
     required this.pref,
     this.hint,
     this.icon,
+    this.enabled = true,
   });
   final String label;
   final String? hint;
   final IconData? icon;
+  final bool enabled;
   final Pref<bool> pref;
 
   @override
@@ -370,7 +372,7 @@ class Check extends ConsumerWidget {
     void toggle() => ref.read(pref.provider.notifier).set(!value);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: toggle,
+      onTap: enabled ? toggle : null,
       child: SettingsRow(
         label: label,
         hint: hint,
@@ -378,9 +380,9 @@ class Check extends ConsumerWidget {
         controlWidth: 56,
         keepInline: true,
         child: SettingsSwitch(
-          checked: value,
+          checked: enabled && value,
           semanticLabel: label,
-          onChanged: (_) => toggle(),
+          onChanged: enabled ? (_) => toggle() : null,
         ),
       ),
     );

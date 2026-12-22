@@ -19,8 +19,9 @@ class SealApp extends ConsumerWidget {
     final router = ref.watch(routerProvider);
     ref.watch(networkSettingsProvider);
     ref.watch(beaconProvider);
-    // Created at startup, so what Trakt has not received yet is sent again.
-    ref.listen(traktProvider, (previous, next) {});
+    for (final service in historyServices) {
+      ref.listen(service.provider, (_, _) {});
+    }
     return FluentApp.router(
       debugShowCheckedModeBanner: false,
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,

@@ -1,4 +1,4 @@
-// Settings: Trakt sign-in and what waits to be synced.
+// Watch history services share the playback threshold and sign-in UI.
 import 'dart:io';
 
 import 'package:fluent_ui/fluent_ui.dart';
@@ -34,31 +34,36 @@ class TraktSettings extends StatelessWidget {
             ),
           ],
         ),
-        const _TraktService(),
+        for (final service in historyServices) _ServiceCard(service),
       ],
     );
   }
 }
 
-class _TraktService extends ConsumerWidget {
-  const _TraktService();
+class _ServiceCard extends ConsumerWidget {
+  const _ServiceCard(this.service);
+  final HistoryService service;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final trakt = ref.watch(traktProvider);
+    final account = ref.watch(service.provider);
     final canSignIn =
-        ref.watch(secretTraktClientId.provider).isNotEmpty ||
-        traktClientId.isNotEmpty;
-    return SettingsSection(
-      title: l10n.settingsTrakt,
+        ref.watch(service.buildId).isNotEmpty ||
+        ref.watch(service.client.provider).isNotEmpty;
+    final disabled = !canSignIn && service == weTrakr;
+    final enabled = ref.watch(service.enabled.provider);
+    final card = SettingsSection(
+      key: ValueKey(service.key),
+      title: service.name,
       children: [
         Check(
-          label: l10n.settingsTraktEnabled,
-          pref: prefTraktEnabled,
-          hint: l10n.traktHint,
+          label: l10n.settingsTraktEnabled(service.name),
+          pref: service.enabled,
+          enabled: !disabled,
+          hint: disabled ? l10n.syncRegistrationPending : l10n.traktHint,
         ),
-        if (trakt.signedIn)
+        if (account.signedIn)
           Wrap(
             runSpacing: SealSpace.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -70,12 +75,14 @@ class _TraktService extends ConsumerWidget {
                 color: SealColors.success,
               ),
               Text(
-                trakt.username.isEmpty
-                    ? l10n.traktSignedIn
-                    : l10n.traktSignedInAs(trakt.username),
+                account.username.isEmpty
+                    ? l10n.traktSignedIn(service.name)
+                    : l10n.traktSignedInAs(account.username),
               ),
               Button(
-                onPressed: () => ref.read(traktProvider.notifier).signOut(),
+                onPressed: disabled
+                    ? null
+                    : () => ref.read(service.provider.notifier).signOut(),
                 child: Text(l10n.traktSignOut),
               ),
             ],
@@ -89,7 +96,7 @@ class _TraktService extends ConsumerWidget {
                 onPressed: canSignIn
                     ? () => showDialog<void>(
                         context: context,
-                        builder: (context) => const _BrowserSignInDialog(),
+                        builder: (context) => _BrowserSignInDialog(service),
                       )
                     : null,
                 child: Text(l10n.traktBrowserSignIn),
@@ -98,26 +105,28 @@ class _TraktService extends ConsumerWidget {
                 onPressed: canSignIn
                     ? () => showDialog<void>(
                         context: context,
-                        builder: (context) => const _SignInDialog(),
+                        builder: (context) => _SignInDialog(service),
                       )
                     : null,
                 child: Text(l10n.traktDeviceSignIn),
               ),
             ],
           ),
-          if (!canSignIn) Hint(l10n.traktNeedsClientId),
+          if (!canSignIn && !disabled) Hint(l10n.traktNeedsClientId),
         ],
-        if (trakt.pending > 0)
+        if (account.signedIn || account.pending > 0)
           SettingsSub(
             Wrap(
               runSpacing: SealSpace.sm,
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: SealSpace.md,
               children: [
-                Text(l10n.traktPending(trakt.pending)),
-                if (trakt.signedIn && ref.watch(prefTraktEnabled.provider))
+                Text(l10n.traktPending(account.pending)),
+                if (account.signedIn)
                   Button(
-                    onPressed: () => ref.read(traktProvider.notifier).flush(),
+                    onPressed: enabled && account.pending > 0 && !disabled
+                        ? () => ref.read(service.provider.notifier).flush()
+                        : null,
                     child: Text(l10n.traktSyncNow),
                   ),
               ],
@@ -125,12 +134,14 @@ class _TraktService extends ConsumerWidget {
           ),
       ],
     );
+    return disabled ? Opacity(opacity: .65, child: card) : card;
   }
 }
 
-/// Opens the browser on Trakt's page and waits for the loopback answer.
+/// Opens the browser on the service page and waits for the loopback answer.
 class _BrowserSignInDialog extends ConsumerStatefulWidget {
-  const _BrowserSignInDialog();
+  const _BrowserSignInDialog(this.service);
+  final HistoryService service;
 
   @override
   ConsumerState<_BrowserSignInDialog> createState() =>
@@ -139,7 +150,7 @@ class _BrowserSignInDialog extends ConsumerStatefulWidget {
 
 class _BrowserSignInDialogState extends ConsumerState<_BrowserSignInDialog> {
   // Kept so dispose does not read the ref.
-  late final _trakt = ref.read(traktProvider.notifier);
+  late final _notifier = ref.read(widget.service.provider.notifier);
   String? _problem;
 
   @override
@@ -151,7 +162,7 @@ class _BrowserSignInDialogState extends ConsumerState<_BrowserSignInDialog> {
   @override
   void dispose() {
     // Also on Escape or a click outside: the listener must not stay behind.
-    _trakt.cancelBrowserSignIn();
+    _notifier.cancelBrowserSignIn();
     super.dispose();
   }
 
@@ -162,7 +173,9 @@ class _BrowserSignInDialogState extends ConsumerState<_BrowserSignInDialog> {
 
   Future<void> _signIn() async {
     try {
-      final result = await ref.read(traktProvider.notifier).signInWithBrowser();
+      final result = await ref
+          .read(widget.service.provider.notifier)
+          .signInWithBrowser();
       if (!mounted || result == TraktSignIn.cancelled) return;
       if (result == TraktSignIn.done) return Navigator.pop(context);
       final l10n = AppLocalizations.of(context);
@@ -174,7 +187,11 @@ class _BrowserSignInDialogState extends ConsumerState<_BrowserSignInDialog> {
         },
       );
     } on Object catch (error, stack) {
-      AppLog.error('trakt: browser sign-in failed', error, stack);
+      AppLog.error(
+        '${widget.service.key}: browser sign-in failed',
+        error,
+        stack,
+      );
       if (mounted) {
         setState(() => _problem = AppLocalizations.of(context).traktFailed);
       }
@@ -203,9 +220,10 @@ class _BrowserSignInDialogState extends ConsumerState<_BrowserSignInDialog> {
   }
 }
 
-/// Shows the code to type on Trakt's page and waits for the user to confirm it there.
+/// Shows the code to type on the service page and waits for the user to confirm it there.
 class _SignInDialog extends ConsumerStatefulWidget {
-  const _SignInDialog();
+  const _SignInDialog(this.service);
+  final HistoryService service;
 
   @override
   ConsumerState<_SignInDialog> createState() => _SignInDialogState();
@@ -232,7 +250,7 @@ class _SignInDialogState extends ConsumerState<_SignInDialog> {
   }
 
   Future<void> _signIn() async {
-    final notifier = ref.read(traktProvider.notifier);
+    final notifier = ref.read(widget.service.provider.notifier);
     try {
       final code = await notifier.requestCode();
       if (!mounted) return;
@@ -250,7 +268,7 @@ class _SignInDialogState extends ConsumerState<_SignInDialog> {
             : l10n.traktExpired,
       );
     } on Object catch (error, stack) {
-      AppLog.error('trakt: sign-in failed', error, stack);
+      AppLog.error('${widget.service.key}: sign-in failed', error, stack);
       if (mounted) {
         setState(() => _problem = AppLocalizations.of(context).traktFailed);
       }
@@ -262,7 +280,7 @@ class _SignInDialogState extends ConsumerState<_SignInDialog> {
     final l10n = AppLocalizations.of(context);
     final code = _code, problem = _problem;
     return ServerDialog(
-      title: l10n.traktSignIn,
+      title: l10n.traktSignIn(widget.service.name),
       onClose: () => Navigator.pop(context),
       content: Column(
         mainAxisSize: MainAxisSize.min,

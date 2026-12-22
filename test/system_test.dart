@@ -253,6 +253,129 @@ void main() {
       return container;
     }
 
+    for (final service in [simkl, weTrakr]) {
+      final sim = service == simkl;
+      final key = service.key;
+      final clientId = sim ? simklClientId : 'test-build';
+      final profilePath = sim ? '/users/settings' : '/account/settings';
+      final tokenPath = sim ? '/oauth2/token' : '/oauth/token';
+      final result = {'access_token': 'access', 'refresh_token': 'initial', 'expires_in': 604800};
+      final profile = sim ? {'user': {'name': 'Alice'}} : {'info': {'username': 'Alice'}};
+
+      Future<ProviderContainer> setup(StubHttpAdapter adapter) async {
+        final box = await tempState();
+        FlutterSecureStorage.setMockInitialValues({});
+        final c = ProviderContainer(overrides: [
+          stateBoxProvider.overrideWithValue(box),
+          weTrakr.buildId.overrideWithValue('test-build'),
+        ]);
+        addTearDown(c.dispose);
+        c.read(service.http).httpClientAdapter = adapter;
+        return c;
+      }
+
+      test('$key PKCE verifies state, sends S256 and reads the account', () async {
+        final adapter = StubHttpAdapter((req) => req.uri.path == profilePath ? profile : result);
+        final c = await setup(adapter);
+        late Uri consent;
+        final signedIn = await c.read(service.provider.notifier).signInWithBrowser(port: 0, open: (uri) async {
+          consent = uri;
+          final query = uri.queryParameters;
+          final redirect = Uri.parse(query['redirect_uri']!);
+          unawaited(() async {
+            final http = HttpClient();
+            final req = await http.getUrl(redirect.replace(queryParameters: {'state': query['state'], 'code':'test'}));
+            await (await req.close()).drain<void>();
+            http.close();
+          }());
+        });
+        expect(service.port, sim ? 45874 : 45875);
+        expect(consent.origin + consent.path, sim ? 'https://simkl.com/oauth2/authorize' : 'https://api.wetrakr.com/oauth/authorize');
+        final query = consent.queryParameters;
+        expect(query['client_id'], clientId);
+        if (sim) expect(query['scope'], 'media:read media:write');
+        expect(query['code_challenge_method'], 'S256');
+        final exchange = adapter.requests.first;
+        expect(exchange.uri.path, tokenPath);
+        final body = exchange.data as Map;
+        expect(body.containsKey('client_secret'), isFalse);
+        expect(codeChallenge(body['code_verifier'] as String), query['code_challenge']);
+        expect(signedIn, TraktSignIn.done);
+        expect(c.read(service.provider).username, 'Alice');
+      });
+
+      test('$key device approval, rotated refresh, retry, movie and episode history, sign-out', () async {
+        var polls = 0;
+        var reports = 0;
+        final adapter = StubHttpAdapter((req) {
+          final path = req.uri.path;
+          if (path == profilePath) return profile;
+          if (path == (sim ? '/oauth2/device' : '/oauth/device/code')) {
+            return {'device_code':'private', 'user_code':'visible', 'verification_url':'https://wetrakr.com/activate', 'interval':0, 'expires_in':30};
+          }
+          if (path.startsWith('/oauth') && (req.data as Map)['refresh_token'] == 'initial') {
+            return {'access_token':'fresh', if (!sim) 'new_refresh_token':'rotated'};
+          }
+          if (path == (sim ? '/oauth2/token' : '/oauth/device/token')) {
+            if (++polls == 1) return (400, {'error':'authorization_pending'});
+            return result;
+          }
+          if (path == '/media/external/imdb/tt1') return {'id':123,'type':'movie'};
+          if (path == (sim ? '/sync/history' : '/scrobble/stop')) {
+            if (++reports == 1) return (401, {});
+            if (reports == 2) return (503, {});
+            return (201, {});
+          }
+          return {};
+        });
+        final c = await setup(adapter);
+        final n = c.read(service.provider.notifier);
+        final code = await n.requestCode();
+        expect(code.userCode, 'visible');
+        if (sim) expect(code.url, 'https://simkl.com/pin');
+        expect(await n.waitForApproval(code,cancelled:()=>false), TraktSignIn.done);
+        final poll = adapter.requests[1];
+        expect(poll.data[sim ? 'device_code' : 'code'],'private');
+        if (sim) {
+          expect(poll.data['grant_type'],'urn:ietf:params:oauth:grant-type:device_code');
+          expect(poll.contentType, Headers.formUrlEncodedContentType);
+        }
+        await n.watched(movie('tt1'));
+        expect(c.read(service.provider).pending,1);
+        expect(isSetting('$key.queue'),isFalse);
+        expect(c.read(traktProvider).pending,0);
+        expect(jsonDecode(c.read(service.token.provider))['refresh'],sim?'initial':'rotated');
+        expect(adapter.requests.where((r)=>r.uri.path == (sim?tokenPath:'/oauth/token/refresh') && r.data['refresh_token']=='initial'),hasLength(1));
+        await n.flush();
+        final report=adapter.requests.last;
+        expect(report.headers['Authorization'],'Bearer fresh');
+        expect(c.read(service.provider).pending,0);
+        if (sim) {
+          expect(report.data['movies'][0]['ids'],{'imdb':'tt1'});
+        } else {
+          expect(report.data['movie'],{'id':123});
+          expect(report.data['progress'],100);
+        }
+        await n.watched(item({'Type':'Episode','ProviderIds':{'Tvdb':'777','Imdb':'tt2'}}));
+        final episode=adapter.requests.last;
+        expect(episode.uri.path,sim?'/sync/history':'/sync/tracking');
+        expect(episode.data['episodes'][0]['ids']['tvdb'],777);
+        c.read(service.enabled.provider.notifier).set(false);
+        await n.watched(movie('tt3'));
+        expect(adapter.requests.last,episode);
+        await n.signOut();
+        final logout=adapter.requests.last;
+        expect(logout.uri.path,sim?'/oauth2/revoke':'/oauth/logout');
+        expect(logout.data[sim?'token':'refresh_token'],sim?'fresh':'rotated');
+        expect(c.read(service.provider).signedIn,isFalse);
+        for (final r in adapter.requests) {
+          expect(r.headers['$key-api-key'],clientId);
+          if(!sim) expect(r.headers['wetrakr-api-version'],'1');
+          expect(r.data.toString(),isNot(contains('client_secret')));
+        }
+      });
+    }
+
     test('the PKCE verifier stays in the allowed set and hashes to the challenge', () {
       final verifier = codeVerifier(Random(1));
       expect(verifier, hasLength(64));

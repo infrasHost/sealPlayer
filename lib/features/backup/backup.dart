@@ -1,5 +1,5 @@
 // Backup and restore: the servers with their sign-ins, the settings, and the keys of the
-// online services, in one zip that a password can encrypt. Local records (the Trakt queue,
+// online services, in one zip that a password can encrypt. Local records (sync queues,
 // danmaku matches, the version picked per item) are not part of it.
 import 'dart:convert';
 import 'dart:typed_data';
@@ -37,7 +37,7 @@ final secretWebdavPassword = Secret('webdav.password');
 /// A manual proxy address is a setting only while it carries no sign-in: a password in it
 /// belongs to the machine that typed it.
 bool isSetting(String key, [Object? value]) =>
-    !const {'servers', 'currentServer', 'deviceId', 'trakt.queue', 'net.ignoreCertificates'}.contains(key) &&
+    !const {'servers', 'currentServer', 'deviceId', 'trakt.queue', 'simkl.queue', 'wetrakr.queue', 'net.ignoreCertificates'}.contains(key) &&
     // Paths and device IDs belong to this installation, including on older imports.
     !const {'screenshotDir', 'audio.device', 'subtitleFontsDir', 'sub.fontsDir'}.contains(key) &&
     !key.startsWith('search.history.') &&
