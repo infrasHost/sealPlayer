@@ -15,6 +15,7 @@ import 'playback_logic.dart';
 final prefForward = Pref<double>('seek.forward', 5);
 final prefRewind = Pref<double>('seek.rewind', 5);
 final prefHoldRate = Pref<double>('seek.holdSpeed', 2);
+final prefPreloadNext = Pref('play.preloadNext', false);
 final prefAutoplay = Pref('play.autoplay', true);
 final prefCountdown = Pref('play.countdown', 10);
 final prefVolumeMax = Pref<double>('play.volumeMax', 100);

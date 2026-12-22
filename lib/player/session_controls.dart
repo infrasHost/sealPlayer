@@ -383,6 +383,7 @@ extension PlaybackControls on PlaybackSession {
   /// Continues from the current position through another route of the same server.
   void switchClient(EmbyClient client) {
     final changed = _client.serverUrl != client.serverUrl;
+    _discardNext();
     _client = client;
     _reporter?.switchClient(client);
     for (final reporter in _pendingStops.keys) {

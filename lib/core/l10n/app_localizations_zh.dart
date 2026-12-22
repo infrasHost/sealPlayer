@@ -3291,4 +3291,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get danmakuHeat => '进度条弹幕热力图';
+
+  @override
+  String get settingsPreloadNext => '预加载下一集';
+
+  @override
+  String get preloadNextHint => '临近片尾时提前获取下一集的播放信息，缩短切集等待时间。';
 }

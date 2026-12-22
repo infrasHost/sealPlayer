@@ -493,6 +493,11 @@ class _PlaybackCache extends ConsumerWidget {
           onBrowse: getDirectoryPath,
         ),
         _DiskUsage(key: ValueKey(ref.watch(diskDirectoryProvider))),
+        Check(
+          label: l.settingsPreloadNext,
+          pref: prefPreloadNext,
+          hint: l.preloadNextHint,
+        ),
       ],
     );
   }

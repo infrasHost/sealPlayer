@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_ce/hive.dart';
@@ -62,6 +63,7 @@ class PlaybackSession extends ChangeNotifier {
     softwareDecoding = (userOptions['hwdec'] ?? options['hwdec']) == 'no';
     active = this;
     _network = coreChanges.listen((_) {
+      _discardNext();
       if (_disposed || _url == null || finished || error != null) return;
       _retryTimer?.cancel();
       unawaited(_load());
@@ -255,7 +257,8 @@ class PlaybackSession extends ChangeNotifier {
     if (player != null) zoom.properties.forEach(player.setProperty);
   }
 
-  Future<({String hash, int size})?> fingerprint() async => _relay?.fingerprint();
+  Future<({String hash, int size})?> fingerprint() async =>
+      _relay?.fingerprint();
 
   SeekPreview? preview;
 
@@ -280,6 +283,108 @@ class PlaybackSession extends ChangeNotifier {
   BaseItem? get next => item == null ? null : nextEpisode(episodes, item!);
   BaseItem? get previous =>
       item == null ? null : previousEpisode(episodes, item!);
+
+  CancelToken? _preloading;
+  String? _nextId;
+  Future<PlaybackInfoResponse?>? _nextInfo;
+  Timer? _expiry;
+
+  void _discardNext() {
+    _expiry?.cancel();
+    _preloading?.cancel();
+    _preloading = null;
+    _nextId = null;
+    _nextInfo = null;
+  }
+
+  Future<PlaybackInfoResponse> _playbackInfo(
+    String id, {
+    bool live = false,
+    CancelToken? cancel,
+  }) => _client.getPlaybackInfo(
+    id,
+    PlaybackInfoRequest(
+      userId: _client.credentials.userId,
+      deviceProfile: DeviceProfile.libmpvDefault(),
+      enableTranscoding: live,
+      autoOpenLiveStream: live || cancel == null,
+    ),
+    cancelToken: cancel,
+  );
+
+  void _maybePreload() {
+    if (_nextInfo != null ||
+        item?.type != 'Episode' ||
+        !canChangeMedia ||
+        duration <= 0 ||
+        position < duration * .8 ||
+        duration - position > 90 ||
+        !prefPreloadNext.read(_state)) {
+      return;
+    }
+    final episode = next;
+    if (episode == null || episode.id == item!.id) return;
+    _nextId = episode.id;
+    final cancel = _preloading = CancelToken();
+    _nextInfo = _preload(episode.id, cancel);
+    // A paused player must not reuse stale signed stream URLs hours later.
+    _expiry = Timer(const Duration(minutes: 5), _discardNext);
+  }
+
+  Future<PlaybackInfoResponse?> _preload(String id, CancelToken cancel) async {
+    try {
+      final info = await _playbackInfo(id, cancel: cancel).timeout(
+        const Duration(seconds: 8),
+        onTimeout: () {
+          cancel.cancel();
+          throw TimeoutException('PlaybackInfo');
+        },
+      );
+      if (cancel.isCancelled || info.mediaSources.isEmpty) return null;
+      final selected = chooseSource(
+        info.mediaSources,
+        _state.get(versionKey(accountId, id)) as String?,
+        rules: prefVersionRules.read(_state),
+      );
+      if (selected.requiresOpening ||
+          selected.requiresClosing ||
+          selected.liveStreamId != null) {
+        return null;
+      }
+      if (id == _nextId && _relay != null && !finished) {
+        final stream = _videoUrls(id, selected, info.playSessionId);
+        unawaited(_relay!.warm(stream.url).catchError((Object _) {}));
+      }
+      return info;
+    } on Object {
+      // A failed speculative request gets a normal fresh attempt when opened.
+      return null;
+    }
+  }
+
+  ({String url, String? fallback}) _videoUrls(
+    String id,
+    MediaSourceInfo source,
+    String? sessionId,
+  ) {
+    final original = _client.buildStreamUrl(
+      id,
+      source,
+      forceStatic: true,
+      playSessionId: sessionId,
+    );
+    if (strmDirect &&
+        source.isStrm &&
+        source.directStreamUrl?.isNotEmpty == true) {
+      try {
+        final direct = _client.buildStreamUrl(id, source);
+        if (direct != original) return (url: direct, fallback: original);
+      } on EmbyApiException {
+        AppLog.info('Invalid STRM address, using server stream');
+      }
+    }
+    return (url: original, fallback: null);
+  }
 
   /// Loads [itemId] and starts playing at [startTicks]. [selection] are the tracks picked on
   /// the detail page; without one the remembered version and the source's own defaults apply.
@@ -311,6 +416,7 @@ class PlaybackSession extends ChangeNotifier {
     _pendingOpen = request;
     _fallbackUrl = null;
     final itemId = request.id;
+    if (_nextId != itemId || !prefPreloadNext.read(_state)) _discardNext();
     final oldSource = item?.id == itemId ? source?.id : null;
     final wanted = request.selection?.sourceId;
     final generation = ++_generation;
@@ -349,15 +455,10 @@ class PlaybackSession extends ChangeNotifier {
       if (_party != null && (loaded.id != itemId || live)) {
         throw const BeaconError('bad_item');
       }
-      final info = await _client.getPlaybackInfo(
-        itemId,
-        PlaybackInfoRequest(
-          userId: _client.credentials.userId,
-          deviceProfile: DeviceProfile.libmpvDefault(),
-          // Live TV is the one place the server may convert the stream.
-          enableTranscoding: live,
-        ),
-      );
+      final warmed = live ? null : await _nextInfo;
+      if (_disposed || generation != _generation) return;
+      _discardNext();
+      final info = warmed ?? await _playbackInfo(itemId, live: live);
       if (_disposed || generation != _generation) return;
       if (info.mediaSources.isEmpty) {
         if (_party != null) throw const BeaconError('no_media');
@@ -442,26 +543,9 @@ class PlaybackSession extends ChangeNotifier {
         position = 0;
         _retryFrom = 0;
       } else {
-        // Always the original file: this app never transcodes.
-        _url = _client.buildStreamUrl(
-          itemId,
-          chosen,
-          forceStatic: true,
-          playSessionId: info.playSessionId,
-        );
-        if (strmDirect &&
-            chosen.isStrm &&
-            chosen.directStreamUrl?.isNotEmpty == true) {
-          try {
-            final direct = _client.buildStreamUrl(itemId, chosen);
-            if (direct != _url) {
-              _fallbackUrl = _url;
-              _url = direct;
-            }
-          } on EmbyApiException {
-            AppLog.info('Invalid STRM address, using server stream');
-          }
-        }
+        final stream = _videoUrls(itemId, chosen, info.playSessionId);
+        _url = stream.url;
+        _fallbackUrl = stream.fallback;
       }
       _reporter = PlaybackReporter(
         _client,
@@ -740,6 +824,7 @@ class PlaybackSession extends ChangeNotifier {
         // The seek bar does not need every frame.
         if (!firstSample && (seconds - _notifiedPosition).abs() < 0.25) return;
         _notifiedPosition = seconds;
+        if (!paused && !buffering && !scrubbing) _maybePreload();
       case 'duration':
         _readDuration(value);
       case 'pause':
@@ -908,6 +993,7 @@ class PlaybackSession extends ChangeNotifier {
     _forwardTimer?.cancel();
     _party?.detach();
     _disposed = true;
+    _discardNext();
     _revoke();
     unawaited(_network.cancel());
     _generation++;

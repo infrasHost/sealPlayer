@@ -265,12 +265,14 @@ void main() {
       final history = root.read(watchHistoryProvider.notifier).track(account);
       final delayedStart = Completer<Object?>();
       var playNumber = 0;
+      final heldPreload = Completer<Object?>();
       final api = StubHttpAdapter((r) {
         if (r.path == '/Sessions/Playing' &&
             r.data['PlaySessionId'] == 'play-1') {
           return delayedStart.future;
         }
         if (r.path.endsWith('/PlaybackInfo')) {
+          if (r.path.contains('/preload-held/')) return heldPreload.future;
           if (r.path.contains('/long/')) {
             return {
               'PlaySessionId': 'long',
@@ -316,7 +318,9 @@ void main() {
           return {
             'Id': r.path.split('/').last,
             'Name': 'fixture',
-            'Type': r.path.endsWith('/next') ? 'Episode' : 'Movie',
+            'Type': r.path.endsWith('/next') || r.path.contains('/preload-')
+                ? 'Episode'
+                : 'Movie',
             if (!r.path.endsWith('/long')) 'RunTimeTicks': 40000000,
             if (r.path.endsWith('/marked'))
               'Chapters': [
@@ -531,6 +535,51 @@ void main() {
       expect(watched.where((id) => id == 'marked'), hasLength(1));
       marked.removeListener(recordSeek);
       await marked.close();
+
+      // The warm request must not start a playback report or steal the current relay.
+      expect(
+        api.requests.where((r) => r.path.contains('/following/PlaybackInfo')),
+        isEmpty,
+      );
+      await box.put(prefPreloadNext.key, true);
+      final episodes = PlaybackSession(
+        alternate,
+        box,
+        options: {'vo': 'null', 'ao': 'null', 'hwdec': 'no'},
+      );
+      addTearDown(episodes.close);
+      episodes.episodes = [
+        for (final id in ['preload-one', 'preload-two', 'preload-held'])
+          BaseItem(id: id, name: id, type: 'Episode'),
+      ];
+      await episodes.open('preload-one', startTicks: secondsToTicks(2.9));
+      await until(() => episodes.finished, 'first episode playback');
+      final warmed = api.requests.where(
+        (r) => r.path == '/Items/preload-two/PlaybackInfo',
+      );
+      expect(warmed.single.data['AutoOpenLiveStream'], false);
+      expect(
+        api.requests.where(
+          (r) =>
+              r.path == '/Sessions/Playing' &&
+              r.data['ItemId'] == 'preload-two',
+        ),
+        isEmpty,
+      );
+      episodes.playNext();
+      await until(
+        () => episodes.item?.id == 'preload-two' && !episodes.loading,
+        'reused next episode',
+      );
+      expect(warmed, hasLength(1));
+      final pending = api.requests.where(
+        (r) => r.path == '/Items/preload-held/PlaybackInfo',
+      );
+      await until(() => pending.isNotEmpty, 'next preload pending');
+      await episodes.close();
+      expect(pending.single.cancelToken?.isCancelled, isTrue);
+      heldPreload.complete({'MediaSources': []});
+      await box.put(prefPreloadNext.key, false);
 
       // Real demuxer, proxy and range requests with a simulated room. The
       // origin omits the duration, so only the demuxer can supply it.

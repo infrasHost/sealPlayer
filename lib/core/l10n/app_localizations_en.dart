@@ -3580,4 +3580,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get danmakuHeat => 'Show comment activity on the seek bar';
+
+  @override
+  String get settingsPreloadNext => 'Preload the next episode';
+
+  @override
+  String get preloadNextHint =>
+      'Prepare the next episode near the end of playback so it starts sooner.';
 }

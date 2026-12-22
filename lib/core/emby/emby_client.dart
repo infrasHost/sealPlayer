@@ -162,11 +162,14 @@ class EmbyClient {
   /// the [PlaybackInfoResponse.playSessionId] to thread into reporting.
   Future<PlaybackInfoResponse> getPlaybackInfo(
     String itemId,
-    PlaybackInfoRequest request,
-  ) async {
-    final resp = await _post(
+    PlaybackInfoRequest request, {
+    CancelToken? cancelToken,
+  }) async {
+    final resp = await _request(
+      'POST',
       '/Items/$itemId/PlaybackInfo',
       data: request.toJson(),
+      cancelToken: cancelToken,
     );
     final result = PlaybackInfoResponse.fromJson(_asMap(resp.data));
     if (result.hasError) {
@@ -886,6 +889,7 @@ class EmbyClient {
   Future<Response<dynamic>> _request(
     String method,
     String path, {
+    CancelToken? cancelToken,
     Object? data,
     Map<String, dynamic>? queryParameters,
   }) async {
@@ -895,6 +899,7 @@ class EmbyClient {
         data: data,
         queryParameters: queryParameters,
         options: Options(method: method),
+        cancelToken: cancelToken,
       );
     } on DioException catch (e) {
       final cause = e.error;

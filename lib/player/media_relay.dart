@@ -218,6 +218,12 @@ class MediaRelay {
     }
   }
 
+  /// Warm the existing route without keeping an idle media stream open.
+  Future<void> warm(String location) async {
+    final read = await _open(Uri.parse(location), 'bytes=0-15');
+    _release(read.http);
+  }
+
   /// A separate bounded read through the same route and origin policy as playback.
   Future<({String hash, int size})?> fingerprint() async {
     final resource = _paths[Uri.parse(root).path];

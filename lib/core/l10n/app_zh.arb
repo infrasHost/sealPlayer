@@ -1284,5 +1284,7 @@
   "settingsSeekPreviewHint": "悬停或拖动时显示预览。需要 Emby 服务器已生成缩略图。",
   "danmakuExact": "精准匹配（文件前 16 MB 校验）",
   "danmakuExactHint": "额外读取视频开头 16 MB，帮助识别番剧和集数。匹配失败时会按片名搜索。",
-  "danmakuHeat": "进度条弹幕热力图"
+  "danmakuHeat": "进度条弹幕热力图",
+  "settingsPreloadNext": "预加载下一集",
+  "preloadNextHint": "临近片尾时提前获取下一集的播放信息，缩短切集等待时间。"
 }

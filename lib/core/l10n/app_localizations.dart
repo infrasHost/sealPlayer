@@ -6301,6 +6301,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'进度条弹幕热力图'**
   String get danmakuHeat;
+
+  /// No description provided for @settingsPreloadNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'预加载下一集'**
+  String get settingsPreloadNext;
+
+  /// No description provided for @preloadNextHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'临近片尾时提前获取下一集的播放信息，缩短切集等待时间。'**
+  String get preloadNextHint;
 }
 
 class _AppLocalizationsDelegate
