@@ -97,7 +97,7 @@ class _ServiceCard extends ConsumerWidget {
                     ? () => showDialog<void>(
                         context: context,
                         builder: (context) =>
-                            _BrowserSignInDialog(service, l10n.syncReturnToApp),
+                            _BrowserSignInDialog(service, l10n),
                       )
                     : null,
                 child: Text(l10n.traktBrowserSignIn),
@@ -141,9 +141,9 @@ class _ServiceCard extends ConsumerWidget {
 
 /// Opens the browser on the service page and waits for the loopback answer.
 class _BrowserSignInDialog extends ConsumerStatefulWidget {
-  const _BrowserSignInDialog(this.service, this.returnMessage);
+  const _BrowserSignInDialog(this.service, this.labels);
   final HistoryService service;
-  final String returnMessage;
+  final AppLocalizations labels;
 
   @override
   ConsumerState<_BrowserSignInDialog> createState() =>
@@ -175,9 +175,7 @@ class _BrowserSignInDialogState extends ConsumerState<_BrowserSignInDialog> {
 
   Future<void> _signIn() async {
     try {
-      final result = await _notifier.signInWithBrowser(
-        returnMessage: widget.returnMessage,
-      );
+      final result = await _notifier.signInWithBrowser(labels: widget.labels);
       if (!mounted || result == TraktSignIn.cancelled) return;
       if (result == TraktSignIn.done) return Navigator.pop(context);
       final l10n = AppLocalizations.of(context);

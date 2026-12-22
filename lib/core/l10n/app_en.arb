@@ -1147,5 +1147,12 @@
   "createShortcut": "Create shortcut",
   "shortcutCreated": "The Seal Player shortcut is on your desktop.",
   "shortcutFailed": "Couldn’t create the shortcut. Check that you can save files to your desktop.",
-  "syncReturnToApp": "Close this tab and return to Seal Player to check your sign-in status."
+  "oauthAccepted": "Authorized",
+  "oauthDenied": "Declined",
+  "oauthFailed": "Authorization failed",
+  "oauthReceived": "Authorization received",
+  "oauthCancelled": "You declined access",
+  "oauthInvalid": "We couldn’t finish authorization",
+  "oauthRetry": "To connect this service, return to Seal Player and try again.",
+  "oauthClose": "You can close this tab now."
 }

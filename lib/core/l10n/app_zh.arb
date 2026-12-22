@@ -1291,5 +1291,12 @@
   "createShortcut": "创建快捷方式",
   "shortcutCreated": "已在桌面创建 Seal Player 快捷方式。",
   "shortcutFailed": "创建失败，请检查桌面文件夹是否允许写入。",
-  "syncReturnToApp": "请关闭此页面，返回 Seal Player 查看登录结果。"
+  "oauthAccepted": "已授权",
+  "oauthDenied": "已拒绝",
+  "oauthFailed": "授权失败",
+  "oauthReceived": "已收到授权",
+  "oauthCancelled": "你取消了授权",
+  "oauthInvalid": "无法完成授权",
+  "oauthRetry": "如需连接此服务，请返回 Seal Player 再试一次。",
+  "oauthClose": "现在可以关闭此标签页了。"
 }

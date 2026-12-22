@@ -3602,6 +3602,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn’t create the shortcut. Check that you can save files to your desktop.';
 
   @override
-  String get syncReturnToApp =>
-      'Close this tab and return to Seal Player to check your sign-in status.';
+  String get oauthAccepted => 'Authorized';
+
+  @override
+  String get oauthDenied => 'Declined';
+
+  @override
+  String get oauthFailed => 'Authorization failed';
+
+  @override
+  String get oauthReceived => 'Authorization received';
+
+  @override
+  String get oauthCancelled => 'You declined access';
+
+  @override
+  String get oauthInvalid => 'We couldn’t finish authorization';
+
+  @override
+  String get oauthRetry =>
+      'To connect this service, return to Seal Player and try again.';
+
+  @override
+  String get oauthClose => 'You can close this tab now.';
 }

@@ -3311,5 +3311,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shortcutFailed => '创建失败，请检查桌面文件夹是否允许写入。';
 
   @override
-  String get syncReturnToApp => '请关闭此页面，返回 Seal Player 查看登录结果。';
+  String get oauthAccepted => '已授权';
+
+  @override
+  String get oauthDenied => '已拒绝';
+
+  @override
+  String get oauthFailed => '授权失败';
+
+  @override
+  String get oauthReceived => '已收到授权';
+
+  @override
+  String get oauthCancelled => '你取消了授权';
+
+  @override
+  String get oauthInvalid => '无法完成授权';
+
+  @override
+  String get oauthRetry => '如需连接此服务，请返回 Seal Player 再试一次。';
+
+  @override
+  String get oauthClose => '现在可以关闭此标签页了。';
 }

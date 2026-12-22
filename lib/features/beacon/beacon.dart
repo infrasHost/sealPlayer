@@ -15,6 +15,7 @@ import '../../core/l10n/app_localizations_zh.dart';
 import '../../core/net/business_http.dart';
 import '../../core/net/core_process.dart';
 import '../../core/net/proxy.dart';
+import '../../core/net/oauth_callback.dart';
 import '../../core/servers/servers.dart' show randomDeviceId;
 import '../../core/storage/app_storage.dart';
 import '../../core/storage/secret.dart';
@@ -202,17 +203,26 @@ Future<String> _callback(
         request.headers.port == server.port &&
         params['state']?.singleOrNull == state &&
         (!params.containsKey('iss') || params['iss']?.singleOrNull == issuer);
-    request.response
-      ..statusCode = valid ? 200 : 400
-      ..headers.set('Cache-Control', 'no-store')
-      ..headers.contentType = ContentType.text
-      ..write(valid ? labels.roomLoginComplete : labels.roomLoginInvalid);
-    await request.response.close();
-    if (!valid) continue;
     final code = params['code']?.singleOrNull;
-    if (params.containsKey('error') || code == null || code.isEmpty) {
-      throw const BeaconError('denied');
-    }
+    final accepted =
+        valid &&
+        !params.containsKey('error') &&
+        code != null &&
+        code.isNotEmpty;
+    final denied = valid && params['error']?.singleOrNull == 'access_denied';
+    request.response.statusCode = valid ? 200 : 400;
+    await respondToAuthorization(
+      request.response,
+      labels,
+      labels.watchTogether,
+      accepted
+          ? AuthorizationResult.accepted
+          : denied
+          ? AuthorizationResult.denied
+          : AuthorizationResult.failed,
+    );
+    if (!valid) continue;
+    if (!accepted) throw BeaconError(denied ? 'denied' : 'invalid_response');
     return code;
   }
   throw const BeaconError('cancelled');

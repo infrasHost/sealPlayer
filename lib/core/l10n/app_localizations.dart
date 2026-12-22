@@ -6338,11 +6338,53 @@ abstract class AppLocalizations {
   /// **'创建失败，请检查桌面文件夹是否允许写入。'**
   String get shortcutFailed;
 
-  /// No description provided for @syncReturnToApp.
+  /// No description provided for @oauthAccepted.
   ///
   /// In zh, this message translates to:
-  /// **'请关闭此页面，返回 Seal Player 查看登录结果。'**
-  String get syncReturnToApp;
+  /// **'已授权'**
+  String get oauthAccepted;
+
+  /// No description provided for @oauthDenied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已拒绝'**
+  String get oauthDenied;
+
+  /// No description provided for @oauthFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'授权失败'**
+  String get oauthFailed;
+
+  /// No description provided for @oauthReceived.
+  ///
+  /// In zh, this message translates to:
+  /// **'已收到授权'**
+  String get oauthReceived;
+
+  /// No description provided for @oauthCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'你取消了授权'**
+  String get oauthCancelled;
+
+  /// No description provided for @oauthInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法完成授权'**
+  String get oauthInvalid;
+
+  /// No description provided for @oauthRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'如需连接此服务，请返回 Seal Player 再试一次。'**
+  String get oauthRetry;
+
+  /// No description provided for @oauthClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'现在可以关闭此标签页了。'**
+  String get oauthClose;
 }
 
 class _AppLocalizationsDelegate

@@ -11,6 +11,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/emby/models/base_item.dart';
 import '../../core/emby/emby_client.dart';
 import '../../core/log/app_log.dart';
+import '../../core/l10n/app_localizations.dart';
+import '../../core/l10n/app_localizations_en.dart';
+import '../../core/net/oauth_callback.dart';
 import '../../core/net/business_http.dart';
 import '../../core/servers/servers.dart';
 import '../../core/storage/app_storage.dart';
@@ -190,23 +193,12 @@ Uri authorizeUrl({
 /// Simkl V2 also identifies the issuer on both success and cancellation.
 TraktCallback parseCallback(Uri uri, String state, {HistoryService? service}) {
   final query = uri.queryParameters;
+  if (uri.queryParametersAll.values.any((v) => v.length != 1)) return (code: null, error: 'invalid');
   if (query['state'] != state) return (code: null, error: 'state');
   if (service == simkl && query['iss'] != 'https://simkl.com') return (code: null, error: 'issuer');
   final code = query['code'];
   return (code: code == '' || query.containsKey('error') ? null : code, error: query['error']);
 }
-
-/// The page the browser lands on. The exchange is still running when it is sent, so it must not claim success.
-String callbackPage(String message) =>
-    '''
-<!doctype html>
-<meta charset="utf-8">
-<title>Seal Player</title>
-<style>
-  body { margin: 4rem; font: 16px/1.6 "Segoe UI", sans-serif; background: #1f1f1f; color: #e6e6e6; }
-</style>
-<p>${htmlEscape.convert(message)}</p>
-''';
 
 typedef TraktState = ({bool signedIn, String username, int pending});
 
@@ -307,7 +299,7 @@ class HistoryNotifier extends Notifier<TraktState> {
   Future<TraktSignIn> signInWithBrowser({
     Future<void> Function(Uri)? open,
     int? port,
-    String returnMessage = 'Seal Player',
+    AppLocalizations? labels,
   }) async {
     final clientId = _signInClientId;
     if (clientId.isEmpty) return TraktSignIn.unavailable;
@@ -339,7 +331,7 @@ class HistoryNotifier extends Notifier<TraktState> {
           state: state,
         ),
       );
-      final callback = await _awaitCallback(server, state, returnMessage);
+      final callback = await _awaitCallback(server, state, labels ?? AppLocalizationsEn());
       if (callback == null) return TraktSignIn.cancelled;
       if (callback.code == null) {
         return callback.error == 'access_denied' ? TraktSignIn.denied : TraktSignIn.expired;
@@ -369,18 +361,22 @@ class HistoryNotifier extends Notifier<TraktState> {
   }
 
   /// The first answer on the callback path, or null when the wait ran out or was cancelled.
-  Future<TraktCallback?> _awaitCallback(HttpServer server, String state, String returnMessage) async {
+  Future<TraktCallback?> _awaitCallback(HttpServer server, String state, AppLocalizations labels) async {
     await for (final request in server.timeout(const Duration(minutes: 5))) {
       if (request.uri.path != '/callback') {
         request.response.statusCode = HttpStatus.notFound;
         await request.response.close();
         continue;
       }
+      if (request.method != 'GET' || request.headers.host != '127.0.0.1' || request.headers.port != server.port) {
+        request.response.statusCode = HttpStatus.badRequest;
+        await respondToAuthorization(request.response, labels, service.name, AuthorizationResult.failed);
+        continue;
+      }
       final callback = parseCallback(request.uri, state, service: service);
-      request.response
-        ..headers.contentType = ContentType.html
-        ..write(callbackPage(returnMessage));
-      await request.response.close();
+      final result = callback.code != null ? AuthorizationResult.accepted
+          : callback.error == 'access_denied' ? AuthorizationResult.denied : AuthorizationResult.failed;
+      await respondToAuthorization(request.response, labels, service.name, result);
       return callback;
     }
     return null;
