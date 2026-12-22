@@ -94,17 +94,23 @@ class PlaybackSession extends ChangeNotifier {
 
   void _saveProgress({bool force = false}) {
     final row = _local;
-    if (row == null || !_fileLoaded || offlineProgress == null) return;
+    if (row == null || !_fileLoaded) return;
     final now = DateTime.now();
-    if (!force && _savedAt != null && now.difference(_savedAt!).inSeconds < 10) {
+    if (!force &&
+        _savedAt != null &&
+        now.difference(_savedAt!).inSeconds < 10) {
       return;
     }
     _savedAt = now;
-    _progressWrite = offlineProgress!(
-      row.id,
-      secondsToTicks(position),
-      _played,
+    final ticks = secondsToTicks(position);
+    // The library is a snapshot. A quick return can precede the manifest write.
+    _copies[row.item.id] = row.copyWith(
+      localPositionTicks: ticks,
+      localPlayed: _played,
     );
+    if (offlineProgress != null) {
+      _progressWrite = offlineProgress!(row.id, ticks, _played);
+    }
   }
 
   Future<void> openOffline(OfflineRecord row, Iterable<OfflineRecord> library) {
@@ -129,10 +135,24 @@ class PlaybackSession extends ChangeNotifier {
               : (a.indexNumber ?? 0).compareTo(b.indexNumber ?? 0);
         });
     }
-    return open(
-      row.item.id,
-      startTicks: row.localPlayed ? 0 : row.localPositionTicks,
-    );
+    return open(row.item.id);
+  }
+
+  Future<MediaSourceInfo> _offlineSource(OfflineRecord local) async {
+    final source = local.source;
+    final tracks = [
+      for (final track in source.mediaStreams)
+        if (!track.isExternal ||
+            local.subtitles.containsKey(track.index) &&
+                await File(local.subtitlePath(track.index)).exists())
+          track,
+    ];
+    return MediaSourceInfo.fromJson({
+      ...source.toJson(),
+      'MediaStreams': [for (final track in tracks) track.toJson()],
+      if (!tracks.any((t) => t.index == source.defaultSubtitleStreamIndex))
+        'DefaultSubtitleStreamIndex': null,
+    });
   }
 
   final String? accountId;
@@ -484,14 +504,17 @@ class PlaybackSession extends ChangeNotifier {
   /// the detail page; without one the remembered version and the source's own defaults apply.
   Future<void> open(
     String itemId, {
-    int startTicks = 0,
+    int? startTicks,
     PlaybackSelection? selection,
   }) async {
     if (!canChangeMedia) return;
     if (_party case final party?) party.shareEpoch = party.room.epoch;
+    final copy = _copies[itemId];
     await _open((
       id: itemId,
-      startTicks: startTicks,
+      startTicks:
+          startTicks ??
+          (copy == null || copy.localPlayed ? 0 : copy.localPositionTicks),
       selection: selection,
       localSubtitle: null,
     ));
@@ -503,6 +526,7 @@ class PlaybackSession extends ChangeNotifier {
     endForward(cancel: true);
     if (item?.id != request.id || finished) {
       _watched.reset();
+      _played = false;
       zoom = _initialZoom();
       _autoSkip = AutoSkip();
     }
@@ -546,7 +570,6 @@ class PlaybackSession extends ChangeNotifier {
       final local = offline ? await _copies[itemId]!.load() : null;
       if (_disposed || generation != _generation) return;
       _local = local;
-      _played = false;
       _savedAt = null;
       if (local != null && !await local.movie.exists()) {
         throw const FileSystemException();
@@ -562,19 +585,7 @@ class PlaybackSession extends ChangeNotifier {
       _discardNext();
       final info = local == null
           ? warmed ?? await _playbackInfo(itemId, live: live)
-          : PlaybackInfoResponse(
-              mediaSources: [
-                MediaSourceInfo.fromJson({
-                  ...local.source.toJson(),
-                  'MediaStreams': [
-                    for (final track in local.source.mediaStreams)
-                      if (!track.isExternal ||
-                          local.subtitles.containsKey(track.index))
-                        track.toJson(),
-                  ],
-                }),
-              ],
-            );
+          : PlaybackInfoResponse(mediaSources: [await _offlineSource(local)]);
       if (_disposed || generation != _generation) return;
       if (info.mediaSources.isEmpty) {
         if (_party != null) throw const BeaconError('no_media');
@@ -1094,14 +1105,16 @@ class PlaybackSession extends ChangeNotifier {
   void playNext() {
     if (!canChangeMedia) return;
     final episode = next;
-    if (episode != null) {
-      unawaited(
-        open(
-          episode.id,
-          startTicks: episode.userData?.playbackPositionTicks ?? 0,
-        ),
-      );
-    }
+    if (episode != null) playEpisode(episode);
+  }
+
+  void playEpisode(BaseItem episode) {
+    unawaited(
+      open(
+        episode.id,
+        startTicks: offline ? null : episode.userData?.playbackPositionTicks,
+      ),
+    );
   }
 
   void playPrevious() {

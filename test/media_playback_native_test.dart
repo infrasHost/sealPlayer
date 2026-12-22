@@ -1026,12 +1026,28 @@ void main() {
       final before = Map.of(hits);
       await expectLater(start('seek.mp4'), throwsFormatException);
       publishCore(null);
-      final copy =
+      final requests = api.requests.length;
+      OfflineRecord episode(
+        String id,
+        int season,
+        int number, {
+        String server = account,
+        String series = 'series',
+      }) =>
           OfflineRecord.create(
             root: dir.path,
-            serverId: account,
+            serverId: server,
             serverName: 'Fixture',
-            item: BaseItem(id: 'offline', name: 'Local'),
+            item: BaseItem(
+              id: id,
+              name: 'Local',
+              type: 'Episode',
+              seriesId: series,
+              seasonId: 'season-$season',
+              parentIndexNumber: season,
+              indexNumber: number,
+              userData: UserItemData(playbackPositionTicks: secondsToTicks(3)),
+            ),
             source: MediaSourceInfo(
               id: 'local',
               container: 'mp4',
@@ -1049,33 +1065,64 @@ void main() {
             ),
           ).copyWith(
             status: DownloadStatus.completed,
-            subtitles: {
-              1: 'subtitles/sub_1_en.srt',
-              2: 'subtitles/sub_2_zh.srt',
-            },
+            localPositionTicks: secondsToTicks(1),
           );
-      await copy.save();
-      await File(
-        'build/offline-media-fixtures/seek.mp4',
-      ).copy(copy.movie.path);
+      final copy = episode('first', 1, 1).copyWith(
+        subtitles: {1: 'subtitles/sub_1_en.srt', 2: 'subtitles/sub_2_zh.srt'},
+      );
+      final second = episode(
+        'second',
+        1,
+        2,
+      ).copyWith(subtitles: {1: 'subtitles/sub_1_missing.srt'});
+      final third = episode('third', 2, 1).copyWith(localPlayed: true);
+      for (final row in [copy, second, third]) {
+        await row.save();
+        await File(
+          'build/offline-media-fixtures/seek.mp4',
+        ).copy(row.movie.path);
+      }
       for (final index in copy.subtitles.keys) {
         await File(copy.subtitlePath(index)).parent.create(recursive: true);
         await File(
           'build/offline-media-fixtures/foreign.srt',
         ).copy(copy.subtitlePath(index));
       }
-      var savedTicks = 0;
+      await box.putAll({
+        prefAutoplay.key: true,
+        prefCountdown.key: 5,
+        prefPreloadNext.key: true,
+        prefWatchedPercent.key: 70.0,
+      });
+      final savedProgress = <String, ({int ticks, bool played})>{};
+      final localHistory = root
+          .read(watchHistoryProvider.notifier)
+          .track(account);
       final offline = PlaybackSession(
         null,
         box,
+        accountId: account,
+        history: localHistory,
         options: const {'vo': 'null', 'ao': 'null', 'hwdec': 'no'},
         offlineProgress: (id, ticks, played) async {
-          savedTicks = ticks;
+          savedProgress[id] = (ticks: ticks, played: played);
         },
       );
       addTearDown(offline.close);
-      await offline.openOffline(copy, [copy]);
-      await until(() => offline.position > .3, 'offline playback');
+      await offline.openOffline(copy, [
+        third,
+        second,
+        copy,
+        episode('unavailable', 1, 3).copyWith(status: DownloadStatus.missing),
+        episode('foreign', 1, 3, server: 'other'),
+        episode('unrelated', 1, 3, series: 'other'),
+      ]);
+      expect(offline.episodes.map((e) => e.id), ['first', 'second', 'third']);
+      expect(offline.position, 1);
+      await until(
+        () => !offline.loading && offline.position > 1.3,
+        'offline playback',
+      );
       offline.setSubtitle(offline.source!.subtitleStreams.first);
       offline.setSecondarySubtitle(offline.source!.subtitleStreams.last);
       await until(() {
@@ -1086,8 +1133,65 @@ void main() {
       }, 'two offline subtitles');
       expect(offline.playbackHandle, isNull);
       expect(offline.preview, isNull);
+      offline.playNext();
+      expect(offline.position, 1);
+      final resume = savedProgress[copy.id]!;
+      expect(resume.played, isFalse);
+      expect(resume.ticks, greaterThan(secondsToTicks(1.3)));
+      await until(
+        () => !offline.loading && offline.downloadId == second.id,
+        'offline next',
+      );
+      expect(offline.source!.subtitleStreams, isEmpty);
+      expect(offline.subtitleIndex, isNull);
+      offline.playPrevious();
+      expect(offline.position, ticksToSeconds(resume.ticks));
+      await until(
+        () => !offline.loading && offline.downloadId == copy.id,
+        'offline previous',
+      );
+      await until(
+        () => savedProgress[copy.id]!.played,
+        'offline watched threshold',
+      );
+      expect(offline.finished, isFalse);
+      expect(
+        savedProgress[copy.id]!.ticks,
+        greaterThanOrEqualTo(secondsToTicks(2.8)),
+      );
+      await until(() => offline.finished, 'offline EOF');
+      await localHistory.pending;
+      final completed = root.read(accountHistoryProvider(account)).first;
+      expect(completed.id, copy.item.id);
+      expect(completed.userData!.played, isTrue);
+      await until(
+        () =>
+            !offline.loading &&
+            offline.downloadId == second.id &&
+            offline.position > 1.3,
+        'offline autoplay',
+      );
+      offline.playNext();
+      expect(offline.position, 0);
+      await until(
+        () =>
+            !offline.loading &&
+            offline.downloadId == third.id &&
+            offline.position > .3,
+        'offline season change',
+      );
+      expect(offline.next, isNull);
       await offline.close();
-      expect(savedTicks, greaterThan(2000000));
+      expect(savedProgress[second.id]!.played, isFalse);
+      root.invalidate(watchHistoryProvider);
+      final partialEpisode = root
+          .read(accountHistoryProvider(account))
+          .singleWhere((item) => item.id == second.item.id);
+      expect(
+        partialEpisode.userData!.playbackPositionTicks,
+        savedProgress[second.id]!.ticks,
+      );
+      expect(api.requests.length, requests);
       expect(hits, before);
     },
     skip: Platform.environment['SEAL_NATIVE_MEDIA'] != '1'

@@ -234,7 +234,7 @@ class PlayerBottomBar extends StatelessWidget {
                 back: compact ? back : null,
               );
               final account = session.accountId;
-              return account == null
+              return session.offline || account == null
                   ? picker
                   : AccountScope(accountId: account, child: picker);
             },
@@ -562,10 +562,7 @@ class _EpisodePageState extends State<_EpisodePage> {
           focusNode: index == _playing ? _current : null,
           selected: index == _playing,
           onPressed: () {
-            widget.session.open(
-              episode.id,
-              startTicks: episode.userData?.playbackPositionTicks ?? 0,
-            );
+            widget.session.playEpisode(episode);
             Navigator.of(context).pop();
           },
           padding: numbersOnly
