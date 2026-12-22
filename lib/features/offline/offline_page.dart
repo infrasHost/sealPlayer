@@ -110,7 +110,7 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final manager = ref.read(offlineProvider.notifier);
-    final rows = ref.watch(offlineProvider).values;
+    final rows = ref.watch(visibleDownloadsProvider);
     final pending = rows.where((r) => r.pending).length;
     final complete = rows.where((r) => r.done).toList()..sort(newestFirst);
     final active = rows.where((r) => !r.done).toList();
@@ -198,7 +198,7 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
                               r.status == DownloadStatus.paused ||
                               r.status == DownloadStatus.failed,
                         )
-                        ? manager.resumeAll
+                        ? () => manager.resumeAll(active)
                         : null,
                     child: Text(l.offlineResumeAll),
                   ),

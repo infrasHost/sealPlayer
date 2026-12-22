@@ -22,6 +22,17 @@ final offlineProvider =
       OfflineManager.new,
     );
 
+/// The library follows the same temporary private-server visibility as Home.
+final visibleDownloadsProvider = Provider<Iterable<OfflineRecord>>((ref) {
+  final rows = ref.watch(offlineProvider).values;
+  if (ref.watch(showPrivateServersProvider)) return rows;
+  final hidden = {
+    for (final server in ref.watch(serversProvider))
+      if (server.isPrivate) server.id,
+  };
+  return rows.where((row) => !hidden.contains(row.serverId));
+});
+
 /// One durable outbox entry per version, co-located with its Hive index entry.
 /// Only acknowledge the revision that was actually sent.
 Future<bool> sendOfflineProgress(EmbyClient client, OfflineRecord row) async {
@@ -44,6 +55,8 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
   late Box<Object?> _box;
   final _active = <String, OfflineDownloader>{};
   final _jobs = <String, Future<void>>{};
+  final _initializing = <String>{};
+  final _volumes = <String, String>{};
   final _removing = <String>{};
   Future<void> _writes = Future.value();
   Future<void>? _syncing;
@@ -89,22 +102,33 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
     return rows;
   }
 
+  // A drive can come back after startup. Always recover the full snapshot
+  // before another progress write, keeping any newer revision from Hive.
+  Future<OfflineRecord> _readCopy(OfflineRecord index) async {
+    final copy = await (await index.load()).reconcile();
+    final updated = index.progressUpdatedAt;
+    if (updated == null) return copy;
+    final saved = copy.progressUpdatedAt;
+    if (saved == null || updated.isAfter(saved)) {
+      return copy.copyWith(
+        localPositionTicks: index.localPositionTicks,
+        localPlayed: index.localPlayed,
+        progressUpdatedAt: updated,
+        syncedAt: index.syncedAt,
+      );
+    }
+    if (saved == updated && copy.pending && !index.pending) {
+      return copy.copyWith(syncedAt: index.syncedAt);
+    }
+    return copy;
+  }
+
   Future<void> _restore(Map<String, OfflineRecord> rows) async {
     for (final old in rows.values) {
       if (!ref.mounted) return;
       OfflineRecord restored;
       try {
-        restored = await (await old.load()).reconcile();
-        if (old.progressUpdatedAt != null &&
-            (restored.progressUpdatedAt == null ||
-                old.progressUpdatedAt!.isAfter(restored.progressUpdatedAt!))) {
-          restored = restored.copyWith(
-            localPositionTicks: old.localPositionTicks,
-            localPlayed: old.localPlayed,
-            progressUpdatedAt: old.progressUpdatedAt,
-            syncedAt: old.syncedAt,
-          );
-        }
+        restored = await _readCopy(old);
       } catch (e) {
         restored = old.copyWith(
           status: old.done ? DownloadStatus.missing : DownloadStatus.failed,
@@ -152,7 +176,12 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
         _removing.contains(row.id)) {
       return;
     }
-    await _save(row);
+    _initializing.add(row.id);
+    try {
+      await _save(row);
+    } finally {
+      _initializing.remove(row.id);
+    }
     _pump();
   }
 
@@ -163,18 +192,37 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
       if (_jobs.length >= slots) break;
       if (row.status != DownloadStatus.queued ||
           _jobs.containsKey(row.id) ||
+          _initializing.contains(row.id) ||
           _removing.contains(row.id)) {
         continue;
       }
       _jobs[row.id] = _run(row).whenComplete(() {
         _jobs.remove(row.id);
         _active.remove(row.id);
+        _volumes.remove(row.id);
         if (ref.mounted) {
           ref.invalidate(freeSpaceProvider);
           _pump();
         }
       });
     }
+  }
+
+  Future<DiskSpace> _spaceFor(String id, String directory) async {
+    final disk = await ref.read(diskProbeProvider)(directory);
+    final volume = (disk.volume ?? p.rootPrefix(directory)).toLowerCase();
+    _volumes[id] = volume;
+    var free = disk.free;
+    // Each simultaneous transfer must leave space for the unfilled portion of
+    // its peers. The OS has already accounted for the part files on disk.
+    for (final entry in _active.entries) {
+      if (entry.key == id || _volumes[entry.key] != volume) continue;
+      final peer = entry.value.record;
+      if (peer.expectedBytes > peer.bytes) {
+        free -= peer.expectedBytes - peer.bytes;
+      }
+    }
+    return DiskSpace(free, fat32: disk.fat32, volume: volume);
   }
 
   Future<void> _run(OfflineRecord row) async {
@@ -188,7 +236,7 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
       final task = OfflineDownloader(
         client,
         row,
-        disk: ref.read(diskProbeProvider),
+        disk: (dir) => _spaceFor(row.id, dir),
         budget: _budget,
         strmDirect:
             ref.read(savedAccountProvider(row.serverId))?.strmDirect ?? false,
@@ -225,12 +273,16 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
   }
 
   Future<void> pause(String id) async {
+    // Index entries start paused. Cancel live transfers immediately, before
+    // a free slot can start the next queued item during pauseAll().
     final row = state[id];
     if (row == null) return;
-    if (row.status == DownloadStatus.queued) {
+    final task = _active[id];
+    if (task != null) {
+      task.cancel();
+    } else if (row.status == DownloadStatus.queued) {
       await _save(row.copyWith(status: DownloadStatus.paused));
     }
-    _active[id]?.cancel();
     await _jobs[id];
   }
 
@@ -240,7 +292,9 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
     await _box.flush();
   }
 
-  void resume(String id) {
+  Future<void> resume(String id) async {
+    await ready;
+    if (!ref.mounted) return;
     final row = state[id];
     if (row == null || row.done || row.running || _removing.contains(id)) {
       return;
@@ -249,10 +303,8 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
     _pump();
   }
 
-  void resumeAll() {
-    for (final id in state.keys) {
-      resume(id);
-    }
+  Future<void> resumeAll(Iterable<OfflineRecord> rows) async {
+    await Future.wait(rows.map((row) => resume(row.id)));
   }
 
   Future<void> remove(String id) async {
@@ -284,29 +336,40 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
   Future<void> checkFiles() async {
     await ready;
     for (final row in state.values.where((r) => r.done)) {
-      final exists = await row.movie.exists() && await row.manifest.exists();
+      if (!ref.mounted) return;
+      var checked = row.copyWith(status: DownloadStatus.missing);
+      try {
+        if (await row.manifest.exists()) {
+          checked = row.status == DownloadStatus.missing
+              ? await _readCopy(row)
+              : await row.reconcile();
+        }
+      } catch (error) {
+        AppLog.error('Cannot check local video', error);
+      }
       if (ref.mounted &&
           identical(row, state[row.id]) &&
-          exists != (row.status == DownloadStatus.completed)) {
-        _publish(
-          row.copyWith(
-            status: exists ? DownloadStatus.completed : DownloadStatus.missing,
-          ),
-        );
+          checked.status != row.status) {
+        _publish(checked);
       }
     }
   }
 
   Future<void> progress(String id, int ticks, bool played) async {
+    await ready;
+    if (!ref.mounted) return;
     final row = state[id];
     if (row == null || _removing.contains(id)) return;
-    await _save(
-      row.copyWith(
-        localPositionTicks: ticks,
-        localPlayed: played,
-        progressUpdatedAt: DateTime.now().toUtc(),
-      ),
+    final next = row.copyWith(
+      localPositionTicks: ticks,
+      localPlayed: played,
+      progressUpdatedAt: DateTime.now().toUtc(),
     );
+    if (row.status == DownloadStatus.missing) {
+      _publish(next);
+    } else {
+      await _save(next);
+    }
     _schedule();
   }
 

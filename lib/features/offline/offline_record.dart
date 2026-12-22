@@ -259,7 +259,7 @@ class OfflineRecord {
       progressUpdatedAt: date('progressUpdatedAt'),
       syncedAt: date('syncedAt'),
     );
-    if (!p.isAbsolute(record.dir) ||
+    if (!validDownloadPath(record.dir) ||
         !p.basename(record.dir).endsWith('_${record.id}')) {
       throw const FormatException('Wrong task directory');
     }
@@ -269,6 +269,10 @@ class OfflineRecord {
   Future<void> save() async {
     await Directory(dir).create(recursive: true);
     final tmp = File('${manifest.path}.tmp');
+    if (await FileSystemEntity.isLink(dir) ||
+        await FileSystemEntity.isLink(tmp.path)) {
+      throw DownloadError.disk;
+    }
     await tmp.writeAsString(jsonEncode(toJson()), flush: true);
     await tmp.rename(manifest.path);
   }
@@ -285,12 +289,9 @@ class OfflineRecord {
   }
 
   Future<OfflineRecord> reconcile() async {
-    if (await movie.exists() &&
-        (expectedBytes <= 0 || await movie.length() == expectedBytes)) {
-      return copyWith(
-        status: DownloadStatus.completed,
-        bytes: await movie.length(),
-      );
+    final length = await movie.exists() ? await movie.length() : 0;
+    if (length > 0 && (expectedBytes <= 0 || length == expectedBytes)) {
+      return copyWith(status: DownloadStatus.completed, bytes: length);
     }
     if (done) return copyWith(status: DownloadStatus.missing);
     return copyWith(

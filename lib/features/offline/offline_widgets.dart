@@ -45,7 +45,7 @@ class OfflineButton extends ConsumerWidget {
   final VoidCallback onPressed;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rows = ref.watch(offlineProvider).values;
+    final rows = ref.watch(visibleDownloadsProvider);
     final tasks = rows
         .where((r) => r.running || r.status == DownloadStatus.queued)
         .toList();
@@ -109,8 +109,7 @@ class DiskSummary extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final used = ref
-        .watch(offlineProvider)
-        .values
+        .watch(visibleDownloadsProvider)
         .where((r) => r.status != DownloadStatus.missing)
         .fold<int>(0, (total, r) => total + r.bytes);
     final space = ref.watch(freeSpaceProvider);
@@ -304,7 +303,7 @@ class DownloadTile extends ConsumerWidget {
                     if (active) {
                       unawaited(manager.pause(row.id));
                     } else {
-                      manager.resume(row.id);
+                      unawaited(manager.resume(row.id));
                     }
                   },
                 ),
@@ -364,7 +363,7 @@ class OfflinePanel extends ConsumerWidget {
   final VoidCallback openCenter;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rows = ref.watch(offlineProvider).values;
+    final rows = ref.watch(visibleDownloadsProvider);
     final l = AppLocalizations.of(context);
     final recent =
         rows.where((r) => r.status == DownloadStatus.completed).toList()

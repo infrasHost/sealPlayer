@@ -73,12 +73,17 @@ String safeName(String text, {int limit = 96}) {
 
 /// Keep room for the longest generated subtitle filename under MAX_PATH.
 String taskDirectory(String root, String title, String id) {
-  if (!p.isAbsolute(root) || !RegExp(r'^[a-f0-9]{16}$').hasMatch(id)) {
+  if (!validDownloadPath(root) || !RegExp(r'^[a-f0-9]{16}$').hasMatch(id)) {
     throw const FormatException('Invalid download location');
   }
   final limit = min(96, 259 - root.length - 1 - 17 - 64);
   return p.join(root, '${safeName(title, limit: limit)}_$id');
 }
+
+bool validDownloadPath(String path) =>
+    p.isAbsolute(path) &&
+    !p.isRootRelative(path) &&
+    !p.windows.split(path).contains('..');
 
 String safeExtension(String? value, String fallback) =>
     RegExp(r'^[A-Za-z0-9]{1,8}$').hasMatch(value ?? '')
@@ -98,9 +103,10 @@ enum DownloadError {
 }
 
 class DiskSpace {
-  const DiskSpace(this.free, {this.fat32 = false});
+  const DiskSpace(this.free, {this.fat32 = false, this.volume});
   final int free;
   final bool fat32;
+  final String? volume;
   DownloadError? check(int bytes, {int existing = 0, int? largest}) {
     if (fat32 && (largest ?? bytes) >= 1 << 32) return DownloadError.fat32;
     if (free < max(0, bytes - existing) + (512 << 20)) {
@@ -130,8 +136,9 @@ Future<DiskSpace> diskSpace(String path) => Isolate.run(() {
     }
     final fs = arena.pwstrBuffer(32);
     final volume = arena.pwstrBuffer(260);
+    final mounted = GetVolumePathName(dir, volume, 260).value;
     final fat =
-        GetVolumePathName(dir, volume, 260).value &&
+        mounted &&
         GetVolumeInformation(
           arena.pcwstr(volume.toDartString()),
           null,
@@ -143,6 +150,10 @@ Future<DiskSpace> diskSpace(String path) => Isolate.run(() {
           32,
         ).value &&
         fs.toDartString().toUpperCase() == 'FAT32';
-    return DiskSpace(free.value, fat32: fat);
+    return DiskSpace(
+      free.value,
+      fat32: fat,
+      volume: mounted ? volume.toDartString() : null,
+    );
   });
 });

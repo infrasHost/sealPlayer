@@ -47,6 +47,14 @@ void main() {
       throwsFormatException,
     );
     expect(
+      () => taskDirectory(
+        p.join(root, '..', 'escape'),
+        'title',
+        '123456789abcdef0',
+      ),
+      throwsFormatException,
+    );
+    expect(
       () => taskDirectory(p.join(root, 'X' * 200), 'title', '123456789abcdef0'),
       throwsFormatException,
     );
