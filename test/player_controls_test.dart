@@ -109,8 +109,15 @@ void main() {
     final other = await File('$target/notes.txt').writeAsString('safe');
     final file = await File('$target/mpv-cache-H4k90s.dat').writeAsBytes(Uint8List(3456));
     expect((await diskUsage(target)).bytes, 3456);
-    expect((await diskUsage(target, clear: true, busy: true)).skipped, isTrue);
-    expect(file.existsSync(), isTrue);
+    final handle = await file.open();
+    try {
+      final stale = await File('$target/mpv-cache-ABCDEF.dat').writeAsString('stale');
+      expect(await diskUsage(target, clear: true), (bytes: 3456, skipped: true));
+      expect(file.existsSync(), isTrue);
+      expect(stale.existsSync(), isFalse);
+    } finally {
+      await handle.close();
+    }
     expect(await diskUsage(target, clear: true), (bytes: 0, skipped: false));
     expect(file.existsSync(), isFalse);
     expect(other.readAsStringSync(), 'safe');
@@ -265,7 +272,7 @@ void main() {
     expect(box.get(prefZoom.key), isNull);
     expect(VideoZoom.fill.properties['panscan'], '1');
     expect(VideoZoom.stretch.properties['keepaspect'], 'no');
-    expect(VideoZoom.fit.properties, {'keepaspect':'yes','panscan':'0','video-aspect-override':'-1'});
+    expect(VideoZoom.fit.properties, {'keepaspect': 'yes', 'panscan': '0', 'video-aspect-override': '-1'});
     await box.put(prefRememberZoom.key, true);
     session.setZoom(VideoZoom.cinema);
     Future<VideoZoom> nextZoom() async {

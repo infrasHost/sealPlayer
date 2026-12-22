@@ -18,7 +18,6 @@ import '../../core/widgets/glass_menu.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/smooth_scroll.dart';
 import '../../player/disk_cache.dart';
-import '../../player/playback_session.dart';
 import '../../player/player_prefs.dart';
 import '../../player/ui/side_panels.dart';
 import '../backup/backup_settings.dart';
@@ -581,11 +580,7 @@ class _DiskUsageState extends ConsumerState<_DiskUsage> {
             onPressed: snapshot.connectionState == ConnectionState.waiting
                 ? null
                 : () => setState(() {
-                    usage = diskUsage(
-                      directory,
-                      clear: true,
-                      busy: PlaybackSession.active?.diskDirectory == directory,
-                    );
+                    usage = diskUsage(directory, clear: true);
                   }),
             child: Text(l.diskCacheClear),
           ),

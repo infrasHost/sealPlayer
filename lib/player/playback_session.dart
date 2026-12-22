@@ -248,13 +248,8 @@ class PlaybackSession extends ChangeNotifier {
   void setZoom(VideoZoom mode) {
     zoom = mode;
     if (prefRememberZoom.read(_state)) _state.put(prefZoom.key, mode.name);
-    _applyZoom();
+    setProperties(zoom.properties);
     _changed();
-  }
-
-  void _applyZoom() {
-    final player = _player;
-    if (player != null) zoom.properties.forEach(player.setProperty);
   }
 
   Future<({String hash, int size})?> fingerprint() async =>
@@ -781,7 +776,7 @@ class PlaybackSession extends ChangeNotifier {
         retrying = 0;
         buffering ? _armSlowTimer() : _clearSlow();
         _applyTracks();
-        _applyZoom();
+        setProperties(zoom.properties);
         unawaited(_reporter?.tick());
         notifyListeners();
       case MpvEndFile(:final reason):

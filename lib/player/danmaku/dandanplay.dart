@@ -290,8 +290,9 @@ class DanmakuLoader extends ChangeNotifier {
             file.size,
             seconds,
           );
-          if (result != null)
+          if (result != null) {
             return (id: null, episodeId: result.episodeId, title: result.title);
+          }
         }
       } on Object {
         // Range support and a hash database are optional. Title lookup works without either.

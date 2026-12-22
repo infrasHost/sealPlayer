@@ -394,7 +394,9 @@ void main() {
 
       await until(bothSelected, 'distinct native sid and secondary-sid');
       expect(session.secondaryIndex, 2);
-      expect((await diskUsage(session.diskDirectory!)).bytes, greaterThan(0));
+      final cleared = await diskUsage(session.diskDirectory!, clear: true);
+      expect(cleared.skipped, isTrue);
+      expect(cleared.bytes, greaterThan(0));
       expect(fullscreen, [true]);
       final firstHandle = session.playbackHandle!;
       session.setLocalSubtitle(
@@ -763,6 +765,14 @@ void main() {
       }, onLog: logs.add);
       addTearDown(player.dispose);
       await until(() => logs.isNotEmpty, 'native verbose log events');
+      for (final zoom in VideoZoom.values) {
+        zoom.properties.forEach(player.setProperty);
+        expect(player.getProperty('keepaspect'), zoom.properties['keepaspect']);
+        expect(
+          double.parse(player.getProperty('panscan')!),
+          zoom == VideoZoom.fill ? 1 : 0,
+        );
+      }
       Future<MediaRelay> start(String path, {bool allow = true}) async {
         final relay = await MediaRelay.bind(
           core.authority,

@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:ffi/ffi.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as path;
+import 'package:win32/win32.dart';
 
 import '../core/storage/app_storage.dart';
 import '../core/storage/pref.dart';
@@ -27,26 +29,21 @@ final _packetFile = RegExp(r'^mpv-cache-[A-Za-z0-9_-]{6}\.dat$');
 Future<({int bytes, bool skipped})> diskUsage(
   String pathName, {
   bool clear = false,
-  bool busy = false,
 }) async {
   final directory = Directory(pathName);
   var bytes = 0;
   var skipped = false;
   if (await directory.exists()) {
-    if (await FileSystemEntity.isLink(pathName))
+    if (await FileSystemEntity.isLink(pathName)) {
       throw const FileSystemException();
+    }
     await for (final entity in directory.list(followLinks: false)) {
-      if (entity is! File || !_packetFile.hasMatch(path.basename(entity.path)))
+      if (entity is! File ||
+          !_packetFile.hasMatch(path.basename(entity.path))) {
         continue;
+      }
       try {
-        if (clear && !busy) {
-          try {
-            await entity.delete();
-            continue;
-          } on FileSystemException {
-            // Windows denies deletion while another player has this file open.
-          }
-        }
+        if (clear && _deleteIdleFile(entity.path)) continue;
         bytes += await entity.length();
         if (clear) skipped = true;
       } on FileSystemException {
@@ -56,6 +53,23 @@ Future<({int bytes, bool skipped})> diskUsage(
   }
   return (bytes: bytes, skipped: skipped);
 }
+
+// Delete through an exclusive handle so an in-use file can never be marked
+// for deletion, even when another player has allowed shared deletes.
+bool _deleteIdleFile(String file) => using((arena) {
+  final handle = CreateFile(
+    arena.pcwstr(file),
+    DELETE,
+    FILE_SHARE_NONE,
+    null,
+    OPEN_EXISTING,
+    FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_OPEN_REPARSE_POINT,
+    null,
+  ).value;
+  if (handle == INVALID_HANDLE_VALUE) return false;
+  CloseHandle(handle);
+  return true;
+});
 
 // mpv's disk file is append-only. demuxer-max-bytes only limits packet metadata.
 // Stop new disk writes before passing the last 2% of the budget to the demuxer.
