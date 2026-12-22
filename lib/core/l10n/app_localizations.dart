@@ -6428,6 +6428,96 @@ abstract class AppLocalizations {
   /// **'正在搜索'**
   String get searchInProgress;
 
+  /// No description provided for @offlineStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始下载'**
+  String get offlineStart;
+
+  /// No description provided for @offlineEstimate.
+  ///
+  /// In zh, this message translates to:
+  /// **'预计大小'**
+  String get offlineEstimate;
+
+  /// No description provided for @offlineSubtitles.
+  ///
+  /// In zh, this message translates to:
+  /// **'同时下载外挂字幕'**
+  String get offlineSubtitles;
+
+  /// No description provided for @offlineArtwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存海报、剧照和章节'**
+  String get offlineArtwork;
+
+  /// No description provided for @offlineBatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'批量离线'**
+  String get offlineBatch;
+
+  /// No description provided for @offlineSeason.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载本季'**
+  String get offlineSeason;
+
+  /// No description provided for @offlineUnwatched.
+  ///
+  /// In zh, this message translates to:
+  /// **'全选未看'**
+  String get offlineUnwatched;
+
+  /// No description provided for @offlineSelectSeason.
+  ///
+  /// In zh, this message translates to:
+  /// **'全选本季'**
+  String get offlineSelectSeason;
+
+  /// No description provided for @offlineClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空选择'**
+  String get offlineClear;
+
+  /// No description provided for @offlineSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已选 {count} 集'**
+  String offlineSelected(Object count);
+
+  /// No description provided for @offlinePreparing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在获取所选剧集的版本和大小…'**
+  String get offlinePreparing;
+
+  /// No description provided for @offlinePartial.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分大小未知'**
+  String get offlinePartial;
+
+  /// No description provided for @offlineLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法获取影片信息，请重试。'**
+  String get offlineLoadFailed;
+
+  /// No description provided for @offlineNoEpisodes.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时没有可下载的剧集。'**
+  String get offlineNoEpisodes;
+
+  /// No description provided for @offlineLongPath.
+  ///
+  /// In zh, this message translates to:
+  /// **'目录路径太长，请选择更短的路径。'**
+  String get offlineLongPath;
+
   /// No description provided for @offlineCenter.
   ///
   /// In zh, this message translates to:

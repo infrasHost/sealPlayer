@@ -3649,6 +3649,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchInProgress => 'Searching';
 
   @override
+  String get offlineStart => 'Start download';
+
+  @override
+  String get offlineEstimate => 'Estimated size';
+
+  @override
+  String get offlineSubtitles => 'Include external subtitles';
+
+  @override
+  String get offlineArtwork => 'Save artwork and chapters';
+
+  @override
+  String get offlineBatch => 'Download episodes';
+
+  @override
+  String get offlineSeason => 'Download season';
+
+  @override
+  String get offlineUnwatched => 'Select unwatched';
+
+  @override
+  String get offlineSelectSeason => 'Select season';
+
+  @override
+  String get offlineClear => 'Clear selection';
+
+  @override
+  String offlineSelected(Object count) {
+    return 'Episodes selected: $count';
+  }
+
+  @override
+  String get offlinePreparing => 'Checking versions and sizes…';
+
+  @override
+  String get offlinePartial => 'Some sizes unknown';
+
+  @override
+  String get offlineLoadFailed => 'Can’t load video details. Try again.';
+
+  @override
+  String get offlineNoEpisodes => 'No episodes available for download.';
+
+  @override
+  String get offlineLongPath => 'Choose a folder with a shorter path.';
+
+  @override
   String get offlineCenter => 'Offline center';
 
   @override

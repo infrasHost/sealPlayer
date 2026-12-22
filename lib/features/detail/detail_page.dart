@@ -32,6 +32,7 @@ import 'detail_summary.dart';
 import 'detail_sections.dart';
 import 'detail_playback.dart';
 import 'detail_series.dart';
+import 'detail_download.dart';
 
 final itemProvider = FutureProvider.autoDispose.family<BaseItem, String>((
   ref,
@@ -512,6 +513,15 @@ class _DetailState extends ConsumerState<_Detail> {
               Expanded(
                 child: ConstrainedBox(constraints: statusSize, child: button),
               ),
+            if (item.type == 'Series' ||
+                item.type == 'Movie' ||
+                item.type == 'Episode')
+              Expanded(
+                child: ConstrainedBox(
+                  constraints: statusSize,
+                  child: DetailDownloadButton(item: item, source: source),
+                ),
+              ),
             if (item.type == 'Series')
               Expanded(
                 flex: 2,
@@ -613,12 +623,13 @@ class _DetailState extends ConsumerState<_Detail> {
   }
 
   Widget _body({
+    BaseItem? hydrated,
     required Widget selectors,
     required Widget technicalInfo,
     required MediaSourceInfo? source,
     required void Function(int ticks)? play,
   }) {
-    final item = widget.item;
+    final item = hydrated ?? widget.item;
     final l10n = AppLocalizations.of(context);
     final series = item.type == 'Series';
     final resume = item.userData?.playbackPositionTicks ?? 0;
@@ -678,6 +689,8 @@ class _DetailState extends ConsumerState<_Detail> {
             ],
           ),
         ),
+      if (!series && source != null && hasOfflineCopy(ref, item, source))
+        OfflinePlayButton(item: item, source: source),
       if (!series && resume > 0)
         Button(
           onPressed: play == null || !canWrite ? null : () => play(0),
@@ -864,6 +877,7 @@ class _DetailState extends ConsumerState<_Detail> {
             'MediaSources': [for (final s in sources) s.toJson()],
           });
     return _body(
+      hydrated: hydrated,
       source: source,
       play: (ticks) => context.pushMedia(
         playPath(

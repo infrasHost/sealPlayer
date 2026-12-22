@@ -13,20 +13,31 @@ import 'package:sealplayer2/core/net/network_boot.dart';
 import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/features/detail/detail_playback.dart';
 import 'package:sealplayer2/features/offline/offline_manager.dart';
 import 'package:sealplayer2/features/offline/offline_page.dart';
 import 'package:sealplayer2/features/offline/offline_paths.dart';
 import 'package:sealplayer2/features/offline/offline_record.dart';
 import 'package:sealplayer2/features/offline/offline_widgets.dart';
+import 'package:sealplayer2/features/servers/server_dialog.dart';
 import 'package:sealplayer2/features/settings/network_setup.dart';
+import 'package:sealplayer2/player/player_prefs.dart';
 
 import 'support/fake_emby.dart';
+
+class _Queue extends OfflineManager {
+  final added = <OfflineRecord>[];
+
+  @override
+  Future<void> enqueue(OfflineRecord row) async => added.add(row);
+}
 
 void main() {
   late Box<Object?> state, cache;
   late Directory root;
   late ProviderContainer container;
   late StubResponse respond;
+  late _Queue queue;
   var free = 8 << 30;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('seal-library-');
@@ -51,6 +62,7 @@ void main() {
       'home.hideHero': true,
     });
     respond = (_) => emptyItems();
+    queue = _Queue();
     container = ProviderContainer(
       retry: (_, _) => null,
       overrides: [
@@ -58,6 +70,7 @@ void main() {
         cacheBoxProvider.overrideWithValue(cache),
         deviceIdProvider.overrideWithValue('test-device'),
         supportDirProvider.overrideWithValue(root.path),
+        offlineProvider.overrideWith(() => queue),
         diskProbeProvider.overrideWithValue((_) async => DiskSpace(free)),
         accountClientProvider.overrideWith(
           (ref, id) => stubClient(StubHttpAdapter((req) => respond(req))),
@@ -73,6 +86,7 @@ void main() {
   Future<OfflineRecord> seed(
     BaseItem item, {
     String server = 'A',
+    String sourceId = 's',
     DownloadStatus status = DownloadStatus.completed,
   }) async {
     final row = OfflineRecord.create(
@@ -80,7 +94,7 @@ void main() {
       serverId: server,
       serverName: 'Server $server',
       item: item,
-      source: MediaSourceInfo(id: 's', container: 'mp4'),
+      source: MediaSourceInfo(id: sourceId, container: 'mp4'),
     ).copyWith(status: status, bytes: 2);
     await row.save();
     if (row.done) await row.movie.writeAsBytes([1, 2]);
@@ -102,6 +116,204 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  Future<void> openDetails(WidgetTester tester, String id) async {
+    await launch(tester);
+    tester.view.physicalSize = const Size(1280, 950);
+    container.read(routerProvider).go(itemPath(id));
+    await tester.pumpAndSettle();
+  }
+
+  final download = find.byKey(const Key('detailDownload'));
+  final start = find.byKey(const Key('startDownload'));
+  final version = find.byKey(const Key('offlineVersion'));
+  testWidgets('detail version, space check and completed and paused actions', (
+    tester,
+  ) async {
+    final film = BaseItem(id: 'film', name: 'Storm', type: 'Movie');
+    respond = (r) {
+      if (r.path.endsWith('/Items/film')) return film.toJson();
+      if (r.path.endsWith('/Items/film/PlaybackInfo')) {
+        return {
+          'MediaSources': [
+            {'Id': 's', 'Name': 'Local', 'Container': 'mp4'},
+            {'Id': 'half', 'Name': 'Paused', 'Container': 'mp4'},
+            {
+              'Id': 'hd',
+              'Name': 'HD',
+              'Container': 'mp4',
+              'Size': 1 << 30,
+              'MediaStreams': [
+                {'Type': 'Subtitle', 'Index': 1, 'IsExternal': true},
+                {'Type': 'Subtitle', 'Index': 2},
+              ],
+            },
+            {'Id': 'big', 'Name': '4K', 'Container': 'mp4', 'Size': 8 << 30},
+          ],
+        };
+      }
+      return emptyItems();
+    };
+    await tester.runAsync(() async {
+      await seed(film);
+      await seed(film, sourceId: 'half', status: DownloadStatus.paused);
+      await container.read(offlineProvider.notifier).ready;
+    });
+    await openDetails(tester, film.id);
+    final select = container.read(detailSelectionProvider(film.id).notifier);
+    expect(find.text('离线播放'), findsOneWidget);
+    await tester.tap(download);
+    await tester.pumpAndSettle();
+    expect(find.text('删除本地文件'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '离线播放'), findsOneWidget);
+    await tester.tap(find.byType(PanelCloseButton));
+    await tester.pumpAndSettle();
+    select.chooseSource('hd');
+    await tester.pumpAndSettle();
+    expect(find.text('离线播放'), findsNothing);
+    await tester.tap(download);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: version, matching: find.text('HD')),
+      findsOneWidget,
+    );
+    final subtitles = find.widgetWithText(Checkbox, '同时下载外挂字幕 (1)');
+    expect(tester.widget<Checkbox>(subtitles).checked, isTrue);
+    expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
+    await tester.tap(version);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('4K').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('空间不足'), findsOneWidget);
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    select.chooseSource('half');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: download, matching: find.byType(ProgressRing)),
+      findsOneWidget,
+    );
+    await tester.tap(download);
+    await tester.pumpAndSettle();
+    expect(find.byType(OfflinePage), findsOneWidget);
+    expect(find.textContaining('已暂停'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'season and series downloads skip existing episodes and apply version rules',
+    (tester) async {
+      final show = BaseItem(id: 'show', name: 'Clouds', type: 'Series');
+      BaseItem episode(int n) => BaseItem.fromJson({
+        'Id': 'e$n',
+        'Name': 'Episode $n',
+        'Type': 'Episode',
+        'SeriesId': 'show',
+        'SeriesName': 'Clouds',
+        'IndexNumber': n,
+        'SeasonId': n < 5 ? 'one' : 'two',
+        'ParentIndexNumber': n < 5 ? 1 : 2,
+        'UserData': {'Played': n == 4},
+      });
+      var fail = true;
+      respond = (r) {
+        final path = r.path;
+        if (path.endsWith('/Items/show')) return show.toJson();
+        if (path.endsWith('/Shows/show/Seasons')) {
+          return {
+            'Items': [
+              {
+                'Id': 'one',
+                'Name': 'Spring',
+                'Type': 'Season',
+                'IndexNumber': 1,
+              },
+              {
+                'Id': 'two',
+                'Name': 'Autumn',
+                'Type': 'Season',
+                'IndexNumber': 2,
+              },
+            ],
+          };
+        }
+        if (path.endsWith('/Shows/show/Episodes')) {
+          return {
+            'Items': [
+              for (final n
+                  in r.queryParameters['SeasonId'] == 'two'
+                      ? [5]
+                      : [1, 2, 3, 4])
+                episode(n).toJson(),
+            ],
+          };
+        }
+        if (path.endsWith('/PlaybackInfo')) {
+          if (fail && path.endsWith('/e3/PlaybackInfo')) return (503, {});
+          return {
+            'MediaSources': [
+              {'Id': 'large', 'Name': '4K', 'Size': 5 << 30},
+              {'Id': 'small', 'Name': 'HD', 'Size': 1 << 30},
+            ],
+          };
+        }
+        if (path.contains('/Items/e')) {
+          return episode(int.parse(path.split('/Items/e').last)).toJson();
+        }
+        return emptyItems();
+      };
+      await tester.runAsync(() async {
+        await state.put(prefVersionRules.key, 'HD');
+        await seed(episode(1));
+        await seed(episode(2), status: DownloadStatus.paused);
+        await container.read(offlineProvider.notifier).ready;
+      });
+      await openDetails(tester, show.id);
+      await tester.tap(download);
+      await tester.pumpAndSettle();
+      Checkbox check(int n) =>
+          tester.widget<Checkbox>(find.byKey(ValueKey('offlineEpisode-e$n')));
+      expect(check(1).onChanged, isNull);
+      expect(check(2).onChanged, isNull);
+      await tester.tap(find.text('全选未看'));
+      await tester.pumpAndSettle();
+      expect(check(3).checked, isTrue);
+      expect(check(4).checked, isFalse);
+      expect(tester.widget<FilledButton>(start).onPressed, isNull);
+      fail = false;
+      await tester.tap(find.text('重试').last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
+      await tester.tap(find.text('全选本季'));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 2 集'), findsOneWidget);
+      await tester.tap(find.text('清空选择'));
+      await tester.pumpAndSettle();
+      expect(check(3).checked, isFalse);
+      await tester.tap(find.text('全选未看'));
+      await tester.tap(find.widgetWithText(ToggleButton, 'Autumn'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('全选本季'));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 2 集'), findsOneWidget);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(queue.added.map((e) => e.item.id), ['e3', 'e5']);
+      expect(queue.added.map((e) => e.source.id), everyElement('small'));
+      final season = find.byKey(const ValueKey('season-two'));
+      await tester.ensureVisible(season);
+      await tester.pumpAndSettle();
+      await tester.tap(season);
+      await tester.pumpAndSettle();
+      final entry = find.byKey(const ValueKey('download-season'));
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(check(5).checked, isFalse);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'offline cold start, flyout, filters, season expansion and missing-file cleanup',

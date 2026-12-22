@@ -3356,6 +3356,53 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchInProgress => '正在搜索';
 
   @override
+  String get offlineStart => '开始下载';
+
+  @override
+  String get offlineEstimate => '预计大小';
+
+  @override
+  String get offlineSubtitles => '同时下载外挂字幕';
+
+  @override
+  String get offlineArtwork => '保存海报、剧照和章节';
+
+  @override
+  String get offlineBatch => '批量离线';
+
+  @override
+  String get offlineSeason => '下载本季';
+
+  @override
+  String get offlineUnwatched => '全选未看';
+
+  @override
+  String get offlineSelectSeason => '全选本季';
+
+  @override
+  String get offlineClear => '清空选择';
+
+  @override
+  String offlineSelected(Object count) {
+    return '已选 $count 集';
+  }
+
+  @override
+  String get offlinePreparing => '正在获取所选剧集的版本和大小…';
+
+  @override
+  String get offlinePartial => '部分大小未知';
+
+  @override
+  String get offlineLoadFailed => '暂时无法获取影片信息，请重试。';
+
+  @override
+  String get offlineNoEpisodes => '暂时没有可下载的剧集。';
+
+  @override
+  String get offlineLongPath => '目录路径太长，请选择更短的路径。';
+
+  @override
   String get offlineCenter => '离线中心';
 
   @override

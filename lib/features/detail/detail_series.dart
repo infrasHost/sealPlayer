@@ -15,6 +15,7 @@ import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/section_rail.dart';
 import '../servers/server_dialog.dart';
+import 'detail_download.dart';
 import 'detail_page.dart' show episodesProvider, formatRuntime, nextUpProvider;
 
 /// Seasons of one series, shared by the overview cards.
@@ -588,6 +589,17 @@ class _SeriesDetailState extends ConsumerState<SeriesDetail> {
                     ],
                   ),
                 ),
+                if (episodes.hasValue && episodes.requireValue.isNotEmpty)
+                  HyperlinkButton(
+                    key: const ValueKey('download-season'),
+                    onPressed: () => showDownloads(
+                      context,
+                      ref,
+                      widget.series,
+                      season: season,
+                    ),
+                    child: Text(AppLocalizations.of(context).offlineSeason),
+                  ),
                 if (episodes.hasValue && episodes.requireValue.isNotEmpty)
                   HyperlinkButton(
                     key: const ValueKey('jump-episode'),

@@ -139,13 +139,13 @@ class PlaybackSelectors extends ConsumerWidget {
       _SelectMenu(
         icon: FluentIcons.switch_widget,
         tooltip: l10n.playerVersion,
-        label: _sourceTitle(context, source, item.mediaSources.indexOf(source)),
+        label: sourceTitle(context, source, item.mediaSources.indexOf(source)),
         items: item.mediaSources.length < 2
             ? null
             : () => [
                 for (final (index, option) in item.mediaSources.indexed)
                   choice(
-                    _sourceTitle(context, option, index),
+                    sourceTitle(context, option, index),
                     option.id == source.id,
                     () => controller.chooseSource(option.id),
                   ),
@@ -397,7 +397,7 @@ class PlaybackTechCards extends ConsumerWidget {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
-                              _sourceTitle(context, option, index),
+                              sourceTitle(context, option, index),
                               style: FluentTheme.of(
                                 context,
                               ).typography.bodyStrong,
@@ -479,7 +479,7 @@ class PlaybackTechCards extends ConsumerWidget {
 }
 
 /// The version's own name, or what it shows when the server left it unnamed. Never a URL.
-String _sourceTitle(BuildContext context, MediaSourceInfo source, int index) {
+String sourceTitle(BuildContext context, MediaSourceInfo source, int index) {
   final name = source.name?.trim();
   if (name != null && name.isNotEmpty) return name;
   final video = source.mediaStreams.where((s) => s.isVideo).firstOrNull;
