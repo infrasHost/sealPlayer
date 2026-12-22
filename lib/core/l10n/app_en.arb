@@ -1158,5 +1158,8 @@
   "settingsFolderError": "Couldn’t open this folder. Check the path and your access permissions.",
   "settingsUnsaved": "Unsaved changes",
   "settingsSaved": "Saved",
-  "settingsSaveError": "Couldn’t save. Please try again."
+  "settingsSaveError": "Couldn’t save. Please try again.",
+  "searchClearHistory": "Clear history",
+  "searchRemoveHistory": "Remove this search",
+  "searchInProgress": "Searching"
 }

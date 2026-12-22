@@ -48,6 +48,22 @@ final _searchProvider = FutureProvider.autoDispose
       return [...results[0].items, ...results[1].items];
     });
 
+// Observe the same per-account futures visible in the route. Changing query or
+// scope drops the old subscriptions, so late responses cannot clear the ring.
+final searchLoadingProvider = Provider.autoDispose<bool>((ref) {
+  final term = ref.watch(searchTermProvider);
+  if (term.isEmpty) return false;
+  final accounts = ref.watch(searchAllProvider)
+      ? ref.watch(visibleServersProvider).map((s) => s.id)
+      : <String>[?ref.watch(searchAccount)];
+  var loading = false;
+  for (final id in accounts) {
+    final query = _searchProvider((account: id, term: term));
+    if (ref.watch(query.select((result) => result.isLoading))) loading = true;
+  }
+  return loading;
+});
+
 final _favoritesProvider = StreamProvider.autoDispose
     .family<List<BaseItem>, String?>(
       (ref, account) => cachedItems(ref, 'favorites', (client) async {
@@ -191,10 +207,10 @@ void submitSearch(WidgetRef ref, String term) {
   ref.read(searchTermProvider.notifier).state = term;
   if (term.isEmpty || !ref.read(prefSearchHistory.provider)) return;
   final history = ref.read(recentSearchesProvider);
-  _saveHistory(ref, [term, ...history.where((t) => t != term).take(11)]);
+  saveSearchHistory(ref, [term, ...history.where((t) => t != term).take(11)]);
 }
 
-void _saveHistory(WidgetRef ref, List<String> terms) {
+void saveSearchHistory(WidgetRef ref, List<String> terms) {
   ref.read(recentSearchesProvider.notifier).state = terms;
   ref
       .read(stateBoxProvider)
@@ -225,46 +241,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final l10n = AppLocalizations.of(context);
     final specs = ref.watch(prefSearchSpecs.provider);
     if (term.isEmpty) {
-      final history = ref.watch(prefSearchHistory.provider)
-          ? ref.watch(recentSearchesProvider)
-          : const <String>[];
-      if (history.isNotEmpty) {
-        return ListView(
-          padding: const EdgeInsets.all(pageInset),
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.recentSearches,
-                    style: FluentTheme.of(context).typography.subtitle,
-                  ),
-                ),
-                Button(
-                  onPressed: () => _saveHistory(ref, []),
-                  child: Text(l10n.clear),
-                ),
-              ],
-            ),
-            const SizedBox(height: SealSpace.lg),
-            Wrap(
-              spacing: SealSpace.sm,
-              runSpacing: SealSpace.sm,
-              children: [
-                for (final query in history)
-                  Button(
-                    onPressed: () => submitSearch(ref, query),
-                    child: Text(
-                      query,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        );
-      }
       return EmptyView(message: l10n.searchPrompt, icon: FluentIcons.search);
     }
     if (!allServers) {

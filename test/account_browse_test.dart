@@ -321,9 +321,11 @@ void main() {
         ),
         isNotEmpty,
       );
+      expect(find.byKey(const Key('searchLoading')), findsOneWidget);
       await t.enterText(field, 'next');
       await t.pump(const Duration(milliseconds: 450));
       await t.pumpAndSettle();
+      expect(find.byKey(const Key('searchLoading')), findsNothing);
       delayed.complete(
         page([
           {'Id': 'old', 'Name': 'stale B', 'Type': 'Movie'},

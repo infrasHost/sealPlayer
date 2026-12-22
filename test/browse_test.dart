@@ -921,13 +921,138 @@ void main() {
       expect(state.get('search.history.s1:user-1'), ['previous', 'rabbit']);
       await tester.tap(clear);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('清空'));
+      await tester.tap(find.text('清空历史'));
       await tester.pumpAndSettle();
       expect(state.get('search.history.s1:user-1'), isEmpty);
       expect(find.text('最近搜索'), findsNothing);
     });
 
+    testWidgets(
+      'history filters, deletes in place, dismisses and accepts keyboard navigation',
+      (t) async {
+        const key = 'search.history.s1:user-1';
+        await state.put(key, ['river', 'winter', 'sea']);
+        final terms = <String>[];
+        await pumpApp(
+          t,
+          respond: (r) {
+            final term = r.queryParameters['SearchTerm'];
+            if (term != null) terms.add(term);
+            return _fakeServer(r.path);
+          },
+        );
+        final field = find.byKey(const Key('browseSearch'));
+        final menu = find.byKey(const Key('searchHistory'));
+        await t.tap(field);
+        await t.pumpAndSettle();
+        expect(menu, findsOneWidget);
+        expect(t.getTopLeft(menu).dy, greaterThan(t.getBottomLeft(field).dy));
+        await t.tap(find.byKey(const ValueKey('removeSearch:winter')));
+        await t.pumpAndSettle();
+        expect(state.get(key), ['river', 'sea']);
+        expect(menu, findsOneWidget);
+        expect(terms, isEmpty);
+        await t.enterText(field, 'RI');
+        await t.pump();
+        expect(find.text('river'), findsOneWidget);
+        expect(find.text('sea'), findsNothing);
+        await t.enterText(field, 'xxx');
+        await t.pump();
+        expect(menu, findsNothing);
+        await t.enterText(field, '');
+        await t.pump();
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await t.pumpAndSettle();
+        expect(menu, findsNothing);
+        await t.tap(field);
+        await t.pump();
+        await t.tapAt(const Offset(70, 360));
+        await t.pump();
+        expect(menu, findsNothing);
+        await t.tap(field);
+        await t.pump();
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await t.pumpAndSettle();
+        expect(terms, contains('sea'));
+        expect(menu, findsNothing);
+        expect(state.get(key), ['sea', 'river']);
+      },
+    );
+
+    testWidgets(
+      'compact history fits large text and honors disabled recording',
+      (t) async {
+        await state.put(
+          'search.history.s1:user-1',
+          List.generate(12, (i) => '$i ${'long name ' * 5}'),
+        );
+        await pumpApp(t);
+        t.view.physicalSize = const Size(400, 560);
+        t.platformDispatcher.textScaleFactorTestValue = 1.45;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await t.pumpAndSettle();
+        await t.tap(find.byIcon(FluentIcons.search).first);
+        await t.pumpAndSettle();
+        final menu = find.byKey(const Key('searchHistory'));
+        expect(t.getRect(menu).bottom, lessThanOrEqualTo(560));
+        expect(t.getRect(menu).right, lessThanOrEqualTo(400));
+        final container = ProviderScope.containerOf(
+          t.element(menu),
+          listen: false,
+        );
+        container.read(prefSearchHistory.provider.notifier).set(false);
+        await t.pumpAndSettle();
+        expect(menu, findsNothing);
+        await t.tap(find.byKey(const Key('browseSearch')));
+        await t.pumpAndSettle();
+        expect(menu, findsNothing);
+        expect(t.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'late searches cannot hide the current ring or publish old results',
+      (t) async {
+        final old = Completer<Object?>(), current = Completer<Object?>();
+        await pumpApp(
+          t,
+          respond: (r) => switch (r.queryParameters['SearchTerm']) {
+            'old' => old.future,
+            'new' => current.future,
+            _ => _fakeServer(r.path),
+          },
+        );
+        final field = find.byKey(const Key('browseSearch'));
+        final ring = find.byKey(const Key('searchLoading'));
+        final scope = find.byKey(const Key('searchScope'));
+        final before = t.getRect(scope);
+        await t.enterText(field, 'old');
+        await t.pump(const Duration(milliseconds: 450));
+        await t.pump();
+        expect(ring, findsOneWidget);
+        expect(t.getRect(scope), before);
+        await t.enterText(field, 'new');
+        await t.testTextInput.receiveAction(TextInputAction.search);
+        await t.pump();
+        old.complete(
+          _items([
+            {'Id': 'old', 'Name': 'Stale', 'Type': 'Movie'},
+          ]),
+        );
+        await t.pump(const Duration(milliseconds: 240));
+        expect(ring, findsOneWidget);
+        expect(find.text('Stale'), findsNothing);
+        current.complete(emptyItems());
+        await t.pumpAndSettle();
+        expect(ring, findsNothing);
+        expect(t.getRect(scope), before);
+      },
+    );
+
     testWidgets('Enter searches immediately and clear keeps the field active', (tester) async {
+      await state.put('search.remember', false);
       final terms = <String>[];
       await pumpApp(tester, respond: (r) {
         final term = r.queryParameters['SearchTerm'];

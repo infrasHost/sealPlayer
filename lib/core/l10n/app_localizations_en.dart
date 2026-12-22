@@ -3638,4 +3638,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsSaveError => 'Couldn’t save. Please try again.';
+
+  @override
+  String get searchClearHistory => 'Clear history';
+
+  @override
+  String get searchRemoveHistory => 'Remove this search';
+
+  @override
+  String get searchInProgress => 'Searching';
 }

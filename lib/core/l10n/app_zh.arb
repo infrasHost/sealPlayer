@@ -1302,5 +1302,8 @@
   "settingsFolderError": "无法打开文件夹，请检查路径和访问权限。",
   "settingsUnsaved": "有未保存的更改",
   "settingsSaved": "已保存",
-  "settingsSaveError": "保存失败，请重试。"
+  "settingsSaveError": "保存失败，请重试。",
+  "searchClearHistory": "清空历史",
+  "searchRemoveHistory": "删除这条搜索记录",
+  "searchInProgress": "正在搜索"
 }

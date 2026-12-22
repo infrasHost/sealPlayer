@@ -3345,4 +3345,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsSaveError => '保存失败，请重试。';
+
+  @override
+  String get searchClearHistory => '清空历史';
+
+  @override
+  String get searchRemoveHistory => '删除这条搜索记录';
+
+  @override
+  String get searchInProgress => '正在搜索';
 }

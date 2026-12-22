@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -76,6 +77,11 @@ class _AppShellState extends ConsumerState<AppShell> {
   final _beaconFlyout = FlyoutController();
   final _input = TextEditingController();
   final _focus = FocusNode();
+  final _anchor = LayerLink();
+  final _historyScroll = ScrollController();
+  bool _historyOpen = false;
+  int _highlight = -1;
+  String _typed = '';
   Timer? _debounce;
   var _selected = AppDestination.home;
   var _searching = false;
@@ -86,6 +92,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   void initState() {
     super.initState();
     _input.addListener(_changed);
+    _focus.addListener(_focusChanged);
   }
 
   void _closePopovers({FlyoutController? except}) {
@@ -223,14 +230,25 @@ class _AppShellState extends ConsumerState<AppShell> {
       _input.value.composing.isValid && !_input.value.composing.isCollapsed;
 
   void _changed() {
-    _debounce?.cancel();
-    if (_composing || _input.text.trim() == ref.read(searchTermProvider)) {
+    if (_composing) {
+      _debounce?.cancel();
       return;
     }
-    _debounce = Timer(const Duration(milliseconds: 400), _submit);
+    if (_typed != _input.text) {
+      _typed = _input.text;
+      if (_focus.hasFocus) _showHistory();
+    }
+    _debounce?.cancel();
+    if (_input.text.trim() == ref.read(searchTermProvider)) {
+      return;
+    }
+    _debounce = Timer(
+      const Duration(milliseconds: 400),
+      () => _submit(live: true),
+    );
   }
 
-  void _submit() {
+  void _submit({bool live = false}) {
     _debounce?.cancel();
     if (_composing ||
         ModalRoute.isCurrentOf(context) == false ||
@@ -239,11 +257,164 @@ class _AppShellState extends ConsumerState<AppShell> {
       return;
     }
     final term = _input.text.trim();
+    if (!live || _matches(ref.read(recentSearchesProvider)).isEmpty) {
+      _hideHistory();
+    }
+    if (!live && term.isNotEmpty && term == ref.read(searchTermProvider)) {
+      refreshSearch(ref);
+    }
     submitSearch(ref, term);
     if (term.isNotEmpty) _openSearch();
   }
 
+  void _focusChanged() => _focus.hasFocus ? _showHistory() : _hideHistory();
+
+  void _showHistory() {
+    if (!mounted || !ref.read(prefSearchHistory.provider)) return;
+    setState(() {
+      _historyOpen = true;
+      _highlight = -1;
+    });
+    if (_historyScroll.hasClients) _historyScroll.jumpTo(0);
+  }
+
+  void _hideHistory() {
+    if (mounted && _historyOpen) setState(() => _historyOpen = false);
+  }
+
+  List<String> _matches(List<String> recent) {
+    if (!_historyOpen || !ref.read(prefSearchHistory.provider)) return const [];
+    final term = _input.text.trim().toLowerCase();
+    return recent.where((q) => q.toLowerCase().contains(term)).toList();
+  }
+
+  void _choose(String term) {
+    _input.value = TextEditingValue(
+      text: term,
+      selection: TextSelection.collapsed(offset: term.length),
+    );
+    _submit();
+  }
+
+  KeyEventResult _historyKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent || _composing) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape && _historyOpen) {
+      _hideHistory();
+      return KeyEventResult.handled;
+    }
+    final matches = _matches(ref.read(recentSearchesProvider));
+    if (matches.isEmpty) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.arrowDown) {
+      _debounce?.cancel();
+      final down = key == LogicalKeyboardKey.arrowDown;
+      setState(
+        () => _highlight = _highlight < 0 && !down
+            ? matches.length - 1
+            : (_highlight + (down ? 1 : -1)) % matches.length,
+      );
+      final selected = _rowKeys[_highlight].currentContext;
+      if (selected != null) Scrollable.ensureVisible(selected, alignment: .5);
+      return KeyEventResult.handled;
+    }
+    if ((key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter) &&
+        _highlight >= 0 &&
+        _highlight < matches.length) {
+      _choose(matches[_highlight]);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  final _rowKeys = List.generate(12, (_) => GlobalKey());
+
+  Widget _history(AppLocalizations l, List<String> matches) =>
+      TextFieldTapRegion(
+        child: ExcludeFocus(
+          child: WindowGlass(
+            key: const Key('searchHistory'),
+            radius: 14,
+            child: SingleChildScrollView(
+              controller: _historyScroll,
+              padding: const EdgeInsets.all(7),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: Text(
+                      l.recentSearches,
+                      style: const TextStyle(color: SealColors.textSecondary),
+                    ),
+                  ),
+                  for (final (i, query) in matches.indexed)
+                    Row(
+                      key: _rowKeys[i],
+                      children: [
+                        Expanded(
+                          child: GlassMenuRow(
+                            item: MenuFlyoutItem(
+                              closeAfterClick: false,
+                              selected: _highlight == i,
+                              leading: const Icon(
+                                FluentIcons.history,
+                                size: 14,
+                              ),
+                              text: Text(
+                                query,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onPressed: () => _choose(query),
+                            ),
+                          ),
+                        ),
+                        Tooltip(
+                          message: l.searchRemoveHistory,
+                          child: IconButton(
+                            key: ValueKey('removeSearch:$query'),
+                            icon: const Icon(FluentIcons.clear, size: 12),
+                            onPressed: () {
+                              _debounce?.cancel();
+                              _highlight = -1;
+                              saveSearchHistory(
+                                ref,
+                                ref
+                                    .read(recentSearchesProvider)
+                                    .where((s) => s != query)
+                                    .toList(),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  const Divider(),
+                  GlassMenuRow(
+                    item: MenuFlyoutItem(
+                      closeAfterClick: false,
+                      text: Text(l.searchClearHistory),
+                      onPressed: () {
+                        _debounce?.cancel();
+                        saveSearchHistory(ref, []);
+                        _hideHistory();
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
   void _endSearch() {
+    _hideHistory();
     _closePopovers();
     _searchVisit++;
     if (_compactInput) setState(() => _compactInput = false);
@@ -260,6 +431,8 @@ class _AppShellState extends ConsumerState<AppShell> {
     _serverFlyout.dispose();
     _networkFlyout.dispose();
     _beaconFlyout.dispose();
+    _historyScroll.dispose();
+    _focus.removeListener(_focusChanged);
     _input.dispose();
     _focus.dispose();
     super.dispose();
@@ -351,6 +524,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         child: HoverButton(
           key: const Key('searchScope'),
           onPressed: () {
+            _hideHistory();
             ref.read(searchAllProvider.notifier).state = !all;
             _focus.requestFocus();
           },
@@ -392,84 +566,107 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   Widget _search(AppLocalizations l) => ChromeControl(
-    child: WindowGlass(
-      child: SizedBox(
-        height: 40,
-        // Keep the actions outside the input semantics.
-        child: Stack(
-          alignment: AlignmentDirectional.centerEnd,
-          children: [
-            Positioned.fill(
-              child: TextBox(
-                key: const Key('browseSearch'),
-                controller: _input,
-                focusNode: _focus,
-                placeholder: ref.watch(searchAllProvider)
-                    ? l.searchAllServers
-                    : l.searchCurrent,
-                textInputAction: TextInputAction.search,
-                onEditingComplete: () {},
-                onSubmitted: (_) => _submit(),
-                onTap: () {
-                  if (_input.text.isEmpty &&
-                      ref.read(prefSearchHistory.provider) &&
-                      ref.read(recentSearchesProvider).isNotEmpty) {
-                    _openSearch();
-                  }
-                },
-                suffix: ValueListenableBuilder(
-                  valueListenable: _input,
-                  builder: (context, value, _) =>
-                      SizedBox(width: value.text.isEmpty ? 36 : 68),
-                ),
-                // Fluent draws a separate foreground underline even with a custom border.
-                highlightColor: Colors.transparent,
-                unfocusedColor: Colors.transparent,
-                prefix: const Padding(
-                  padding: EdgeInsetsDirectional.only(start: 15),
-                  child: Icon(FluentIcons.search, size: 16),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: WidgetStateProperty.resolveWith(
-                  (states) => BoxDecoration(
-                    color: Colors
-                        .transparent, // Paint only the shared glass below.
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: states.isFocused
-                          ? SealColors.accent
-                          : Colors.transparent,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            ValueListenableBuilder(
-              valueListenable: _input,
-              builder: (context, value, _) => Row(
-                mainAxisSize: MainAxisSize.min,
+    child: CompositedTransformTarget(
+      link: _anchor,
+      child: TextFieldTapRegion(
+        child: Focus(
+          canRequestFocus: false,
+          onKeyEvent: _historyKey,
+          child: WindowGlass(
+            child: SizedBox(
+              height: 40,
+              // Keep the actions outside the input semantics.
+              child: Stack(
+                alignment: AlignmentDirectional.centerEnd,
                 children: [
-                  if (value.text.isNotEmpty)
-                    Tooltip(
-                      message: l.clearSearch,
-                      child: IconButton(
-                        key: const Key('clearSearch'),
-                        icon: const Icon(FluentIcons.clear, size: 13),
-                        onPressed: () {
-                          _input.clear();
-                          _submit();
-                          _focus.requestFocus();
-                        },
+                  Positioned.fill(
+                    child: TextBox(
+                      key: const Key('browseSearch'),
+                      controller: _input,
+                      focusNode: _focus,
+                      placeholder: ref.watch(searchAllProvider)
+                          ? l.searchAllServers
+                          : l.searchCurrent,
+                      textInputAction: TextInputAction.search,
+                      onEditingComplete: () {},
+                      onSubmitted: (_) => _submit(),
+                      onTap: _showHistory,
+                      onTapOutside: (_) => _focus.unfocus(),
+                      suffix: ValueListenableBuilder(
+                        valueListenable: _input,
+                        builder: (context, value, _) =>
+                            SizedBox(width: value.text.isEmpty ? 58 : 90),
+                      ),
+                      // Fluent draws a separate foreground underline even with a custom border.
+                      highlightColor: Colors.transparent,
+                      unfocusedColor: Colors.transparent,
+                      prefix: const Padding(
+                        padding: EdgeInsetsDirectional.only(start: 15),
+                        child: Icon(FluentIcons.search, size: 16),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: WidgetStateProperty.resolveWith(
+                        (states) => BoxDecoration(
+                          color: Colors
+                              .transparent, // Paint only the shared glass below.
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: states.isFocused
+                                ? SealColors.accent
+                                : Colors.transparent,
+                          ),
+                        ),
                       ),
                     ),
-                  _scopeToggle(l, ref.watch(searchAllProvider)),
+                  ),
+                  ValueListenableBuilder(
+                    valueListenable: _input,
+                    builder: (context, value, _) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (value.text.isNotEmpty)
+                          Tooltip(
+                            message: l.clearSearch,
+                            child: IconButton(
+                              key: const Key('clearSearch'),
+                              icon: const Icon(FluentIcons.clear, size: 13),
+                              onPressed: () {
+                                _input.clear();
+                                _submit();
+                                _focus.requestFocus();
+                                _showHistory();
+                              },
+                            ),
+                          ),
+                        SizedBox(
+                          width: 22,
+                          child: Center(
+                            child: Consumer(
+                              builder: (_, ref, _) =>
+                                  _searching && ref.watch(searchLoadingProvider)
+                                  ? Semantics(
+                                      label: l.searchInProgress,
+                                      child: const SizedBox.square(
+                                        key: Key('searchLoading'),
+                                        dimension: 14,
+                                        child: ProgressRing(strokeWidth: 1.6),
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                          ),
+                        ),
+                        _scopeToggle(l, ref.watch(searchAllProvider)),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     ),
@@ -500,6 +697,10 @@ class _AppShellState extends ConsumerState<AppShell> {
         widget.location == AppDestination.search.path ||
         _selected.path == widget.location;
     if (browsing) _searching = widget.location == AppDestination.search.path;
+    final matches =
+        browsing && _historyOpen && ref.watch(prefSearchHistory.provider)
+        ? _matches(ref.watch(recentSearchesProvider))
+        : const <String>[];
     return WindowChromeHost(
       child: LayoutBuilder(
         builder: (context, box) {
@@ -775,6 +976,37 @@ class _AppShellState extends ConsumerState<AppShell> {
                     child: const _NetworkNotices(),
                   ),
                 ),
+                if (matches.isNotEmpty && (!compact || editing))
+                  Align(
+                    alignment: Alignment.topLeft,
+                    child: CompositedTransformFollower(
+                      link: _anchor,
+                      showWhenUnlinked: false,
+                      targetAnchor: Alignment.bottomLeft,
+                      offset: const Offset(0, 6),
+                      child: SizedBox(
+                        width: editing
+                            ? box.maxWidth -
+                                  2 * inset -
+                                  captionSpace -
+                                  browseChromeHeight -
+                                  gap
+                            : inputWidth,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: math.max(
+                              0,
+                              math.min(
+                                390,
+                                box.maxHeight - (stacked ? 120 : 72),
+                              ),
+                            ),
+                          ),
+                          child: _history(l, matches),
+                        ),
+                      ),
+                    ),
+                  ),
                 const Positioned(
                   top: inset,
                   right: inset,

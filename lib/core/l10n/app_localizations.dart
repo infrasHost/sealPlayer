@@ -6409,6 +6409,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'保存失败，请重试。'**
   String get settingsSaveError;
+
+  /// No description provided for @searchClearHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空历史'**
+  String get searchClearHistory;
+
+  /// No description provided for @searchRemoveHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除这条搜索记录'**
+  String get searchRemoveHistory;
+
+  /// No description provided for @searchInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在搜索'**
+  String get searchInProgress;
 }
 
 class _AppLocalizationsDelegate
