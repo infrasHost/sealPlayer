@@ -422,7 +422,7 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await pumpApp(t);
-      for (final width in [1400.0, 1020.0, 1019.0, 900.0, 800.0, 600.0, 520.0, 500.0, 480.0, 380.0, 360.0]) {
+      for (final width in [1400.0, 1280.0, 1020.0, 1019.0, 900.0, 800.0, 600.0, 520.0, 500.0, 480.0, 380.0, 360.0]) {
         t.view.physicalSize = Size(width, 800);
         await t.pumpAndSettle();
         final band = rects.first;
@@ -433,14 +433,24 @@ void main() {
         expect(network.left - buttonRow.right, closeTo(8, .01));
         expect(network.height, 40);
         expect(together.size, const Size.square(40));
-        expect(together.center.dx - t.getCenter(find.byKey(const Key('refreshRotation'))).dx, closeTo(48, .01));
+        final offline = t.getRect(find.byKey(const Key('offlineButton')));
+        final refresh = t.getCenter(find.byKey(const Key('refreshRotation')));
+        expect(offline.size, const Size.square(40));
+        expect(together.center.dx - offline.center.dx, closeTo(48, .01));
+        expect(offline.center.dx - refresh.dx, closeTo(48, .01));
+        expect(network.right, lessThan(refresh.dx - 20));
+        final input = find.byKey(const Key('browseSearch'));
+        if (input.evaluate().isNotEmpty) {
+          expect(t.getCenter(input).dx, closeTo(width / 2, .01));
+          expect(t.getRect(input).right, lessThan(refresh.dx - 20));
+        }
         expect(t.getCenter(find.byIcon(FluentIcons.settings).first).dx - together.center.dx, closeTo(48, .01));
         expect(network.width, width >= 1020 ? greaterThan(40) : equals(40));
         expect(buttonRow.top, width < 500 ? 60 : 12);
         expect(band.bottom, buttonRow.bottom);
         expect(band.left, 0); expect(band.right, width);
         for (final widget in [find.byKey(const Key('serverPicker')), find.byKey(const Key('browseSearch')),
-          find.byKey(const Key('networkButton')), find.byKey(const Key('beaconButton')),
+          find.byKey(const Key('networkButton')), find.byKey(const Key('offlineButton')), find.byKey(const Key('beaconButton')),
           find.byKey(const Key('refreshRotation')), find.byIcon(FluentIcons.settings), find.byType(WindowChromeButtons)]) {
           if (widget.evaluate().isEmpty) continue;
           expect(controls.any((rect) => rect.contains(t.getCenter(widget.first))), isTrue);

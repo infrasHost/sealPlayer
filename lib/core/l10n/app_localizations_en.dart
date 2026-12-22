@@ -3649,6 +3649,148 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchInProgress => 'Searching';
 
   @override
+  String get offlineCenter => 'Offline center';
+
+  @override
+  String get offlineOpen => 'Open offline center';
+
+  @override
+  String get offlineAvailable => 'Available offline';
+
+  @override
+  String get offlineDownloads => 'Downloads';
+
+  @override
+  String get offlinePlay => 'Play offline';
+
+  @override
+  String get offlineRecent => 'Recently downloaded';
+
+  @override
+  String get offlineDone => 'Downloaded';
+
+  @override
+  String get offlineActive => 'Downloading';
+
+  @override
+  String get offlineQueued => 'Queued';
+
+  @override
+  String get offlinePaused => 'Paused';
+
+  @override
+  String get offlineConnecting => 'Reconnecting';
+
+  @override
+  String get offlineVerifying => 'Checking file';
+
+  @override
+  String get offlineFailed => 'Download failed';
+
+  @override
+  String get offlineMissing => 'Local file missing';
+
+  @override
+  String get offlineRemove => 'Remove entry';
+
+  @override
+  String get offlineCancel => 'Cancel download';
+
+  @override
+  String get offlineDelete => 'Delete local files';
+
+  @override
+  String get offlineConfirmDelete =>
+      'Delete this video’s local files and download entry?';
+
+  @override
+  String get offlineConfirmCancel =>
+      'Canceling will delete the partial download.';
+
+  @override
+  String get offlinePause => 'Pause download';
+
+  @override
+  String get offlineResume => 'Resume download';
+
+  @override
+  String get offlinePauseAll => 'Pause all';
+
+  @override
+  String get offlineResumeAll => 'Resume all';
+
+  @override
+  String get offlineEmpty => 'No downloads yet';
+
+  @override
+  String get offlineNoTasks => 'No downloads in progress';
+
+  @override
+  String get offlineSearch => 'Search downloads';
+
+  @override
+  String get offlineAll => 'All servers';
+
+  @override
+  String get offlineNoResults => 'No matching videos';
+
+  @override
+  String get offlinePending => 'Sync pending';
+
+  @override
+  String get offlineSynced => 'Synced';
+
+  @override
+  String get offlineSync => 'Sync progress now';
+
+  @override
+  String get offlineUsed => 'Used';
+
+  @override
+  String get offlineFree => 'Free space';
+
+  @override
+  String get offlineSpace =>
+      'Free up space or choose another folder. Keep at least 512 MB free.';
+
+  @override
+  String get offlineFat =>
+      'This drive can’t store files of 4 GB or larger. Choose another drive.';
+
+  @override
+  String get offlineDisk =>
+      'Can’t access the download folder. Check the drive and folder permissions.';
+
+  @override
+  String get offlineUnsupported =>
+      'Live TV and HLS-only streams can’t be downloaded for offline viewing yet.';
+
+  @override
+  String get offlineInvalid =>
+      'The file can’t be played. Try again or choose another version.';
+
+  @override
+  String get offlineSizeError =>
+      'The file size differs from the expected size. Try again.';
+
+  @override
+  String get offlineNetwork =>
+      'Connection interrupted. Check your network and try again.';
+
+  @override
+  String get offlineSource =>
+      'This version is unavailable. Check the server or choose another version.';
+
+  @override
+  String get offlineBusy => 'Stop playback before deleting this video.';
+
+  @override
+  String get offlineUnknown => 'Unknown';
+
+  @override
+  String get offlineEnter => 'Continue offline';
+
+  @override
   String get offlinePlaybackError =>
       'Can’t play this local file. Check your download folder or download it again.';
 

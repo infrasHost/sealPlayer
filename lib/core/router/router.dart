@@ -10,6 +10,7 @@ import '../../features/detail/detail_page.dart';
 import '../../features/home/home_page.dart';
 import '../../features/library/library_page.dart';
 import '../../features/live/live_page.dart';
+import '../../features/offline/offline_page.dart';
 import '../../features/search/search_page.dart';
 import '../../features/servers/login_page.dart';
 import '../../features/settings/licenses_page.dart';
@@ -66,6 +67,7 @@ const debugPlayerPath = '/debug/player';
 const loginPath = '/login';
 
 const licensesPath = '/licenses';
+const offlinePath = '/offline';
 
 String itemPath(String id) => '/item/$id';
 String offlinePlayPath(String id) => '/play/offline/$id';
@@ -280,6 +282,19 @@ final routerProvider = Provider<GoRouter>((ref) {
                 );
               },
             ),
+          GoRoute(
+            path: offlinePath,
+            pageBuilder: (context, state) => _MotionPage(
+              context,
+              state,
+              SmoothScroll(
+                child: OfflinePage(
+                  tasks: state.uri.queryParameters['tasks'] == '1',
+                ),
+              ),
+              motion: _Motion.settings,
+            ),
+          ),
           GoRoute(
             path: licensesPath,
             pageBuilder: (context, state) => _MotionPage(

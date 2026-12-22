@@ -10,6 +10,8 @@ import 'package:go_router/go_router.dart';
 import '../../features/beacon/beacon_panel.dart';
 import '../../features/home/home_page.dart';
 import '../../features/network/network_panel.dart';
+import '../../features/offline/offline_widgets.dart';
+import '../../features/offline/offline_manager.dart';
 import '../../features/servers/server_dialog.dart';
 import '../../features/library/library_page.dart';
 import '../../features/search/search_page.dart';
@@ -75,6 +77,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   final _serverFlyout = FlyoutController();
   final _networkFlyout = FlyoutController();
   final _beaconFlyout = FlyoutController();
+  final _offlineFlyout = FlyoutController();
   final _input = TextEditingController();
   final _focus = FocusNode();
   final _anchor = LayerLink();
@@ -96,7 +99,12 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   void _closePopovers({FlyoutController? except}) {
-    for (final controller in [_serverFlyout, _networkFlyout, _beaconFlyout]) {
+    for (final controller in [
+      _serverFlyout,
+      _networkFlyout,
+      _offlineFlyout,
+      _beaconFlyout,
+    ]) {
       if (controller != except && controller.isAttached && controller.isOpen) {
         controller.forceClose();
       }
@@ -110,6 +118,8 @@ class _AppShellState extends ConsumerState<AppShell> {
       return;
     }
     final network = controller == _networkFlyout;
+    final offline = controller == _offlineFlyout;
+    if (offline) unawaited(ref.read(offlineProvider.notifier).checkFiles());
     final action = await controller.showFlyout<VoidCallback>(
       placementMode: network
           ? FlyoutPlacementMode.bottomLeft
@@ -130,6 +140,21 @@ class _AppShellState extends ConsumerState<AppShell> {
         void leave(VoidCallback action) => Navigator.pop(flyout, action);
         void settings(String path) => leave(() => context.push(path));
         final title = FluentTheme.of(flyout).typography.bodyStrong;
+        if (offline) {
+          return WindowGlass(
+            radius: 18,
+            child: Container(
+              key: const Key('offlineFlyout'),
+              width: (size.width - 24).clamp(0.0, 408.0),
+              constraints: BoxConstraints(maxHeight: height),
+              padding: const EdgeInsets.all(SealSpace.md),
+              child: OfflinePanel(
+                onNavigate: leave,
+                openCenter: () => settings(offlinePath),
+              ),
+            ),
+          );
+        }
         return WindowGlass(
           radius: 18,
           child: Container(
@@ -207,6 +232,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     }
     if (controller.isAttached &&
         !_networkFlyout.isOpen &&
+        !_offlineFlyout.isOpen &&
         !_beaconFlyout.isOpen &&
         !_serverFlyout.isOpen) {
       final focus = Focus.maybeOf(controller.attachState.context);
@@ -431,6 +457,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     _serverFlyout.dispose();
     _networkFlyout.dispose();
     _beaconFlyout.dispose();
+    _offlineFlyout.dispose();
     _historyScroll.dispose();
     _focus.removeListener(_focusChanged);
     _input.dispose();
@@ -482,14 +509,16 @@ class _AppShellState extends ConsumerState<AppShell> {
                     const Icon(FluentIcons.server, size: 16)
                   else
                     ServerAvatar(server: current, size: 22),
-                  Flexible(
-                    child: Text(
-                      current?.displayName ?? l.navServers,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  if (width >= 68) ...[
+                    Flexible(
+                      child: Text(
+                        current?.displayName ?? l.navServers,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                  FlyoutChevron(controller),
+                    FlyoutChevron(controller),
+                  ],
                 ],
               ),
             ),
@@ -565,7 +594,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
-  Widget _search(AppLocalizations l) => ChromeControl(
+  Widget _search(AppLocalizations l, {bool slim = false}) => ChromeControl(
     child: CompositedTransformTarget(
       link: _anchor,
       child: TextFieldTapRegion(
@@ -594,16 +623,23 @@ class _AppShellState extends ConsumerState<AppShell> {
                       onTapOutside: (_) => _focus.unfocus(),
                       suffix: ValueListenableBuilder(
                         valueListenable: _input,
-                        builder: (context, value, _) =>
-                            SizedBox(width: value.text.isEmpty ? 58 : 90),
+                        builder: (context, value, _) => SizedBox(
+                          width: slim
+                              ? 36
+                              : value.text.isEmpty
+                              ? 58
+                              : 90,
+                        ),
                       ),
                       // Fluent draws a separate foreground underline even with a custom border.
                       highlightColor: Colors.transparent,
                       unfocusedColor: Colors.transparent,
-                      prefix: const Padding(
-                        padding: EdgeInsetsDirectional.only(start: 15),
-                        child: Icon(FluentIcons.search, size: 16),
-                      ),
+                      prefix: slim
+                          ? null
+                          : const Padding(
+                              padding: EdgeInsetsDirectional.only(start: 15),
+                              child: Icon(FluentIcons.search, size: 16),
+                            ),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
                         vertical: 8,
@@ -627,7 +663,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     builder: (context, value, _) => Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (value.text.isNotEmpty)
+                        if (!slim && value.text.isNotEmpty)
                           Tooltip(
                             message: l.clearSearch,
                             child: IconButton(
@@ -641,24 +677,26 @@ class _AppShellState extends ConsumerState<AppShell> {
                               },
                             ),
                           ),
-                        SizedBox(
-                          width: 22,
-                          child: Center(
-                            child: Consumer(
-                              builder: (_, ref, _) =>
-                                  _searching && ref.watch(searchLoadingProvider)
-                                  ? Semantics(
-                                      label: l.searchInProgress,
-                                      child: const SizedBox.square(
-                                        key: Key('searchLoading'),
-                                        dimension: 14,
-                                        child: ProgressRing(strokeWidth: 1.6),
-                                      ),
-                                    )
-                                  : const SizedBox.shrink(),
+                        if (!slim)
+                          SizedBox(
+                            width: 22,
+                            child: Center(
+                              child: Consumer(
+                                builder: (_, ref, _) =>
+                                    _searching &&
+                                        ref.watch(searchLoadingProvider)
+                                    ? Semantics(
+                                        label: l.searchInProgress,
+                                        child: const SizedBox.square(
+                                          key: Key('searchLoading'),
+                                          dimension: 14,
+                                          child: ProgressRing(strokeWidth: 1.6),
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
                             ),
                           ),
-                        ),
                         _scopeToggle(l, ref.watch(searchAllProvider)),
                       ],
                     ),
@@ -706,12 +744,12 @@ class _AppShellState extends ConsumerState<AppShell> {
         builder: (context, box) {
           const inset = 12.0, gap = 8.0;
           const trailing =
-              browseChromeButtonsWidth + 3 * browseChromeHeight + 4 * gap;
+              browseChromeButtonsWidth + 4 * browseChromeHeight + 5 * gap;
           final inputWidth = math.min(
             450.0,
             box.maxWidth - 2 * (inset + trailing),
           );
-          final compact = inputWidth < 176;
+          final compact = inputWidth < 100;
           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
           final pill = !compact && box.maxWidth >= 1020 * scale;
           final editing = compact && (_compactInput || _searching);
@@ -762,6 +800,17 @@ class _AppShellState extends ConsumerState<AppShell> {
               ChromeControl(
                 child: Focus(
                   child: FlyoutTarget(
+                    controller: _offlineFlyout,
+                    child: OfflineButton(
+                      key: const Key('offlineButton'),
+                      onPressed: () => _openPanel(_offlineFlyout),
+                    ),
+                  ),
+                ),
+              ),
+              ChromeControl(
+                child: Focus(
+                  child: FlyoutTarget(
                     controller: _beaconFlyout,
                     child: BeaconButton(
                       key: const Key('beaconButton'),
@@ -787,7 +836,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       _servers(
                         l,
                         compact
-                            ? (box.maxWidth - captionSpace - 292).clamp(
+                            ? (box.maxWidth - captionSpace - 340).clamp(
                                 48.0,
                                 155.0,
                               )
@@ -829,7 +878,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                   children: [
                     Align(alignment: Alignment.centerLeft, child: leading),
                     if (!compact)
-                      SizedBox(width: inputWidth, child: _search(l)),
+                      SizedBox(
+                        width: inputWidth,
+                        child: _search(l, slim: inputWidth < 176),
+                      ),
                     Align(
                       alignment: Alignment.centerRight,
                       child: Padding(

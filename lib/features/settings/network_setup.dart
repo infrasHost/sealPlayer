@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/net/network_boot.dart';
 import '../../core/net/network_profile.dart';
+import '../../core/servers/servers.dart';
 import '../../core/storage/pref.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/glass_menu.dart';
@@ -30,25 +31,40 @@ Future<void> showNetworkSettingsDialog(BuildContext context) =>
       },
     );
 
-/// Do not construct the router, login or any queue until the network owner admits business traffic.
-class NetworkGate extends ConsumerWidget {
+/// Only an explicit offline choice can enter the library before network startup.
+class NetworkGate extends ConsumerStatefulWidget {
   const NetworkGate({super.key, required this.boot, required this.child});
   final NetworkBoot boot;
   final Widget child;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NetworkGate> createState() => _NetworkGateState();
+}
+
+class _NetworkGateState extends ConsumerState<NetworkGate> {
+  bool _offline = false;
+  NetworkBoot get boot => widget.boot;
+
+  @override
+  Widget build(BuildContext context) {
     final lang = ref.watch(prefLocale.provider);
+    final VoidCallback? enter = ref.watch(serversProvider).isEmpty
+        ? null
+        : () => setState(() => _offline = true);
     return ListenableBuilder(
       listenable: boot,
       builder: (ctx, _) {
-        if (boot.phase == BootPhase.ready) return child;
+        if (boot.phase == BootPhase.ready || _offline) return widget.child;
         return StartupWindow(
           locale: lang.isEmpty ? null : Locale(lang),
           setup: boot.phase == BootPhase.setup,
           onClose: boot.shutdown,
           builder: (context, quit) => switch (boot.phase) {
-            BootPhase.setup => _SetupForm(boot: boot, onQuit: quit),
-            BootPhase.failed => _failure(context, quit),
+            BootPhase.setup => _SetupForm(
+              boot: boot,
+              onQuit: quit,
+              enter: enter,
+            ),
+            BootPhase.failed => _failure(context, quit, enter),
             _ => StartupProgress(AppLocalizations.of(context).netStarting),
           },
         );
@@ -56,7 +72,11 @@ class NetworkGate extends ConsumerWidget {
     );
   }
 
-  Widget _failure(BuildContext context, Future<void> Function() quit) {
+  Widget _failure(
+    BuildContext context,
+    Future<void> Function() quit,
+    VoidCallback? enter,
+  ) {
     final labels = AppLocalizations.of(context);
     final message = boot.issue != 'geo'
         ? networkNotice(labels, boot.issue, fallback: labels.netError)
@@ -76,6 +96,8 @@ class NetworkGate extends ConsumerWidget {
           children: [
             FilledButton(onPressed: boot.retry, child: Text(labels.retry)),
             Button(onPressed: boot.edit, child: Text(labels.netEdit)),
+            if (enter != null)
+              Button(onPressed: enter, child: Text(labels.offlineEnter)),
             Button(onPressed: quit, child: Text(labels.close)),
           ],
         ),
@@ -85,7 +107,12 @@ class NetworkGate extends ConsumerWidget {
 }
 
 class _SetupForm extends StatefulWidget {
-  const _SetupForm({required this.boot, required this.onQuit});
+  const _SetupForm({
+    required this.boot,
+    required this.onQuit,
+    required this.enter,
+  });
+  final VoidCallback? enter;
   final NetworkBoot boot;
   final Future<void> Function() onQuit;
   @override
@@ -245,6 +272,8 @@ class _SetupFormState extends State<_SetupForm> {
         spacing: SealSpace.md,
         children: [
           Text(l.netSetupIntro, style: hint),
+          if (widget.enter != null)
+            Button(onPressed: widget.enter, child: Text(l.offlineEnter)),
           if (b.issue == 'geo')
             InfoBar(
               title: Text(l.netDisableRules),

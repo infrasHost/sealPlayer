@@ -11,6 +11,7 @@ import '../../core/log/app_log.dart';
 import '../../core/net/proxy.dart';
 import '../../core/servers/servers.dart';
 import '../../core/storage/app_storage.dart';
+import '../../player/playback_session.dart';
 import '../trakt/trakt.dart';
 import 'offline_downloader.dart';
 import 'offline_paths.dart';
@@ -261,6 +262,7 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
       await _writes;
       final row = state[id];
       if (row == null) return;
+      if (PlaybackSession.active?.downloadId == id) throw DownloadError.busy;
       if (row.status != DownloadStatus.missing) {
         final folder = Directory(row.dir);
         if (await folder.exists()) {

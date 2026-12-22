@@ -3356,6 +3356,138 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchInProgress => '正在搜索';
 
   @override
+  String get offlineCenter => '离线中心';
+
+  @override
+  String get offlineOpen => '打开离线中心';
+
+  @override
+  String get offlineAvailable => '断网可播';
+
+  @override
+  String get offlineDownloads => '离线下载';
+
+  @override
+  String get offlinePlay => '离线播放';
+
+  @override
+  String get offlineRecent => '最近已完成';
+
+  @override
+  String get offlineDone => '已下载';
+
+  @override
+  String get offlineActive => '下载中';
+
+  @override
+  String get offlineQueued => '排队中';
+
+  @override
+  String get offlinePaused => '已暂停';
+
+  @override
+  String get offlineConnecting => '重新连接中';
+
+  @override
+  String get offlineVerifying => '正在检查文件';
+
+  @override
+  String get offlineFailed => '下载失败';
+
+  @override
+  String get offlineMissing => '本地文件缺失';
+
+  @override
+  String get offlineRemove => '清理记录';
+
+  @override
+  String get offlineCancel => '取消下载';
+
+  @override
+  String get offlineDelete => '删除本地文件';
+
+  @override
+  String get offlineConfirmDelete => '确定删除这部影片的本地文件和下载记录吗？';
+
+  @override
+  String get offlineConfirmCancel => '取消后将删除已下载的部分。';
+
+  @override
+  String get offlinePause => '暂停下载';
+
+  @override
+  String get offlineResume => '继续下载';
+
+  @override
+  String get offlinePauseAll => '全部暂停';
+
+  @override
+  String get offlineResumeAll => '全部继续';
+
+  @override
+  String get offlineEmpty => '还没有下载影片';
+
+  @override
+  String get offlineNoTasks => '当前没有下载任务';
+
+  @override
+  String get offlineSearch => '搜索已下载的影片';
+
+  @override
+  String get offlineAll => '全部服务器';
+
+  @override
+  String get offlineNoResults => '没有找到匹配的影片';
+
+  @override
+  String get offlinePending => '进度待回传';
+
+  @override
+  String get offlineSynced => '已同步';
+
+  @override
+  String get offlineSync => '立即同步进度';
+
+  @override
+  String get offlineUsed => '已占用';
+
+  @override
+  String get offlineFree => '剩余空间';
+
+  @override
+  String get offlineSpace => '空间不足。请清理磁盘或更换下载目录，并预留 512 MB。';
+
+  @override
+  String get offlineFat => '这个磁盘无法保存 4 GB 或更大的文件，请换一个磁盘。';
+
+  @override
+  String get offlineDisk => '无法访问下载目录，请检查磁盘和文件夹权限。';
+
+  @override
+  String get offlineUnsupported => '暂不支持直播或纯 HLS 分片流离线下载。';
+
+  @override
+  String get offlineInvalid => '收到的文件无法播放，请重试或换个版本。';
+
+  @override
+  String get offlineSizeError => '文件大小与预期不符，请重试。';
+
+  @override
+  String get offlineNetwork => '连接中断，请检查网络后重试。';
+
+  @override
+  String get offlineSource => '找不到这个版本，请检查服务器或重新选择版本。';
+
+  @override
+  String get offlineBusy => '影片正在播放，请先停止播放。';
+
+  @override
+  String get offlineUnknown => '暂时未知';
+
+  @override
+  String get offlineEnter => '进入离线模式';
+
+  @override
   String get offlinePlaybackError => '无法播放本地文件。请检查下载目录或重新下载。';
 
   @override

@@ -6428,6 +6428,270 @@ abstract class AppLocalizations {
   /// **'正在搜索'**
   String get searchInProgress;
 
+  /// No description provided for @offlineCenter.
+  ///
+  /// In zh, this message translates to:
+  /// **'离线中心'**
+  String get offlineCenter;
+
+  /// No description provided for @offlineOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开离线中心'**
+  String get offlineOpen;
+
+  /// No description provided for @offlineAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'断网可播'**
+  String get offlineAvailable;
+
+  /// No description provided for @offlineDownloads.
+  ///
+  /// In zh, this message translates to:
+  /// **'离线下载'**
+  String get offlineDownloads;
+
+  /// No description provided for @offlinePlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'离线播放'**
+  String get offlinePlay;
+
+  /// No description provided for @offlineRecent.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近已完成'**
+  String get offlineRecent;
+
+  /// No description provided for @offlineDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已下载'**
+  String get offlineDone;
+
+  /// No description provided for @offlineActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载中'**
+  String get offlineActive;
+
+  /// No description provided for @offlineQueued.
+  ///
+  /// In zh, this message translates to:
+  /// **'排队中'**
+  String get offlineQueued;
+
+  /// No description provided for @offlinePaused.
+  ///
+  /// In zh, this message translates to:
+  /// **'已暂停'**
+  String get offlinePaused;
+
+  /// No description provided for @offlineConnecting.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新连接中'**
+  String get offlineConnecting;
+
+  /// No description provided for @offlineVerifying.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在检查文件'**
+  String get offlineVerifying;
+
+  /// No description provided for @offlineFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载失败'**
+  String get offlineFailed;
+
+  /// No description provided for @offlineMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地文件缺失'**
+  String get offlineMissing;
+
+  /// No description provided for @offlineRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'清理记录'**
+  String get offlineRemove;
+
+  /// No description provided for @offlineCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消下载'**
+  String get offlineCancel;
+
+  /// No description provided for @offlineDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除本地文件'**
+  String get offlineDelete;
+
+  /// No description provided for @offlineConfirmDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定删除这部影片的本地文件和下载记录吗？'**
+  String get offlineConfirmDelete;
+
+  /// No description provided for @offlineConfirmCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消后将删除已下载的部分。'**
+  String get offlineConfirmCancel;
+
+  /// No description provided for @offlinePause.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂停下载'**
+  String get offlinePause;
+
+  /// No description provided for @offlineResume.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续下载'**
+  String get offlineResume;
+
+  /// No description provided for @offlinePauseAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部暂停'**
+  String get offlinePauseAll;
+
+  /// No description provided for @offlineResumeAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部继续'**
+  String get offlineResumeAll;
+
+  /// No description provided for @offlineEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有下载影片'**
+  String get offlineEmpty;
+
+  /// No description provided for @offlineNoTasks.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前没有下载任务'**
+  String get offlineNoTasks;
+
+  /// No description provided for @offlineSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索已下载的影片'**
+  String get offlineSearch;
+
+  /// No description provided for @offlineAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部服务器'**
+  String get offlineAll;
+
+  /// No description provided for @offlineNoResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有找到匹配的影片'**
+  String get offlineNoResults;
+
+  /// No description provided for @offlinePending.
+  ///
+  /// In zh, this message translates to:
+  /// **'进度待回传'**
+  String get offlinePending;
+
+  /// No description provided for @offlineSynced.
+  ///
+  /// In zh, this message translates to:
+  /// **'已同步'**
+  String get offlineSynced;
+
+  /// No description provided for @offlineSync.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即同步进度'**
+  String get offlineSync;
+
+  /// No description provided for @offlineUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已占用'**
+  String get offlineUsed;
+
+  /// No description provided for @offlineFree.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩余空间'**
+  String get offlineFree;
+
+  /// No description provided for @offlineSpace.
+  ///
+  /// In zh, this message translates to:
+  /// **'空间不足。请清理磁盘或更换下载目录，并预留 512 MB。'**
+  String get offlineSpace;
+
+  /// No description provided for @offlineFat.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个磁盘无法保存 4 GB 或更大的文件，请换一个磁盘。'**
+  String get offlineFat;
+
+  /// No description provided for @offlineDisk.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法访问下载目录，请检查磁盘和文件夹权限。'**
+  String get offlineDisk;
+
+  /// No description provided for @offlineUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂不支持直播或纯 HLS 分片流离线下载。'**
+  String get offlineUnsupported;
+
+  /// No description provided for @offlineInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'收到的文件无法播放，请重试或换个版本。'**
+  String get offlineInvalid;
+
+  /// No description provided for @offlineSizeError.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件大小与预期不符，请重试。'**
+  String get offlineSizeError;
+
+  /// No description provided for @offlineNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接中断，请检查网络后重试。'**
+  String get offlineNetwork;
+
+  /// No description provided for @offlineSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到这个版本，请检查服务器或重新选择版本。'**
+  String get offlineSource;
+
+  /// No description provided for @offlineBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'影片正在播放，请先停止播放。'**
+  String get offlineBusy;
+
+  /// No description provided for @offlineUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时未知'**
+  String get offlineUnknown;
+
+  /// No description provided for @offlineEnter.
+  ///
+  /// In zh, this message translates to:
+  /// **'进入离线模式'**
+  String get offlineEnter;
+
   /// No description provided for @offlinePlaybackError.
   ///
   /// In zh, this message translates to:
