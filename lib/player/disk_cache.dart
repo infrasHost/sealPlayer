@@ -11,6 +11,7 @@ import '../core/storage/pref.dart';
 
 final prefDiskGB = Pref<double>('player.diskGB', 0);
 final prefDiskDir = Pref('player.diskDir', '');
+const playbackCacheFolder = 'SealPlayer-Playback';
 
 String defaultDiskRoot(String support) => path.join(support, 'cache');
 
@@ -21,7 +22,7 @@ final diskDirectoryProvider = Provider((ref) {
     path.isAbsolute(root)
         ? root
         : defaultDiskRoot(ref.watch(supportDirProvider)),
-    'SealPlayer-Playback',
+    playbackCacheFolder,
   );
 });
 

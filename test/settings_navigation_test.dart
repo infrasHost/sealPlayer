@@ -1,14 +1,13 @@
 import 'dart:io';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:path/path.dart' as path;
-import 'package:sealplayer2/features/settings/settings_widgets.dart';
 import 'dart:typed_data';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:path/path.dart' as path;
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/router/router.dart';
@@ -23,6 +22,7 @@ import 'package:sealplayer2/features/backup/backup_settings.dart';
 import 'package:sealplayer2/features/beacon/beacon.dart';
 import 'package:sealplayer2/features/beacon/beacon_panel.dart';
 import 'package:sealplayer2/features/settings/settings_page.dart';
+import 'package:sealplayer2/features/settings/settings_widgets.dart';
 import 'package:sealplayer2/features/trakt/trakt.dart';
 import 'package:sealplayer2/features/trakt/trakt_settings.dart';
 import 'package:sealplayer2/player/watch_sync.dart';
@@ -109,6 +109,23 @@ void main() {
         shots,
         path.join(root.path, 'cache', 'SealPlayer-Playback'),
       ]);
+      final directory = find.descendant(
+        of: find.byType(PrefBox),
+        matching: find.byType(EditableText),
+      );
+      await t.enterText(directory, 'relative');
+      await t.pumpAndSettle();
+      await t.tap(find.text('Open folder'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Check the path'), findsOneWidget);
+      expect(opened, hasLength(2));
+      await t.enterText(directory, root.path);
+      await t.pumpAndSettle();
+      expect(find.textContaining('Check the path'), findsNothing);
+      expect(
+        t.widget<OpenFolderButton>(find.byType(OpenFolderButton)).directory,
+        path.join(root.path, 'SealPlayer-Playback'),
+      );
     },
   );
 

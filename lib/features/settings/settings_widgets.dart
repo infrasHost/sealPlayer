@@ -534,7 +534,9 @@ class _OpenFolderButtonState extends ConsumerState<OpenFolderButton> {
     });
     try {
       final target = widget.directory;
-      if (!path.isAbsolute(target)) throw const FileSystemException();
+      if (path.isRelative(target) || path.isRootRelative(target)) {
+        throw const FileSystemException();
+      }
       final folder = await Directory(
         path.normalize(target),
       ).create(recursive: true);
@@ -576,14 +578,14 @@ class PrefBox extends ConsumerStatefulWidget {
     this.placeholder,
     this.browseLabel = '',
     this.onBrowse,
-    this.openDirectory,
+    this.openSubfolder,
   });
 
   final String label;
   final Pref<String> pref;
   final String? placeholder;
   final String browseLabel;
-  final String? openDirectory;
+  final String? openSubfolder;
 
   /// Returns the picked value, or null when the user cancelled.
   final Future<String?> Function()? onBrowse;
@@ -605,6 +607,15 @@ class _PrefBoxState extends ConsumerState<PrefBox> {
 
   void _save(String value) =>
       ref.read(widget.pref.provider.notifier).set(value.trim());
+
+  Widget _openFolder() {
+    final directory = ref.watch(widget.pref.provider);
+    final target = path.join(
+      directory.isEmpty ? widget.placeholder ?? '' : directory,
+      widget.openSubfolder,
+    );
+    return OpenFolderButton(target, key: ValueKey(target));
+  }
 
   @override
   Widget build(BuildContext context) => SettingsRow(
@@ -635,11 +646,7 @@ class _PrefBoxState extends ConsumerState<PrefBox> {
                 },
                 child: Text(widget.browseLabel),
               ),
-              if (widget.openDirectory case final target?)
-                OpenFolderButton(
-                  target.isEmpty ? widget.placeholder! : target,
-                  key: ValueKey(target),
-                ),
+              _openFolder(),
             ],
           ),
       ],
