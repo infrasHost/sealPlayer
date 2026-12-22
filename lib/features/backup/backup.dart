@@ -43,6 +43,8 @@ bool isSetting(String key, [Object? value]) =>
     !key.startsWith('search.history.') &&
     !key.startsWith('library.tab.') &&
     !key.startsWith('watchHistory.') &&
+    !key.startsWith('downloads.') &&
+    !key.startsWith('offline.') &&
     !key.startsWith('danmaku.match.') &&
     !key.startsWith('version.') &&
     !key.startsWith(_mihomoPrefix) &&
