@@ -5,6 +5,8 @@
 #include <shellapi.h>
 #include <windowsx.h>
 
+#include <thread>
+
 #include "resource.h"
 
 namespace {
@@ -127,8 +129,31 @@ AppWindow::AppWindow(HWND window, flutter::BinaryMessenger* messenger)
           }
         }
       }
-    } else if (method == "hide") {
-      ::ShowWindow(window_, SW_HIDE);
+    } else if (method == "hideToTray") {
+      // The first close dialog can finish before Flutter rebuilds setTray.
+      if (!tray_added_) {
+        tray_ = true;
+        UpdateTray();
+      }
+      if (tray_added_ && ::ShowWindow(window_, SW_HIDE)) {
+        NOTIFYICONDATAW data{};
+        data.cbSize = sizeof(data);
+        data.hWnd = window_;
+        data.uID = kTrayId;
+        data.uFlags = NIF_INFO | NIF_REALTIME;
+        data.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_RESPECT_QUIET_TIME;
+        data.hBalloonIcon = ::LoadIconW(::GetModuleHandleW(nullptr),
+                                        MAKEINTRESOURCEW(IDI_APP_ICON));
+        wcsncpy_s(data.szInfoTitle, tooltip_.c_str(), _TRUNCATE);
+        const auto message = Utf16(std::get<std::string>(*call.arguments()));
+        wcsncpy_s(data.szInfo, message.c_str(), _TRUNCATE);
+        // Explorer can be slow. The task owns its data and no AppWindow pointer.
+        std::thread([data]() mutable {
+          if (::IsWindow(data.hWnd) && !::IsWindowVisible(data.hWnd)) {
+            ::Shell_NotifyIconW(NIM_MODIFY, &data);
+          }
+        }).detach();
+      }
     } else if (method == "show") {
       Show();
     } else if (method == "quit") {
@@ -264,7 +289,7 @@ std::optional<LRESULT> AppWindow::HandleMessage(UINT message, WPARAM wparam,
     return std::nullopt;
   }
   if (message == kTrayMessage) {
-    if (lparam == WM_LBUTTONUP) {
+    if (lparam == WM_LBUTTONUP || lparam == NIN_BALLOONUSERCLICK) {
       Show();
     } else if (lparam == WM_RBUTTONUP) {
       ShowMenu();

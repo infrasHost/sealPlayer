@@ -1161,5 +1161,6 @@
   "settingsSaveError": "Couldn’t save. Please try again.",
   "searchClearHistory": "Clear history",
   "searchRemoveHistory": "Remove this search",
-  "searchInProgress": "Searching"
+  "searchInProgress": "Searching",
+  "trayHidden": "Seal Player is in the system tray. Click its icon to reopen the window."
 }

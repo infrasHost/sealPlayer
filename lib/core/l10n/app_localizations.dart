@@ -6427,6 +6427,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'正在搜索'**
   String get searchInProgress;
+
+  /// No description provided for @trayHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'已收起到系统托盘，点击托盘图标可重新打开。'**
+  String get trayHidden;
 }
 
 class _AppLocalizationsDelegate

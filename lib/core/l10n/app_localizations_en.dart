@@ -3647,4 +3647,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searchInProgress => 'Searching';
+
+  @override
+  String get trayHidden =>
+      'Seal Player is in the system tray. Click its icon to reopen the window.';
 }

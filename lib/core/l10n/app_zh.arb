@@ -1305,5 +1305,6 @@
   "settingsSaveError": "保存失败，请重试。",
   "searchClearHistory": "清空历史",
   "searchRemoveHistory": "删除这条搜索记录",
-  "searchInProgress": "正在搜索"
+  "searchInProgress": "正在搜索",
+  "trayHidden": "已收起到系统托盘，点击托盘图标可重新打开。"
 }

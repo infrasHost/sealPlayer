@@ -3354,4 +3354,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get searchInProgress => '正在搜索';
+
+  @override
+  String get trayHidden => '已收起到系统托盘，点击托盘图标可重新打开。';
 }

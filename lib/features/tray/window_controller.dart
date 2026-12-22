@@ -100,7 +100,9 @@ class _WindowControllerState extends ConsumerState<WindowController> {
       // the keyboard focus, and when it closes the focus is left on the hidden main window.
       await PlaybackSession.active?.close();
     }
-    await _native('hide');
+    if (mounted) {
+      await _native('hideToTray', AppLocalizations.of(context).trayHidden);
+    }
   }
 
   Future<void> _quit() async {

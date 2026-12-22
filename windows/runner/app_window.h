@@ -23,9 +23,9 @@
 //
 // Channel "sealplayer/window", calls from Dart:
 //   setCloseHandled(bool) -> null. While true the close button does not close the
-//       window: Dart receives "close" and answers with "hide" or "quit".
+//       window: Dart receives "close" and answers with "hideToTray" or "quit".
 //   setTray([bool visible, tooltip, showLabel, quitLabel]) -> null
-//   hide -> null
+//   hideToTray(localizedMessage) -> null, notifies only when hidden
 //   show -> null
 //   quit -> null, closes the window for good
 //   chromeDrag([token, band LTRB, ...control LTRBs]) -> null. Drag region in

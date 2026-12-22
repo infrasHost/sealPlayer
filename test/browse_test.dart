@@ -378,6 +378,36 @@ void main() {
       },
     );
 
+    for (final ask in [true, false]) {
+      testWidgets('closing to tray sends the localized notification (ask=$ask)', (t) async {
+        const channel = MethodChannel('sealplayer/window');
+        final messenger = t.binding.defaultBinaryMessenger;
+        final calls = <MethodCall>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        if (!ask) await state.put('closeAction', 'tray');
+        await pumpApp(t);
+        final hides = calls.where((call) => call.method == 'hideToTray');
+        expect(hides, isEmpty);
+        Future<void> close() => messenger.handlePlatformMessage(channel.name,
+            channel.codec.encodeMethodCall(const MethodCall('close')), null);
+        final pending = close();
+        await t.pumpAndSettle();
+        if (ask) {
+          expect(hides, isEmpty);
+          await t.tap(find.text('最小化到托盘'));
+          await t.pumpAndSettle();
+        }
+        await pending;
+        expect(hides.single.arguments, '已收起到系统托盘，点击托盘图标可重新打开。');
+        expect(calls.where((c) => c.method == 'setTray').last.arguments[0], isTrue);
+        expect(calls.where((c) => c.method == 'quit'), isEmpty);
+      });
+    }
+
     testWidgets('native drag band follows the toolbar and excludes each actual control', (t) async {
       const channel = MethodChannel('sealplayer/window');
       final messenger = t.binding.defaultBinaryMessenger;
