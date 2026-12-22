@@ -253,23 +253,25 @@ extension PlaybackControls on PlaybackSession {
 
   Future<void> _applySubtitles() async {
     final player = _player, relay = _relay;
-    if (player == null || relay == null || !_fileLoaded) return;
+    if (player == null || (!offline && relay == null) || !_fileLoaded) return;
+    final load = _loadId;
     final change = ++_trackChange;
     bool current() =>
-        !_disposed &&
-        _fileLoaded &&
-        identical(relay, _relay) &&
-        change == _trackChange;
+        !_disposed && _fileLoaded && load == _loadId && change == _trackChange;
     Future<String> id(MediaStream? stream, String? local) async {
       if (local == null && stream == null) return 'no';
       final embedded = stream == null ? null : embeddedTrackId(source!, stream);
       if (embedded != null) return '$embedded';
+      if (offline && stream != null) {
+        if (!_local!.subtitles.containsKey(stream.index)) return 'no';
+        local = _local!.subtitlePath(stream.index);
+      }
       final key = local ?? stream!.index;
       final previous = _addedSids[key];
       if (previous != null) return previous;
       final location =
           local ??
-          relay.subtitle(
+          relay!.subtitle(
             _client.buildSubtitleUrl(item!.id, source!.id, stream!),
           );
       final result = _addedSids[key] = () async {
@@ -279,7 +281,7 @@ extension PlaybackControls on PlaybackSession {
           'auto',
           stream?.label ?? File(location).uri.pathSegments.last,
         ]);
-        if (!identical(relay, _relay)) return 'no';
+        if (load != _loadId) return 'no';
         final count = int.parse(player.getProperty('track-list/count')!);
         for (var i = 0; i < count; i++) {
           final name = player.getProperty('track-list/$i/external-filename');
@@ -300,6 +302,16 @@ extension PlaybackControls on PlaybackSession {
       }
     }
 
+    if (offline) {
+      for (final track in source!.subtitleStreams.where((s) => s.isExternal)) {
+        if (!current()) return;
+        try {
+          await id(track, null);
+        } catch (e) {
+          AppLog.error('Offline subtitle unavailable', e);
+        }
+      }
+    }
     for (final (property, stream, local) in [
       ('sid', _stream(subtitleIndex), localSubtitle),
       ('secondary-sid', _stream(secondaryIndex), null),
@@ -332,8 +344,9 @@ extension PlaybackControls on PlaybackSession {
       return _seekTo(duration);
     }
     // Leaving at the credits counts as having watched the episode.
-    final reporter = _reporter, id = item!.id, client = _client;
     history?.finish();
+    if (offline) return playNext();
+    final reporter = _reporter, id = item!.id, client = _client;
     unawaited(() async {
       await reporter?.stopped();
       try {
@@ -347,6 +360,7 @@ extension PlaybackControls on PlaybackSession {
 
   /// Downloaded subtitles of the current item, newest first.
   List<String> get localSubtitles {
+    if (offline) return const [];
     final directory = Directory(
       '$subtitleDir${Platform.pathSeparator}${item?.id}',
     );
@@ -385,7 +399,7 @@ extension PlaybackControls on PlaybackSession {
   void switchClient(EmbyClient client) {
     final changed = _client.serverUrl != client.serverUrl;
     _discardNext();
-    _client = client;
+    _online = client;
     _reporter?.switchClient(client);
     for (final reporter in _pendingStops.keys) {
       reporter.switchClient(client);

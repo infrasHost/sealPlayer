@@ -3356,5 +3356,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchInProgress => '正在搜索';
 
   @override
+  String get offlinePlaybackError => '无法播放本地文件。请检查下载目录或重新下载。';
+
+  @override
   String get trayHidden => '已收起到系统托盘，点击托盘图标可重新打开。';
 }

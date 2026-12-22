@@ -56,7 +56,8 @@ enum AppDestination {
     settings => SettingsPage(
       key: ValueKey(uri),
       initialCategory: uri.queryParameters['tab'],
-      initialNetworkTab: int.tryParse(uri.queryParameters['section'] ?? '') ?? 0,
+      initialNetworkTab:
+          int.tryParse(uri.queryParameters['section'] ?? '') ?? 0,
     ),
   };
 }
@@ -67,6 +68,7 @@ const loginPath = '/login';
 const licensesPath = '/licenses';
 
 String itemPath(String id) => '/item/$id';
+String offlinePlayPath(String id) => '/play/offline/$id';
 
 String playPath(
   String id, {
@@ -75,7 +77,11 @@ String playPath(
   PlaybackSelection selection = PlaybackSelection.none,
 }) => Uri(
   path: '/play/$id',
-  queryParameters: {'start': '$startTicks', 'account': ?accountId, ...selection.toQuery()},
+  queryParameters: {
+    'start': '$startTicks',
+    'account': ?accountId,
+    ...selection.toQuery(),
+  },
 ).toString();
 
 /// The live TV channels; [title] is the name the server gives its live TV library.
@@ -236,11 +242,12 @@ final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     initialLocation: signedOut
         ? loginPath
-        : _debugStart ?? switch (ref.read(prefStartPage.provider)) {
-            'library' => AppDestination.library.path,
-            'favorites' => AppDestination.favorites.path,
-            _ => AppDestination.home.path,
-          },
+        : _debugStart ??
+              switch (ref.read(prefStartPage.provider)) {
+                'library' => AppDestination.library.path,
+                'favorites' => AppDestination.favorites.path,
+                _ => AppDestination.home.path,
+              },
     redirect: (context, state) =>
         signedOut && state.uri.path != loginPath ? loginPath : null,
     routes: [
@@ -253,7 +260,9 @@ final routerProvider = Provider<GoRouter>((ref) {
               path: destination.path,
               pageBuilder: (context, state) {
                 final settings = destination == AppDestination.settings;
-                final content = SmoothScroll(child: destination._page(state.uri));
+                final content = SmoothScroll(
+                  child: destination._page(state.uri),
+                );
                 return _MotionPage(
                   context,
                   state,
@@ -355,6 +364,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Player pages are transparent where the video shows. They sit outside the shell on an
       // opaque route, so the pages beneath them are not painted while they are up.
       GoRoute(
+        path: '/play/offline/:downloadId',
+        pageBuilder: (context, state) => NoTransitionPage(
+          key: state.pageKey,
+          child: PlayerPage(
+            itemId: '',
+            downloadId: state.pathParameters['downloadId'],
+          ),
+        ),
+      ),
+      GoRoute(
         path: '/play/:id',
         pageBuilder: (context, state) => NoTransitionPage(
           key: state.pageKey,
@@ -362,7 +381,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             state,
             PlayerPage(
               itemId: state.pathParameters['id']!,
-              launch: state.extra is RoomLaunch ? state.extra as RoomLaunch : null,
+              launch: state.extra is RoomLaunch
+                  ? state.extra as RoomLaunch
+                  : null,
               startTicks:
                   int.tryParse(state.uri.queryParameters['start'] ?? '') ?? 0,
               selection: PlaybackSelection.fromQuery(state.uri.queryParameters),

@@ -29,6 +29,8 @@ import '../../features/detail/detail_page.dart' show refreshPlaybackProgress;
 import '../../features/beacon/beacon.dart';
 import '../../features/beacon/beacon_panel.dart';
 import '../../features/network/network_panel.dart';
+import '../../features/offline/offline_manager.dart';
+import '../../features/offline/offline_record.dart';
 import '../../features/trakt/trakt.dart';
 import '../danmaku/dandanplay.dart';
 import '../danmaku/danmaku_overlay.dart';
@@ -53,7 +55,9 @@ class PlayerPage extends ConsumerWidget {
     this.startTicks = 0,
     this.selection = PlaybackSelection.none,
     this.launch,
+    this.downloadId,
   });
+  final String? downloadId;
   final RoomLaunch? launch;
   final String itemId;
   final int startTicks;
@@ -63,6 +67,13 @@ class PlayerPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (downloadId != null) {
+      final copy = ref.watch(
+        offlineProvider.select((rows) => rows[downloadId]),
+      );
+      if (copy == null) return const AccountUnavailable();
+      return _Player(key: ValueKey(copy.id), page: this, copy: copy);
+    }
     final client = ref.watch(embyProvider);
     if (client == null) return const AccountUnavailable();
     final account = ref.watch(currentServerProvider)?.id;
@@ -71,9 +82,10 @@ class PlayerPage extends ConsumerWidget {
 }
 
 class _Player extends ConsumerStatefulWidget {
-  const _Player({super.key, required this.page, required this.client});
+  const _Player({super.key, required this.page, this.client, this.copy});
   final PlayerPage page;
-  final EmbyClient client;
+  final EmbyClient? client;
+  final OfflineRecord? copy;
 
   @override
   ConsumerState<_Player> createState() => _PlayerPageState();
@@ -117,7 +129,8 @@ class _PlayerPageState extends ConsumerState<_Player>
     WidgetsBinding.instance.addObserver(this);
     FocusManager.instance.addListener(_panelFocusChanged);
     _container = ProviderScope.containerOf(context, listen: false);
-    final account = ref.read(currentServerProvider)?.id;
+    final copy = widget.copy;
+    final account = copy?.serverId ?? ref.read(currentServerProvider)?.id;
     _root = ref.read(appContainerProvider);
     if (_root != _container && account != null) {
       _accountLease = _root.listen(
@@ -137,13 +150,20 @@ class _PlayerPageState extends ConsumerState<_Player>
       subtitleDir: subtitleFilesDir(ref.read(supportDirProvider), account),
       liveDirect: ref.read(prefLiveDirect.provider),
       strmDirect: ref.read(currentServerProvider)?.strmDirect ?? false,
-      onWatched: (item) => recordWatched(ref, item, widget.client),
+      onWatched: copy == null
+          ? (item) => recordWatched(ref, item, widget.client!)
+          : null,
+      offlineProgress: copy == null
+          ? null
+          : _root.read(offlineProvider.notifier).progress,
     );
     // After the assignment: opening notifies at once, and the listener reads `_session`.
     _session.addListener(_changed);
     final page = widget.page;
     final launch = page.launch;
-    if (launch == null) {
+    if (copy != null) {
+      _session.openOffline(copy, _root.read(offlineProvider).values);
+    } else if (launch == null) {
       _session.open(
         page.itemId,
         startTicks: page.startTicks,
@@ -153,17 +173,19 @@ class _PlayerPageState extends ConsumerState<_Player>
       _session.openRoom(launch, page.itemId, page.selection, page.startTicks);
     }
     _danmaku.addListener(_changed);
-    _danmaku.client = DandanplayClient(
-      appId: ref.read(secretDandanplayAppId.provider),
-      appSecret: ref.read(secretDandanplayAppSecret.provider),
-      chConvert: ref.read(prefDanmakuConvert.provider),
-      sources: [
-        for (final source in danmakuSources(
-          ref.read(prefDanmakuSources.provider),
-        ))
-          if (source.enabled) source.url,
-      ],
-    );
+    if (copy == null) {
+      _danmaku.client = DandanplayClient(
+        appId: ref.read(secretDandanplayAppId.provider),
+        appSecret: ref.read(secretDandanplayAppSecret.provider),
+        chConvert: ref.read(prefDanmakuConvert.provider),
+        sources: [
+          for (final source in danmakuSources(
+            ref.read(prefDanmakuSources.provider),
+          ))
+            if (source.enabled) source.url,
+        ],
+      );
+    }
     _wake();
   }
 
@@ -180,6 +202,10 @@ class _PlayerPageState extends ConsumerState<_Player>
     unawaited(
       _session.close().whenComplete(() {
         try {
+          if (_session.offline) {
+            unawaited(_root.read(offlineProvider.notifier).sync());
+            return;
+          }
           if (_session.openedItems.isEmpty || _accountLease?.closed == true) {
             return;
           }
@@ -221,7 +247,8 @@ class _PlayerPageState extends ConsumerState<_Player>
     // A new item (first load, or the next episode) needs its own comments.
     final item = _session.item;
     final target = (_session.episodes, item?.id);
-    if (item != null &&
+    if (!_session.offline &&
+        item != null &&
         _session.episodes.isNotEmpty &&
         _thumbnailTarget != target) {
       _thumbnailTarget = target;
@@ -237,13 +264,20 @@ class _PlayerPageState extends ConsumerState<_Player>
       );
     }
     final match = (item?.id, _session.source?.id);
-    if (item != null &&
+    if (!_session.offline &&
+        item != null &&
         !_session.loading &&
         match != _danmakuItem &&
         !_session.live &&
         ref.read(prefDanmakuOn.provider)) {
       _danmakuItem = (item.id, _session.source?.id);
-      unawaited(_danmaku.load(item, fingerprint: _session.fingerprint, seconds: _session.duration.round()));
+      unawaited(
+        _danmaku.load(
+          item,
+          fingerprint: _session.fingerprint,
+          seconds: _session.duration.round(),
+        ),
+      );
     }
     setState(() {});
   }
@@ -469,15 +503,17 @@ class _PlayerPageState extends ConsumerState<_Player>
     final room = session.room;
     final chrome = _chrome || session.paused || failed || session.finished;
     final next = session.next;
-    final server = ref.watch(currentServerProvider);
+    final server = session.offline ? null : ref.watch(currentServerProvider);
     final skippable = session.skippable;
     final size = MediaQuery.sizeOf(context);
-    ref.listen(embyProvider, (_, client) {
-      if (client != null &&
-          ref.read(currentServerProvider)?.id == session.accountId) {
-        session.switchClient(client);
-      }
-    });
+    if (!session.offline) {
+      ref.listen(embyProvider, (_, client) {
+        if (client != null &&
+            ref.read(currentServerProvider)?.id == session.accountId) {
+          session.switchClient(client);
+        }
+      });
+    }
     ref.listen(
       subtitleStyleProvider,
       (_, style) => session.setProperties(style),
@@ -489,28 +525,34 @@ class _PlayerPageState extends ConsumerState<_Player>
       _shownFrom = source;
       _shown = filterDanmaku(_danmaku.comments, filter);
     }
-    final heat = ref.watch(prefDanmakuHeat.provider) && ref.watch(prefDanmakuOn.provider);
+    final heat =
+        ref.watch(prefDanmakuHeat.provider) &&
+        ref.watch(prefDanmakuOn.provider);
     final offset = ref.watch(prefDanmakuOffset.provider);
     final densitySource = (_shown, session.duration, offset, heat);
     if (_densitySource != densitySource) {
       _densitySource = densitySource;
-      _density = heat ? danmakuDensity(_shown, session.duration, offset: offset) : const [];
+      _density = heat
+          ? danmakuDensity(_shown, session.duration, offset: offset)
+          : const [];
     }
     final back = BackButton(onPressed: _leave);
     final tools = [
-      _toolbarButton(
-        NetworkButton(
-          key: const Key('networkButton'),
-          onPressed: () => _togglePanel(_Panel.network),
+      if (!session.offline) ...[
+        _toolbarButton(
+          NetworkButton(
+            key: const Key('networkButton'),
+            onPressed: () => _togglePanel(_Panel.network),
+          ),
         ),
-      ),
-      _toolbarButton(
-        BeaconButton(
-          key: const Key('beaconButton'),
-          player: session,
-          onPressed: () => _togglePanel(_Panel.room),
+        _toolbarButton(
+          BeaconButton(
+            key: const Key('beaconButton'),
+            player: session,
+            onPressed: () => _togglePanel(_Panel.room),
+          ),
         ),
-      ),
+      ],
       if (!session.fullscreen) _toolbarButton(const PlayerPinButton()),
     ];
     final player = WindowChromeHost(
@@ -610,7 +652,9 @@ class _PlayerPageState extends ConsumerState<_Player>
                     )
                   else if (failed)
                     ErrorView(
-                      error: room == null
+                      error: session.offline
+                          ? l10n.offlinePlaybackError
+                          : room == null
                           ? session.error!
                           : roomPlaybackMessage(context, session.error!),
                       onRetry: session.retry,

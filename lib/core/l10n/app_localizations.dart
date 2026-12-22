@@ -6428,6 +6428,12 @@ abstract class AppLocalizations {
   /// **'正在搜索'**
   String get searchInProgress;
 
+  /// No description provided for @offlinePlaybackError.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法播放本地文件。请检查下载目录或重新下载。'**
+  String get offlinePlaybackError;
+
   /// No description provided for @trayHidden.
   ///
   /// In zh, this message translates to:

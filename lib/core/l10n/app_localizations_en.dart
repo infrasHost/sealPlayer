@@ -3649,6 +3649,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchInProgress => 'Searching';
 
   @override
+  String get offlinePlaybackError =>
+      'Can’t play this local file. Check your download folder or download it again.';
+
+  @override
   String get trayHidden =>
       'Seal Player is in the system tray. Click its icon to reopen the window.';
 }

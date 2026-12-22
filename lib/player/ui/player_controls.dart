@@ -71,9 +71,11 @@ class PlayerBottomBar extends StatelessWidget {
         : item;
     final audio = source == null ? const <MediaStream>[] : audioStreams(source);
     final chapters = item?.chapters ?? const <ChapterInfo>[];
-    final episodes = !session.canChangeMedia ? const <BaseItem>[] : session.episodes
-        .where((e) => live || e.seasonId == item?.seasonId)
-        .toList();
+    final episodes = !session.canChangeMedia
+        ? const <BaseItem>[]
+        : session.episodes
+              .where((e) => live || e.seasonId == item?.seasonId)
+              .toList();
     final previous = live ? l.livePreviousChannel : l.playerPreviousEpisode;
     final next = live ? l.liveNextChannel : l.playerNextEpisode;
     final speedLabel =
@@ -150,12 +152,13 @@ class PlayerBottomBar extends StatelessWidget {
             l.playerSpeed,
             FluentIcons.play,
             () => [
-              if (session.canSetSpeed) for (final speed in speeds)
-                _choice(
-                  '$speed×',
-                  speed == session.speed,
-                  () => session.setSpeed(speed),
-                ),
+              if (session.canSetSpeed)
+                for (final speed in speeds)
+                  _choice(
+                    '$speed×',
+                    speed == session.speed,
+                    () => session.setSpeed(speed),
+                  ),
               if (session.canSetSpeed) const MenuFlyoutSeparator(),
               _choice(
                 session.hwdecCurrent.isEmpty || session.hwdecCurrent == 'no'
@@ -168,19 +171,23 @@ class PlayerBottomBar extends StatelessWidget {
             caption: speedLabel,
           );
         }
-        group(l.videoZoom, FluentIcons.aspect_ratio, () => [
-          for (final mode in VideoZoom.values)
-            _choice(
-              switch (mode) {
-                VideoZoom.fit => l.videoFit,
-                VideoZoom.fill => l.videoFill,
-                VideoZoom.stretch => l.videoStretch,
-                _ => mode.ratio!,
-              },
-              session.zoom == mode,
-              () => session.setZoom(mode),
-            ),
-        ]);
+        group(
+          l.videoZoom,
+          FluentIcons.aspect_ratio,
+          () => [
+            for (final mode in VideoZoom.values)
+              _choice(
+                switch (mode) {
+                  VideoZoom.fit => l.videoFit,
+                  VideoZoom.fill => l.videoFill,
+                  VideoZoom.stretch => l.videoStretch,
+                  _ => mode.ratio!,
+                },
+                session.zoom == mode,
+                () => session.setZoom(mode),
+              ),
+          ],
+        );
         if (audio.length > 1) {
           group(
             l.mediaAudio,
@@ -278,7 +285,9 @@ class PlayerBottomBar extends StatelessWidget {
             ],
           );
         }
-        if (!live) action(l.danmaku, FluentIcons.comment, onDanmaku);
+        if (!live && !session.offline) {
+          action(l.danmaku, FluentIcons.comment, onDanmaku);
+        }
         action(l.playerScreenshot, FluentIcons.camera, onScreenshot);
         final inset = narrow ? SealSpace.md : SealSpace.xl;
         return DecoratedBox(
@@ -570,7 +579,11 @@ class _EpisodePageState extends State<_EpisodePage> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 )
-              : _details(episode, label, box.maxWidth >= 260),
+              : _details(
+                  episode,
+                  label,
+                  !widget.session.offline && box.maxWidth >= 260,
+                ),
         );
       },
     );
@@ -759,11 +772,12 @@ class _SubtitleMenuState extends State<_SubtitleMenu> {
               () => session.setLocalSubtitle(path),
             ),
         const MenuFlyoutSeparator(),
-        MenuFlyoutItem(
-          leading: const Icon(FluentIcons.search, size: 14),
-          text: Text(l.onlineSubTitle),
-          onPressed: widget.search,
-        ),
+        if (!session.offline)
+          MenuFlyoutItem(
+            leading: const Icon(FluentIcons.search, size: 14),
+            text: Text(l.onlineSubTitle),
+            onPressed: widget.search,
+          ),
         MenuFlyoutItem(
           leading: const Icon(FluentIcons.font_size, size: 14),
           text: Text(l.subStyleTitle),

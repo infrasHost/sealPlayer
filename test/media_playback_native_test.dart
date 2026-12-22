@@ -11,6 +11,8 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
+import 'package:sealplayer2/core/emby/models/models.dart';
+import 'package:sealplayer2/features/offline/offline_record.dart';
 import 'package:sealplayer2/core/emby/ticks.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1023,6 +1025,69 @@ void main() {
       await core.stop();
       final before = Map.of(hits);
       await expectLater(start('seek.mp4'), throwsFormatException);
+      publishCore(null);
+      final copy =
+          OfflineRecord.create(
+            root: dir.path,
+            serverId: account,
+            serverName: 'Fixture',
+            item: BaseItem(id: 'offline', name: 'Local'),
+            source: MediaSourceInfo(
+              id: 'local',
+              container: 'mp4',
+              defaultSubtitleStreamIndex: 1,
+              mediaStreams: [
+                for (final index in [1, 2])
+                  MediaStream(
+                    index: index,
+                    type: MediaStreamType.subtitle,
+                    isExternal: true,
+                    language: index == 1 ? 'en' : 'zh-CN',
+                    codec: 'srt',
+                  ),
+              ],
+            ),
+          ).copyWith(
+            status: DownloadStatus.completed,
+            subtitles: {
+              1: 'subtitles/sub_1_en.srt',
+              2: 'subtitles/sub_2_zh.srt',
+            },
+          );
+      await copy.save();
+      await File(
+        'build/offline-media-fixtures/seek.mp4',
+      ).copy(copy.movie.path);
+      for (final index in copy.subtitles.keys) {
+        await File(copy.subtitlePath(index)).parent.create(recursive: true);
+        await File(
+          'build/offline-media-fixtures/foreign.srt',
+        ).copy(copy.subtitlePath(index));
+      }
+      var savedTicks = 0;
+      final offline = PlaybackSession(
+        null,
+        box,
+        options: const {'vo': 'null', 'ao': 'null', 'hwdec': 'no'},
+        offlineProgress: (id, ticks, played) async {
+          savedTicks = ticks;
+        },
+      );
+      addTearDown(offline.close);
+      await offline.openOffline(copy, [copy]);
+      await until(() => offline.position > .3, 'offline playback');
+      offline.setSubtitle(offline.source!.subtitleStreams.first);
+      offline.setSecondarySubtitle(offline.source!.subtitleStreams.last);
+      await until(() {
+        final tracks = offline.selectedMpvSubtitles;
+        return int.tryParse(tracks.primary ?? '') != null &&
+            int.tryParse(tracks.secondary ?? '') != null &&
+            tracks.primary != tracks.secondary;
+      }, 'two offline subtitles');
+      expect(offline.playbackHandle, isNull);
+      expect(offline.preview, isNull);
+      await offline.close();
+      expect(savedTicks, greaterThan(2000000));
       expect(hits, before);
     },
     skip: Platform.environment['SEAL_NATIVE_MEDIA'] != '1'

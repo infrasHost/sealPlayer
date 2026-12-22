@@ -21,6 +21,7 @@ import '../core/log/app_log.dart';
 import '../core/net/proxy.dart';
 import '../core/storage/watch_history.dart';
 import '../features/beacon/beacon.dart';
+import '../features/offline/offline_record.dart';
 import 'disk_cache.dart';
 import 'media_relay.dart';
 import 'mpv/mpv_player.dart';
@@ -49,7 +50,7 @@ Future<void> setInputMethod(bool enabled) =>
 
 class PlaybackSession extends ChangeNotifier {
   PlaybackSession(
-    this._client,
+    this._online,
     this._state, {
     this.accountId,
     this.options = const {},
@@ -59,10 +60,12 @@ class PlaybackSession extends ChangeNotifier {
     this.strmDirect = false,
     this.onWatched,
     this.history,
+    this.offlineProgress,
   }) {
     softwareDecoding = (userOptions['hwdec'] ?? options['hwdec']) == 'no';
     active = this;
     _network = coreChanges.listen((_) {
+      if (offline) return;
       _discardNext();
       if (_disposed || _url == null || finished || error != null) return;
       _retryTimer?.cancel();
@@ -77,7 +80,61 @@ class PlaybackSession extends ChangeNotifier {
   Future<void>? _closing;
 
   /// Replaced when the user switches routes during playback.
-  EmbyClient _client;
+  EmbyClient? _online;
+  EmbyClient get _client => _online!;
+  final Future<void> Function(String id, int ticks, bool played)?
+  offlineProgress;
+  final _copies = <String, OfflineRecord>{};
+  OfflineRecord? _local;
+  bool get offline => _copies.isNotEmpty;
+  String? get downloadId => _local?.id;
+  bool _played = false;
+  DateTime? _savedAt;
+  Future<void> _progressWrite = Future.value();
+
+  void _saveProgress({bool force = false}) {
+    final row = _local;
+    if (row == null || !_fileLoaded || offlineProgress == null) return;
+    final now = DateTime.now();
+    if (!force && _savedAt != null && now.difference(_savedAt!).inSeconds < 10) {
+      return;
+    }
+    _savedAt = now;
+    _progressWrite = offlineProgress!(
+      row.id,
+      secondsToTicks(position),
+      _played,
+    );
+  }
+
+  Future<void> openOffline(OfflineRecord row, Iterable<OfflineRecord> library) {
+    if (row.item.seriesId != null) {
+      for (final copy in library) {
+        if (copy.status == DownloadStatus.completed &&
+            copy.serverId == row.serverId &&
+            copy.item.seriesId == row.item.seriesId) {
+          _copies[copy.item.id] = copy;
+        }
+      }
+    }
+    _copies[row.item.id] = row;
+    if (row.item.seriesId != null) {
+      episodes = _copies.values.map((r) => r.item).toList()
+        ..sort((a, b) {
+          final season = (a.parentIndexNumber ?? 0).compareTo(
+            b.parentIndexNumber ?? 0,
+          );
+          return season != 0
+              ? season
+              : (a.indexNumber ?? 0).compareTo(b.indexNumber ?? 0);
+        });
+    }
+    return open(
+      row.item.id,
+      startTicks: row.localPlayed ? 0 : row.localPositionTicks,
+    );
+  }
+
   final String? accountId;
 
   /// mpv options from the app's settings, on top of [mpvOptions].
@@ -263,9 +320,14 @@ class PlaybackSession extends ChangeNotifier {
 
   void _reportWatched({bool ended = false}) {
     if (!live &&
-        onWatched != null &&
+        (offline || onWatched != null) &&
         _watched.reached(position, duration, _watchedAt, ended: ended)) {
-      onWatched!(item!);
+      if (offline) {
+        _played = true;
+        _saveProgress(force: true);
+      } else {
+        onWatched!(item!);
+      }
     }
   }
 
@@ -437,6 +499,7 @@ class PlaybackSession extends ChangeNotifier {
 
   Future<void> _open(_OpenRequest request) async {
     if (_disposed) return;
+    _saveProgress(force: true);
     endForward(cancel: true);
     if (item?.id != request.id || finished) {
       _watched.reset();
@@ -480,7 +543,15 @@ class PlaybackSession extends ChangeNotifier {
     }
     notifyListeners();
     try {
-      final loaded = await _client.getItem(itemId);
+      final local = offline ? await _copies[itemId]!.load() : null;
+      if (_disposed || generation != _generation) return;
+      _local = local;
+      _played = false;
+      _savedAt = null;
+      if (local != null && !await local.movie.exists()) {
+        throw const FileSystemException();
+      }
+      final loaded = local?.item ?? await _client.getItem(itemId);
       if (_disposed || generation != _generation) return;
       final live = loaded.type == 'TvChannel';
       if (_party != null && (loaded.id != itemId || live)) {
@@ -489,7 +560,21 @@ class PlaybackSession extends ChangeNotifier {
       final warmed = live ? null : await _nextInfo;
       if (_disposed || generation != _generation) return;
       _discardNext();
-      final info = warmed ?? await _playbackInfo(itemId, live: live);
+      final info = local == null
+          ? warmed ?? await _playbackInfo(itemId, live: live)
+          : PlaybackInfoResponse(
+              mediaSources: [
+                MediaSourceInfo.fromJson({
+                  ...local.source.toJson(),
+                  'MediaStreams': [
+                    for (final track in local.source.mediaStreams)
+                      if (!track.isExternal ||
+                          local.subtitles.containsKey(track.index))
+                        track.toJson(),
+                  ],
+                }),
+              ],
+            );
       if (_disposed || generation != _generation) return;
       if (info.mediaSources.isEmpty) {
         if (_party != null) throw const BeaconError('no_media');
@@ -539,7 +624,8 @@ class PlaybackSession extends ChangeNotifier {
       secondaryIndex = tracks.secondary;
       // Reconnecting and replaying use the current track IDs too. They must
       // not turn an automatically chosen version into a manual preference.
-      if (_party == null &&
+      if (!offline &&
+          _party == null &&
           explicit != null &&
           explicit.id != remembered &&
           explicit.id != oldSource) {
@@ -562,7 +648,9 @@ class PlaybackSession extends ChangeNotifier {
         duration = roomDuration / 1000;
       }
       var method = PlayMethod.directPlay;
-      if (live) {
+      if (local != null) {
+        _url = local.movie.path;
+      } else if (live) {
         final stream = _client.liveStream(
           itemId,
           chosen,
@@ -578,25 +666,28 @@ class PlaybackSession extends ChangeNotifier {
         _url = stream.url;
         _fallbackUrl = stream.fallback;
       }
-      _reporter = PlaybackReporter(
-        _client,
-        itemId: itemId,
-        mediaSourceId: chosen.id,
-        playSessionId: info.playSessionId ?? '',
-        playMethod: method,
-        runTimeTicks: runtime > 0 ? runtime : null,
-        liveStreamId: live ? chosen.liveStreamId : null,
-        read: () => (
-          position: position,
-          paused: paused,
-          muted: muted,
-          volume: volume,
-          speed: speed,
-          audioIndex: audioIndex,
-          subtitleIndex: subtitleIndex,
-        ),
-      );
-      if ((live || loaded.seriesId != null) &&
+      if (!offline) {
+        _reporter = PlaybackReporter(
+          _client,
+          itemId: itemId,
+          mediaSourceId: chosen.id,
+          playSessionId: info.playSessionId ?? '',
+          playMethod: method,
+          runTimeTicks: runtime > 0 ? runtime : null,
+          liveStreamId: live ? chosen.liveStreamId : null,
+          read: () => (
+            position: position,
+            paused: paused,
+            muted: muted,
+            volume: volume,
+            speed: speed,
+            audioIndex: audioIndex,
+            subtitleIndex: subtitleIndex,
+          ),
+        );
+      }
+      if (!offline &&
+          (live || loaded.seriesId != null) &&
           !episodes.any((e) => e.id == itemId)) {
         unawaited(_loadEpisodes(live ? null : loaded.seriesId, generation));
       }
@@ -744,8 +835,15 @@ class PlaybackSession extends ChangeNotifier {
     notifyListeners();
     // A restart publishes null before its new endpoint. Revoke immediately,
     // then let the next core change open the new relay with the same URL.
-    if (!coreReady) return;
+    if (!offline && !coreReady) return;
     try {
+      if (offline) {
+        player.setProperty('start', position > 0 ? '+$position' : 'none');
+        player.setProperty('pause', _resumePaused ? 'yes' : 'no');
+        player.setProperty('sub-delay', '$subDelay');
+        await player.commandReply(['loadfile', url, 'replace']);
+        return;
+      }
       final relay = await MediaRelay.bind(
         currentCoreAuthority,
         Uri.parse(_client.serverUrl),
@@ -797,12 +895,19 @@ class PlaybackSession extends ChangeNotifier {
     switch (event) {
       case MpvFileLoaded():
         final relay = _relay;
-        if (relay == null || _player?.getProperty('path') != relay.root) return;
+        final opened = _player?.getProperty('path');
+        if (offline
+            ? opened == null ||
+                  _url == null ||
+                  !path.windows.equals(opened, _url!)
+            : relay == null || opened != relay.root) {
+          return;
+        }
         // The primary demuxer is open. Do not force its format on sub-add.
         _player!.setProperty('demuxer-lavf-format', '');
         _pendingOpen = null;
         _fileLoaded = true;
-        if (!live && prefSeekPreview.read(_state)) {
+        if (!offline && !live && prefSeekPreview.read(_state)) {
           preview = SeekPreview(_client, item!, source!.id);
         }
         _readDuration(_player!.getProperty('duration'));
@@ -818,7 +923,9 @@ class PlaybackSession extends ChangeNotifier {
         unawaited(_reporter?.tick());
         notifyListeners();
       case MpvEndFile(:final reason):
-        if (reason == 4 && _relay?.root.isNotEmpty == true) _fail();
+        if (reason == 4 && (offline || _relay?.root.isNotEmpty == true)) {
+          _fail();
+        }
       case MpvPropertyChange(:final name, :final value):
         _onProperty(name, value);
     }
@@ -840,9 +947,10 @@ class PlaybackSession extends ChangeNotifier {
         }
         position = seconds;
         final firstSample = _party?.measured() ?? false;
-        if (!live && !paused && !buffering && _relay != null) {
+        if (!live && !paused && !buffering && (offline || _relay != null)) {
           history?.advance(item!, position, duration);
           _reportWatched();
+          _saveProgress();
           final kind = _segment;
           if (!scrubbing &&
               kind != null &&
@@ -859,7 +967,7 @@ class PlaybackSession extends ChangeNotifier {
         _notifiedPosition = seconds;
         // Duration-only demuxers may keep the same lead while playback advances.
         _updateBuffer();
-        if (!paused && !buffering && !scrubbing) _maybePreload();
+        if (!offline && !paused && !buffering && !scrubbing) _maybePreload();
       case 'duration':
         _readDuration(value);
         _updateBuffer();
@@ -933,7 +1041,7 @@ class PlaybackSession extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (_retries >= maxRetries) {
+    if (offline || _retries >= maxRetries) {
       loading = false;
       retrying = 0;
       error = EmbyApiException('playback stopped and could not be resumed');
@@ -1037,6 +1145,7 @@ class PlaybackSession extends ChangeNotifier {
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
+    _saveProgress(force: true);
     _forwardTimer?.cancel();
     _party?.detach();
     _disposed = true;
@@ -1047,6 +1156,7 @@ class PlaybackSession extends ChangeNotifier {
     _cancelTimers();
     // Sent first and awaited last, so the report travels while the player is torn down.
     final reported = Future.wait<void>([
+      _progressWrite,
       ?history?.pending,
       ..._pendingStops.values,
       ?_reporter?.stopped(),
