@@ -136,8 +136,9 @@ void main() {
       expect(disk.check(1, existing: 1), isNull);
       expect(disk.check(4 << 30), DownloadError.fat32);
       expect(disk.check(4 << 30, largest: 1 << 30), DownloadError.space);
-      if (Platform.isWindows)
+      if (Platform.isWindows) {
         expect((await diskSpace(Directory.systemTemp.path)).free, isPositive);
+      }
     },
   );
   test('machine-only download data stays out of backups', () {

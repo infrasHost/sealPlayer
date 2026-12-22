@@ -132,6 +132,9 @@ class _BusinessAdapter implements HttpClientAdapter {
                 if (const {
                   'accept',
                   'user-agent',
+                  'range',
+                  'if-range',
+                  'accept-encoding',
                 }.contains(e.key.toLowerCase()))
                   e.key: e.value,
             };
