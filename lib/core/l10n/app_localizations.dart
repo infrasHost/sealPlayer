@@ -6385,6 +6385,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'现在可以关闭此标签页了。'**
   String get oauthClose;
+
+  /// No description provided for @settingsFolderError.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法打开文件夹，请检查路径和访问权限。'**
+  String get settingsFolderError;
+
+  /// No description provided for @settingsUnsaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'有未保存的更改'**
+  String get settingsUnsaved;
+
+  /// No description provided for @settingsSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存'**
+  String get settingsSaved;
+
+  /// No description provided for @settingsSaveError.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存失败，请重试。'**
+  String get settingsSaveError;
 }
 
 class _AppLocalizationsDelegate

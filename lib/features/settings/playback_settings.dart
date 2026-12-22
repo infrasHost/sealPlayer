@@ -244,13 +244,7 @@ class SubtitleSettings extends ConsumerWidget {
           title: l10n.settingsFonts,
           children: [
             Hint(l10n.settingsFontsHint(fontCount)),
-            Button(
-              onPressed: () {
-                fontsDir.createSync(recursive: true);
-                Process.run('explorer.exe', [fontsDir.path]);
-              },
-              child: Text(l10n.settingsOpenFolder),
-            ),
+            OpenFolderButton(fontsDir.path),
           ],
         ),
         SettingsSection(

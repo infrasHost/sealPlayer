@@ -1298,5 +1298,9 @@
   "oauthCancelled": "你取消了授权",
   "oauthInvalid": "无法完成授权",
   "oauthRetry": "如需连接此服务，请返回 Seal Player 再试一次。",
-  "oauthClose": "现在可以关闭此标签页了。"
+  "oauthClose": "现在可以关闭此标签页了。",
+  "settingsFolderError": "无法打开文件夹，请检查路径和访问权限。",
+  "settingsUnsaved": "有未保存的更改",
+  "settingsSaved": "已保存",
+  "settingsSaveError": "保存失败，请重试。"
 }

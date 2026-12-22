@@ -1,3 +1,7 @@
+import 'dart:io';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path/path.dart' as path;
+import 'package:sealplayer2/features/settings/settings_widgets.dart';
 import 'dart:typed_data';
 
 import 'package:fluent_ui/fluent_ui.dart';
@@ -31,6 +35,127 @@ void main() {
     cache = await Hive.openBox<Object?>('cache', bytes: Uint8List(0));
   });
   tearDown(Hive.close);
+
+  Future<void> settings(
+    WidgetTester t,
+    String tab, {
+    String support = 'build',
+    Future<void> Function(String)? open,
+  }) async {
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => SettingsPage(initialCategory: tab),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await t.pumpWidget(
+      ProviderScope(
+        key: ValueKey(tab),
+        overrides: [
+          stateBoxProvider.overrideWithValue(state),
+          supportDirProvider.overrideWithValue(support),
+          if (open != null) openFolderProvider.overrideWithValue(open),
+        ],
+        child: FluentApp.router(
+          theme: sealTheme,
+          locale: const Locale('en'),
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            FluentLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+  }
+
+  testWidgets(
+    'folder actions create custom screenshots and default playback storage before opening',
+    (t) async {
+      final root = Directory.systemTemp.createTempSync('seal-folders-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final opened = <String>[];
+      Future<void> open(String target) async {
+        expect(Directory(target).existsSync(), isTrue);
+        opened.add(target);
+      }
+
+      final shots = path.join(root.path, 'my screenshots');
+      await state.put(prefScreenshotDir.key, shots);
+      for (final tab in ['operations', 'cache']) {
+        await settings(t, tab, support: root.path, open: open);
+        expect(find.text('Browse…'), findsOneWidget);
+        final button = find.text('Open folder');
+        await t.ensureVisible(button);
+        await t.pumpAndSettle();
+        await t.runAsync(() async {
+          await t.tap(button);
+          for (
+            var n = 0;
+            n < 100 && opened.length < (tab == 'operations' ? 1 : 2);
+            n++
+          ) {
+            await Future<void>.delayed(const Duration(milliseconds: 5));
+          }
+        });
+        await t.pumpAndSettle();
+      }
+      expect(opened, [
+        shots,
+        path.join(root.path, 'cache', 'SealPlayer-Playback'),
+      ]);
+    },
+  );
+
+  testWidgets('credential changes wait for Save or Enter and can be removed', (
+    t,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const storage = FlutterSecureStorage();
+    for (final tab in ['danmaku', 'subtitles']) {
+      await settings(t, tab);
+      expect(find.byType(SecretBox), findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
+        final row = find.byType(SecretBox).at(i);
+        final key = 'secret.${t.widget<SecretBox>(row).secret.key}';
+        final input = find.descendant(
+          of: row,
+          matching: find.byType(EditableText),
+        );
+        final button = find.descendant(of: row, matching: find.text('Save'));
+        await t.ensureVisible(row);
+        await t.enterText(input, ' value ');
+        await t.pumpAndSettle();
+        expect(find.text('Unsaved changes'), findsOneWidget);
+        expect(await storage.read(key: key), isNull);
+        await t.ensureVisible(button);
+        await t.pumpAndSettle();
+        await t.tap(button);
+        await t.pumpAndSettle();
+        expect(await storage.read(key: key), 'value');
+        expect(
+          find.descendant(of: row, matching: find.text('Saved')),
+          findsOneWidget,
+        );
+        await t.enterText(input, '');
+        await t.testTextInput.receiveAction(TextInputAction.done);
+        await t.pumpAndSettle();
+        expect(await storage.read(key: key), isNull);
+        expect(
+          find.descendant(
+            of: row,
+            matching: find.byIcon(FluentIcons.completed),
+          ),
+          findsOneWidget,
+        );
+      }
+    }
+  });
 
   testWidgets(
     'startup routes, twelve categories, legacy links and grouped narrow choices',

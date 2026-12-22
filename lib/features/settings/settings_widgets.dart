@@ -1,7 +1,11 @@
 // Building blocks shared by the settings sections.
+import 'dart:io';
+
+import 'package:path/path.dart' as path;
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/l10n/app_localizations.dart';
 import '../../core/storage/pref.dart';
 import '../../core/storage/secret.dart';
 import '../../core/widgets/glass_menu.dart';
@@ -416,21 +420,150 @@ class _SecretBoxState extends ConsumerState<SecretBox> {
     super.dispose();
   }
 
-  void _save(String value) =>
-      ref.read(widget.secret.provider.notifier).set(value.trim());
+  bool _saving = false, _failed = false, _saved = false;
+
+  Future<void> _save() async {
+    final value = _controller.text.trim();
+    if (_saving || value == ref.read(widget.secret.provider)) return;
+    setState(() {
+      _saving = true;
+      _failed = false;
+    });
+    try {
+      await ref.read(widget.secret.provider.notifier).set(value);
+      if (mounted && _controller.text.trim() == value) {
+        _controller.text = value;
+        _saved = true;
+      }
+    } on Object {
+      _failed = true;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _changed(String _) => setState(() => _failed = false);
 
   @override
-  Widget build(BuildContext context) => SettingsRow(
-    label: widget.label,
-    child: SizedBox(
-      width: double.infinity,
-      child: widget.hidden
-          ? PasswordImeScope(
-              child: PasswordBox(controller: _controller, onChanged: _save),
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final stored = ref.watch(widget.secret.provider);
+    final dirty = _controller.text.trim() != stored;
+    final saved = !dirty && !_saving && (_saved || stored.isNotEmpty);
+    return SettingsRow(
+      label: widget.label,
+      controlWidth: settingsFieldWidth,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: SealSpace.xs,
+        children: [
+          Row(
+            spacing: SealSpace.sm,
+            children: [
+              Expanded(
+                child: widget.hidden
+                    ? PasswordImeScope(
+                        child: PasswordBox(
+                          controller: _controller,
+                          onChanged: _changed,
+                          onSubmitted: (_) => _save(),
+                        ),
+                      )
+                    : TextBox(
+                        controller: _controller,
+                        onChanged: _changed,
+                        onSubmitted: (_) => _save(),
+                      ),
+              ),
+              FilledButton(
+                onPressed: dirty && !_saving ? _save : null,
+                child: Text(l.netSave),
+              ),
+            ],
+          ),
+          if (_failed)
+            InfoBar.error(title: Text(l.settingsSaveError))
+          else if (saved)
+            Row(
+              spacing: SealSpace.xs,
+              children: [
+                const Icon(
+                  FluentIcons.completed,
+                  size: 14,
+                  color: SealColors.success,
+                ),
+                Flexible(
+                  child: Text(
+                    l.settingsSaved,
+                    style: const TextStyle(color: SealColors.success),
+                  ),
+                ),
+              ],
             )
-          : TextBox(controller: _controller, onChanged: _save),
-    ),
-  );
+          else if (dirty)
+            Hint(l.settingsUnsaved),
+        ],
+      ),
+    );
+  }
+}
+
+final openFolderProvider = Provider<Future<void> Function(String)>(
+  (ref) => (String directory) async {
+    await Process.start('explorer.exe', [
+      directory,
+    ], mode: ProcessStartMode.detached);
+  },
+);
+
+class OpenFolderButton extends ConsumerStatefulWidget {
+  const OpenFolderButton(this.directory, {super.key});
+  final String directory;
+  @override
+  ConsumerState<OpenFolderButton> createState() => _OpenFolderButtonState();
+}
+
+class _OpenFolderButtonState extends ConsumerState<OpenFolderButton> {
+  bool _opening = false, _failed = false;
+
+  Future<void> _open() async {
+    final open = ref.read(openFolderProvider);
+    setState(() {
+      _opening = true;
+      _failed = false;
+    });
+    try {
+      final target = widget.directory;
+      if (!path.isAbsolute(target)) throw const FileSystemException();
+      final folder = await Directory(
+        path.normalize(target),
+      ).create(recursive: true);
+      await open(folder.path);
+    } on Object {
+      _failed = true;
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Button(
+          onPressed: _opening ? null : _open,
+          child: Text(l.settingsOpenFolder),
+        ),
+        if (_failed)
+          SizedBox(
+            width: settingsRowControlWidth,
+            child: InfoBar.error(title: Text(l.settingsFolderError)),
+          ),
+      ],
+    );
+  }
 }
 
 /// A text field bound to a text setting. With [onBrowse] it gets a button that fills the field
@@ -443,12 +576,14 @@ class PrefBox extends ConsumerStatefulWidget {
     this.placeholder,
     this.browseLabel = '',
     this.onBrowse,
+    this.openDirectory,
   });
 
   final String label;
   final Pref<String> pref;
   final String? placeholder;
   final String browseLabel;
+  final String? openDirectory;
 
   /// Returns the picked value, or null when the user cancelled.
   final Future<String?> Function()? onBrowse;
@@ -474,30 +609,40 @@ class _PrefBoxState extends ConsumerState<PrefBox> {
   @override
   Widget build(BuildContext context) => SettingsRow(
     label: widget.label,
-    child: SizedBox(
-      width: double.infinity,
-      child: Row(
-        spacing: SealSpace.sm,
-        children: [
-          Expanded(
-            child: TextBox(
-              controller: _controller,
-              placeholder: widget.placeholder,
-              onChanged: _save,
-            ),
+    controlWidth: widget.onBrowse == null
+        ? settingsRowControlWidth
+        : settingsFieldWidth,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: SealSpace.sm,
+      children: [
+        TextBox(
+          controller: _controller,
+          placeholder: widget.placeholder,
+          onChanged: _save,
+        ),
+        if (widget.onBrowse != null)
+          Wrap(
+            spacing: SealSpace.sm,
+            runSpacing: SealSpace.sm,
+            children: [
+              Button(
+                onPressed: () async {
+                  final picked = await widget.onBrowse!();
+                  if (picked == null || !mounted) return;
+                  _controller.text = picked;
+                  _save(picked);
+                },
+                child: Text(widget.browseLabel),
+              ),
+              if (widget.openDirectory case final target?)
+                OpenFolderButton(
+                  target.isEmpty ? widget.placeholder! : target,
+                  key: ValueKey(target),
+                ),
+            ],
           ),
-          if (widget.onBrowse != null)
-            Button(
-              onPressed: () async {
-                final picked = await widget.onBrowse!();
-                if (picked == null || !mounted) return;
-                _controller.text = picked;
-                _save(picked);
-              },
-              child: Text(widget.browseLabel),
-            ),
-        ],
-      ),
+      ],
     ),
   );
 }

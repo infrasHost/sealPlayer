@@ -3333,4 +3333,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get oauthClose => '现在可以关闭此标签页了。';
+
+  @override
+  String get settingsFolderError => '无法打开文件夹，请检查路径和访问权限。';
+
+  @override
+  String get settingsUnsaved => '有未保存的更改';
+
+  @override
+  String get settingsSaved => '已保存';
+
+  @override
+  String get settingsSaveError => '保存失败，请重试。';
 }

@@ -1154,5 +1154,9 @@
   "oauthCancelled": "You declined access",
   "oauthInvalid": "We couldn’t finish authorization",
   "oauthRetry": "To connect this service, return to Seal Player and try again.",
-  "oauthClose": "You can close this tab now."
+  "oauthClose": "You can close this tab now.",
+  "settingsFolderError": "Couldn’t open this folder. Check the path and your access permissions.",
+  "settingsUnsaved": "Unsaved changes",
+  "settingsSaved": "Saved",
+  "settingsSaveError": "Couldn’t save. Please try again."
 }

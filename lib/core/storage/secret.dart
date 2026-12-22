@@ -59,8 +59,8 @@ class SecretNotifier extends Notifier<String> {
   String build() => ref.watch(initialSecretsProvider)[_storageKey] ?? '';
 
   Future<void> set(String value) async {
-    state = value;
     final storage = ref.read(secureStorageProvider);
     value.isEmpty ? await storage.delete(key: _storageKey) : await storage.write(key: _storageKey, value: value);
+    if (ref.mounted) state = value;
   }
 }

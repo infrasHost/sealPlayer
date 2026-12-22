@@ -468,6 +468,7 @@ class _Operations extends ConsumerWidget {
             PrefBox(
               label: l10n.settingsScreenshotDir,
               pref: prefScreenshotDir,
+              openDirectory: ref.watch(prefScreenshotDir.provider),
               placeholder: defaultScreenshotDir(),
               browseLabel: l10n.settingsBrowse,
               onBrowse: getDirectoryPath,
@@ -534,6 +535,7 @@ class _PlaybackCache extends ConsumerWidget {
         PrefBox(
           label: l.diskCacheDir,
           pref: prefDiskDir,
+          openDirectory: ref.watch(diskDirectoryProvider),
           placeholder: defaultDiskRoot(ref.watch(supportDirProvider)),
           browseLabel: l.settingsBrowse,
           onBrowse: getDirectoryPath,

@@ -3625,4 +3625,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get oauthClose => 'You can close this tab now.';
+
+  @override
+  String get settingsFolderError =>
+      'Couldn’t open this folder. Check the path and your access permissions.';
+
+  @override
+  String get settingsUnsaved => 'Unsaved changes';
+
+  @override
+  String get settingsSaved => 'Saved';
+
+  @override
+  String get settingsSaveError => 'Couldn’t save. Please try again.';
 }
