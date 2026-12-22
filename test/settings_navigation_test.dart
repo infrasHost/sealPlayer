@@ -175,7 +175,7 @@ void main() {
   });
 
   testWidgets(
-    'startup routes, twelve categories, legacy links and grouped narrow choices',
+    'startup routes, all settings categories, legacy links and grouped narrow choices',
     (t) async {
       await state.putAll({
         'startPage': 'favorites',
@@ -223,6 +223,7 @@ void main() {
       const labels = {
         'general': '常规',
         'library': '媒体库',
+        'offline': '离线下载',
         'network': '网络',
         'beacon': '一起看',
         'trakt': '观影记录同步',
@@ -250,8 +251,12 @@ void main() {
       }
       await t.tap(find.text('关于 Seal Player').first);
       await t.pumpAndSettle();
-      expect(find.byType(GlassMenuRow), findsNWidgets(15));
-      for (final group in ['通用', '播放器', '关于']) {
+      const groups = ['通用', '播放器', '关于'];
+      expect(
+        find.byType(GlassMenuRow),
+        findsNWidgets(labels.length + groups.length),
+      );
+      for (final group in groups) {
         expect(
           find.descendant(
             of: find.byType(GlassMenu),
@@ -260,6 +265,15 @@ void main() {
           findsOneWidget,
         );
       }
+      final downloads = find.descendant(
+        of: find.byType(GlassMenu),
+        matching: find.text('离线下载'),
+      );
+      await t.ensureVisible(downloads);
+      await t.pumpAndSettle();
+      await t.tap(downloads);
+      await t.pumpAndSettle();
+      expect(find.text('下载保存目录'), findsOneWidget);
     },
   );
 
@@ -309,6 +323,7 @@ void main() {
       for (final tab in [
         'general',
         'library',
+        'offline',
         'operations',
         'playback',
         'cache',
