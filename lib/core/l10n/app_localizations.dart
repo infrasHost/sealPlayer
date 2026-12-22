@@ -6313,6 +6313,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'临近片尾时提前获取下一集的播放信息，缩短切集等待时间。'**
   String get preloadNextHint;
+
+  /// No description provided for @desktopShortcut.
+  ///
+  /// In zh, this message translates to:
+  /// **'创建桌面快捷方式'**
+  String get desktopShortcut;
+
+  /// No description provided for @createShortcut.
+  ///
+  /// In zh, this message translates to:
+  /// **'创建快捷方式'**
+  String get createShortcut;
+
+  /// No description provided for @shortcutCreated.
+  ///
+  /// In zh, this message translates to:
+  /// **'已在桌面创建 Seal Player 快捷方式。'**
+  String get shortcutCreated;
+
+  /// No description provided for @shortcutFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'创建失败，请检查桌面文件夹是否允许写入。'**
+  String get shortcutFailed;
 }
 
 class _AppLocalizationsDelegate

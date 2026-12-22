@@ -1142,5 +1142,9 @@
   "danmakuExactHint": "Read the first 16 MB of the video to identify the series and episode. If no match is found, search by title.",
   "danmakuHeat": "Show comment activity on the seek bar",
   "settingsPreloadNext": "Preload the next episode",
-  "preloadNextHint": "Prepare the next episode near the end of playback so it starts sooner."
+  "preloadNextHint": "Prepare the next episode near the end of playback so it starts sooner.",
+  "desktopShortcut": "Create a desktop shortcut",
+  "createShortcut": "Create shortcut",
+  "shortcutCreated": "The Seal Player shortcut is on your desktop.",
+  "shortcutFailed": "Couldn’t create the shortcut. Check that you can save files to your desktop."
 }

@@ -26,6 +26,7 @@ import '../beacon/beacon_panel.dart';
 import '../trakt/trakt_settings.dart';
 import '../tray/window_controller.dart';
 import 'danmaku_settings.dart';
+import 'desktop_shortcut.dart';
 import 'library_settings.dart';
 import 'network_settings.dart';
 import 'playback_settings.dart';
@@ -351,9 +352,55 @@ class _GeneralSettings extends ConsumerWidget {
                     .set(value ?? 'ask'),
               ),
             ),
+            const _DesktopShortcut(),
           ],
         ),
       ],
+    );
+  }
+}
+
+class _DesktopShortcut extends StatefulWidget {
+  const _DesktopShortcut();
+  @override
+  State<_DesktopShortcut> createState() => _DesktopShortcutState();
+}
+
+class _DesktopShortcutState extends State<_DesktopShortcut> {
+  bool _busy = false;
+  bool? _success;
+
+  Future<void> _create() async {
+    setState(() {
+      _busy = true;
+      _success = null;
+    });
+    try {
+      await createDesktopShortcut();
+      _success = true;
+    } on Object {
+      _success = false;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return SettingsRow(
+      label: l.desktopShortcut,
+      icon: FluentIcons.clone_to_desktop,
+      hint: switch (_success) {
+        true => l.shortcutCreated,
+        false => l.shortcutFailed,
+        null => null,
+      },
+      controlWidth: 160,
+      child: Button(
+        onPressed: _busy ? null : _create,
+        child: Text(l.createShortcut),
+      ),
     );
   }
 }

@@ -3587,4 +3587,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get preloadNextHint =>
       'Prepare the next episode near the end of playback so it starts sooner.';
+
+  @override
+  String get desktopShortcut => 'Create a desktop shortcut';
+
+  @override
+  String get createShortcut => 'Create shortcut';
+
+  @override
+  String get shortcutCreated => 'The Seal Player shortcut is on your desktop.';
+
+  @override
+  String get shortcutFailed =>
+      'Couldn’t create the shortcut. Check that you can save files to your desktop.';
 }
