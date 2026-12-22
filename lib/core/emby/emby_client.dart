@@ -854,16 +854,30 @@ class EmbyClient {
 
   /// Keep thumbnail reads on the same authenticated route as other Emby requests.
   Future<({Uint8List bytes, bool partial})> previewBytes(
-    String path, Map<String, Object> query, CancelToken cancel, {int? start, int? end}
-  ) async {
-    final response = await _dio.get<ResponseBody>(path, queryParameters: query, cancelToken: cancel,
-      options: Options(responseType: ResponseType.stream, receiveTimeout: const Duration(seconds: 5),
-        headers: {if (start != null) 'Range': 'bytes=$start-$end'}));
+    String path,
+    Map<String, Object> query,
+    CancelToken cancel, {
+    int? start,
+    int? end,
+  }) async {
+    final response = await _dio.get<ResponseBody>(
+      path,
+      queryParameters: query,
+      cancelToken: cancel,
+      options: Options(
+        responseType: ResponseType.stream,
+        receiveTimeout: const Duration(seconds: 5),
+        headers: {if (start != null) 'Range': 'bytes=$start-$end'},
+      ),
+    );
     final partial = response.statusCode == 206;
     final bytes = BytesBuilder(copy: false);
     final limit = partial && start != null && end != null ? end - start + 1 : 24 << 20;
+    final declared = response.data!.contentLength;
     await for (final chunk in response.data!.stream) {
-      if (chunk.length > limit - bytes.length || cancel.isCancelled) throw const FormatException();
+      if (declared > limit || chunk.length > limit - bytes.length || cancel.isCancelled) {
+        throw const FormatException();
+      }
       bytes.add(chunk);
     }
     return (bytes: bytes.takeBytes(), partial: partial);

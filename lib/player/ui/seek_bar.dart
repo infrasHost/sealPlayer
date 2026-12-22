@@ -197,6 +197,7 @@ class _PreviewImage extends StatefulWidget {
 
 class _PreviewImageState extends State<_PreviewImage> {
   Timer? _timer;
+  bool _loading = false;
   PreviewFrame? _frame;
 
   @override
@@ -213,11 +214,18 @@ class _PreviewImageState extends State<_PreviewImage> {
 
   void _request() {
     // Coalesce fast drags without postponing the preview until the pointer stops.
-    if (_timer?.isActive == true) return;
+    if (_loading || _timer?.isActive == true) return;
     _timer = Timer(const Duration(milliseconds: 100), () async {
+      _loading = true;
       final time = widget.second;
       final frame = await widget.preview.frame(time * 1000);
-      if (mounted && widget.second == time) setState(() => _frame = frame);
+      if (!mounted) return;
+      _loading = false;
+      if (widget.second == time) {
+        setState(() => _frame = frame);
+      } else {
+        _request();
+      }
     });
   }
 

@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
 import '../core/emby/emby_client.dart';
 import '../core/emby/models/base_item.dart';
+import '../core/emby/ticks.dart';
 
 typedef PreviewFrame = ({
   Uint8List bytes,
@@ -77,8 +79,15 @@ TilePosition? trickplayPosition(
   String source,
   int milliseconds,
 ) {
+  // A media source can use a compact GUID while the manifest uses hyphens.
+  final id = source.replaceAll('-', '').toLowerCase();
   final sizes =
-      manifest[source] ?? manifest[source.replaceAll('-', '')] ?? manifest;
+      manifest[source] ??
+      manifest.entries
+          .where((e) => e.key.replaceAll('-', '').toLowerCase() == id)
+          .firstOrNull
+          ?.value ??
+      manifest;
   if (sizes is! Map) return null;
   TilePosition? best;
   for (final entry in sizes.entries) {
@@ -122,12 +131,13 @@ class SeekPreview {
   final EmbyClient client;
   final BaseItem item;
   final String source;
-  String get _base => '/Videos/${Uri.encodeComponent(item.id)}';
+  String get _id => Uri.encodeComponent(item.id);
   CancelToken? _pending;
   BifIndex? _index;
   Uint8List? _full, _tile, _image;
   int? _tileIndex, _offset;
   bool _skipTiles = false, _skipBif = false;
+  List<dynamic>? _thumbnails;
 
   void cancel() => _pending?.cancel();
 
@@ -141,7 +151,7 @@ class SeekPreview {
       try {
         if (_tileIndex != tile.index) {
           final file = await client.previewBytes(
-            '$_base/Trickplay/${tile.width}/${tile.index}.jpg',
+            '/Videos/$_id/TrickPlay/${tile.width}/${tile.index}.jpg',
             {'mediaSourceId': source},
             token,
           );
@@ -161,11 +171,11 @@ class SeekPreview {
         _skipTiles = true;
       }
     }
-    if (_skipBif) return null;
+    if (_skipBif) return _thumbnail(milliseconds, token);
     try {
       Future<Uint8List> read(int start, int end) async {
         final result = await client.previewBytes(
-          '$_base/index.bif',
+          '/Videos/$_id/index.bif',
           {'Width': 320, 'MediaSourceId': source},
           token,
           start: start,
@@ -199,7 +209,51 @@ class SeekPreview {
       }
       return (bytes: _image!, columns: 1, rows: 1, column: 0, row: 0);
     } on Object {
-      if (!token.isCancelled) _skipBif = true;
+      if (token.isCancelled) return null;
+      _skipBif = true;
+      _full = null;
+      _index = null;
+      _offset = null;
+      return _thumbnail(milliseconds, token);
+    }
+  }
+
+  // Some Emby servers only serve whole BIFs. For large files request a single
+  // generated thumbnail by its exact server timestamp instead.
+  Future<PreviewFrame?> _thumbnail(int milliseconds, CancelToken token) async {
+    try {
+      if (_thumbnails == null) {
+        final result = await client.previewBytes('/Items/$_id/ThumbnailSet', {
+          'Width': 320,
+          'MediaSourceId': source,
+        }, token);
+        if (token.isCancelled) return null;
+        if (result.bytes.length > 2 << 20) throw const FormatException();
+        _thumbnails =
+            jsonDecode(utf8.decode(result.bytes))['Thumbnails'] as List;
+      }
+      final ticks = durationToTicks(Duration(milliseconds: milliseconds));
+      final target = _thumbnails!.lastWhere(
+        (frame) => frame['PositionTicks'] <= ticks,
+        orElse: () => null,
+      );
+      if (target == null) return null;
+      final position = target['PositionTicks'] as int;
+      if (_offset != position) {
+        final file = await client.previewBytes('/Items/$_id/Images/Thumbnail', {
+          'MaxWidth': 320,
+          'MediaSourceId': source,
+          'PositionTicks': position,
+          'Tag': ?target['ImageTag'] as String?,
+          'Format': 'jpg',
+        }, token);
+        if (token.isCancelled) return null;
+        _image = _jpeg(file.bytes);
+        _offset = position;
+      }
+      return (bytes: _image!, columns: 1, rows: 1, column: 0, row: 0);
+    } on Object {
+      if (!token.isCancelled) _thumbnails = const [];
       return null;
     }
   }

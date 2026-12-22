@@ -27,6 +27,24 @@ class _Images extends StubHttpAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    if (mode == 'thumbnail') {
+      if (options.path.endsWith('.bif')) {
+        return ResponseBody.fromBytes(
+          [0],
+          200,
+          headers: {
+            'content-length': ['31000000'],
+          },
+        );
+      }
+      if (options.path.endsWith('/ThumbnailSet')) {
+        return ResponseBody.fromString(
+          '{"Thumbnails":[{"PositionTicks":0},{"PositionTicks":50000000,"ImageTag":"tag"}]}',
+          200,
+        );
+      }
+      return ResponseBody.fromBytes([255, 216, 3, 4], 200);
+    }
     if (mode == 'unavailable') return ResponseBody.fromString('missing', 404);
     if (mode == 'tile') return ResponseBody.fromBytes([255, 216, 1, 2], 200);
     if (mode == 'partial') {
@@ -80,12 +98,16 @@ void main() {
         (2, 1, 4, 2),
       );
       expect((await preview.frame(15000))!.column, 3);
-      expect(adapter.requests.single.path, '/Videos/video/Trickplay/320/1.jpg');
+      expect(adapter.requests.single.path, '/Videos/video/TrickPlay/320/1.jpg');
       expect(adapter.requests.single.queryParameters['mediaSourceId'], 'v1');
       expect(adapter.requests.single.headers['X-Emby-Token'], 'token-1');
       expect((await preview.frame(30000))!.column, 1);
-      expect(adapter.requests.last.path, '/Videos/video/Trickplay/320/3.jpg');
+      expect(adapter.requests.last.path, '/Videos/video/TrickPlay/320/3.jpg');
       expect(trickplayPosition(item.trickplay, 'v2', 0), isNull);
+      expect(
+        trickplayPosition({'a-b': item.trickplay['v1']}, 'AB', 1000)!.column,
+        1,
+      );
     },
   );
   test(
@@ -105,13 +127,28 @@ void main() {
     },
   );
   test(
+    'a large whole BIF uses Emby thumbnail timestamps and reuses each image',
+    () async {
+      final adapter = _Images('thumbnail');
+      final preview = SeekPreview(stubClient(adapter), item, 'v2');
+      expect((await preview.frame(6400))!.bytes, [255, 216, 3, 4]);
+      expect((await preview.frame(8000))!.bytes, [255, 216, 3, 4]);
+      expect(adapter.requests, hasLength(3));
+      final last = adapter.requests.last;
+      expect(last.path, '/Items/video/Images/Thumbnail');
+      expect(last.queryParameters['PositionTicks'], 50000000);
+      expect(last.queryParameters['Tag'], 'tag');
+      expect(last.queryParameters['MediaSourceId'], 'v2');
+    },
+  );
+  test(
     'missing tiles and BIF silently fall back to time without further requests',
     () async {
       final adapter = _Images('unavailable');
       final preview = SeekPreview(stubClient(adapter), item, 'v1');
       expect(await preview.frame(0), isNull);
       expect(await preview.frame(1000), isNull);
-      expect(adapter.requests, hasLength(2));
+      expect(adapter.requests, hasLength(3));
     },
   );
 }

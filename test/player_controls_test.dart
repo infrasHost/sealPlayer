@@ -30,6 +30,7 @@ import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/widgets/glass_menu.dart';
 import 'package:sealplayer2/player/playback_session.dart';
 import 'package:sealplayer2/player/playback_logic.dart';
+import 'package:sealplayer2/player/seek_preview.dart';
 import 'package:sealplayer2/player/ui/player_controls.dart';
 import 'package:sealplayer2/player/ui/seek_bar.dart';
 import 'support/fake_emby.dart';
@@ -561,6 +562,27 @@ void main() {
     expect(find.byType(WindowChromeBar), findsNothing);
     await t.pumpWidget(const SizedBox.shrink());
     await player.close();
+  });
+
+  testWidgets('hover keeps the timestamp when Emby has no generated previews', (t) async {
+    final adapter = StubHttpAdapter((_) => (404, {}));
+    session.preview = SeekPreview(stubClient(adapter), session.item!, 'cut');
+    await show(t, 800);
+    final slider = find.byType(SeekBar);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(t.getCenter(slider));
+    await t.pump();
+    expect(find.descendant(of: slider, matching: find.text('1:00')), findsOneWidget);
+    expect(adapter.requests, isEmpty);
+    await t.pump(const Duration(milliseconds: 150));
+    await t.pump();
+    expect(adapter.requests.first.path, '/Videos/item/index.bif');
+    expect(find.descendant(of: slider, matching: find.text('1:00')), findsOneWidget);
+    expect(find.descendant(of: slider, matching: find.byType(Image)), findsNothing);
+    await mouse.removePointer();
+    await t.pump();
+    expect(find.descendant(of: slider, matching: find.text('1:00')), findsNothing);
   });
 
   testWidgets('unknown duration never shows a false end or accepts a seek', (
