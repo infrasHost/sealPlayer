@@ -395,6 +395,7 @@ void main() {
       await until(bothSelected, 'distinct native sid and secondary-sid');
       expect(session.secondaryIndex, 2);
       final cleared = await diskUsage(session.diskDirectory!, clear: true);
+      expect(session.buffered, greaterThan(session.position));
       expect(cleared.skipped, isTrue);
       expect(cleared.bytes, greaterThan(0));
       expect(fullscreen, [true]);
@@ -635,6 +636,25 @@ void main() {
       );
       await until(() => viewer.position > .2, 'room playback started');
       final original = viewer.playbackHandle;
+      viewer.togglePause();
+      await until(() => viewer.paused, 'pause while filling the cache');
+      final firstEnd = viewer.buffered;
+      var painted = firstEnd;
+      void sample() => painted = viewer.buffered;
+      viewer.addListener(sample);
+      await until(() => painted >= 30, 'paused buffer notified the UI');
+      viewer.removeListener(sample);
+      expect(painted, greaterThanOrEqualTo(firstEnd));
+      expect(painted, closeTo(viewer.position + 30, 2));
+      // WAV probing reopens at byte 44. The discarded first GET must stop,
+      // even though the origin can keep writing to its own HttpResponse.
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final idle = await core.connections();
+      expect(idle.rows.length, lessThanOrEqualTo(1));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect((await core.connections()).down, idle.down);
+      viewer.togglePause();
+      await until(() => !viewer.paused, 'leaving pause');
       final seeks = writes.where((w) => w['type'] == 'playback.seek');
       viewer.seek(505);
       await until(() => viewer.position > 505.1, 'forward seek decoded');
@@ -753,6 +773,12 @@ void main() {
       expect(viewer.room, isNull);
       expect(viewer.speed, 1.25);
       await viewer.close();
+      expect(viewer.playbackHandle, isNull);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final closed = await core.connections();
+      expect(closed.rows, isEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect((await core.connections()).down, closed.down);
       distant.clear();
       final logs = <String>[];
       final player = MpvPlayer({
@@ -800,7 +826,7 @@ void main() {
             name: 'demuxer-cache-state',
             :final value,
           )) {
-            disk.observe(value);
+            disk.observe(decodeCacheState(value));
           }
         });
         diskPlayer.observe('demuxer-cache-state');

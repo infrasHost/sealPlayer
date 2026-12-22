@@ -54,7 +54,7 @@ extension PlaybackControls on PlaybackSession {
     history?.suspend();
     _party?.seeking();
     position = target;
-    buffered = 0;
+    _resetBuffer();
     _notifiedPosition = target;
     _seekTimer?.cancel();
     _seekTimer = Timer(const Duration(milliseconds: 80), () async {
@@ -75,6 +75,7 @@ extension PlaybackControls on PlaybackSession {
           return;
         }
         _onProperty('time-pos', player.getProperty('time-pos'));
+        _readBuffer(player);
         unawaited(_reporter?.event(ProgressEvent.timeUpdate));
         _changed();
       } on Object {

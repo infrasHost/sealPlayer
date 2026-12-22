@@ -161,6 +161,7 @@ class PlaybackSession extends ChangeNotifier {
     final relay = _relay;
     _relay = null;
     _diskBudget = null;
+    _resetBuffer();
     _addedSids.clear();
     unawaited(relay?.close());
   }
@@ -179,6 +180,41 @@ class PlaybackSession extends ChangeNotifier {
   double position = 0;
   double duration = 0;
   double buffered = 0;
+  Map<String, dynamic> _cache = const {};
+  double? _cacheTime, _cacheDuration;
+  Timer? _bufferTimer;
+
+  void _resetBuffer() {
+    _bufferTimer?.cancel();
+    _bufferTimer = null;
+    buffered = 0;
+    _cache = const {};
+    _cacheTime = _cacheDuration = null;
+  }
+
+  // Initial observations can precede file-loaded or arrive during a seek.
+  void _readBuffer(MpvPlayer player) {
+    _cache = decodeCacheState(player.getProperty('demuxer-cache-state'));
+    _diskBudget?.observe(_cache);
+    _cacheTime = double.tryParse(
+      player.getProperty('demuxer-cache-time') ?? '',
+    );
+    _cacheDuration = double.tryParse(
+      player.getProperty('demuxer-cache-duration') ?? '',
+    );
+    _updateBuffer();
+  }
+
+  void _updateBuffer() {
+    buffered = bufferedEnd(
+      _cache,
+      position,
+      duration,
+      _cacheTime,
+      _cacheDuration,
+    );
+  }
+
   bool paused = false;
   bool buffering = false;
   bool muted = false;
@@ -253,8 +289,8 @@ class PlaybackSession extends ChangeNotifier {
     _changed();
   }
 
-  Future<({String hash, int size})?> fingerprint() async =>
-      _relay?.fingerprint();
+  Future<({String hash, int size})?> fingerprint(CancelToken cancel) async =>
+      _relay?.fingerprint(cancel);
 
   SeekPreview? preview;
 
@@ -349,7 +385,7 @@ class PlaybackSession extends ChangeNotifier {
       }
       if (id == _nextId && _relay != null && !finished) {
         final stream = _videoUrls(id, selected, info.playSessionId);
-        unawaited(_relay!.warm(stream.url).catchError((Object _) {}));
+        unawaited(_relay!.warm(stream.url, cancel).catchError((Object _) {}));
       }
       return info;
     } on Object {
@@ -442,7 +478,6 @@ class PlaybackSession extends ChangeNotifier {
     if (oldSource == null || wanted != null && wanted != oldSource) {
       duration = 0;
     }
-    buffered = 0;
     notifyListeners();
     try {
       final loaded = await _client.getItem(itemId);
@@ -629,7 +664,8 @@ class PlaybackSession extends ChangeNotifier {
         'paused-for-cache',
         'eof-reached',
         'demuxer-cache-time',
-        if (diskDirectory != null) 'demuxer-cache-state',
+        'demuxer-cache-duration',
+        'demuxer-cache-state',
         'hwdec-current',
       ]) {
         player.observe(name);
@@ -704,7 +740,6 @@ class PlaybackSession extends ChangeNotifier {
     _fileLoaded = false;
     loading = true;
     buffering = false;
-    buffered = 0;
     _armSlowTimer();
     notifyListeners();
     // A restart publishes null before its new endpoint. Revoke immediately,
@@ -773,6 +808,7 @@ class PlaybackSession extends ChangeNotifier {
         _readDuration(_player!.getProperty('duration'));
         paused = _player!.getProperty('pause') == 'yes';
         buffering = _player!.getProperty('paused-for-cache') == 'yes';
+        _readBuffer(_player!);
         _party?.fileLoaded();
         loading = false;
         retrying = 0;
@@ -834,11 +870,26 @@ class PlaybackSession extends ChangeNotifier {
           buffering ? _armSlowTimer() : _clearSlow();
         }
       case 'demuxer-cache-state':
-        _diskBudget?.observe(value);
-        return;
       case 'demuxer-cache-time':
-        final seconds = double.tryParse(value ?? '');
-        if (!seeking && seconds != null && seconds.isFinite) buffered = seconds;
+      case 'demuxer-cache-duration':
+        if (seeking) return;
+        if (name == 'demuxer-cache-state') {
+          _cache = decodeCacheState(value);
+          _diskBudget?.observe(_cache);
+        } else if (name == 'demuxer-cache-time') {
+          _cacheTime = double.tryParse(value ?? '');
+        } else {
+          _cacheDuration = double.tryParse(value ?? '');
+        }
+        final old = buffered;
+        _updateBuffer();
+        if (old != buffered) {
+          // Cache advances independently of time-pos, especially while paused.
+          _bufferTimer ??= Timer(const Duration(milliseconds: 100), () {
+            _bufferTimer = null;
+            notifyListeners();
+          });
+        }
         return;
       case 'hwdec-current':
         hwdecCurrent = value ?? '';
@@ -870,7 +921,6 @@ class PlaybackSession extends ChangeNotifier {
     _revoke();
     _fileLoaded = false;
     buffering = false;
-    buffered = 0;
     _clearSlow();
     if (_fallbackUrl != null) {
       _url = _fallbackUrl;

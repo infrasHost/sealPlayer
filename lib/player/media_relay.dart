@@ -6,6 +6,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart' show CancelToken;
 
 import '../core/emby/emby_auth.dart';
 import '../core/net/core_process.dart';
@@ -39,16 +40,30 @@ class _Read {
     }
   }
 
-  Stream<List<int>> body() async* {
-    if (prefix.isNotEmpty) yield prefix.takeBytes();
-    while (await chunks.moveNext()) {
-      yield chunks.current;
+  Stream<List<int>> forward(void Function(int)? onBytes) async* {
+    try {
+      if (prefix.isNotEmpty) {
+        onBytes?.call(prefix.length);
+        yield prefix.takeBytes();
+      }
+      while (await chunks.moveNext()) {
+        onBytes?.call(chunks.current.length);
+        yield chunks.current;
+      }
+    } on IOException {
+      // A revoked range can finish after the downstream listener was cancelled.
+    } on TimeoutException {
+      // End the short response so mpv can reconnect.
+    } finally {
+      await chunks.cancel();
     }
   }
 
   Future<List<int>> limited(int max) async {
-    final bytes = BytesBuilder(copy: false);
-    await for (final chunk in body()) {
+    if (prefix.length > max) throw _invalid;
+    final bytes = prefix;
+    while (await chunks.moveNext()) {
+      final chunk = chunks.current;
       if (chunk.length > max - bytes.length) throw _invalid;
       bytes.add(chunk);
     }
@@ -147,8 +162,9 @@ class MediaRelay {
     return u;
   }
 
-  Future<_Read> _open(Uri target, String? range) async {
+  Future<_Read> _open(Uri target, String? range, [CancelToken? cancel]) async {
     for (var hop = 0; hop <= 5; hop++) {
+      if (cancel?.isCancelled == true) throw _invalid;
       final u = _target(target);
       final own = sameHttpOrigin(_server, u);
       final http = fixedProxyClient(
@@ -160,6 +176,7 @@ class MediaRelay {
         ),
       )..autoUncompress = false;
       _clients.add(http);
+      unawaited(cancel?.whenCancel.then((_) => _release(http)));
       if (_allowBadCert && matchesTlsEndpoint(_server, u)) {
         tlsExceptionOrigin[http] = _server;
       }
@@ -195,8 +212,7 @@ class MediaRelay {
   }
 
   void _release(HttpClient http) {
-    _clients.remove(http);
-    http.close(force: true);
+    if (_clients.remove(http)) http.close(force: true);
   }
 
   /// Inspect only the beginning of the actual GET, then hand the same stream
@@ -219,17 +235,17 @@ class MediaRelay {
   }
 
   /// Warm the existing route without keeping an idle media stream open.
-  Future<void> warm(String location) async {
-    final read = await _open(Uri.parse(location), 'bytes=0-15');
+  Future<void> warm(String location, CancelToken cancel) async {
+    final read = await _open(Uri.parse(location), 'bytes=0-15', cancel);
     _release(read.http);
   }
 
   /// A separate bounded read through the same route and origin policy as playback.
-  Future<({String hash, int size})?> fingerprint() async {
+  Future<({String hash, int size})?> fingerprint([CancelToken? cancel]) async {
     final resource = _paths[Uri.parse(root).path];
     if (resource == null || resource.kind != _Kind.media) return null;
     const limit = 16 << 20;
-    final read = await _open(resource.uri, 'bytes=0-${limit - 1}');
+    final read = await _open(resource.uri, 'bytes=0-${limit - 1}', cancel);
     try {
       final response = read.response;
       if (response.statusCode != HttpStatus.partialContent) return null;
@@ -307,13 +323,13 @@ class MediaRelay {
       final manifest = resource.kind == _Kind.playlist;
       final sub = resource.kind == _Kind.subtitle;
       final isRoot = '$address${req.uri.path}' == root;
-      final useFirst =
-          isRoot && _first != null && (range == null || range == 'bytes=0-');
+      final first = isRoot ? _first : null;
+      if (isRoot) _first = null;
       final _Read read;
-      if (useFirst) {
-        read = _first!;
-        _first = null;
+      if (first != null && (range == null || range == 'bytes=0-')) {
+        read = first;
       } else {
+        if (first != null) _release(first.http);
         read = await _open(resource.uri, manifest || sub ? null : range);
       }
       active = read.http;
@@ -364,13 +380,9 @@ class MediaRelay {
         out.contentLength = r.contentLength;
         if (req.method == 'GET') {
           writing = true;
-          // Do not forward an upstream cancellation as a sink stream error:
-          // HttpResponse also reports it to its owner after revocation.
-          await for (final chunk in read.body()) {
-            onMediaBytes?.call(chunk.length);
-            out.add(chunk);
-            await out.flush();
-          }
+          // HttpResponse can silently discard individual adds after a socket
+          // error. A single subscription stops reading when mpv abandons a range.
+          await out.addStream(read.forward(onMediaBytes));
         }
       }
     } catch (_) {

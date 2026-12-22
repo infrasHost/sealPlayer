@@ -239,6 +239,7 @@ class DanmakuLoader extends ChangeNotifier {
   String? matched;
   BaseItem? _item;
   int _generation = 0;
+  CancelToken? _fingerprint;
 
   // One anime on dandanplay is one season of a series on Emby.
   String _key(BaseItem item) =>
@@ -246,11 +247,13 @@ class DanmakuLoader extends ChangeNotifier {
 
   @override
   void dispose() {
+    _fingerprint?.cancel();
     _generation++;
     super.dispose();
   }
 
   void clear() {
+    _fingerprint?.cancel();
     _generation++;
     _item = null;
     comments = const [];
@@ -263,7 +266,7 @@ class DanmakuLoader extends ChangeNotifier {
   /// first search result for its title.
   Future<void> load(
     BaseItem item, {
-    Future<({String hash, int size})?> Function()? fingerprint,
+    Future<({String hash, int size})?> Function(CancelToken)? fingerprint,
     int seconds = 0,
   }) => _run(item, (client) async {
     final saved = prefDanmakuRemember.read(_state)
@@ -281,7 +284,7 @@ class DanmakuLoader extends ChangeNotifier {
     if (fingerprint != null && prefDanmakuExact.read(_state)) {
       final generation = _generation;
       try {
-        final file = await fingerprint();
+        final file = await fingerprint(_fingerprint = CancelToken());
         if (generation != _generation) return null;
         if (file != null) {
           final result = await client.match(
@@ -329,6 +332,7 @@ class DanmakuLoader extends ChangeNotifier {
     )
     find,
   ) async {
+    _fingerprint?.cancel();
     final generation = ++_generation;
     final client = this.client;
     _item = item;

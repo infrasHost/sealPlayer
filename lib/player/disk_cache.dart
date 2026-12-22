@@ -88,17 +88,50 @@ class DiskBudget {
 
   // mpv 0.42 exposes file-cache-bytes in the full demuxer-cache-state map.
   // Account for packet overhead even if the input stream is much smaller.
-  void observe(String? value) {
-    if (_received >= limit || value == null) return;
-    try {
-      if (jsonDecode(value) case {
-        'file-cache-bytes': final int bytes,
-      } when bytes >= limit) {
-        _received = limit;
-        stop();
-      }
-    } on FormatException {
-      // The relay still accounts for media bytes when this property is unavailable.
+  void observe(Map<String, dynamic> state) {
+    if (_received >= limit) return;
+    if (state case {'file-cache-bytes': final int bytes} when bytes >= limit) {
+      _received = limit;
+      stop();
     }
   }
+}
+
+Map<String, dynamic> decodeCacheState(String? value) {
+  if (value != null) {
+    try {
+      if (jsonDecode(value) case final Map<String, dynamic> state) return state;
+    } on FormatException {
+      // Older demuxers can still report time or duration separately.
+    }
+  }
+  return const {};
+}
+
+// An absolute timestamp, never the sum of disconnected ranges after a seek.
+double bufferedEnd(
+  Map<String, dynamic> state,
+  double position,
+  double duration,
+  double? time,
+  double? ahead,
+) {
+  double? valid(Object? value) =>
+      value is num && value.isFinite && value >= 0 ? value.toDouble() : null;
+  double bound(double value) =>
+      duration > 0 ? value.clamp(0.0, duration) : value;
+  final end = valid(state['cache-end']) ?? valid(time);
+  if (end != null && end > position) return bound(end);
+  if (state['seekable-ranges'] case final List ranges) {
+    for (final range in ranges) {
+      if (range case {
+        'start': final num start,
+        'end': final num last,
+      } when start <= position && last > position && last.isFinite) {
+        return bound(last.toDouble());
+      }
+    }
+  }
+  final seconds = valid(state['cache-duration']) ?? valid(ahead);
+  return seconds == null ? 0 : bound(position + seconds);
 }

@@ -76,6 +76,17 @@ void main() {
     await session.close();
     await Hive.close();
   });
+  test('cache timestamps, contiguous ranges and relative fallback are bounded', () {
+    expect(bufferedEnd({'cache-end': 55}, 25, 9437, 51, 8), 55);
+    expect(bufferedEnd({}, 25, 9437, 53, 3), 53);
+    expect(bufferedEnd({}, 25, 9437, double.nan, 30), 55);
+    expect(bufferedEnd({'cache-duration': 33}, 25, 54, null, null), 54);
+    expect(bufferedEnd({'seekable-ranges': [
+      {'start': 0, 'end': 10}, {'start': 50, 'end': 60}, {'start': 24, 'end': 31},
+    ]}, 25, 9437, null, null), 31);
+    expect(bufferedEnd({}, 25, 9437, null, -2), 0);
+  });
+
   test('DXGI passes only an installed hardware adapter to mpv', () async {
     const channel = MethodChannel('sealplayer/video_host');
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -128,14 +139,14 @@ void main() {
     expect(stopped, 0);
     budget.consume(4);
     budget.consume(7);
-    budget.observe('{"file-cache-bytes":99}');
+    budget.observe(decodeCacheState('{"file-cache-bytes":99}'));
     expect(stopped, 1);
     final overhead = DiskBudget(42, () => stopped++);
-    overhead.observe(null);
-    overhead.observe('unavailable');
-    overhead.observe('{"total-bytes":90,"file-cache-bytes":41}');
+    overhead.observe(decodeCacheState(null));
+    overhead.observe(decodeCacheState('unavailable'));
+    overhead.observe(decodeCacheState('{"total-bytes":90,"file-cache-bytes":41}'));
     expect(stopped, 1);
-    overhead.observe('{"file-cache-bytes":42}');
+    overhead.observe(decodeCacheState('{"file-cache-bytes":42}'));
     overhead.consume(100);
     expect(stopped, 2);
   });
@@ -270,6 +281,24 @@ void main() {
     );
     await t.pumpAndSettle();
   }
+
+  testWidgets('a 30s buffer on a 157min film extends beyond the thumb', (t) async {
+    session
+      ..position = 25
+      ..duration = 9437
+      ..buffered = 55;
+    await show(t, 1000);
+    final track = find.descendant(
+      of: find.byType(SeekBar),
+      matching: find.byType(CustomPaint),
+    ).first;
+    final render = t.renderObject(track);
+    expect(render, paints..rrect()..rrect(color: const Color(0xA6FFFFFF), rrect: RRect.fromLTRBR(
+      0, 10, t.getSize(track).width * 25 / 9437 + 11, 14, const Radius.circular(2))));
+    session.buffered = 25;
+    await show(t, 1000);
+    expect(t.renderObject(track), isNot(paints..rrect(color: const Color(0xA6FFFFFF))));
+  });
 
   testWidgets('video zoom changes the active view and only persists when enabled', (t) async {
     final box = Hive.box<Object?>('controls');

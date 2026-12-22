@@ -70,7 +70,7 @@ void main() {
         indexNumber: 1,
       );
       var reads = 0;
-      Future<({String hash, int size})?> prefix() async {
+      Future<({String hash, int size})?> prefix(CancelToken cancel) async {
         reads++;
         return (hash: 'a' * 32, size: 20000000);
       }
@@ -93,10 +93,23 @@ void main() {
       });
       expect(adapter.requests.last.uri.path, '/api/v2/comment/99');
       expect(adapter.requests.length, 2);
+      late CancelToken pending;
+      final pendingMatch = loader.load(
+        item,
+        fingerprint: (cancel) async {
+          pending = cancel;
+          await cancel.whenCancel;
+          return null;
+        },
+      );
+      loader.clear();
+      expect(pending.isCancelled, isTrue);
+      await pendingMatch;
+      expect(loader.status, DanmakuStatus.off);
       hit = false;
       await loader.load(item, fingerprint: prefix);
       expect(loader.matched, 'Title');
-      await loader.load(item, fingerprint: () async => null);
+      await loader.load(item, fingerprint: (_) async => null);
       expect(loader.matched, 'Title');
       expect(
         adapter.requests.where((r) => r.uri.path.endsWith('/match')),

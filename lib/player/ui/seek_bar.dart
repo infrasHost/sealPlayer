@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show min, max;
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
@@ -115,7 +116,7 @@ class _SeekBarState extends State<SeekBar> {
                           child: CustomPaint(
                             painter: _SeekPainter(
                               position: _drag ?? session.position,
-                              buffered: session.buffered,
+                              buffered: _drag == null ? session.buffered : 0,
                               duration: session.duration,
                               chapters: session.showChapterMarks
                                   ? session.chapterStarts
@@ -322,7 +323,11 @@ class _SeekPainter extends CustomPainter {
         Paint()..color = SealColors.accentBright.withValues(alpha: .48),
       );
     }
-    bar(x(buffered), const Color(0x59FFFFFF));
+    final radius = active ? 8.0 : 6.0;
+    if (buffered > position) {
+      final end = min(size.width, max(x(buffered), x(position) + radius + 5));
+      bar(end, const Color(0xA6FFFFFF));
+    }
     bar(x(position), SealColors.accent);
     // Chapter starts as gaps in the bar.
     for (final chapter in chapters) {
@@ -334,7 +339,7 @@ class _SeekPainter extends CustomPainter {
     }
     canvas.drawCircle(
       Offset(x(position), y),
-      active ? 8 : 6,
+      radius,
       Paint()..color = const Color(0xFFFFFFFF),
     );
   }
