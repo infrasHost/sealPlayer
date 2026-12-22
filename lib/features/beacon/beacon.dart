@@ -344,6 +344,7 @@ class Beacon extends ChangeNotifier {
 
   // Room expiry can race a sign-in, join or sign-out already writing this key.
   Future<void> _stored = Future.value();
+  bool _savePending = false;
   Future<void> _save({bool erase = false}) {
     final saving = _stored.then((_) => _persist(erase));
     _stored = saving.catchError((Object _) {});
@@ -376,7 +377,15 @@ class Beacon extends ChangeNotifier {
           }),
         );
       }
+      _savePending = false;
+      if (notice == 'storage') notice = null;
     } on Object {
+      // The provider may already have invalidated the old refresh token. Retry
+      // the local write with the new one before the next normal rotation.
+      if (!erase && canRefresh) {
+        _savePending = true;
+        if (!_maintaining) _schedule(retry: true);
+      }
       throw const BeaconError('storage');
     }
   }
@@ -613,7 +622,10 @@ class Beacon extends ChangeNotifier {
       return;
     }
     if (_refreshing case final pending?) return pending;
-    if (!force && _expires - _now > 60000) return;
+    if (!force && _expires - _now > 60000) {
+      if (_savePending) await _save();
+      return;
+    }
     return _refreshing = _rotate(
       _identity,
     ).whenComplete(() => _refreshing = null);
@@ -686,7 +698,18 @@ class Beacon extends ChangeNotifier {
         rethrow;
       }
       if (used == _access) await ensureAccess(force: true);
-      return send();
+      try {
+        return await send();
+      } on BeaconError catch (retry) {
+        if (retry.status == 401 &&
+            retry.code == 'invalid_access' &&
+            canRefresh) {
+          // The issuer just accepted the refresh. A second API rejection
+          // cannot establish that the user's login has expired.
+          throw const BeaconError('invalid_response', status: 401);
+        }
+        rethrow;
+      }
     }
   }
 
@@ -727,7 +750,7 @@ class Beacon extends ChangeNotifier {
           await _save();
         }
       } else {
-        await ensureAccess(force: true);
+        await ensureAccess();
       }
       if (!_disposed) notifyListeners();
     } on BeaconError catch (e) {
@@ -741,6 +764,7 @@ class Beacon extends ChangeNotifier {
       _maintaining = false;
       _schedule(
         retry:
+            _savePending ||
             _expires - _now <= 60000 ||
             (room != null && room!.expires - room!.now <= 300000),
       );

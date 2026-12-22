@@ -182,6 +182,77 @@ void main() {
     },
   );
 
+  testWidgets(
+    'seven days offline: retry a failed write without rotating again',
+    (t) async {
+      final savedLogin = renewable(
+        expires: DateTime.now()
+            .subtract(const Duration(days: 7))
+            .millisecondsSinceEpoch,
+      );
+      FlutterSecureStorage.setMockInitialValues(
+        Map.unmodifiable({beaconKey: savedLogin}),
+      );
+      final api = StubHttpAdapter((_) => rotated);
+      final beacon = Beacon(
+        storage,
+        savedLogin,
+        dio: Dio()..httpClientAdapter = api,
+      );
+      await t.pump(const Duration(seconds: 1));
+      expect(beacon.notice, 'storage');
+      expect(beacon.signedIn, isTrue);
+      FlutterSecureStorage.setMockInitialValues({beaconKey: savedLogin});
+      await t.pump(const Duration(seconds: 31));
+      expect(api.requests, hasLength(1));
+      expect(
+        jsonDecode((await storage.read(key: beaconKey))!)['refresh'],
+        'replacement',
+      );
+      expect(beacon.notice, isNull);
+      beacon.dispose();
+    },
+  );
+
+  for (final offline in [true, false]) {
+    test(
+      'repeated API 401 only expires an unrefreshable login ($offline)',
+      () async {
+        final persisted = offline ? renewable() : saved();
+        await storage.write(key: beaconKey, value: persisted);
+        final api = StubHttpAdapter(
+          (r) => r.uri.path == '/token'
+              ? rotated
+              : (401, {'code': 'invalid_access'}),
+        );
+        final beacon = Beacon(
+          storage,
+          persisted,
+          dio: Dio()..httpClientAdapter = api,
+        );
+        addTearDown(beacon.dispose);
+        await expectLater(
+          beacon.enter(),
+          throwsA(
+            isA<BeaconError>().having(
+              (e) => e.code,
+              'code',
+              offline ? 'invalid_response' : 'invalid_access',
+            ),
+          ),
+        );
+        expect(api.requests, hasLength(offline ? 3 : 1));
+        expect(beacon.signedIn, offline);
+        final stored = await storage.read(key: beaconKey);
+        if (offline) {
+          expect(jsonDecode(stored!)['refresh'], 'replacement');
+        } else {
+          expect(stored, isNull);
+        }
+      },
+    );
+  }
+
   test(
     'temporary errors preserve login, only invalid_grant discards refresh credentials',
     () async {
@@ -524,6 +595,7 @@ void main() {
     () async {
       var authorized = false;
       var advertised = <String, dynamic>{};
+      var offline = true;
       final api = StubHttpAdapter(
         (r) => switch (r.uri.path) {
           '/api/v1/capabilities' => {
@@ -534,10 +606,19 @@ void main() {
             'issuer': 'https://login.test/oidc',
             'authorization_endpoint': 'https://login.test/auth',
             'token_endpoint': 'https://login.test/token',
+            'scopes_supported': [
+              'openid',
+              'profile',
+              if (offline) 'offline_access',
+            ],
+            'grant_types_supported': [
+              'authorization_code',
+              if (offline) 'refresh_token',
+            ],
           },
           '/token' => {
             'access_token': 'api',
-            'refresh_token': 'offline',
+            if (offline) 'refresh_token': 'offline',
             'id_token':
                 'identity.${base64Url.encode(utf8.encode(jsonEncode({'name': 'Sam'})))}.signature',
             'token_type': 'Bearer',
@@ -582,8 +663,13 @@ void main() {
         open: (url) async {
           final query = url.queryParameters;
           expect(query['client_id'], id.isEmpty ? 'auto-player' : id);
-          expect(query['scope'], 'openid profile offline_access rooms');
-          expect(query['prompt'], 'consent');
+          expect(
+            query['scope'],
+            offline
+                ? 'openid profile offline_access rooms'
+                : 'openid profile rooms',
+          );
+          expect(query['prompt'], offline ? 'consent' : null);
           expect(query['resource'], '$origin/api');
           expect(query['code_challenge_method'], 'S256');
           challenge = query['code_challenge']!;
@@ -653,6 +739,14 @@ void main() {
       expect(
         api.requests.lastWhere((r) => r.uri.path == '/token').data['client_id'],
         'auto-player',
+      );
+      offline = false;
+      await signIn();
+      expect(beacon.signedIn, isTrue);
+      expect(beacon.canRefresh, isFalse);
+      expect(
+        jsonDecode((await storage.read(key: beaconKey))!)['refresh'],
+        isNull,
       );
     },
   );
