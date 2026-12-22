@@ -2343,7 +2343,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get netGeoData => 'Location data';
 
   @override
-  String get netNotDownloaded => 'Not downloaded';
+  String get netGeoBundled => 'Using built-in data';
 
   @override
   String get netUpdated => 'Updated';
@@ -2353,7 +2353,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netGeoHint =>
-      'Select Update to download from MetaCubeX. The player will reconnect when the update finishes.';
+      'Rule mode includes built-in data. Update from MetaCubeX to get the latest version. The player will reconnect afterward.';
 
   @override
   String get netResetTitle => 'Reset unavailable selections?';
@@ -2545,7 +2545,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netGeoRequired =>
-      'Update the location data in Advanced before using these rules.';
+      'Couldn’t load location data. Update it in Advanced or reinstall Seal Player.';
 
   @override
   String get netRuleRejected =>

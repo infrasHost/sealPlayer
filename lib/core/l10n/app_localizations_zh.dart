@@ -2154,7 +2154,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netGeoData => '地理数据';
 
   @override
-  String get netNotDownloaded => '尚未下载';
+  String get netGeoBundled => '使用内置数据';
 
   @override
   String get netUpdated => '上次更新';
@@ -2163,7 +2163,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netUpdateNow => '立即更新';
 
   @override
-  String get netGeoHint => '点击更新后才会从 MetaCubeX 下载。更新完成后会重新连接网络。';
+  String get netGeoHint => '规则模式可直接使用内置数据。点击更新可从 MetaCubeX 下载新版，完成后会重新连接。';
 
   @override
   String get netResetTitle => '重置失效的分组选择？';
@@ -2342,7 +2342,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netCoreTimeout => '网络连接准备时间过长。请重试或更改连接方式。';
 
   @override
-  String get netGeoRequired => '请先到「高级」更新地理数据，再启用这些规则。';
+  String get netGeoRequired => '无法加载地理数据。请在「高级」中更新，或重新安装播放器。';
 
   @override
   String get netRuleRejected => '当前规则拒绝访问测速地址。请更换测速地址或调整规则后重试。';

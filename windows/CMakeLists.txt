@@ -116,4 +116,6 @@ install(FILES "${MPV_DLL}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Run
 
 # The app never fetches an executable on first launch.
 install(FILES "${CMAKE_SOURCE_DIR}/../third_party/mihomo/mihomo.exe"
+  "${CMAKE_SOURCE_DIR}/../third_party/mihomo/GeoIP.dat"
+  "${CMAKE_SOURCE_DIR}/../third_party/mihomo/GeoSite.dat"
   DESTINATION "${CMAKE_INSTALL_PREFIX}/mihomo" COMPONENT Runtime)

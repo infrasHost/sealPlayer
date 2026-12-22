@@ -20,6 +20,10 @@
   #error SourceDir has no SealPlayer.exe. Build the release payload first.
 #endif
 
+#if !FileExists(AddBackslash(SourceDir) + "mihomo\GeoIP.dat") || !FileExists(AddBackslash(SourceDir) + "mihomo\GeoSite.dat")
+  #error Missing built-in rule data. Run tool/fetch_deps.ps1 and rebuild.
+#endif
+
 [Setup]
 ; Keep the AppId: it is what makes an upgrade replace the old install instead of adding one.
 AppId={{8D3B2E5A-7C41-4F0B-9A6E-3C1D5B7E2F90}

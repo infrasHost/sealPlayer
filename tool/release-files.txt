@@ -12,6 +12,8 @@ vulkan-1.dll
 README.md
 LICENSE
 mihomo/mihomo.exe
+mihomo/GeoIP.dat
+mihomo/GeoSite.dat
 data/app.so
 data/icudtl.dat
 data/flutter_assets/AssetManifest.bin
@@ -38,6 +40,10 @@ licenses/GPL-3.0.txt
 data/flutter_assets/licenses/GPL-3.0.txt
 licenses/mihomo.txt
 data/flutter_assets/licenses/mihomo.txt
+licenses/meta-rules-dat.txt
+data/flutter_assets/licenses/meta-rules-dat.txt
+licenses/CC-BY-SA-4.0.txt
+data/flutter_assets/licenses/CC-BY-SA-4.0.txt
 licenses/MiSans-License.pdf
 data/flutter_assets/licenses/MiSans-License.pdf
 licenses/MiSans-License.txt

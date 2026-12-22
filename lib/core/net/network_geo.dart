@@ -12,25 +12,53 @@ const _maxBytes = 64 << 20;
 const _invalid = FormatException('geo');
 final _digest = RegExp(r'^[0-9a-f]{64}$');
 
+// Kept in sync with tool/mihomo-phase1.lock.json by network_geo_test.
+const bundledGeo = {
+  'GeoIP.dat':
+      'ccffaf79d3d76e0474ebdf5c9abc33cd6912f68a22898abddf32c8c063f0eeef',
+  'GeoSite.dat':
+      '6734dce0c57972222548ed53ecb2b7bbec0d65041a55ac57e743afe8798031a0',
+};
+
+Future<bool> _matches(File file, String hash, {String? copyTo}) async {
+  try {
+    final size = await file.length();
+    if (size <= 0 || size > _maxBytes) return false;
+    final check = copyTo == null ? file : await file.copy(copyTo);
+    if ((await sha256.bind(check.openRead()).first).toString() == hash)
+      return true;
+    if (copyTo != null) await check.delete();
+    return false;
+  } on FileSystemException {
+    return false;
+  }
+}
+
 Future<void> prepareGeo(
   Directory parent,
   Directory home, {
   required bool ip,
   required bool site,
+  required Directory bundle,
   Map<String, String>? hashes,
 }) async {
   if (!ip && !site) return;
   final geo = NetworkGeo(parent);
-  hashes ??= await geo._hashes();
+  final selected = hashes ?? await geo._hashes();
   try {
     for (final name in [if (ip) _files.first, if (site) _files.last]) {
-      final hash = hashes[name];
-      if (hash == null || !_digest.hasMatch(hash)) throw _invalid;
-      final source = geo._file(hash);
-      if (await source.length() > _maxBytes) throw _invalid;
-      final copy = await source.copy(path.join(home.path, name));
-      if ((await sha256.bind(copy.openRead()).first).toString() != hash) {
-        await copy.delete();
+      final hash = selected[name];
+      final destination = path.join(home.path, name);
+      // Only the per-process working directory is written. The user's manifest
+      // and content-addressed downloads survive damaged or missing siblings.
+      if (hash != null && _digest.hasMatch(hash)) {
+        final source = geo._file(hash);
+        if (await _matches(source, hash, copyTo: destination)) continue;
+      }
+      // A manual update must validate the actual candidate before publication.
+      if (hashes != null) throw _invalid;
+      final source = File(path.join(bundle.path, name));
+      if (!await _matches(source, bundledGeo[name]!, copyTo: destination)) {
         throw _invalid;
       }
     }
@@ -68,7 +96,7 @@ class NetworkGeo {
     if (hashes.length != _files.length) return null;
     try {
       for (final hash in hashes.values) {
-        if (!await _file(hash).exists()) return null;
+        if (!await _matches(_file(hash), hash)) return null;
       }
       return await _manifest.lastModified();
     } on FileSystemException {

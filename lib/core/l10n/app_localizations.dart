@@ -4148,11 +4148,11 @@ abstract class AppLocalizations {
   /// **'地理数据'**
   String get netGeoData;
 
-  /// No description provided for @netNotDownloaded.
+  /// No description provided for @netGeoBundled.
   ///
   /// In zh, this message translates to:
-  /// **'尚未下载'**
-  String get netNotDownloaded;
+  /// **'使用内置数据'**
+  String get netGeoBundled;
 
   /// No description provided for @netUpdated.
   ///
@@ -4169,7 +4169,7 @@ abstract class AppLocalizations {
   /// No description provided for @netGeoHint.
   ///
   /// In zh, this message translates to:
-  /// **'点击更新后才会从 MetaCubeX 下载。更新完成后会重新连接网络。'**
+  /// **'规则模式可直接使用内置数据。点击更新可从 MetaCubeX 下载新版，完成后会重新连接。'**
   String get netGeoHint;
 
   /// No description provided for @netResetTitle.
@@ -4511,7 +4511,7 @@ abstract class AppLocalizations {
   /// No description provided for @netGeoRequired.
   ///
   /// In zh, this message translates to:
-  /// **'请先到「高级」更新地理数据，再启用这些规则。'**
+  /// **'无法加载地理数据。请在「高级」中更新，或重新安装播放器。'**
   String get netGeoRequired;
 
   /// No description provided for @netRuleRejected.

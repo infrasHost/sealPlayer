@@ -5,6 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:sealplayer2/core/net/network_geo.dart';
+import 'package:sealplayer2/core/net/core_process.dart';
+import 'package:sealplayer2/core/net/subscription_policy.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 
 const _ip = [10, 14, 10, 2, 67, 78, 18, 8, 10, 4, 10, 0, 0, 0, 16, 8];
@@ -84,6 +86,7 @@ Future<int> _validate(Directory home) async {
 }
 
 void main() {
+  final bundle = Directory('third_party/mihomo');
   late Directory root;
   late NetworkGeo geo;
   late _Client fixture;
@@ -98,46 +101,142 @@ void main() {
     server.listen(fixture.serve);
   });
 
-  test('Geo data is opt-in, checksummed and replaced as a pair', () async {
-    final home = await root.createTemp('session-');
-    final geoIp = File(path.join(home.path, 'GeoIP.dat'));
-    final geoSite = File(path.join(home.path, 'GeoSite.dat'));
-    final invalid = throwsA(
-      isA<FormatException>().having((error) => error.message, 'code', 'geo'),
-    );
-    expect(await geo.updated(), isNull);
-    await prepareGeo(root, home, ip: false, site: false);
-    await expectLater(prepareGeo(root, home, ip: true, site: false), invalid);
-    if (Platform.isWindows) expect(await _validate(home), isNot(0));
+  test(
+    'fresh rule mode routes by both bundled data sets through a local fixture',
+    () async {
+      final upstream = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(upstream.close);
+      upstream.listen((socket) async {
+        var header = '';
+        try {
+          await for (final chunk in socket) {
+            header += latin1.decode(chunk);
+            if (!header.contains('\r\n\r\n')) continue;
+            if (header.startsWith('CONNECT ')) {
+              socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+              await socket.flush();
+              header = '';
+              continue;
+            }
+            socket.write(
+              'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok',
+            );
+            await socket.flush();
+            break;
+          }
+        } finally {
+          socket.destroy();
+        }
+      });
+      final policy = await readSubscriptionPolicy('''
+proxies: [{name: Local, type: http, server: 127.0.0.1, port: ${upstream.port}}]
+rules: ['GEOSITE,CN,Local', 'GEOIP,CN,Local,no-resolve', 'MATCH,REJECT']
+''', fetch: (_) => throw StateError('unexpected fetch'));
+      const url = 'local:fixture';
+      final profile = NetworkProfile(
+        NetworkMode.subscription,
+        address: url,
+        selected: 'Local',
+        nodes: policy.nodes,
+        feeds: [NetworkFeed(url, policy.nodes, policy: policy, useRules: true)],
+      );
+      final core = await CoreProcess.start(
+        profile,
+        root,
+        null,
+        executable: File(path.join(bundle.path, 'mihomo.exe')).absolute,
+      );
+      addTearDown(core.stop);
+      final http = fixedProxyClient(core.authority);
+      addTearDown(() => http.close(force: true));
+      for (final host in ['www.baidu.com', '223.5.5.5']) {
+        final req = await http.getUrl(Uri.http(host, '/test'));
+        expect(await (await req.close()).transform(utf8.decoder).join(), 'ok');
+      }
+      expect(fixture.calls, isEmpty);
+      expect(await geo.updated(), isNull);
+    },
+  );
 
-    await geo.update(fixture);
-    expect(await geo.updated(), isNotNull);
-    await prepareGeo(root, home, ip: true, site: false);
-    expect(await geoIp.readAsBytes(), _ip);
-    expect(await geoSite.exists(), isFalse);
-    fixture.data['geoip.dat'] = [..._ip, ..._ip];
-    fixture.corrupt = true;
-    await expectLater(geo.update(fixture), invalid);
-    fixture.redirect = true;
-    await expectLater(geo.update(fixture), invalid);
-    expect(
-      fixture.calls.map((url) => url.host),
-      everyElement(isIn(['api.github.com', 'github.com'])),
-    );
-    await prepareGeo(root, home, ip: true, site: true);
-    expect(await geoIp.readAsBytes(), _ip);
-    expect(await geoSite.readAsBytes(), _site);
-    if (Platform.isWindows) expect(await _validate(home), 0);
-    await File(
-      path.join(root.path, 'geo', '${sha256.convert(_ip)}.dat'),
-    ).writeAsBytes([1]);
-    await expectLater(prepareGeo(root, home, ip: true, site: false), invalid);
-    fixture.redirect = fixture.corrupt = false;
-    fixture.data['geoip.dat'] = _ip;
-    await geo.update(fixture);
-    await prepareGeo(root, home, ip: true, site: true);
-    expect(await geoIp.readAsBytes(), _ip);
-  });
+  test(
+    'defaults recover missing or corrupt data without overwriting valid updates',
+    () async {
+      final home = await root.createTemp('session-');
+      final geoIp = File(path.join(home.path, 'GeoIP.dat'));
+      final geoSite = File(path.join(home.path, 'GeoSite.dat'));
+      final invalid = throwsA(
+        isA<FormatException>().having((error) => error.message, 'code', 'geo'),
+      );
+      expect(await geo.updated(), isNull);
+      await prepareGeo(root, home, bundle: bundle, ip: false, site: false);
+      expect(await geoIp.exists(), isFalse);
+      await expectLater(
+        prepareGeo(root, home, bundle: root, ip: true, site: false),
+        invalid,
+      );
+      final lock = jsonDecode(
+        await File('tool/mihomo-phase1.lock.json').readAsString(),
+      );
+      expect(bundledGeo, lock['geodata']['files']);
+      await prepareGeo(root, home, bundle: bundle, ip: true, site: false);
+      expect(
+        (await sha256.bind(geoIp.openRead()).first).toString(),
+        bundledGeo['GeoIP.dat'],
+      );
+
+      await geo.update(fixture);
+      expect(await geo.updated(), isNotNull);
+      await prepareGeo(root, home, bundle: bundle, ip: true, site: false);
+      expect(await geoIp.readAsBytes(), _ip);
+      expect(await geoSite.exists(), isFalse);
+      fixture.data['geoip.dat'] = [..._ip, ..._ip];
+      fixture.corrupt = true;
+      await expectLater(geo.update(fixture), invalid);
+      fixture.redirect = true;
+      await expectLater(geo.update(fixture), invalid);
+      expect(
+        fixture.calls.map((url) => url.host),
+        everyElement(isIn(['api.github.com', 'github.com'])),
+      );
+      await prepareGeo(root, home, bundle: bundle, ip: true, site: true);
+      expect(await geoIp.readAsBytes(), _ip);
+      expect(await geoSite.readAsBytes(), _site);
+      if (Platform.isWindows) expect(await _validate(home), 0);
+      for (final damage in [
+        [1],
+        <int>[],
+      ]) {
+        final source = File(
+          path.join(root.path, 'geo', '${sha256.convert(_ip)}.dat'),
+        );
+        await source.writeAsBytes(damage);
+        expect(await geo.updated(), isNull);
+        await prepareGeo(root, home, bundle: bundle, ip: true, site: true);
+        expect(
+          (await sha256.bind(geoIp.openRead()).first).toString(),
+          bundledGeo['GeoIP.dat'],
+        );
+        expect(await source.readAsBytes(), damage);
+        expect(await geoSite.readAsBytes(), _site);
+        await expectLater(
+          prepareGeo(
+            root,
+            home,
+            bundle: bundle,
+            ip: true,
+            site: true,
+            hashes: {'GeoIP.dat': sha256.convert(_ip).toString()},
+          ),
+          invalid,
+        );
+      }
+      fixture.redirect = fixture.corrupt = false;
+      fixture.data['geoip.dat'] = _ip;
+      await geo.update(fixture);
+      await prepareGeo(root, home, bundle: bundle, ip: true, site: true);
+      expect(await geoIp.readAsBytes(), _ip);
+    },
+  );
 
   test('Geo validation failure preserves the last good cold start', () async {
     await geo.update(fixture);
@@ -149,7 +248,14 @@ void main() {
         fixture,
         validate: (hashes, publish) async {
           final trial = await root.createTemp('trial-');
-          await prepareGeo(root, trial, ip: true, site: true, hashes: hashes);
+          await prepareGeo(
+            root,
+            trial,
+            bundle: bundle,
+            ip: true,
+            site: true,
+            hashes: hashes,
+          );
           expect(
             await File(path.join(trial.path, 'GeoSite.dat')).readAsBytes(),
             replacement,
@@ -161,7 +267,7 @@ void main() {
       throwsStateError,
     );
     final home = await root.createTemp('restart-');
-    await prepareGeo(root, home, ip: true, site: true);
+    await prepareGeo(root, home, bundle: bundle, ip: true, site: true);
     expect(
       await File(path.join(home.path, 'GeoSite.dat')).readAsBytes(),
       _site,
@@ -189,22 +295,29 @@ void main() {
       ),
       throwsA(isA<FileSystemException>()),
     );
-    await prepareGeo(root, home, ip: true, site: true);
+    await prepareGeo(root, home, bundle: bundle, ip: true, site: true);
     expect(await site.readAsBytes(), _site);
     expect(await cache.list().length, 3);
 
     await geo.update(
       fixture,
       validate: (hashes, publish) async {
-        await prepareGeo(root, home, ip: true, site: true, hashes: hashes);
+        await prepareGeo(
+          root,
+          home,
+          bundle: bundle,
+          ip: true,
+          site: true,
+          hashes: hashes,
+        );
         expect(await site.readAsBytes(), replacement);
         if (Platform.isWindows) expect(await _validate(home), 0);
-        await prepareGeo(root, home, ip: true, site: true);
+        await prepareGeo(root, home, bundle: bundle, ip: true, site: true);
         expect(await site.readAsBytes(), _site);
         publish();
       },
     );
-    await prepareGeo(root, home, ip: true, site: true);
+    await prepareGeo(root, home, bundle: bundle, ip: true, site: true);
     expect(await site.readAsBytes(), replacement);
     expect(await cache.list().length, 3);
   });

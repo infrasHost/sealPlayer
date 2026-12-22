@@ -36,6 +36,8 @@ Each keeps its own license; nothing here narrows those terms.
   mihomo.txt). It runs as a separate child process, not linked in.
   https://github.com/MetaCubeX/mihomo
   See mihomo.txt for the exact source, build inputs and license.
+- GeoIP.dat and GeoSite.dat, MetaCubeX and contributors
+  See meta-rules-dat.txt for attribution, sources and licenses.
 - Vulkan Loader and runtime       Apache License 2.0 and MIT
   (see Vulkan-Loader-LICENSE.txt and the runtime's own
   VulkanRT-License.txt)             https://www.vulkan.org

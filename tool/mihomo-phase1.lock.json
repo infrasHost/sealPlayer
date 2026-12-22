@@ -18,6 +18,15 @@
     },
     "license": "GPL-3.0"
   },
+  "geodata": {
+    "repo": "MetaCubeX/meta-rules-dat",
+    "commit": "bf58fc37f5e7356cbf35ab8c8c1eb7f243070420",
+    "license": "GPL-3.0",
+    "files": {
+      "GeoIP.dat": "ccffaf79d3d76e0474ebdf5c9abc33cd6912f68a22898abddf32c8c063f0eeef",
+      "GeoSite.dat": "6734dce0c57972222548ed53ecb2b7bbec0d65041a55ac57e743afe8798031a0"
+    }
+  },
   "libmpv": {
     "ref": "tool/fetch_deps.ps1",
     "member": "libmpv-2.dll",

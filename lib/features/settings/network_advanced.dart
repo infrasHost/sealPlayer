@@ -251,7 +251,7 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
                 return SettingsRow(
                   label: 'GeoIP · GeoSite',
                   hint: updated == null
-                      ? labels.netNotDownloaded
+                      ? labels.netGeoBundled
                       : '${labels.netUpdated} ${stamp(updated)}',
                   controlWidth: 160,
                   child: Button(

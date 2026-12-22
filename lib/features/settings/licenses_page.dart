@@ -21,6 +21,8 @@ class LicensesPage extends StatefulWidget {
     'licenses/mpv-GPLv2.txt',
     'licenses/FFmpeg-GPLv3.txt',
     'licenses/mihomo.txt',
+    'licenses/meta-rules-dat.txt',
+    'licenses/CC-BY-SA-4.0.txt',
     'licenses/Apache-2.0.txt',
     'licenses/Vulkan-Loader-LICENSE.txt',
     'licenses/VulkanRT-License.txt',

@@ -13,7 +13,9 @@ try {
     New-Item -ItemType Directory -Path "$src\third_party\mpv" -Force | Out-Null
     Copy-Item "$root\third_party\mpv\libmpv-2.dll" "$src\third_party\mpv"
     New-Item -ItemType Directory -Path "$src\third_party\mihomo" -Force | Out-Null
-    Copy-Item -LiteralPath "$root\third_party\mihomo\mihomo.exe" -Destination "$src\third_party\mihomo"
+    foreach ($name in 'mihomo.exe','GeoIP.dat','GeoSite.dat') {
+        Copy-Item -LiteralPath "$root\third_party\mihomo\$name" -Destination "$src\third_party\mihomo"
+    }
     Push-Location $src
     try {
         flutter pub get --enforce-lockfile
@@ -28,7 +30,7 @@ try {
         if ($LASTEXITCODE) { throw 'Release build failed' }
     } finally { Pop-Location }
     $payload = "$src\build\windows\x64\runner\Release"
-    foreach ($file in 'SealPlayer.exe','libmpv-2.dll','mihomo\mihomo.exe','data\app.so','data\icudtl.dat','data\flutter_assets\NOTICES.Z') {
+    foreach ($file in 'SealPlayer.exe','libmpv-2.dll','mihomo\mihomo.exe','mihomo\GeoIP.dat','mihomo\GeoSite.dat','data\app.so','data\icudtl.dat','data\flutter_assets\NOTICES.Z') {
         if (!(Test-Path -LiteralPath "$payload\$file" -PathType Leaf)) { throw "Missing release file: $file" }
     }
     $debugFiles = Get-ChildItem $payload -File -Recurse | Where-Object { $_.Name -match '^(kernel_blob.bin|vm_snapshot_data|isolate_snapshot_data)$|\.(pdb|dill|log|hive|ps1)$' }

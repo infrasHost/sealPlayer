@@ -28,7 +28,7 @@ Seal Player 是面向 Windows x64 的 Emby 客户端，使用 Flutter 和 libmpv
 - 在「概览」设置默认出口，可选直连、通过内置代理、跟随系统代理。Emby 和第三方服务可跟随默认出口或单独选择。添加、编辑服务器时可覆盖 Emby 默认出口，也可让局域网地址使用代理。回环地址始终直连。
 - 跟随系统代理支持 Windows 的静态 HTTP(S) 代理和可转换的例外列表。系统明确关闭代理时直连。PAC、自动发现或无法准确映射的配置会提示不可用，并阻止相应请求。没有出口跟随系统时，Windows 代理变化不会重启内核。
 - 在「订阅」导入 HTTPS 链接或本地文件。卡片开关控制自动更新。尚未启用订阅时，可在「代理」和「规则」预览已保存的内容，点击「使用此订阅」启用。在「代理」选择全局节点或启用订阅规则。两种模式仅作用于内置代理流量。切换订阅、测试延迟不会改变默认出口。
-- 支持常见策略组、HTTPS 和内联供应商、文本和 YAML 规则集。无法完整解析规则时会提示仅导入节点。订阅不能改写端口、控制器、DNS 或系统设置。含地理规则的订阅需先在「高级」下载 GeoIP 和 GeoSite。
+- 支持常见策略组、HTTPS 和内联供应商、文本和 YAML 规则集。无法完整解析规则时会提示仅导入节点。订阅不能改写端口、控制器、DNS 或系统设置。规则模式随包提供 GeoIP 和 GeoSite，初次启用即可使用。可在「高级」手动更新。播放器优先使用已校验的本机更新，文件缺失或损坏时从内置副本恢复。
 - 节点切换作用于新连接。规则模式按实际规则验证测速地址。订阅更新时，如果正在使用的手选组或成员消失，原配置会保留，可在「订阅」手动刷新并确认重置。没有出口使用内置代理时，可删除当前订阅。
 - 自动更新如需重启网络内核，会等播放结束再处理。连接和脱敏日志可在设置内查看，网络配置在本机加密存储，不随用户备份导出。
 
@@ -78,7 +78,7 @@ Seal Player 是面向 Windows x64 的 Emby 客户端，使用 Flutter 和 libmpv
 
 ## 从源码构建
 
-使用 Windows x64、Flutter 3.44.4、Visual Studio 2022（桌面 C++ 工作负载、Windows SDK 及 x64 VC++ Redist）和 Inno Setup 6.7.3。首次构建需准备固定版本的 mihomo、libmpv、MiSans 和 Vulkan Loader，脚本按 SHA-256 校验依赖。网络组件的版本及校验值见 `tool/mihomo-phase1.lock.json`。不要用来源不明的系统 DLL 替换随包依赖。
+使用 Windows x64、Flutter 3.44.4、Visual Studio 2022（桌面 C++ 工作负载、Windows SDK 及 x64 VC++ Redist）和 Inno Setup 6.7.3。首次构建需准备固定版本的 mihomo、MetaCubeX 地理数据、libmpv、MiSans 和 Vulkan Loader，脚本按 SHA-256 校验依赖。内置地理数据来自 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat/tree/bf58fc37f5e7356cbf35ab8c8c1eb7f243070420)，包含 [MaxMind](https://www.maxmind.com) 制作的 GeoLite2 数据，许可和署名见 [meta-rules-dat.txt](licenses/meta-rules-dat.txt)。网络组件的版本及校验值见 `tool/mihomo-phase1.lock.json`。不要用来源不明的系统 DLL 替换随包依赖。
 
 观影记录同步使用公开桌面应用的 Client ID。构建脚本读取下表中的环境变量，GitHub Actions 读取同名仓库变量。本地运行可用 `--dart-define=SIMKL_CLIENT_ID=...` 等参数覆盖。登录支持浏览器与设备码，浏览器登录需注册对应回调地址。
 

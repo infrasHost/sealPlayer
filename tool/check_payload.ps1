@@ -21,6 +21,10 @@ $pin = Get-Content "$PSScriptRoot\mihomo-phase1.lock.json" -Raw | ConvertFrom-Js
 foreach ($pair in @(@('mihomo/mihomo.exe',$pin.mihomo.binarySha256),@('libmpv-2.dll',$pin.libmpv.binarySha256))) {
     if ((Get-FileHash -LiteralPath (Join-Path $base $pair[0])).Hash -ne $pair[1]) { throw "Pinned dependency mismatch: $($pair[0])" }
 }
+foreach ($item in $pin.geodata.files.PSObject.Properties) {
+    $file = Join-Path $base "mihomo/$($item.Name)"
+    if ((Get-FileHash -LiteralPath $file).Hash -ne $item.Value) { throw "Geo data mismatch: $($item.Name)" }
+}
 foreach ($name in $names | Where-Object { $_ -like 'licenses/*' }) {
     if ((Get-FileHash "$base/$name").Hash -ne (Get-FileHash "$base/data/flutter_assets/$name").Hash) { throw "In-app license mismatch: $name" }
 }

@@ -606,6 +606,7 @@ class CoreProcess {
           ip: policy?.needsGeoIp == true,
           site: policy?.needsGeoSite == true,
           hashes: geoHashes,
+          bundle: file.parent,
         );
         await startup.wait(copying);
         copying = null;

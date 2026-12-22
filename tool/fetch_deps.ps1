@@ -34,6 +34,20 @@ $lock = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'mihomo-phase1.lo
 $core = $lock.mihomo
 Install-Archive $core.url $core.archiveSha256 @{$core.member='third_party/mihomo/mihomo.exe'}
 if ((Get-FileHash -LiteralPath (Join-Path $Root 'third_party/mihomo/mihomo.exe')).Hash -ne $core.binarySha256) { throw 'Unexpected mihomo binary' }
+$geo = $lock.geodata
+foreach ($item in $geo.files.PSObject.Properties) {
+    $dest = Join-Path $Root "third_party/mihomo/$($item.Name)"
+    if ((Test-Path -LiteralPath $dest) -and (Get-FileHash -LiteralPath $dest).Hash -eq $item.Value) { continue }
+    $url = "https://raw.githubusercontent.com/$($geo.repo)/$($geo.commit)/$($item.Name.ToLowerInvariant())"
+    $stage = "$dest.$([guid]::NewGuid()).tmp"
+    try {
+        & curl.exe --fail --location --silent --show-error --connect-timeout 20 --max-time 300 --retry 3 --output $stage $url
+        if ($LASTEXITCODE -ne 0) { throw "Download failed: $url" }
+        if ((Get-FileHash -LiteralPath $stage).Hash -ne $item.Value) { throw "SHA256 mismatch: $url" }
+        Move-Item -LiteralPath $stage -Destination $dest -Force
+        Write-Host "Verified: $($item.Name)"
+    } finally { if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Force } }
+}
 $fonts = @{}
 foreach ($weight in 'Regular','Medium','Semibold') { $fonts["MiSans/ttf/MiSans-$weight.ttf"] = "assets/fonts/MiSans-$weight.ttf" }
 Install-Archive 'https://hyperos.mi.com/font-download/MiSans.zip' 'b6aa1fc827035922612df8edf36e5609bca1c5441e25cd57572204569b7b81d9' $fonts
