@@ -3309,4 +3309,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get shortcutFailed => '创建失败，请检查桌面文件夹是否允许写入。';
+
+  @override
+  String get syncReturnToApp => '请关闭此页面，返回 Seal Player 查看登录结果。';
 }

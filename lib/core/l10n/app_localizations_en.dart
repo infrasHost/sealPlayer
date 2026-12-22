@@ -3600,4 +3600,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get shortcutFailed =>
       'Couldn’t create the shortcut. Check that you can save files to your desktop.';
+
+  @override
+  String get syncReturnToApp =>
+      'Close this tab and return to Seal Player to check your sign-in status.';
 }

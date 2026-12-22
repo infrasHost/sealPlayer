@@ -1290,5 +1290,6 @@
   "desktopShortcut": "创建桌面快捷方式",
   "createShortcut": "创建快捷方式",
   "shortcutCreated": "已在桌面创建 Seal Player 快捷方式。",
-  "shortcutFailed": "创建失败，请检查桌面文件夹是否允许写入。"
+  "shortcutFailed": "创建失败，请检查桌面文件夹是否允许写入。",
+  "syncReturnToApp": "请关闭此页面，返回 Seal Player 查看登录结果。"
 }

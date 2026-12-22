@@ -45,6 +45,9 @@ class HistoryService {
         receiveTimeout: const Duration(seconds: 30),
         contentType: Headers.jsonContentType,
         validateStatus: (_) => true,
+        queryParameters: {
+          if (this == simkl) ...{'app-name': 'sealplayer', 'app-version': appVersion},
+        },
         headers: {
           'User-Agent': 'SealPlayer/$appVersion',
           if (this == trakt) 'trakt-api-version': '2',
@@ -184,15 +187,17 @@ Uri authorizeUrl({
       },
     );
 
-/// A code is only usable when it comes back with the state this attempt started with.
-TraktCallback parseCallback(Uri uri, String state) {
+/// Simkl V2 also identifies the issuer on both success and cancellation.
+TraktCallback parseCallback(Uri uri, String state, {HistoryService? service}) {
   final query = uri.queryParameters;
   if (query['state'] != state) return (code: null, error: 'state');
-  return (code: query['code'], error: query['error']);
+  if (service == simkl && query['iss'] != 'https://simkl.com') return (code: null, error: 'issuer');
+  final code = query['code'];
+  return (code: code == '' || query.containsKey('error') ? null : code, error: query['error']);
 }
 
 /// The page the browser lands on. The exchange is still running when it is sent, so it must not claim success.
-String callbackPage(bool success, [String service = 'Trakt']) =>
+String callbackPage(String message) =>
     '''
 <!doctype html>
 <meta charset="utf-8">
@@ -200,8 +205,7 @@ String callbackPage(bool success, [String service = 'Trakt']) =>
 <style>
   body { margin: 4rem; font: 16px/1.6 "Segoe UI", sans-serif; background: #1f1f1f; color: #e6e6e6; }
 </style>
-<p>${success ? '$service answered Seal Player.' : 'Signing in to $service did not finish.'}</p>
-<p>You can close this tab and return to Seal Player.</p>
+<p>${htmlEscape.convert(message)}</p>
 ''';
 
 typedef TraktState = ({bool signedIn, String username, int pending});
@@ -278,12 +282,16 @@ class HistoryNotifier extends Notifier<TraktState> {
   /// Keeps the tokens of a token response, or forgets them when [response] is null.
   Future<Map<String, dynamic>?> _storeToken(Object? response, {String? username, String? previousRefresh}) async {
     Map<String, dynamic>? token;
-    if (response is Map<String, dynamic>) {
-      final created = (response['created_at'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    if (response != null) {
+      if (response is! Map<String, dynamic>) return null;
+      final access = response['access_token'];
+      final refresh = response['new_refresh_token'] ?? response['refresh_token'] ?? previousRefresh ?? '';
+      if (access is! String || access.isEmpty || refresh is! String) return null;
+      final created = int.tryParse('${response['created_at']}') ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
       token = {
-        'access': response['access_token'] as String,
-        'refresh': response['new_refresh_token'] ?? response['refresh_token'] ?? previousRefresh ?? '',
-        'expires': (created + ((response['expires_in'] as num?)?.toInt() ?? 604800)) * 1000,
+        'access': access,
+        'refresh': refresh,
+        'expires': (created + (int.tryParse('${response['expires_in']}') ?? 604800)) * 1000,
         'username': username ?? state.username,
       };
     }
@@ -296,7 +304,11 @@ class HistoryNotifier extends Notifier<TraktState> {
 
   /// Signs in on the service page in the browser. The answer comes back to a loopback
   /// listener that exists only for this attempt, and the exchange proves it with PKCE.
-  Future<TraktSignIn> signInWithBrowser({Future<void> Function(Uri)? open, int? port}) async {
+  Future<TraktSignIn> signInWithBrowser({
+    Future<void> Function(Uri)? open,
+    int? port,
+    String returnMessage = 'Seal Player',
+  }) async {
     final clientId = _signInClientId;
     if (clientId.isEmpty) return TraktSignIn.unavailable;
     // Before the bind: the dialog can already close while the listener is still coming up.
@@ -327,7 +339,7 @@ class HistoryNotifier extends Notifier<TraktState> {
           state: state,
         ),
       );
-      final callback = await _awaitCallback(server, state);
+      final callback = await _awaitCallback(server, state, returnMessage);
       if (callback == null) return TraktSignIn.cancelled;
       if (callback.code == null) {
         return callback.error == 'access_denied' ? TraktSignIn.denied : TraktSignIn.expired;
@@ -357,17 +369,17 @@ class HistoryNotifier extends Notifier<TraktState> {
   }
 
   /// The first answer on the callback path, or null when the wait ran out or was cancelled.
-  Future<TraktCallback?> _awaitCallback(HttpServer server, String state) async {
+  Future<TraktCallback?> _awaitCallback(HttpServer server, String state, String returnMessage) async {
     await for (final request in server.timeout(const Duration(minutes: 5))) {
       if (request.uri.path != '/callback') {
         request.response.statusCode = HttpStatus.notFound;
         await request.response.close();
         continue;
       }
-      final callback = parseCallback(request.uri, state);
+      final callback = parseCallback(request.uri, state, service: service);
       request.response
         ..headers.contentType = ContentType.html
-        ..write(callbackPage(callback.code != null, service.name));
+        ..write(callbackPage(returnMessage));
       await request.response.close();
       return callback;
     }
@@ -376,12 +388,19 @@ class HistoryNotifier extends Notifier<TraktState> {
 
   Future<TraktSignIn> _finishSignIn(Response<dynamic> response, String clientId, bool Function() cancelled) async {
     if (response.statusCode != 200) return TraktSignIn.expired;
-    final access = (response.data as Map)['access_token'] as String;
+    final data = response.data;
+    if (data is! Map<String, dynamic>) throw TraktException(response.statusCode);
+    final access = data['access_token'];
+    if (access is! String || access.isEmpty) throw TraktException(response.statusCode);
+    final scope = data['scope'];
+    if (service == simkl && scope is String && !scope.split(' ').contains('media:write')) {
+      return TraktSignIn.denied;
+    }
     if (cancelled()) return TraktSignIn.cancelled;
     final username = await _username(access, clientId);
     if (cancelled() || !ref.mounted) return TraktSignIn.cancelled;
     await ref.read(service.client.provider.notifier).set(clientId);
-    await _storeToken(response.data, username: username);
+    if (await _storeToken(data, username: username) == null) throw TraktException(response.statusCode);
     unawaited(flush());
     return TraktSignIn.done;
   }
@@ -476,7 +495,9 @@ class HistoryNotifier extends Notifier<TraktState> {
     if (token == null) return;
     try {
       if (service == weTrakr) {
-        await _authPost('logout', {'refresh_token': token['refresh'] as String}, access: token['access'] as String);
+        await _authPost('logout', {
+          'refresh_token': token['refresh'] as String,
+        }, access: token['access'] as String);
       } else {
         await _authPost('revoke', {'token': token['access'] as String, 'client_id': _tokenClientId});
       }
@@ -513,7 +534,10 @@ class HistoryNotifier extends Notifier<TraktState> {
       // An episode ID must never be looked up as a series.
       final ids = traktIds(item.providerIds);
       final viaSeries =
-          item.type == 'Episode' && service == simkl && !ids.containsKey('tmdb') && !ids.containsKey('tvdb');
+          item.type == 'Episode' &&
+          (service == simkl || service == weTrakr && !ids.containsKey('imdb')) &&
+          !ids.containsKey('tmdb') &&
+          !ids.containsKey('tvdb');
       var entry = viaSeries ? null : traktEntry(item, now);
       if (entry == null && item.type == 'Episode' && item.seriesId != null) {
         final series = await (source ?? ref.read(embyProvider))?.getItem(item.seriesId!);
@@ -566,12 +590,14 @@ class HistoryNotifier extends Notifier<TraktState> {
       );
       final status = response?.statusCode;
       if (status == null || !ref.mounted) return;
+      final data = response!.data;
       if (status >= 200 && status < 300) {
-        final data = response!.data;
         final missing = data is Map ? data['not_found'] : null;
         final missed = missing is Map && missing.values.any((list) => list is List && list.isNotEmpty);
         if (missed) AppLog.info('${service.key}: some items were not found: ${jsonEncode(missing)}');
-      } else if (status == 400 || status == 422) {
+      } else if (status == 400 ||
+          status == 422 ||
+          (service == weTrakr && status == 404 && data is Map && data['error'] == 'NOT_FOUND')) {
         // The service refuses this body and always will; keeping it would block everything after it.
         AppLog.error('${service.key}: sync refused with $status, ${queue.length} dropped');
       } else {
@@ -609,11 +635,11 @@ class HistoryNotifier extends Notifier<TraktState> {
           queryParameters: {'type': type},
           options: _options(),
         );
+        if (!ref.mounted || !state.signedIn || !_enabled) return null;
         if (const [400, 404, 409].contains(result.statusCode)) continue;
         if (result.statusCode != 200) return result;
         final data = result.data;
         if (data is! Map || data['type'] != type || data['id'] is! int) continue;
-        if (!state.signedIn || !_enabled) return null;
         final season = seasons?.first as Map?;
         return _dio.post<dynamic>(
           '${service.api}/scrobble/stop',
@@ -665,7 +691,9 @@ class HistoryNotifier extends Notifier<TraktState> {
     // A simultaneous sign-out must win over a late rotation.
     if (!ref.mounted || _token(ref.read(service.token.provider))?['access'] != token['access']) return null;
     final status = response.statusCode ?? 0;
-    if (status == 200) return _storeToken(response.data, previousRefresh: token['refresh'] as String?);
+    if (status == 200 && response.data != null) {
+      return _storeToken(response.data, previousRefresh: token['refresh'] as String?);
+    }
     if (status == 400 || status == 401) {
       AppLog.error('${service.key}: the sign-in is no longer valid ($status), sign in again');
       await _storeToken(null);

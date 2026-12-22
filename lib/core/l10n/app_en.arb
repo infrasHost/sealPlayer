@@ -1146,5 +1146,6 @@
   "desktopShortcut": "Create a desktop shortcut",
   "createShortcut": "Create shortcut",
   "shortcutCreated": "The Seal Player shortcut is on your desktop.",
-  "shortcutFailed": "Couldn’t create the shortcut. Check that you can save files to your desktop."
+  "shortcutFailed": "Couldn’t create the shortcut. Check that you can save files to your desktop.",
+  "syncReturnToApp": "Close this tab and return to Seal Player to check your sign-in status."
 }

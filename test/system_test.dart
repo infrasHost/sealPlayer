@@ -253,6 +253,14 @@ void main() {
       return container;
     }
 
+    test('Simkl only exchanges a code from its own issuer', () {
+      for (final issuer in [null, 'https://simkl.com.invalid', 'https://simkl.com']) {
+        final uri = Uri(queryParameters: {'state': 'state', 'code': 'value', 'iss': ?issuer});
+        final reply = parseCallback(uri, 'state', service: simkl);
+        expect(reply.code, issuer == 'https://simkl.com' ? 'value' : null);
+      }
+    });
+
     for (final service in [simkl, weTrakr]) {
       final sim = service == simkl;
       final key = service.key;
@@ -260,15 +268,20 @@ void main() {
       final profilePath = sim ? '/users/settings' : '/account/settings';
       final tokenPath = sim ? '/oauth2/token' : '/oauth/token';
       final result = {'access_token': 'access', 'refresh_token': 'initial', 'expires_in': 604800};
-      final profile = sim ? {'user': {'name': 'Alice'}} : {'info': {'username': 'Alice'}};
+      final profile = sim
+          ? {
+              'user': {'name': 'Alice'},
+            }
+          : {
+              'info': {'username': 'Alice'},
+            };
 
       Future<ProviderContainer> setup(StubHttpAdapter adapter) async {
         final box = await tempState();
         FlutterSecureStorage.setMockInitialValues({});
-        final c = ProviderContainer(overrides: [
-          stateBoxProvider.overrideWithValue(box),
-          weTrakr.buildId.overrideWithValue('test-build'),
-        ]);
+        final c = ProviderContainer(
+          overrides: [stateBoxProvider.overrideWithValue(box), weTrakr.buildId.overrideWithValue('test-build')],
+        );
         addTearDown(c.dispose);
         c.read(service.http).httpClientAdapter = adapter;
         return c;
@@ -278,25 +291,46 @@ void main() {
         final adapter = StubHttpAdapter((req) => req.uri.path == profilePath ? profile : result);
         final c = await setup(adapter);
         late Uri consent;
-        final signedIn = await c.read(service.provider.notifier).signInWithBrowser(port: 0, open: (uri) async {
-          consent = uri;
-          final query = uri.queryParameters;
-          final redirect = Uri.parse(query['redirect_uri']!);
-          unawaited(() async {
-            final http = HttpClient();
-            final req = await http.getUrl(redirect.replace(queryParameters: {'state': query['state'], 'code':'test'}));
-            await (await req.close()).drain<void>();
-            http.close();
-          }());
-        });
+        final signedIn = await c
+            .read(service.provider.notifier)
+            .signInWithBrowser(
+              port: 0,
+              open: (uri) async {
+                consent = uri;
+                final query = uri.queryParameters;
+                final redirect = Uri.parse(query['redirect_uri']!);
+                unawaited(() async {
+                  final http = HttpClient();
+                  final req = await http.getUrl(
+                    redirect.replace(
+                      queryParameters: {
+                        'state': query['state'],
+                        'code': 'test',
+                        if (sim) 'iss': 'https://simkl.com',
+                      },
+                    ),
+                  );
+                  await (await req.close()).drain<void>();
+                  http.close();
+                }());
+              },
+            );
         expect(service.port, sim ? 45874 : 45875);
-        expect(consent.origin + consent.path, sim ? 'https://simkl.com/oauth2/authorize' : 'https://api.wetrakr.com/oauth/authorize');
+        expect(
+          consent.origin + consent.path,
+          sim ? 'https://simkl.com/oauth2/authorize' : 'https://api.wetrakr.com/oauth/authorize',
+        );
         final query = consent.queryParameters;
         expect(query['client_id'], clientId);
         if (sim) expect(query['scope'], 'media:read media:write');
         expect(query['code_challenge_method'], 'S256');
         final exchange = adapter.requests.first;
         expect(exchange.uri.path, tokenPath);
+        if (sim) {
+          final profileRequest = adapter.requests.last;
+          expect(profileRequest.queryParameters['app-name'], 'sealplayer');
+          expect(profileRequest.queryParameters['app-version'], isNotEmpty);
+        }
         final body = exchange.data as Map;
         expect(body.containsKey('client_secret'), isFalse);
         expect(codeChallenge(body['code_verifier'] as String), query['code_challenge']);
@@ -311,16 +345,23 @@ void main() {
           final path = req.uri.path;
           if (path == profilePath) return profile;
           if (path == (sim ? '/oauth2/device' : '/oauth/device/code')) {
-            return {'device_code':'private', 'user_code':'visible', 'verification_url':'https://wetrakr.com/activate', 'interval':0, 'expires_in':30};
+            return {
+              'device_code': 'private',
+              'user_code': 'visible',
+              'verification_url': 'https://wetrakr.com/activate',
+              'interval': 0,
+              'expires_in': 30,
+            };
           }
           if (path.startsWith('/oauth') && (req.data as Map)['refresh_token'] == 'initial') {
-            return {'access_token':'fresh', if (!sim) 'new_refresh_token':'rotated'};
+            return {'access_token': 'fresh', if (!sim) 'new_refresh_token': 'rotated'};
           }
           if (path == (sim ? '/oauth2/token' : '/oauth/device/token')) {
-            if (++polls == 1) return (400, {'error':'authorization_pending'});
+            if (++polls == 1) return (400, {'error': 'authorization_pending'});
             return result;
           }
-          if (path == '/media/external/imdb/tt1') return {'id':123,'type':'movie'};
+          if (path == '/media/external/imdb/tt1') return {'id': 123, 'type': 'movie'};
+          if (path == '/media/external/tmdb/99') return {'id': 456, 'type': 'show'};
           if (path == (sim ? '/sync/history' : '/scrobble/stop')) {
             if (++reports == 1) return (401, {});
             if (reports == 2) return (503, {});
@@ -333,45 +374,82 @@ void main() {
         final code = await n.requestCode();
         expect(code.userCode, 'visible');
         if (sim) expect(code.url, 'https://simkl.com/pin');
-        expect(await n.waitForApproval(code,cancelled:()=>false), TraktSignIn.done);
+        expect(await n.waitForApproval(code, cancelled: () => false), TraktSignIn.done);
         final poll = adapter.requests[1];
-        expect(poll.data[sim ? 'device_code' : 'code'],'private');
+        expect(poll.data[sim ? 'device_code' : 'code'], 'private');
         if (sim) {
-          expect(poll.data['grant_type'],'urn:ietf:params:oauth:grant-type:device_code');
+          expect(poll.data['grant_type'], 'urn:ietf:params:oauth:grant-type:device_code');
           expect(poll.contentType, Headers.formUrlEncodedContentType);
         }
         await n.watched(movie('tt1'));
-        expect(c.read(service.provider).pending,1);
-        expect(isSetting('$key.queue'),isFalse);
-        expect(c.read(traktProvider).pending,0);
-        expect(jsonDecode(c.read(service.token.provider))['refresh'],sim?'initial':'rotated');
-        expect(adapter.requests.where((r)=>r.uri.path == (sim?tokenPath:'/oauth/token/refresh') && r.data['refresh_token']=='initial'),hasLength(1));
+        expect(c.read(service.provider).pending, 1);
+        expect(isSetting('$key.queue'), isFalse);
+        expect(c.read(traktProvider).pending, 0);
+        expect(jsonDecode(c.read(service.token.provider))['refresh'], sim ? 'initial' : 'rotated');
+        expect(
+          adapter.requests.where(
+            (r) =>
+                r.uri.path == (sim ? tokenPath : '/oauth/token/refresh') && r.data['refresh_token'] == 'initial',
+          ),
+          hasLength(1),
+        );
         await n.flush();
-        final report=adapter.requests.last;
-        expect(report.headers['Authorization'],'Bearer fresh');
-        expect(c.read(service.provider).pending,0);
+        final report = adapter.requests.last;
+        expect(report.headers['Authorization'], 'Bearer fresh');
+        expect(c.read(service.provider).pending, 0);
         if (sim) {
-          expect(report.data['movies'][0]['ids'],{'imdb':'tt1'});
+          expect(report.queryParameters['app-name'], 'sealplayer');
+          expect(report.data['movies'][0]['ids'], {'imdb': 'tt1'});
         } else {
-          expect(report.data['movie'],{'id':123});
-          expect(report.data['progress'],100);
+          expect(report.data['movie'], {'id': 123});
+          expect(report.data['progress'], 100);
         }
-        await n.watched(item({'Type':'Episode','ProviderIds':{'Tvdb':'777','Imdb':'tt2'}}));
-        final episode=adapter.requests.last;
-        expect(episode.uri.path,sim?'/sync/history':'/sync/tracking');
-        expect(episode.data['episodes'][0]['ids']['tvdb'],777);
+        await n.watched(
+          item({
+            'Type': 'Episode',
+            'ProviderIds': {'Tvdb': '777', 'Imdb': 'tt2'},
+          }),
+        );
+        final episode = adapter.requests.last;
+        expect(episode.uri.path, sim ? '/sync/history' : '/sync/tracking');
+        expect(episode.data['episodes'][0]['ids']['tvdb'], 777);
+        final emby = stubClient(
+          StubHttpAdapter(
+            (r) => {
+              'Id': 'show',
+              'Name': 'Series',
+              'Type': 'Series',
+              'ProviderIds': {'Tmdb': '99'},
+            },
+          ),
+        );
+        await n.watched(
+          item({'Type': 'Episode', 'SeriesId': 'show', 'ParentIndexNumber': 2, 'IndexNumber': 8}),
+          source: emby,
+        );
+        final nested = adapter.requests.last;
+        if (sim) {
+          final show = nested.data['shows'][0];
+          expect(show['ids'], {'tmdb': 99});
+          expect(show['seasons'][0]['number'], 2);
+          expect(show['seasons'][0]['episodes'][0]['number'], 8);
+        } else {
+          expect(nested.uri.path, '/scrobble/stop');
+          expect(nested.data['show'], {'id': 456});
+          expect(nested.data['episode'], {'season': 2, 'number': 8});
+        }
         c.read(service.enabled.provider.notifier).set(false);
         await n.watched(movie('tt3'));
-        expect(adapter.requests.last,episode);
+        expect(adapter.requests.last, nested);
         await n.signOut();
-        final logout=adapter.requests.last;
-        expect(logout.uri.path,sim?'/oauth2/revoke':'/oauth/logout');
-        expect(logout.data[sim?'token':'refresh_token'],sim?'fresh':'rotated');
-        expect(c.read(service.provider).signedIn,isFalse);
+        final logout = adapter.requests.last;
+        expect(logout.uri.path, sim ? '/oauth2/revoke' : '/oauth/logout');
+        expect(logout.data[sim ? 'token' : 'refresh_token'], sim ? 'fresh' : 'rotated');
+        expect(c.read(service.provider).signedIn, isFalse);
         for (final r in adapter.requests) {
-          expect(r.headers['$key-api-key'],clientId);
-          if(!sim) expect(r.headers['wetrakr-api-version'],'1');
-          expect(r.data.toString(),isNot(contains('client_secret')));
+          expect(r.headers['$key-api-key'], clientId);
+          if (!sim) expect(r.headers['wetrakr-api-version'], '1');
+          expect(r.data.toString(), isNot(contains('client_secret')));
         }
       });
     }
@@ -615,6 +693,14 @@ void main() {
       expect(container.read(traktProvider), (signedIn: true, username: 'me', pending: 0));
       final token = jsonDecode(container.read(secretTraktToken.provider)) as Map<String, dynamic>;
       expect((token['access'], token['refresh']), ('new', 'r2'));
+    });
+
+    test('a malformed refresh result keeps the previous sign-in and queued item', () async {
+      final adapter = StubHttpAdapter((request) => request.uri.path == '/oauth/token' ? {} : (401, {}));
+      final container = await signedIn(adapter);
+      await container.read(traktProvider.notifier).watched(movie('tt1'));
+      expect(container.read(traktProvider).pending, 1);
+      expect(jsonDecode(container.read(secretTraktToken.provider))['access'], 'old');
     });
 
     test('a refresh Trakt refuses signs out and keeps the queue for the next sign-in', () async {

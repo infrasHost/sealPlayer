@@ -6337,6 +6337,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'创建失败，请检查桌面文件夹是否允许写入。'**
   String get shortcutFailed;
+
+  /// No description provided for @syncReturnToApp.
+  ///
+  /// In zh, this message translates to:
+  /// **'请关闭此页面，返回 Seal Player 查看登录结果。'**
+  String get syncReturnToApp;
 }
 
 class _AppLocalizationsDelegate
