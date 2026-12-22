@@ -62,10 +62,8 @@ void main() {
       });
       final manager = container.read(offlineProvider.notifier);
       await manager.ready;
-      expect(
-        container.read(offlineProvider)[row.id]!.status,
-        DownloadStatus.missing,
-      );
+      final missing = container.read(offlineProvider)[row.id]!;
+      expect(missing.status, DownloadStatus.missing);
       await manager.progress(row.id, 45, false);
       expect(await row.manifest.exists(), isFalse);
       await row.save();
@@ -75,12 +73,30 @@ void main() {
       expect(restored.status, DownloadStatus.completed);
       expect(restored.localPositionTicks, 45);
       expect(restored.pending, isTrue);
+      final previousDownload = OfflineRecord.decode(
+        jsonEncode({
+          ...row.toJson(index: true),
+          'createdAt': '2000-01-01T00:00:00Z',
+        }),
+      );
+      for (final stale in [
+        missing,
+        row.copyWith(status: DownloadStatus.downloading),
+        previousDownload,
+      ]) {
+        await manager.remove(row.id, confirmed: stale);
+        expect(container.read(offlineProvider)[row.id], same(restored));
+        expect(box.containsKey(row.key), isTrue);
+        expect(await row.movie.exists(), isTrue);
+      }
       await manager.progress(row.id, 50, false);
       final saved = await row.load();
       expect(saved.localPositionTicks, 50);
       expect(saved.item.chapters.single.name, 'Intro');
       expect(saved.subtitles, row.subtitles);
       expect(saved.source.subtitleStreams.single.language, 'en');
+      await manager.remove(row.id, confirmed: restored);
+      expect(await row.movie.exists(), isFalse);
     },
   );
 
@@ -143,6 +159,7 @@ void main() {
       });
       await manager.enqueue(first);
       await connected.future.timeout(const Duration(seconds: 5));
+      final running = container.read(offlineProvider)[first.id]!;
       await manager.enqueue(second);
       expect(
         (await failed.future.timeout(const Duration(seconds: 5))).error,
@@ -154,7 +171,7 @@ void main() {
         DownloadStatus.paused,
       );
       expect((await first.load()).bytes, await first.part.length());
-      await manager.remove(first.id);
+      await manager.remove(first.id, confirmed: running);
       expect(await Directory(first.dir).exists(), isFalse);
       expect(box.containsKey(first.key), isFalse);
     },

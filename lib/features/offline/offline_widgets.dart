@@ -281,7 +281,7 @@ Future<void> removeOffline(
   );
   if (approved != true) return;
   try {
-    await manager.remove(row.id);
+    await manager.remove(row.id, confirmed: row);
   } catch (e) {
     if (!context.mounted) return;
     await showOfflineDialog<void>(

@@ -584,7 +584,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, '清理记录'));
       await tester.pumpAndSettle();
-      // The manager was initialized in the real IO zone to read both manifests.
+      // Restoration and outstanding writes each cross back into the real IO zone.
+      await tester.runAsync(() => queue.ready);
+      await tester.pumpAndSettle();
       await tester.runAsync(() => state.flush());
       await tester.pumpAndSettle();
       expect(state.containsKey(movie!.key), isFalse);

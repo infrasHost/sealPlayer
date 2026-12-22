@@ -307,13 +307,24 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
     await Future.wait(rows.map((row) => resume(row.id)));
   }
 
-  Future<void> remove(String id) async {
-    if (!_removing.add(id)) return;
+  Future<void> remove(String id, {OfflineRecord? confirmed}) async {
+    // Re-downloads reuse the ID. Only unfinished states share a cancel action.
+    bool matches(OfflineRecord row) =>
+        confirmed == null ||
+        (row.id == confirmed.id &&
+            row.createdAt == confirmed.createdAt &&
+            row.dir == confirmed.dir &&
+            (row.status == confirmed.status || (!row.done && !confirmed.done)));
+
+    if (confirmed != null) await ready;
+    if (!ref.mounted) return;
+    final current = state[id];
+    if (current == null || !matches(current) || !_removing.add(id)) return;
     try {
       await pause(id);
       await _writes;
       final row = state[id];
-      if (row == null) return;
+      if (row == null || !matches(row)) return;
       if (PlaybackSession.active?.downloadId == id) throw DownloadError.busy;
       if (row.status != DownloadStatus.missing) {
         final folder = Directory(row.dir);
