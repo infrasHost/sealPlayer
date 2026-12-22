@@ -22,6 +22,7 @@ void main() {
   late List<HttpRequest> requests;
   late int resolves;
   late DiskSpace space;
+  late DiskProbe probe;
   const bytes = '0123456789abcdefghijklmnopqrstuvwxyz';
   late FutureOr<void> Function(HttpRequest request, HttpResponse response)
   respond;
@@ -51,10 +52,11 @@ void main() {
     states = [];
     requests = [];
     space = const DiskSpace(1 << 40);
+    probe = (_) async => space;
     transfer = OfflineDownloader(
       client,
       row,
-      disk: (_) async => space,
+      disk: (path) => probe(path),
       budget: DownloadBudget(() => 0),
       onChange: (r) => states.add(r.status),
       strmDirect: true,
@@ -158,6 +160,25 @@ void main() {
       expect(await row.movie.readAsString(), bytes);
     },
   );
+  test('a changed validator discards the old inferred size', () async {
+    await row.part.writeAsString('old');
+    transfer.record = row.copyWith(expectedBytes: 40, etag: '"old"');
+    respond = (r, res) {
+      res.headers.set('ETag', '"new"');
+      if (resolves == 1) {
+        res.statusCode = 206;
+        res.headers.set('Content-Range', 'bytes 3-35/36');
+        res.write(bytes.substring(3));
+        return;
+      }
+      expect(r.headers.value('Range'), isNull);
+      res.write(bytes);
+    };
+    final saved = await transfer.run();
+    expect(resolves, 2);
+    expect(saved.expectedBytes, bytes.length);
+    expect(await row.movie.readAsString(), bytes);
+  });
   test('206 cannot append more bytes than its declared range', () async {
     await row.part.writeAsString('012');
     respond = (r, res) {
@@ -206,6 +227,27 @@ void main() {
     };
     await transfer.run();
     expect(resolves, 2);
+    expect(await row.movie.readAsString(), bytes);
+  });
+  test('refresh without Size preserves the original size for short 200s', () async {
+    transfer.record = row.copyWith(
+      source: MediaSourceInfo(id: 's', container: 'mp4', size: bytes.length),
+      expectedBytes: bytes.length,
+    );
+    respond = (r, res) {
+      if (resolves == 1) {
+        res.contentLength = 3;
+        res.write('012');
+        return;
+      }
+      expect(r.headers.value('Range'), 'bytes=3-');
+      res.statusCode = 206;
+      res.headers.set('Content-Range', 'bytes 3-35/36');
+      res.write(bytes.substring(3));
+    };
+    final saved = await transfer.run();
+    expect(resolves, 2);
+    expect(saved.expectedBytes, bytes.length);
     expect(await row.movie.readAsString(), bytes);
   });
   test('a disguised 206 body cannot corrupt the saved prefix', () async {
@@ -333,6 +375,28 @@ void main() {
     await expectLater(transfer.run(), throwsA(DownloadError.space));
     expect(await row.movie.exists(), isFalse);
   });
+  for (final peer in [false, true]) {
+    test('chunked stream rechecks remaining space with peer = $peer', () async {
+      const length = 5 << 20;
+      var refreshed = false;
+      probe = (_) async {
+        final written = await row.part.exists() ? await row.part.length() : 0;
+        if (written > 0) refreshed = true;
+        final available = peer && refreshed ? 0 : length - written;
+        return DiskSpace((512 << 20) + available);
+      };
+      respond = (r, res) => res.write('x' * length);
+      if (peer) {
+        await expectLater(transfer.run(), throwsA(DownloadError.space));
+        expect(await row.movie.exists(), isFalse);
+        expect(await row.part.length(), inExclusiveRange(0, length));
+      } else {
+        await transfer.run();
+        expect(await row.movie.length(), length);
+      }
+      expect(refreshed, isTrue);
+    });
+  }
   test(
     'bad optional subtitle cannot block other subtitles or images',
     () async {

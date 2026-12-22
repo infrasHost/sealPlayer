@@ -226,7 +226,11 @@ class OfflineDownloader {
       await record.part.delete();
       offset = 0;
     }
-    final expected = size > 0 || offset == 0 ? size : record.expectedBytes;
+    // PlaybackInfo may omit the size supplied by the item detail. STRM sizes
+    // describe the pointer, so only reuse a prior transfer's size on resume.
+    final expected = size > 0 || (source.isStrm && offset == 0)
+        ? size
+        : record.expectedBytes;
     _update(
       record.copyWith(
         source: source,
@@ -328,11 +332,16 @@ class OfflineDownloader {
     final headers = response.headers;
     final previous = record;
     final tag = headers.value('etag') ?? (code == 206 ? record.etag : '');
+    Future<void> discardPrefix() async {
+      if (existing > 0) await part.delete();
+      _update(record.copyWith(bytes: 0, expectedBytes: size, etag: ''));
+    }
+
     int total = size;
     int end = 0;
     try {
       if (code == 403 || code == 410 || code == 416) {
-        if (code == 416 && existing > 0) await part.delete();
+        if (code == 416) await discardPrefix();
         throw EmbyApiException('Stream expired', statusCode: code);
       }
       if (code != 200 && code != 206) {
@@ -354,13 +363,21 @@ class OfflineDownloader {
             (length != null && length != end - offset) ||
             (record.expectedBytes > 0 && total != record.expectedBytes) ||
             (record.etag.isNotEmpty && record.etag != tag)) {
-          if (await part.exists()) await part.delete();
+          await discardPrefix();
           throw const HttpException('Range changed');
         }
       } else {
         offset = 0;
-        if (total <= 0) total = length ?? record.expectedBytes;
+        if (total <= 0) {
+          final changed = record.etag.isNotEmpty && tag != record.etag;
+          total = changed || record.expectedBytes <= 0
+              ? length ?? 0
+              : record.expectedBytes;
+        }
         end = total;
+      }
+      if (total > 0 && record.expectedBytes == 0) {
+        space = await disk(record.dir);
       }
       final issue = space.check(total, existing: existing);
       if (issue != null) throw issue;
@@ -386,6 +403,7 @@ class OfflineDownloader {
     final head = <int>[];
     final start = offset;
     var since = offset;
+    var checkedAt = offset;
     try {
       await for (final chunk in stream) {
         _check();
@@ -396,7 +414,12 @@ class OfflineDownloader {
         final next = offset + chunk.length;
         if (end > 0 && next > end) throw DownloadError.size;
         if (total <= 0) {
-          final issue = space.check(next, existing: existing);
+          // Fresh probes include this prefix and the manager's peer reservations.
+          if (offset == start || offset - checkedAt >= 4 << 20) {
+            space = await disk(record.dir);
+            checkedAt = offset;
+          }
+          final issue = space.check(next, existing: checkedAt);
           if (issue != null) throw issue;
         }
         await budget.take(chunk.length, _request);
