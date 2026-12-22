@@ -128,7 +128,16 @@ void main() {
     expect(stopped, 0);
     budget.consume(4);
     budget.consume(7);
+    budget.observe('{"file-cache-bytes":99}');
     expect(stopped, 1);
+    final overhead = DiskBudget(42, () => stopped++);
+    overhead.observe(null);
+    overhead.observe('unavailable');
+    overhead.observe('{"total-bytes":90,"file-cache-bytes":41}');
+    expect(stopped, 1);
+    overhead.observe('{"file-cache-bytes":42}');
+    overhead.consume(100);
+    expect(stopped, 2);
   });
 
   test('cache and volume limits reach mpv and the volume control', () async {

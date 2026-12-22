@@ -160,6 +160,7 @@ class PlaybackSession extends ChangeNotifier {
     _loadId++;
     final relay = _relay;
     _relay = null;
+    _diskBudget = null;
     _addedSids.clear();
     unawaited(relay?.close());
   }
@@ -628,7 +629,7 @@ class PlaybackSession extends ChangeNotifier {
         'paused-for-cache',
         'eof-reached',
         'demuxer-cache-time',
-        if (diskDirectory != null) 'demuxer-cache-state/file-cache-bytes',
+        if (diskDirectory != null) 'demuxer-cache-state',
         'hwdec-current',
       ]) {
         player.observe(name);
@@ -665,7 +666,7 @@ class PlaybackSession extends ChangeNotifier {
   }
 
   String? get diskDirectory => options['demuxer-cache-dir'];
-  int _diskLimit = 0;
+  DiskBudget? _diskBudget;
 
   Future<void> _configureDiskCache(MediaRelay relay, MpvPlayer player) async {
     final directory = diskDirectory;
@@ -679,12 +680,13 @@ class PlaybackSession extends ChangeNotifier {
       // Fall back to memory on an inaccessible drive.
     }
     if (_relay != relay) return;
-    _diskLimit = available;
-    player.setProperty('cache-on-disk', available > 0 ? 'yes' : 'no');
-    if (available > 0) {
-      relay.onMediaBytes = DiskBudget(available * 98 ~/ 100, () {
+    final budget = available * 98 ~/ 100;
+    player.setProperty('cache-on-disk', budget > 0 ? 'yes' : 'no');
+    if (budget > 0) {
+      final disk = _diskBudget = DiskBudget(budget, () {
         if (_relay == relay) player.setProperty('cache-on-disk', 'no');
-      }).consume;
+      });
+      relay.onMediaBytes = disk.consume;
     }
   }
 
@@ -831,11 +833,8 @@ class PlaybackSession extends ChangeNotifier {
         if (!seeking) {
           buffering ? _armSlowTimer() : _clearSlow();
         }
-      case 'demuxer-cache-state/file-cache-bytes':
-        if (_diskLimit > 0 && (int.tryParse(value ?? '') ?? 0) >= _diskLimit) {
-          _diskLimit = 0;
-          _player?.setProperty('cache-on-disk', 'no');
-        }
+      case 'demuxer-cache-state':
+        _diskBudget?.observe(value);
         return;
       case 'demuxer-cache-time':
         final seconds = double.tryParse(value ?? '');

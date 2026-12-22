@@ -785,6 +785,34 @@ void main() {
         return relay;
       }
 
+      final diskPlayer = MpvPlayer({
+        ...root.read(playerOptionsProvider),
+        'vo': 'null',
+        'ao': 'null',
+        'cache': 'yes',
+        'pause': 'yes',
+      });
+      try {
+        final stopped = Completer<void>();
+        final disk = DiskBudget(1, () => stopped.complete());
+        diskPlayer.events.listen((event) {
+          if (event case MpvPropertyChange(
+            name: 'demuxer-cache-state',
+            :final value,
+          )) {
+            disk.observe(value);
+          }
+        });
+        diskPlayer.observe('demuxer-cache-state');
+        diskPlayer.commandAsync([
+          'loadfile',
+          File('build/offline-media-fixtures/seek.mp4').absolute.path,
+        ]);
+        await stopped.future.timeout(const Duration(seconds: 8));
+      } finally {
+        await diskPlayer.dispose();
+      }
+
       await expectLater(start('seek.mp4', allow: false), throwsFormatException);
       await expectLater(start('bad'), throwsFormatException);
       expect(deniedGets, 0);

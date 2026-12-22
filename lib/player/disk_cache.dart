@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
@@ -74,12 +75,30 @@ bool _deleteIdleFile(String file) => using((arena) {
 // mpv's disk file is append-only. demuxer-max-bytes only limits packet metadata.
 // Stop new disk writes before passing the last 2% of the budget to the demuxer.
 class DiskBudget {
-  DiskBudget(this.remaining, this.stop);
-  int remaining;
+  DiskBudget(this.limit, this.stop);
+  final int limit;
   final void Function() stop;
+  int _received = 0;
+
   void consume(int length) {
-    if (remaining <= 0) return;
-    remaining -= length;
-    if (remaining <= 0) stop();
+    if (_received >= limit) return;
+    _received += length;
+    if (_received >= limit) stop();
+  }
+
+  // mpv 0.42 exposes file-cache-bytes in the full demuxer-cache-state map.
+  // Account for packet overhead even if the input stream is much smaller.
+  void observe(String? value) {
+    if (_received >= limit || value == null) return;
+    try {
+      if (jsonDecode(value) case {
+        'file-cache-bytes': final int bytes,
+      } when bytes >= limit) {
+        _received = limit;
+        stop();
+      }
+    } on FormatException {
+      // The relay still accounts for media bytes when this property is unavailable.
+    }
   }
 }
