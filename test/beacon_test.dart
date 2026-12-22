@@ -89,6 +89,182 @@ void main() {
   const storage = FlutterSecureStorage();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
+  String renewable({int? expires, Json? room}) => jsonEncode({
+    ...jsonDecode(saved()) as Json,
+    'refresh': 'original',
+    'tokenEndpoint': 'https://login.test/token',
+    'expires': expires ?? 4000000000000,
+    'room': ?room,
+  });
+  const rotated = {
+    'access_token': 'renewed',
+    'token_type': 'Bearer',
+    'refresh_token': 'replacement',
+    'expires_in': 3600,
+  };
+
+  test(
+    'startup and concurrent callers share one rotation and keep it after restart',
+    () async {
+      final gate = Completer<Object?>();
+      final started = Completer<void>();
+      final api = StubHttpAdapter((r) {
+        expect(r.uri.toString(), 'https://login.test/token');
+        expect(r.contentType, Headers.formUrlEncodedContentType);
+        expect(r.data, {
+          'grant_type': 'refresh_token',
+          'refresh_token': 'original',
+          'resource': '$origin/api',
+          'client_id': 'native',
+        });
+        started.complete();
+        return gate.future;
+      });
+      final beacon = Beacon(
+        storage,
+        renewable(expires: 1),
+        dio: Dio()..httpClientAdapter = api,
+      );
+      addTearDown(beacon.dispose);
+      expect(beacon.signedIn, isTrue);
+      await started.future;
+      final pending = [beacon.ensureAccess(), beacon.ensureAccess()];
+      gate.complete(rotated);
+      await Future.wait(pending);
+      expect(api.requests, hasLength(1));
+      final remembered = await storage.read(key: beaconKey);
+      expect(jsonDecode(remembered!)['refresh'], 'replacement');
+      final next = StubHttpAdapter((r) {
+        expect(r.data['refresh_token'], 'replacement');
+        return {...rotated}..remove('refresh_token');
+      });
+      final restarted = Beacon(
+        storage,
+        remembered,
+        dio: Dio()..httpClientAdapter = next,
+      );
+      addTearDown(restarted.dispose);
+      await restarted.ensureAccess(force: true);
+      expect(
+        jsonDecode((await storage.read(key: beaconKey))!)['refresh'],
+        'replacement',
+      );
+    },
+  );
+
+  test(
+    '401 replays a creation once with the same idempotency key and new access',
+    () async {
+      final api = StubHttpAdapter((r) {
+        if (r.uri.path == '/token') return rotated;
+        if (r.headers['Authorization'] == 'Bearer access')
+          return (401, {'code': 'invalid_access'});
+        expect(r.headers['Authorization'], 'Bearer renewed');
+        return (403, {'code': 'forbidden'});
+      });
+      final beacon = Beacon(
+        storage,
+        renewable(),
+        dio: Dio()..httpClientAdapter = api,
+      );
+      addTearDown(beacon.dispose);
+      await expectLater(
+        beacon.enter(),
+        throwsA(isA<BeaconError>().having((e) => e.code, 'code', 'forbidden')),
+      );
+      expect(api.requests, hasLength(3));
+      expect(
+        api.requests.first.headers['Idempotency-Key'],
+        api.requests.last.headers['Idempotency-Key'],
+      );
+      expect(beacon.signedIn, isTrue);
+    },
+  );
+
+  test(
+    'temporary errors preserve login, only invalid_grant discards refresh credentials',
+    () async {
+      final persisted = renewable();
+      await storage.write(key: beaconKey, value: persisted);
+      var status = 503;
+      final api = StubHttpAdapter((r) {
+        if (status == 0)
+          throw DioException.connectionTimeout(
+            timeout: Duration.zero,
+            requestOptions: r,
+          );
+        return (status, {'error': 'invalid_grant'});
+      });
+      final beacon = Beacon(
+        storage,
+        persisted,
+        dio: Dio()..httpClientAdapter = api,
+      );
+      addTearDown(beacon.dispose);
+      for (final code in [503, 0, 400]) {
+        status = code;
+        await expectLater(
+          beacon.ensureAccess(force: true),
+          throwsA(isA<BeaconError>()),
+        );
+        expect(beacon.signedIn, code != 400);
+        expect(
+          await storage.read(key: beaconKey),
+          code == 400 ? null : persisted,
+        );
+      }
+    },
+  );
+
+  for (final expired in [false, true]) {
+    test(
+      'near expiry rotates before room renewal, invalid_session only drops the room ($expired)',
+      () async {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final pending = Completer<Object?>();
+        final renewed = Completer<void>();
+        final api = StubHttpAdapter((r) async {
+          if (r.uri.path == '/token') return rotated;
+          if (r.uri.path.endsWith('/time')) return {'t1': now, 't2': now};
+          if (!r.uri.path.endsWith('/renew')) return pending.future;
+          expect(r.headers['Authorization'], 'Bearer renewed');
+          expect(r.data, {'sessionToken': 'session'});
+          expect(
+            jsonDecode((await storage.read(key: beaconKey))!)['refresh'],
+            'replacement',
+          );
+          renewed.complete();
+          return expired
+              ? (401, {'code': 'invalid_session'})
+              : {'expiresAtMs': now + 3600000};
+        });
+        final beacon = Beacon(
+          storage,
+          renewable(
+            expires: now + 290000,
+            room: {...entry, 'expiresAtMs': now + 290000},
+          ),
+          dio: Dio()..httpClientAdapter = api,
+        );
+        addTearDown(() {
+          beacon.dispose();
+          pending.complete({'events': []});
+        });
+        await renewed.future;
+        await pumpEventQueue();
+        expect(beacon.signedIn, isTrue);
+        expect(beacon.room?.expires, expired ? null : now + 3600000);
+        expect(
+          jsonDecode(
+            (await storage.read(key: beaconKey))!,
+          )['room']?['expiresAtMs'],
+          expired ? null : now + 3600000,
+        );
+        expect(api.requests.where((r) => r.uri.path == '/token'), hasLength(1));
+      },
+    );
+  }
+
   test(
     'legacy login keeps its service after logout and a reset is persistent',
     () async {
@@ -359,6 +535,7 @@ void main() {
           },
           '/token' => {
             'access_token': 'api',
+            'refresh_token': 'offline',
             'id_token':
                 'identity.${base64Url.encode(utf8.encode(jsonEncode({'name': 'Sam'})))}.signature',
             'token_type': 'Bearer',
@@ -403,7 +580,8 @@ void main() {
         open: (url) async {
           final query = url.queryParameters;
           expect(query['client_id'], id.isEmpty ? 'auto-player' : id);
-          expect(query['scope'], 'openid profile rooms');
+          expect(query['scope'], 'openid profile offline_access rooms');
+          expect(query['prompt'], 'consent');
           expect(query['resource'], '$origin/api');
           expect(query['code_challenge_method'], 'S256');
           challenge = query['code_challenge']!;
@@ -433,6 +611,10 @@ void main() {
       await signIn();
       expect(beacon.signedIn, true);
       expect(beacon.accountName, 'Sam');
+      expect(
+        jsonDecode((await storage.read(key: beaconKey))!)['refresh'],
+        'offline',
+      );
       final exchange = api.requests.lastWhere((r) => r.uri.path == '/token');
       expect(codeChallenge(exchange.data['code_verifier']), challenge);
       expect(exchange.data.containsKey('client_secret'), false);

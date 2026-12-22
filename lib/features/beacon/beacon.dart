@@ -59,7 +59,8 @@ final beaconProvider = Provider((ref) {
 });
 
 class BeaconError implements Exception {
-  const BeaconError(this.code, {this.registrationUrl});
+  const BeaconError(this.code, {this.registrationUrl, this.status});
+  final int? status;
   final String code;
   final String? registrationUrl;
   @override
@@ -259,8 +260,9 @@ class Beacon extends ChangeNotifier {
       }
     }
     if (saved == null) return;
+    final Json data;
     try {
-      final data = jsonDecode(saved) as Json;
+      data = jsonDecode(saved) as Json;
       origin = beaconOrigin(data['origin']);
       clientId = data['clientId'] as String;
       _discovered = data['discovered'] == true;
@@ -270,10 +272,20 @@ class Beacon extends ChangeNotifier {
       _checkCapabilities(_caps, origin);
       accountName = data['accountName'] as String?;
       if (stored == null) service = beaconService(origin, clientId);
-      if (data['room'] case final Json savedRoom) _attach(savedRoom);
+      if (data['refresh'] case final String refresh when refresh.isNotEmpty) {
+        _endpoint = _validate(Uri.tryParse(data['tokenEndpoint']));
+        _refresh = refresh;
+      }
     } on Object {
       _access = '';
+      return;
     }
+    try {
+      if (data['room'] case final Json savedRoom) _attach(savedRoom);
+    } on Object {
+      notice = 'invalid_session';
+    }
+    _schedule();
   }
 
   final FlutterSecureStorage _storage;
@@ -300,10 +312,16 @@ class Beacon extends ChangeNotifier {
   bool _discovered = false;
   String get customClientId => _discovered ? '' : clientId;
   int _expires = 0;
+  String? _refresh;
+  Uri? _endpoint;
+  Future<void>? _refreshing;
+  Timer? _renewal;
+  int _identity = 0;
+  int get _now => DateTime.now().millisecondsSinceEpoch;
+  bool get canRefresh => _refresh != null;
   Json _caps = {};
   BeaconRoom? room;
-  bool get signedIn =>
-      _access.isNotEmpty && _expires > DateTime.now().millisecondsSinceEpoch;
+  bool get signedIn => _access.isNotEmpty && (canRefresh || _expires > _now);
   bool get configured => _access.isNotEmpty;
   bool get supportsEmby => (_caps['mediaModes'] as List).contains('emby');
   String? notice;
@@ -340,6 +358,8 @@ class Beacon extends ChangeNotifier {
             'accountName': ?accountName,
             if (_discovered) 'discovered': true,
             'access': _access,
+            'refresh': ?_refresh,
+            if (canRefresh) 'tokenEndpoint': _endpoint.toString(),
             'expires': _expires,
             'caps': _caps,
             'room': ?room?.credentials,
@@ -362,9 +382,6 @@ class Beacon extends ChangeNotifier {
     notifyListeners();
     try {
       await work(cancel);
-    } on BeaconError catch (e) {
-      if (e.code == 'invalid_access' && room == null) _expires = 0;
-      rethrow;
     } on DioException catch (e) {
       throw BeaconError(cancel.isCancelled ? 'cancelled' : _failure(e));
     } finally {
@@ -406,7 +423,7 @@ class Beacon extends ChangeNotifier {
     )).data!;
     _checkCapabilities(caps, instance);
     final oidc = caps['oidc'] as Json;
-    final audience = oidc['audience'] as String,
+    final audience = (oidc['resource'] ?? oidc['audience']) as String,
         scope = oidc['scope'] as String;
     if (audience.isEmpty || scope.isEmpty) throw const BeaconError('web_only');
     if (scope.contains(RegExp(r'\s')) || audience.trim() != audience) {
@@ -424,7 +441,9 @@ class Beacon extends ChangeNotifier {
     final sameTarget =
         instance == origin &&
         issuer == _caps['oidc']?['issuer'] &&
-        audience == _caps['oidc']?['audience'] &&
+        audience ==
+            (_caps['oidc']?['resource'] ?? _caps['oidc']?['audience']) &&
+        oidc['audience'] == _caps['oidc']?['audience'] &&
         scope == _caps['oidc']?['scope'] &&
         id == clientId;
     if (active != null && !sameTarget) {
@@ -442,6 +461,12 @@ class Beacon extends ChangeNotifier {
     if (meta['issuer'] != issuer) throw const BeaconError('invalid_issuer');
     final authorize = _validate(Uri.tryParse(meta['authorization_endpoint']));
     final exchange = _validate(Uri.tryParse(meta['token_endpoint']));
+    final scopes = meta['scopes_supported'],
+        grants = meta['grant_types_supported'];
+    final offline =
+        (scopes == null ||
+            scopes is List && scopes.contains('offline_access')) &&
+        (grants == null || grants is List && grants.contains('refresh_token'));
     final HttpServer server;
     try {
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
@@ -461,7 +486,13 @@ class Beacon extends ChangeNotifier {
         queryParameters: {
           ...common,
           'response_type': 'code',
-          'scope': 'openid profile $scope',
+          'scope': [
+            'openid',
+            'profile',
+            if (offline) 'offline_access',
+            scope,
+          ].join(' '),
+          if (offline) 'prompt': 'consent',
           'code_challenge': codeChallenge(verifier),
           'code_challenge_method': 'S256',
           'state': state,
@@ -495,13 +526,7 @@ class Beacon extends ChangeNotifier {
       options: Options(contentType: Headers.formUrlEncodedContentType),
       cancelToken: cancel,
     )).data!;
-    final access = tokens['access_token'] as String;
-    final expires = tokens['expires_in'] as int;
-    if (access.isEmpty ||
-        expires <= 0 ||
-        tokens['token_type']?.toString().toLowerCase() != 'bearer') {
-      throw const BeaconError('invalid_access');
-    }
+    final access = _validateTokens(tokens);
     // The API validates the access token. Never use an ID token as an API credential.
     try {
       if (active != null) {
@@ -527,16 +552,203 @@ class Beacon extends ChangeNotifier {
     origin = instance;
     clientId = id;
     if (active == null) _discovered = discovered;
-    _access = access;
+    _identity++;
+    _endpoint = exchange;
+    _refresh = null;
     accountName = _accountName(tokens['id_token']);
-    _expires = DateTime.now().millisecondsSinceEpoch + expires * 1000;
     _caps = caps;
-    await _save();
+    await _acceptTokens(tokens, access);
   }, login: true);
+
+  String _validateTokens(Json tokens) {
+    if (tokens
+        case {
+          'access_token': final String access,
+          'expires_in': final int seconds,
+        }
+        when access.isNotEmpty &&
+            seconds > 0 &&
+            tokens['token_type']?.toString().toLowerCase() == 'bearer') {
+      return access;
+    }
+    throw const BeaconError('invalid_response');
+  }
+
+  Future<void> _acceptTokens(Json tokens, String access) async {
+    _access = access;
+    _expires = _now + (tokens['expires_in'] as int) * 1000;
+    if (tokens['refresh_token'] case final String rotated
+        when rotated.isNotEmpty) {
+      _refresh = rotated;
+    }
+    // Persist the rotated credential before trying any room requests.
+    await _save();
+    if (!_maintaining) _schedule(retry: _expires - _now <= 60000);
+  }
+
+  Future<void> _expired() async {
+    _refresh = null;
+    _expires = 0;
+    _renewal?.cancel();
+    if (room == null) _access = '';
+    await _save();
+    if (!_disposed) notifyListeners();
+    throw const BeaconError('invalid_access');
+  }
+
+  // A caller cancelling a join must not interrupt a token rotation.
+  Future<void> ensureAccess({bool force = false}) async {
+    if (!canRefresh) {
+      if (!signedIn) throw const BeaconError('invalid_access');
+      return;
+    }
+    if (_refreshing case final pending?) return pending;
+    if (!force && _expires - _now > 60000) return;
+    return _refreshing = _rotate(
+      _identity,
+    ).whenComplete(() => _refreshing = null);
+  }
+
+  Future<void> _rotate(int identity) async {
+    final oidc = _caps['oidc'] as Json;
+    try {
+      final response = await _http.post<Json>(
+        _endpoint.toString(),
+        data: {
+          'grant_type': 'refresh_token',
+          'client_id': clientId,
+          'refresh_token': _refresh,
+          'resource': oidc['resource'] ?? oidc['audience'],
+        },
+        options: Options(
+          contentType: Headers.formUrlEncodedContentType,
+          followRedirects: false,
+        ),
+      );
+      if (_disposed || identity != _identity) {
+        throw const BeaconError('cancelled');
+      }
+      final tokens = response.data ?? {};
+      await _acceptTokens(tokens, _validateTokens(tokens));
+    } on DioException catch (e) {
+      if (_disposed || identity != _identity) {
+        throw const BeaconError('cancelled');
+      }
+      if (e.response?.data case {
+        'error': 'invalid_grant',
+      } when {400, 401}.contains(e.response?.statusCode)) {
+        return _expired();
+      }
+      throw BeaconError(e.response == null ? 'network' : 'unavailable');
+    }
+  }
+
+  Future<Json> _authorized(
+    String path, {
+    String method = 'GET',
+    Json? body,
+    String? key,
+    CancelToken? cancel,
+  }) async {
+    await ensureAccess();
+    final used = _access;
+    final identity = _identity;
+    Future<Json> send() => _api(
+      _http,
+      origin,
+      path,
+      _access,
+      method: method,
+      body: body,
+      key: key,
+      cancel: cancel,
+    );
+    try {
+      return await send();
+    } on BeaconError catch (e) {
+      if (identity != _identity ||
+          e.status != 401 ||
+          e.code == 'invalid_session')
+        rethrow;
+      if (!canRefresh) {
+        if (e.code == 'invalid_access') await _expired();
+        rethrow;
+      }
+      if (used == _access) await ensureAccess(force: true);
+      return send();
+    }
+  }
+
+  void _schedule({bool retry = false}) {
+    _renewal?.cancel();
+    if (_disposed || !canRefresh) return;
+    final active = room;
+    var delay = _expires - _now - 60000;
+    if (active != null) {
+      final roomDelay = active.expires - active.now - 300000;
+      if (roomDelay < delay) delay = roomDelay;
+    }
+    _renewal = Timer(Duration(milliseconds: retry ? 30000 : delay), _maintain);
+  }
+
+  bool _maintaining = false;
+  Future<void> _maintain() async {
+    if (_disposed || !canRefresh || _maintaining) return;
+    _maintaining = true;
+    final active = room;
+    final renew = active != null && active.expires - active.now <= 300000;
+    try {
+      if (renew) {
+        // A retry can use an already rotated token that outlives the room.
+        if (_expires - _now <= active.expires - active.now + 5000) {
+          await ensureAccess(force: true);
+        }
+        if (room != active || _disposed) return;
+        final result = await _authorized(
+          '${active.path}/renew',
+          method: 'POST',
+          body: {'sessionToken': active.token},
+        );
+        if (room != active || _disposed) return;
+        if (result['expiresAtMs'] case final int expiry
+            when expiry > active.expires) {
+          active.credentials['expiresAtMs'] = expiry;
+          await _save();
+        }
+      } else {
+        await ensureAccess(force: true);
+      }
+      if (!_disposed) notifyListeners();
+    } on BeaconError catch (e) {
+      if (_disposed) return;
+      if (e.code == 'invalid_session' && active != null && room == active) {
+        active.onExpired?.call();
+      } else if (e.code == 'invalid_access' || e.code == 'storage') {
+        reportFailure(e.code);
+      }
+    } finally {
+      _maintaining = false;
+      _schedule(
+        retry:
+            _expires - _now <= 60000 ||
+            (room != null && room!.expires - room!.now <= 300000),
+      );
+    }
+  }
 
   Future<void> logout() => _run((_) async {
     if (room != null) throw const BeaconError('leave_first');
-    await _save(erase: true);
+    _renewal?.cancel();
+    await _refreshing?.catchError((Object _) {});
+    try {
+      await _save(erase: true);
+    } on BeaconError {
+      _schedule();
+      rethrow;
+    }
+    _identity++;
+    _renewal?.cancel();
+    _refresh = null;
     _access = '';
     accountName = null;
   });
@@ -569,11 +781,8 @@ class Beacon extends ChangeNotifier {
       },
       if (password.isNotEmpty) 'password': password,
     };
-    var result = await _api(
-      _http,
-      origin,
+    var result = await _authorized(
       invitation == null ? '/rooms' : '/join',
-      _access,
       method: 'POST',
       key: randomDeviceId(),
       body: data,
@@ -589,11 +798,8 @@ class Beacon extends ChangeNotifier {
         ]);
         if (cancel.isCancelled) throw const BeaconError('cancelled');
         try {
-          result = await _api(
-            _http,
-            origin,
+          result = await _authorized(
             '/join-requests/${Uri.encodeComponent(requestId)}',
-            _access,
             cancel: cancel,
           );
           if (_disposed || cancel.isCancelled) {
@@ -616,6 +822,7 @@ class Beacon extends ChangeNotifier {
     }
     if (_disposed) return;
     _attach(result);
+    _schedule();
     await _save();
   });
 
@@ -653,6 +860,7 @@ class Beacon extends ChangeNotifier {
     final previous = room;
     room = null;
     previous?.dispose();
+    _schedule();
     if (!_disposed) notifyListeners();
     await _save();
   }
@@ -660,6 +868,7 @@ class Beacon extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _renewal?.cancel();
     cancel();
     room?.dispose();
     _http.close(force: true);
@@ -708,7 +917,7 @@ Future<Json> _api(
       if (cancel?.isCancelled == true) throw const BeaconError('cancelled');
       final retryable = key != null || body?['requestId'] != null;
       if (attempt != 0 || !retryable || e.response != null) {
-        throw BeaconError(_failure(e));
+        throw BeaconError(_failure(e), status: e.response?.statusCode);
       }
       onRetry?.call();
     }

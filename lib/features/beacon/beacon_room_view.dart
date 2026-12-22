@@ -233,7 +233,7 @@ extension _RoomView on _BeaconPanelState {
       if (room.ready && room.upgradeFailed) Text(labels.roomFallback),
       if (error != null && (room.ready || error == 'rate_limited'))
         InfoBar.error(title: Text(beaconMessage(context, error))),
-      if (room.expires - room.now < 300000)
+      if (!beacon.canRefresh && room.expires - room.now < 300000)
         Button(
           onPressed: busy
               ? null
