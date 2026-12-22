@@ -26,6 +26,7 @@ import 'mpv/mpv_player.dart';
 import 'playback_logic.dart';
 import 'playback_reporter.dart';
 import 'player_prefs.dart';
+import 'seek_preview.dart';
 import 'watch_sync.dart';
 
 part 'session_controls.dart';
@@ -152,6 +153,8 @@ class PlaybackSession extends ChangeNotifier {
     history?.suspend();
     _seekTimer?.cancel();
     _seekTimer = null;
+    preview?.cancel();
+    preview = null;
     _loadId++;
     final relay = _relay;
     _relay = null;
@@ -251,6 +254,8 @@ class PlaybackSession extends ChangeNotifier {
     final player = _player;
     if (player != null) zoom.properties.forEach(player.setProperty);
   }
+
+  SeekPreview? preview;
 
   bool get showChapterMarks => prefChapterMarks.read(_state);
   AutoSkip _autoSkip = AutoSkip();
@@ -679,6 +684,9 @@ class PlaybackSession extends ChangeNotifier {
         _player!.setProperty('demuxer-lavf-format', '');
         _pendingOpen = null;
         _fileLoaded = true;
+        if (!live && prefSeekPreview.read(_state)) {
+          preview = SeekPreview(_client, item!, source!.id);
+        }
         _readDuration(_player!.getProperty('duration'));
         paused = _player!.getProperty('pause') == 'yes';
         buffering = _player!.getProperty('paused-for-cache') == 'yes';

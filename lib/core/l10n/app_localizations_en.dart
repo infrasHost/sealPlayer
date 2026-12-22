@@ -3563,4 +3563,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get diskCacheBusy => 'Files in use were skipped.';
+
+  @override
+  String get settingsSeekPreview => 'Seek bar previews';
+
+  @override
+  String get settingsSeekPreviewHint =>
+      'Preview frames while hovering or dragging. Your Emby server needs to generate thumbnails first.';
 }

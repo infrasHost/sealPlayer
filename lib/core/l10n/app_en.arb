@@ -1135,5 +1135,7 @@
   "diskCacheHint": "Set to 0 to turn off. Buffer large videos on disk for smoother playback and rewinding. Temporary files are removed after playback and cannot be watched offline.",
   "diskCacheUsed": "Disk cache in use",
   "diskCacheClear": "Clear disk cache",
-  "diskCacheBusy": "Files in use were skipped."
+  "diskCacheBusy": "Files in use were skipped.",
+  "settingsSeekPreview": "Seek bar previews",
+  "settingsSeekPreviewHint": "Preview frames while hovering or dragging. Your Emby server needs to generate thumbnails first."
 }

@@ -3276,4 +3276,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get diskCacheBusy => '部分文件正在使用，已跳过。';
+
+  @override
+  String get settingsSeekPreview => '进度条预览缩略图';
+
+  @override
+  String get settingsSeekPreviewHint => '悬停或拖动时显示预览。需要 Emby 服务器已生成缩略图。';
 }

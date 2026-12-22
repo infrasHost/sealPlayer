@@ -38,6 +38,7 @@ final prefSecondary = Pref('sub.secondary', false);
 final prefSecondaryLanguage = Pref('sub.secondaryLanguage', '');
 final prefIntro = Pref('play.intro', 'button');
 final prefCredits = Pref('play.credits', 'button');
+final prefSeekPreview = Pref('play.seekPreview', true);
 final prefChapterMarks = Pref('play.chapterMarks', true);
 final prefPlayerLogging = Pref('play.logging', false);
 final prefAssOverride = Pref('sub.assOverride', 'no');

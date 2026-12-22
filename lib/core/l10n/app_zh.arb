@@ -1279,5 +1279,7 @@
   "diskCacheHint": "设为 0 即关闭。播放大文件时可用磁盘缓冲，方便回看。缓存随播放结束清理，无法用于离线播放。",
   "diskCacheUsed": "磁盘缓存占用",
   "diskCacheClear": "清空磁盘缓存",
-  "diskCacheBusy": "部分文件正在使用，已跳过。"
+  "diskCacheBusy": "部分文件正在使用，已跳过。",
+  "settingsSeekPreview": "进度条预览缩略图",
+  "settingsSeekPreviewHint": "悬停或拖动时显示预览。需要 Emby 服务器已生成缩略图。"
 }

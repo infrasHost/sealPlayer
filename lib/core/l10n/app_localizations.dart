@@ -6271,6 +6271,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'部分文件正在使用，已跳过。'**
   String get diskCacheBusy;
+
+  /// No description provided for @settingsSeekPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'进度条预览缩略图'**
+  String get settingsSeekPreview;
+
+  /// No description provided for @settingsSeekPreviewHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'悬停或拖动时显示预览。需要 Emby 服务器已生成缩略图。'**
+  String get settingsSeekPreviewHint;
 }
 
 class _AppLocalizationsDelegate

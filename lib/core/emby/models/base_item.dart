@@ -186,6 +186,7 @@ class BaseItem {
     this.externalUrls = const [],
     this.chapters = const [],
     this.mediaSources = const [],
+    this.trickplay = const {},
     this.mediaStreams = const [],
     this.path,
     this.container,
@@ -260,6 +261,7 @@ class BaseItem {
   final List<ExternalUrl> externalUrls;
   final List<ChapterInfo> chapters;
   final List<MediaSourceInfo> mediaSources;
+  final Map<String, dynamic> trickplay;
   final List<MediaStream> mediaStreams;
   final String? path;
   final String? container;
@@ -388,6 +390,7 @@ class BaseItem {
           .whereType<Map<String, dynamic>>()
           .map(ChapterInfo.fromJson)
           .toList(),
+      trickplay: json['Trickplay'] is Map<String, dynamic> ? json['Trickplay'] : const {},
       mediaSources: (json['MediaSources'] as List<dynamic>? ?? [])
           .whereType<Map<String, dynamic>>()
           .map(MediaSourceInfo.fromJson)
@@ -455,6 +458,7 @@ class BaseItem {
         'ProviderIds': providerIds,
         'ExternalUrls': externalUrls.map((e) => e.toJson()).toList(),
         'Chapters': chapters.map((e) => e.toJson()).toList(),
+        if (trickplay.isNotEmpty) 'Trickplay': trickplay,
         'MediaSources': mediaSources.map((e) => e.toJson()).toList(),
         'MediaStreams': mediaStreams.map((e) => e.toJson()).toList(),
         if (path != null) 'Path': path,

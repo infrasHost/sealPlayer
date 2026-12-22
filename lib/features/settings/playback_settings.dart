@@ -42,7 +42,9 @@ class PlaybackSettings extends ConsumerWidget {
             }),
             PrefChoice(l10n.settingsAdapter, prefAdapter, {
               '': l10n.settingsAudioDeviceAuto,
-              for (final adapter in ref.watch(videoAdaptersProvider).value ?? const <String>[]) adapter: adapter,
+              for (final adapter
+                  in ref.watch(videoAdaptersProvider).value ?? const <String>[])
+                adapter: adapter,
             }),
             Check(
               label: l10n.settingsHDR,
@@ -110,6 +112,11 @@ class PlaybackSettings extends ConsumerWidget {
             PrefChoice(l10n.playerSkipIntro, prefIntro, skipChoices),
             PrefChoice(l10n.playerSkipCredits, prefCredits, skipChoices),
             Check(label: l10n.settingsMarkers, pref: prefChapterMarks),
+            Check(
+              label: l10n.settingsSeekPreview,
+              pref: prefSeekPreview,
+              hint: l10n.settingsSeekPreviewHint,
+            ),
           ],
         ),
         SettingsSection(

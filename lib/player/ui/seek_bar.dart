@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +7,7 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/theme/tokens.dart';
 import '../playback_logic.dart';
 import '../playback_session.dart';
+import '../seek_preview.dart';
 
 /// Position, buffered range and chapter marks. Click or drag to seek.
 class SeekBar extends StatefulWidget {
@@ -113,7 +116,9 @@ class _SeekBarState extends State<SeekBar> {
                               position: _drag ?? session.position,
                               buffered: session.buffered,
                               duration: session.duration,
-                              chapters: session.showChapterMarks ? session.chapterStarts : const [],
+                              chapters: session.showChapterMarks
+                                  ? session.chapterStarts
+                                  : const [],
                               active: shown != null,
                             ),
                           ),
@@ -142,16 +147,27 @@ class _SeekBarState extends State<SeekBar> {
                                     SealRadius.sm,
                                   ),
                                 ),
-                                child: Text(
-                                  formatPosition(shown),
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (session.preview case final preview?)
+                                      _PreviewImage(
+                                        key: ObjectKey(preview),
+                                        preview: preview,
+                                        second: shown.floor(),
+                                      ),
+                                    Text(
+                                      formatPosition(shown),
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -165,6 +181,77 @@ class _SeekBarState extends State<SeekBar> {
           ),
         );
       },
+    );
+  }
+}
+
+class _PreviewImage extends StatefulWidget {
+  const _PreviewImage({super.key, required this.preview, required this.second});
+  final SeekPreview preview;
+  final int second;
+  @override
+  State<_PreviewImage> createState() => _PreviewImageState();
+}
+
+class _PreviewImageState extends State<_PreviewImage> {
+  Timer? _timer;
+  PreviewFrame? _frame;
+
+  @override
+  void initState() {
+    super.initState();
+    _request();
+  }
+
+  @override
+  void didUpdateWidget(_PreviewImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.second != widget.second) _request();
+  }
+
+  void _request() {
+    // Coalesce fast drags without postponing the preview until the pointer stops.
+    if (_timer?.isActive == true) return;
+    _timer = Timer(const Duration(milliseconds: 100), () async {
+      final time = widget.second;
+      final frame = await widget.preview.frame(time * 1000);
+      if (mounted && widget.second == time) setState(() => _frame = frame);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    widget.preview.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final frame = _frame;
+    if (frame == null) return const SizedBox.shrink();
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: ClipRect(
+        child: Align(
+          alignment: FractionalOffset(
+            frame.columns == 1 ? 0 : frame.column / (frame.columns - 1),
+            frame.rows == 1 ? 0 : frame.row / (frame.rows - 1),
+          ),
+          widthFactor: 1 / frame.columns,
+          heightFactor: 1 / frame.rows,
+          child: Image.memory(
+            frame.bytes,
+            width: 160.0 * frame.columns,
+            height: 90.0 * frame.rows,
+            fit: BoxFit.fill,
+            cacheWidth: 160 * frame.columns,
+            cacheHeight: 90 * frame.rows,
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        ),
+      ),
     );
   }
 }
