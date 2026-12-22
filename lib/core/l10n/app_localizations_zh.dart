@@ -3477,7 +3477,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offlineCenter => '离线中心';
 
   @override
-  String get offlineOpen => '打开离线中心';
+  String get offlineOpen => '打开离线中心（管理全部已下载）';
 
   @override
   String get offlineAvailable => '断网可播';
@@ -3489,7 +3489,53 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offlinePlay => '离线播放';
 
   @override
-  String get offlineRecent => '最近已完成';
+  String get offlineRecent => '最近已下载（可断网播放）';
+
+  @override
+  String offlineRunning(int count) {
+    return '正在下载 ($count)';
+  }
+
+  @override
+  String offlineTimeLeft(Object duration) {
+    return '剩余约 $duration';
+  }
+
+  @override
+  String offlineMinutesSeconds(int minutes, int seconds) {
+    return '$minutes 分 $seconds 秒';
+  }
+
+  @override
+  String get offlineWaiting => '队列等待中';
+
+  @override
+  String offlineQueuePosition(int position) {
+    return '排队 #$position';
+  }
+
+  @override
+  String offlineSubtitleCount(int count) {
+    return '含 $count 条外挂字幕';
+  }
+
+  @override
+  String offlineDriveFree(Object drive, Object size) {
+    return '$drive 盘剩余 $size';
+  }
+
+  @override
+  String offlineDiskFree(Object size) {
+    return '磁盘剩余 $size';
+  }
+
+  @override
+  String get offlineEmptyHint => '在电影或剧集详情页点击下载，即可断网本地播放，联网后自动回传进度。';
+
+  @override
+  String offlineTasks(int count) {
+    return '下载任务 ($count)';
+  }
 
   @override
   String get offlineDone => '已下载';
@@ -3543,7 +3589,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offlineResumeAll => '全部继续';
 
   @override
-  String get offlineEmpty => '还没有下载影片';
+  String get offlineEmpty => '还没有离线影片';
 
   @override
   String get offlineNoTasks => '当前没有下载任务';
@@ -3567,7 +3613,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offlineSync => '立即同步进度';
 
   @override
-  String get offlineUsed => '已占用';
+  String get offlineUsed => '本地已占';
 
   @override
   String get offlineFree => '剩余空间';

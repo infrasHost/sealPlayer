@@ -466,11 +466,15 @@ class WindowGlass extends StatelessWidget {
     super.key,
     required this.child,
     this.blur = true,
+    this.tint = SealColors.glassTint,
+    this.sigma = 12,
     this.radius = 28,
     this.borderColor = SealColors.glassBorder,
   });
   final Widget child;
   final bool blur;
+  final Color tint;
+  final double sigma;
   final double radius;
   final Color borderColor;
   @override
@@ -478,7 +482,7 @@ class WindowGlass extends StatelessWidget {
     final curve = BorderRadius.circular(radius);
     final surface = DecoratedBox(
       decoration: BoxDecoration(
-        color: SealColors.glassTint,
+        color: tint,
         borderRadius: curve,
         border: Border.all(color: borderColor),
       ),
@@ -488,7 +492,7 @@ class WindowGlass extends StatelessWidget {
       borderRadius: curve,
       child: blur
           ? BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
               child: surface,
             )
           : surface,

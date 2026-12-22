@@ -6653,7 +6653,7 @@ abstract class AppLocalizations {
   /// No description provided for @offlineOpen.
   ///
   /// In zh, this message translates to:
-  /// **'打开离线中心'**
+  /// **'打开离线中心（管理全部已下载）'**
   String get offlineOpen;
 
   /// No description provided for @offlineAvailable.
@@ -6677,8 +6677,68 @@ abstract class AppLocalizations {
   /// No description provided for @offlineRecent.
   ///
   /// In zh, this message translates to:
-  /// **'最近已完成'**
+  /// **'最近已下载（可断网播放）'**
   String get offlineRecent;
+
+  /// No description provided for @offlineRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在下载 ({count})'**
+  String offlineRunning(int count);
+
+  /// No description provided for @offlineTimeLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩余约 {duration}'**
+  String offlineTimeLeft(Object duration);
+
+  /// No description provided for @offlineMinutesSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分 {seconds} 秒'**
+  String offlineMinutesSeconds(int minutes, int seconds);
+
+  /// No description provided for @offlineWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'队列等待中'**
+  String get offlineWaiting;
+
+  /// No description provided for @offlineQueuePosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'排队 #{position}'**
+  String offlineQueuePosition(int position);
+
+  /// No description provided for @offlineSubtitleCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'含 {count} 条外挂字幕'**
+  String offlineSubtitleCount(int count);
+
+  /// No description provided for @offlineDriveFree.
+  ///
+  /// In zh, this message translates to:
+  /// **'{drive} 盘剩余 {size}'**
+  String offlineDriveFree(Object drive, Object size);
+
+  /// No description provided for @offlineDiskFree.
+  ///
+  /// In zh, this message translates to:
+  /// **'磁盘剩余 {size}'**
+  String offlineDiskFree(Object size);
+
+  /// No description provided for @offlineEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在电影或剧集详情页点击下载，即可断网本地播放，联网后自动回传进度。'**
+  String get offlineEmptyHint;
+
+  /// No description provided for @offlineTasks.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载任务 ({count})'**
+  String offlineTasks(int count);
 
   /// No description provided for @offlineDone.
   ///
@@ -6785,7 +6845,7 @@ abstract class AppLocalizations {
   /// No description provided for @offlineEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'还没有下载影片'**
+  /// **'还没有离线影片'**
   String get offlineEmpty;
 
   /// No description provided for @offlineNoTasks.
@@ -6833,7 +6893,7 @@ abstract class AppLocalizations {
   /// No description provided for @offlineUsed.
   ///
   /// In zh, this message translates to:
-  /// **'已占用'**
+  /// **'本地已占'**
   String get offlineUsed;
 
   /// No description provided for @offlineFree.

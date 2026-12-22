@@ -28,6 +28,8 @@ import 'support/fake_emby.dart';
 class _Queue extends OfflineManager {
   final added = <OfflineRecord>[];
 
+  void publish(OfflineRecord row) => state = {...state, row.id: row};
+
   @override
   Future<void> enqueue(OfflineRecord row) async => added.add(row);
 }
@@ -433,6 +435,90 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('flyout tracks active, queued, paused and local copies', (
+    tester,
+  ) async {
+    final movie = await tester.runAsync(() async {
+      final row = await seed(
+        BaseItem(id: 'local', name: 'Weather', type: 'Movie'),
+      );
+      await container.read(offlineProvider.notifier).ready;
+      return row;
+    });
+    await launch(tester);
+    final active =
+        OfflineRecord.create(
+          root: root.path,
+          serverId: 'A',
+          serverName: 'Server A',
+          item: BaseItem(id: 'storm', name: 'Storm', type: 'Movie'),
+          source: MediaSourceInfo.fromJson({
+            'Id': 's',
+            'Size': 1024 << 20,
+            'MediaStreams': [
+              {'Type': 'Video', 'Codec': 'hevc', 'Height': 1080},
+            ],
+          }),
+        ).copyWith(
+          status: DownloadStatus.downloading,
+          bytes: 512 << 20,
+          speed: 4 << 20,
+        );
+    final waiting = active.copyWith(
+      item: BaseItem(id: 'rain', name: 'Rain'),
+      status: DownloadStatus.queued,
+      bytes: 0,
+      expectedBytes: 256 << 20,
+    );
+    queue.publish(movie!.copyWith(progressUpdatedAt: DateTime.utc(2026)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('offlineAlert')), findsOneWidget);
+    queue
+      ..publish(active)
+      ..publish(waiting);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('offlineAlert')), findsNothing);
+    expect(
+      tester.getSize(find.byKey(const Key('offlineRing'))),
+      const Size.square(40),
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('offlineCount')),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byType(OfflineButton));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(OfflineBadge, '↓ 4.0 MB/s'), findsOneWidget);
+    expect(find.text('剩余约 3 分 12 秒'), findsOneWidget);
+    expect(find.text('正在下载 (2)'), findsOneWidget);
+    expect(find.text('排队 #1'), findsOneWidget);
+    expect(find.text('1080p HEVC · 512.0 MB / 1.0 GB (50%)'), findsOneWidget);
+    expect(find.byType(DownloadTaskCard), findsNWidgets(2));
+    expect(tester.getSize(find.byType(OfflineProgress)).height, 4);
+    expect(find.text('最近已下载（可断网播放）'), findsOneWidget);
+    expect(find.text('Weather'), findsOneWidget);
+    expect(tester.getSize(find.byType(OfflinePoster)), const Size(34, 48));
+    expect(find.widgetWithText(FilledButton, '播放'), findsOneWidget);
+    queue.publish(waiting.copyWith(expectedBytes: 0));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('剩余约'), findsNothing);
+    queue.publish(active.copyWith(status: DownloadStatus.paused));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(OfflineBadge, '已暂停'), findsOneWidget);
+    expect(find.textContaining('MB/s'), findsNothing);
+    // Fluent dismisses the popup on a window resize.
+    tester.view.physicalSize = const Size(360, 500);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(OfflineButton));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(OfflineBadge, '已暂停'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'offline cold start, flyout, filters, season expansion and missing-file cleanup',

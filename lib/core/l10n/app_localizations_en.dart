@@ -3782,7 +3782,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlineCenter => 'Offline center';
 
   @override
-  String get offlineOpen => 'Open offline center';
+  String get offlineOpen => 'Open offline center (manage downloads)';
 
   @override
   String get offlineAvailable => 'Available offline';
@@ -3794,7 +3794,60 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlinePlay => 'Play offline';
 
   @override
-  String get offlineRecent => 'Recently downloaded';
+  String get offlineRecent => 'Recent downloads (available offline)';
+
+  @override
+  String offlineRunning(int count) {
+    return 'Downloading ($count)';
+  }
+
+  @override
+  String offlineTimeLeft(Object duration) {
+    return 'About $duration left';
+  }
+
+  @override
+  String offlineMinutesSeconds(int minutes, int seconds) {
+    return '$minutes min $seconds s';
+  }
+
+  @override
+  String get offlineWaiting => 'Waiting in queue';
+
+  @override
+  String offlineQueuePosition(int position) {
+    return 'Queued #$position';
+  }
+
+  @override
+  String offlineSubtitleCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count external subtitles',
+      one: '1 external subtitle',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String offlineDriveFree(Object drive, Object size) {
+    return '$size free on $drive:';
+  }
+
+  @override
+  String offlineDiskFree(Object size) {
+    return '$size free';
+  }
+
+  @override
+  String get offlineEmptyHint =>
+      'Download a movie or episode from its details page to watch offline. Progress syncs when you reconnect.';
+
+  @override
+  String offlineTasks(int count) {
+    return 'Downloads ($count)';
+  }
 
   @override
   String get offlineDone => 'Downloaded';
@@ -3850,7 +3903,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlineResumeAll => 'Resume all';
 
   @override
-  String get offlineEmpty => 'No downloads yet';
+  String get offlineEmpty => 'No offline videos yet';
 
   @override
   String get offlineNoTasks => 'No downloads in progress';
@@ -3874,7 +3927,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlineSync => 'Sync progress now';
 
   @override
-  String get offlineUsed => 'Used';
+  String get offlineUsed => 'Used locally';
 
   @override
   String get offlineFree => 'Free space';

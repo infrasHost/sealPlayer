@@ -11,6 +11,7 @@ import '../../features/servers/server_actions.dart';
 import '../../features/servers/server_editor.dart';
 import '../emby/emby_client.dart';
 import '../emby/models/base_item.dart';
+import '../emby/models/media_stream.dart';
 import '../l10n/app_localizations.dart';
 import '../log/app_log.dart';
 import '../router/router.dart';
@@ -297,7 +298,10 @@ String videoBadge(BaseItem item) {
       .followedBy(item.mediaSources.expand((s) => s.mediaStreams))
       .where((stream) => stream.isVideo)
       .firstOrNull;
-  if (stream == null) return '';
+  return stream == null ? '' : videoStreamBadge(stream);
+}
+
+String videoStreamBadge(MediaStream stream) {
   final range = [
     stream.videoRange,
     stream.videoType,

@@ -141,16 +141,31 @@ class _AppShellState extends ConsumerState<AppShell> {
         void settings(String path) => leave(() => context.push(path));
         final title = FluentTheme.of(flyout).typography.bodyStrong;
         if (offline) {
-          return WindowGlass(
-            radius: 18,
-            child: Container(
-              key: const Key('offlineFlyout'),
-              width: (size.width - 24).clamp(0.0, 408.0),
-              constraints: BoxConstraints(maxHeight: height),
-              padding: const EdgeInsets.all(SealSpace.md),
-              child: OfflinePanel(
-                onNavigate: leave,
-                openCenter: () => settings(offlinePath),
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x8C000000),
+                  offset: Offset(0, 18),
+                  blurRadius: 44,
+                ),
+              ],
+            ),
+            child: WindowGlass(
+              radius: 18,
+              tint: const Color(0xE6151A21),
+              borderColor: const Color(0x3DFFFFFF),
+              sigma: 22,
+              child: Container(
+                key: const Key('offlineFlyout'),
+                width: (size.width - 24).clamp(0.0, 380.0),
+                constraints: BoxConstraints(maxHeight: height),
+                padding: const EdgeInsets.all(14),
+                child: OfflinePanel(
+                  onNavigate: leave,
+                  openCenter: () => settings(offlinePath),
+                ),
               ),
             ),
           );

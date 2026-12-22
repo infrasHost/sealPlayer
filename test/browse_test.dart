@@ -20,6 +20,8 @@ import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/core/router/panel_buttons.dart';
 import 'package:sealplayer2/features/beacon/beacon_panel.dart';
 import 'package:sealplayer2/features/network/network_panel.dart';
+import 'package:sealplayer2/features/offline/offline_paths.dart';
+import 'package:sealplayer2/features/offline/offline_widgets.dart';
 import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/storage/library_prefs.dart';
@@ -215,6 +217,7 @@ void main() {
           stateBoxProvider.overrideWithValue(state),
           cacheBoxProvider.overrideWithValue(cache),
           if (boot != null) networkBootProvider.overrideWithValue(boot),
+          diskProbeProvider.overrideWithValue((_) async => const DiskSpace(8 << 30)),
           deviceIdProvider.overrideWithValue('test-device'),
           accountClientProvider.overrideWith((ref, id) => stubClient(StubHttpAdapter(respond ?? (r) => _fakeServer(r.path)))),
         ],
@@ -471,9 +474,15 @@ void main() {
       expect(find.byKey(const Key('serverPickerFlyout')), findsNothing);
       expect(find.byType(NetworkPanel), findsOneWidget);
       expect(t.getSize(find.byKey(const Key('networkFlyout'))).width, 380);
-      t.widget<BeaconButton>(find.byType(BeaconButton)).onPressed();
+      t.widget<OfflineButton>(find.byType(OfflineButton)).onPressed();
       await t.pumpAndSettle();
       expect(find.byType(NetworkPanel), findsNothing);
+      expect(t.getSize(find.byKey(const Key('offlineFlyout'))).width, 380);
+      expect(find.byType(OfflineEmpty), findsOneWidget);
+      expect(find.text('还没有离线影片'), findsOneWidget);
+      t.widget<BeaconButton>(find.byType(BeaconButton)).onPressed();
+      await t.pumpAndSettle();
+      expect(find.byType(OfflinePanel), findsNothing);
       expect(find.byType(BeaconPanel), findsOneWidget);
       expect(t.getSize(find.byKey(const Key('beaconFlyout'))).width, 384);
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
