@@ -3649,6 +3649,56 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchInProgress => 'Searching';
 
   @override
+  String get offlineCloseTitle => 'Downloads in progress';
+
+  @override
+  String get offlineCloseBody =>
+      'Keep downloading in the background or pause downloads and quit?';
+
+  @override
+  String get offlineTray => 'Keep downloading in the tray';
+
+  @override
+  String get offlineExit => 'Pause downloads and quit';
+
+  @override
+  String get offlineHidden =>
+      'Downloads will continue in the background. Click the tray icon to return.';
+
+  @override
+  String get offlineCompleted => 'Download complete';
+
+  @override
+  String get offlineAllCompleted => 'All downloads complete';
+
+  @override
+  String get offlineDirectory => 'Download folder';
+
+  @override
+  String get offlineDirectoryHint =>
+      'Only new downloads use this folder. Existing downloads play from their original location.';
+
+  @override
+  String get offlineSlots => 'Simultaneous downloads';
+
+  @override
+  String get offlineSlotsHint =>
+      'The default of one download at a time helps avoid server speed limits.';
+
+  @override
+  String get offlineLimit => 'Limit download speed';
+
+  @override
+  String get offlineRate => 'Total download speed limit (MB/s)';
+
+  @override
+  String get offlineDefaultSubtitles =>
+      'Download external subtitles by default';
+
+  @override
+  String get offlineCloseAction => 'When closing the window during a download';
+
+  @override
   String get offlineStart => 'Start download';
 
   @override

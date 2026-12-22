@@ -22,6 +22,7 @@ import '../../player/player_prefs.dart';
 import '../../player/ui/side_panels.dart';
 import '../backup/backup_settings.dart';
 import '../beacon/beacon_panel.dart';
+import '../offline/offline_paths.dart';
 import '../trakt/trakt_settings.dart';
 import '../tray/window_controller.dart';
 import 'danmaku_settings.dart';
@@ -39,6 +40,7 @@ const _narrowWidth = 680.0;
 enum _Category {
   general(FluentIcons.settings),
   library(FluentIcons.library),
+  offline(FluentIcons.download),
   network(FluentIcons.globe),
   beacon(FluentIcons.people),
   trakt(FluentIcons.history),
@@ -56,6 +58,7 @@ enum _Category {
   String label(AppLocalizations l10n) => switch (this) {
     general => l10n.settingsGeneral,
     library => l10n.navLibrary,
+    offline => l10n.offlineDownloads,
     playback => l10n.settingsPlayback,
     operations => l10n.settingsOperations,
     cache => l10n.settingsPlayCache,
@@ -71,6 +74,7 @@ enum _Category {
   Widget _content(int networkTab) => switch (this) {
     general => const _GeneralSettings(),
     library => const LibrarySettings(),
+    offline => const _DownloadSettings(),
     operations => const _Operations(),
     playback => const PlaybackSettings(),
     cache => const _PlaybackCache(),
@@ -89,6 +93,7 @@ enum _Group {
   general([
     _Category.general,
     _Category.library,
+    _Category.offline,
     _Category.network,
     _Category.beacon,
     _Category.trakt,
@@ -494,6 +499,55 @@ class _Operations extends ConsumerWidget {
             ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+class _DownloadSettings extends ConsumerWidget {
+  const _DownloadSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    return SettingsSection(
+      children: [
+        PrefBox(
+          label: l.offlineDirectory,
+          pref: prefDownloadDir,
+          placeholder: ref.watch(downloadRootProvider),
+          browseLabel: l.settingsBrowse,
+          onBrowse: getDirectoryPath,
+        ),
+        Hint(l.offlineDirectoryHint),
+        PrefChoice(l.offlineSlots, prefDownloadSlots, const {
+          1: '1',
+          2: '2',
+          3: '3',
+        }, hint: l.offlineSlotsHint),
+        Check(label: l.offlineLimit, pref: prefDownloadLimit),
+        if (ref.watch(prefDownloadLimit.provider))
+          SettingsRow(
+            label: l.offlineRate,
+            controlWidth: settingsComboWidth,
+            child: NumberBox<int>(
+              value: ref.watch(prefDownloadRate.provider).clamp(1, 1000),
+              min: 1,
+              max: 1000,
+              clearButton: false,
+              onChanged: (rate) {
+                if (rate != null) {
+                  ref.read(prefDownloadRate.provider.notifier).set(rate);
+                }
+              },
+            ),
+          ),
+        Check(label: l.offlineDefaultSubtitles, pref: prefDownloadSubtitles),
+        PrefChoice(l.offlineCloseAction, prefDownloadClose, {
+          'ask': l.closeActionAsk,
+          'tray': l.offlineTray,
+          'exit': l.offlineExit,
+        }),
       ],
     );
   }

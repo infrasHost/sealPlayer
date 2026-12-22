@@ -3356,6 +3356,51 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchInProgress => '正在搜索';
 
   @override
+  String get offlineCloseTitle => '还有影片正在下载';
+
+  @override
+  String get offlineCloseBody => '要在后台继续下载，还是暂停下载并退出？';
+
+  @override
+  String get offlineTray => '最小化到托盘继续下载';
+
+  @override
+  String get offlineExit => '暂停下载并退出';
+
+  @override
+  String get offlineHidden => '正在后台继续下载，点击托盘图标可返回。';
+
+  @override
+  String get offlineCompleted => '下载完成';
+
+  @override
+  String get offlineAllCompleted => '全部下载完成';
+
+  @override
+  String get offlineDirectory => '下载保存目录';
+
+  @override
+  String get offlineDirectoryHint => '更改目录只对新下载生效。已有的影片仍从原目录播放。';
+
+  @override
+  String get offlineSlots => '最大同时下载数';
+
+  @override
+  String get offlineSlotsHint => '默认一次下载 1 个文件，减少被服务器限速的可能。';
+
+  @override
+  String get offlineLimit => '限制下载速度';
+
+  @override
+  String get offlineRate => '下载总限速（MB/s）';
+
+  @override
+  String get offlineDefaultSubtitles => '默认同时下载外挂字幕';
+
+  @override
+  String get offlineCloseAction => '有下载任务时关闭窗口';
+
+  @override
   String get offlineStart => '开始下载';
 
   @override

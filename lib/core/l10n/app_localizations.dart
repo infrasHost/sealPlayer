@@ -6428,6 +6428,96 @@ abstract class AppLocalizations {
   /// **'正在搜索'**
   String get searchInProgress;
 
+  /// No description provided for @offlineCloseTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'还有影片正在下载'**
+  String get offlineCloseTitle;
+
+  /// No description provided for @offlineCloseBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'要在后台继续下载，还是暂停下载并退出？'**
+  String get offlineCloseBody;
+
+  /// No description provided for @offlineTray.
+  ///
+  /// In zh, this message translates to:
+  /// **'最小化到托盘继续下载'**
+  String get offlineTray;
+
+  /// No description provided for @offlineExit.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂停下载并退出'**
+  String get offlineExit;
+
+  /// No description provided for @offlineHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在后台继续下载，点击托盘图标可返回。'**
+  String get offlineHidden;
+
+  /// No description provided for @offlineCompleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载完成'**
+  String get offlineCompleted;
+
+  /// No description provided for @offlineAllCompleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部下载完成'**
+  String get offlineAllCompleted;
+
+  /// No description provided for @offlineDirectory.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载保存目录'**
+  String get offlineDirectory;
+
+  /// No description provided for @offlineDirectoryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'更改目录只对新下载生效。已有的影片仍从原目录播放。'**
+  String get offlineDirectoryHint;
+
+  /// No description provided for @offlineSlots.
+  ///
+  /// In zh, this message translates to:
+  /// **'最大同时下载数'**
+  String get offlineSlots;
+
+  /// No description provided for @offlineSlotsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认一次下载 1 个文件，减少被服务器限速的可能。'**
+  String get offlineSlotsHint;
+
+  /// No description provided for @offlineLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'限制下载速度'**
+  String get offlineLimit;
+
+  /// No description provided for @offlineRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载总限速（MB/s）'**
+  String get offlineRate;
+
+  /// No description provided for @offlineDefaultSubtitles.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认同时下载外挂字幕'**
+  String get offlineDefaultSubtitles;
+
+  /// No description provided for @offlineCloseAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'有下载任务时关闭窗口'**
+  String get offlineCloseAction;
+
   /// No description provided for @offlineStart.
   ///
   /// In zh, this message translates to:

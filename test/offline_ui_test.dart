@@ -127,6 +127,55 @@ void main() {
   final download = find.byKey(const Key('detailDownload'));
   final start = find.byKey(const Key('startDownload'));
   final version = find.byKey(const Key('offlineVersion'));
+  testWidgets('download settings apply immediately and preserve old paths', (
+    tester,
+  ) async {
+    final movie = await tester.runAsync(() async {
+      final row = await seed(BaseItem(id: 'a', name: 'Film', type: 'Movie'));
+      await container.read(offlineProvider.notifier).ready;
+      return row;
+    });
+    await launch(tester);
+    container.read(routerProvider).go('/settings?tab=offline');
+    await tester.pumpAndSettle();
+    expect(find.text('浏览…'), findsOneWidget);
+    expect(find.text('打开文件夹'), findsOneWidget);
+    expect(find.text('每次询问'), findsOneWidget);
+    expect(container.read(prefDownloadSlots.provider), 1);
+    expect(container.read(prefDownloadSubtitles.provider), isTrue);
+    expect(find.byType(NumberBox<int>), findsNothing);
+    final newFolder = Directory.fromUri(root.uri.resolve('other')).path;
+    await tester.enterText(find.byType(TextBox), newFolder);
+    await tester.pumpAndSettle();
+    expect(container.read(downloadRootProvider), newFolder);
+    expect(container.read(offlineProvider)[movie!.id]!.dir, movie.dir);
+    await tester.tap(find.text('1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('3').last);
+    await tester.pumpAndSettle();
+    expect(state.get(prefDownloadSlots.key), 3);
+    await tester.tap(find.text('限制下载速度'));
+    await tester.pumpAndSettle();
+    expect(state.get(prefDownloadLimit.key), isTrue);
+    final field = find.byType(NumberBox<int>);
+    expect(tester.widget<NumberBox<int>>(field).value, 5);
+    await tester.enterText(field, '12');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(state.get(prefDownloadRate.key), 12);
+    await tester.ensureVisible(find.text('默认同时下载外挂字幕'));
+    await tester.tap(find.text('默认同时下载外挂字幕'));
+    await tester.pumpAndSettle();
+    expect(state.get(prefDownloadSubtitles.key), isFalse);
+    await tester.ensureVisible(find.text('每次询问'));
+    await tester.tap(find.text('每次询问'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('暂停下载并退出').last);
+    await tester.pumpAndSettle();
+    expect(state.get(prefDownloadClose.key), 'exit');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('detail version, space check and completed and paused actions', (
     tester,
   ) async {
