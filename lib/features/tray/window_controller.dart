@@ -12,6 +12,9 @@ import '../../core/router/router.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/storage/pref.dart';
 import '../../player/playback_session.dart';
+import '../offline/offline_manager.dart';
+import '../offline/offline_paths.dart';
+import '../offline/offline_record.dart';
 import '../servers/server_dialog.dart';
 
 const _channel = MethodChannel('sealplayer/window');
@@ -27,8 +30,11 @@ Future<void> _native(String method, [Object? arguments]) async {
   }
 }
 
-/// Wraps the app: answers the close button and the tray menu, and keeps the tray icon in
-/// step with the setting. The icon exists only while closing goes to the tray.
+bool _active(OfflineRecord row) =>
+    row.running || row.status == DownloadStatus.queued;
+
+/// The runner keeps the tray icon available while hidden, even for a one-off
+/// choice to keep downloading with the ordinary close action set to exit.
 class WindowController extends ConsumerStatefulWidget {
   const WindowController({super.key, required this.child});
   final Widget child;
@@ -38,20 +44,32 @@ class WindowController extends ConsumerStatefulWidget {
 }
 
 class _WindowControllerState extends ConsumerState<WindowController> {
-  bool _asking = false;
+  bool _closing = false;
+  bool _quitting = false;
+  Set<String>? _background;
   List<Object>? _tray;
 
   @override
   void initState() {
     super.initState();
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'shown') _background = null;
+      if (!mounted || _quitting) return;
       try {
-        if (call.method == 'close') await _close();
         if (call.method == 'quit') await _quit();
+        if (call.method == 'close' && !_closing) {
+          _closing = true;
+          try {
+            await _close();
+          } finally {
+            _closing = false;
+          }
+        }
       } on Object catch (error, stack) {
-        // A close button that does nothing is worse than losing a stop report.
+        // Keep the window accessible if downloads could not be saved.
         AppLog.error('closing failed', error, stack);
-        await _native('quit');
+        _quitting = false;
+        await _native('show');
       }
     });
     unawaited(_native('setCloseHandled', true));
@@ -62,23 +80,29 @@ class _WindowControllerState extends ConsumerState<WindowController> {
   // would remove the new one.
 
   Future<void> _close() async {
-    var action = ref.read(prefCloseAction.provider);
-    if (action == 'ask') {
-      if (_asking) return;
+    final downloading = ref.read(offlineProvider).values.any(_active);
+    var action = ref.read(
+      (downloading ? prefDownloadClose : prefCloseAction).provider,
+    );
+    if (action != 'tray' && action != 'exit') {
       final context = ref
           .read(routerProvider)
           .routerDelegate
           .navigatorKey
           .currentContext;
-      if (context == null) return _quit();
-      _asking = true;
+      if (context == null) {
+        if (downloading) return;
+        return _quit();
+      }
       final chosen = await showDialog<String>(
         context: context,
-        builder: (context) => const _CloseDialog(),
+        builder: (context) => _CloseDialog(downloading: downloading),
       );
-      _asking = false;
-      if (chosen == null) return;
-      ref.read(prefCloseAction.provider.notifier).set(chosen);
+      if (chosen == null || !mounted || _quitting) return;
+      if (!downloading) {
+        ref.read(prefCloseAction.provider.notifier).set(chosen);
+        if (ref.read(offlineProvider).values.any(_active)) return _close();
+      }
       action = chosen;
     }
     if (action != 'tray') return _quit();
@@ -100,22 +124,67 @@ class _WindowControllerState extends ConsumerState<WindowController> {
       // the keyboard focus, and when it closes the focus is left on the hidden main window.
       await PlaybackSession.active?.close();
     }
-    if (mounted) {
-      await _native('hideToTray', AppLocalizations.of(context).trayHidden);
-    }
+    if (!mounted || _quitting) return;
+    final l10n = AppLocalizations.of(context);
+    final batch = {
+      for (final e in ref.read(offlineProvider).entries)
+        if (_active(e.value)) e.key,
+    };
+    _background = batch;
+    await _native(
+      'hideToTray',
+      batch.isEmpty ? l10n.trayHidden : l10n.offlineHidden,
+    );
   }
 
   Future<void> _quit() async {
-    await PlaybackSession.active?.close();
+    _quitting = true;
+    await ref.read(offlineProvider.notifier).pauseAll();
+    try {
+      await PlaybackSession.active?.close();
+    } on Object catch (error, stack) {
+      AppLog.error('stopping playback failed', error, stack);
+    }
     // Settings are written in the background; make sure the last ones reach the disk.
     await ref.read(stateBoxProvider).flush();
-    await ref.read(networkBootProvider)?.shutdown();
+    try {
+      await ref.read(networkBootProvider)?.shutdown();
+    } on Object catch (error, stack) {
+      AppLog.error('network shutdown failed', error, stack);
+    }
     await _native('quit');
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    ref.listen(offlineProvider, (previous, rows) {
+      final batch = _background;
+      if (batch == null || previous == null || _quitting) return;
+      for (final entry in rows.entries) {
+        final row = entry.value;
+        final old = previous[entry.key];
+        if (old?.status == row.status) continue;
+        if (_active(row)) {
+          batch.add(entry.key);
+          continue;
+        }
+        if (old == null || !_active(old)) continue;
+        // Ignore historical failures outside this background batch.
+        final allDone =
+            batch.length > 1 &&
+            batch.every((id) => rows[id]?.status == DownloadStatus.completed);
+        final label = switch (row.status) {
+          DownloadStatus.failed => l10n.offlineFailed,
+          DownloadStatus.completed when allDone => l10n.offlineAllCompleted,
+          DownloadStatus.completed => l10n.offlineCompleted,
+          _ => null,
+        };
+        if (label != null) {
+          unawaited(_native('notifyTray', '$label · ${row.item.displayTitle}'));
+        }
+      }
+    });
     final tray = <Object>[
       ref.watch(prefCloseAction.provider) == 'tray',
       l10n.appTitle,
@@ -131,15 +200,16 @@ class _WindowControllerState extends ConsumerState<WindowController> {
 }
 
 class _CloseDialog extends StatelessWidget {
-  const _CloseDialog();
+  const _CloseDialog({required this.downloading});
+  final bool downloading;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return ServerDialog(
       onClose: () => Navigator.pop(context),
-      title: l10n.closeAskTitle,
-      content: Text(l10n.closeAskBody),
+      title: downloading ? l10n.offlineCloseTitle : l10n.closeAskTitle,
+      content: Text(downloading ? l10n.offlineCloseBody : l10n.closeAskBody),
       actions: [
         Button(
           onPressed: () => Navigator.pop(context),
@@ -147,11 +217,11 @@ class _CloseDialog extends StatelessWidget {
         ),
         Button(
           onPressed: () => Navigator.pop(context, 'exit'),
-          child: Text(l10n.closeExit),
+          child: Text(downloading ? l10n.offlineExit : l10n.closeExit),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, 'tray'),
-          child: Text(l10n.closeToTray),
+          child: Text(downloading ? l10n.offlineTray : l10n.closeToTray),
         ),
       ],
     );

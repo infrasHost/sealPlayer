@@ -129,13 +129,14 @@ AppWindow::AppWindow(HWND window, flutter::BinaryMessenger* messenger)
           }
         }
       }
-    } else if (method == "hideToTray") {
-      // The first close dialog can finish before Flutter rebuilds setTray.
-      if (!tray_added_) {
-        tray_ = true;
+    } else if (method == "hideToTray" || method == "notifyTray") {
+      if (method == "hideToTray") {
+        // A one-off background download must outlive changes to setTray.
+        hidden_ = true;
         UpdateTray();
+        if (tray_added_) ::ShowWindow(window_, SW_HIDE);
       }
-      if (tray_added_ && ::ShowWindow(window_, SW_HIDE)) {
+      if (hidden_ && tray_added_) {
         NOTIFYICONDATAW data{};
         data.cbSize = sizeof(data);
         data.hWnd = window_;
@@ -185,6 +186,7 @@ AppWindow::~AppWindow() {
     ::RemoveWindowSubclass(view, ViewHitTest, 1);
   }
   tray_ = false;
+  hidden_ = false;
   UpdateTray();
 }
 
@@ -413,6 +415,11 @@ void AppWindow::ClearPlayerPin() {
 void AppWindow::Show() {
   ::ShowWindow(window_, ::IsIconic(window_) ? SW_RESTORE : SW_SHOW);
   ::SetForegroundWindow(window_);
+  if (hidden_) {
+    hidden_ = false;
+    if (!tray_) UpdateTray();
+    channel_->InvokeMethod("shown", nullptr);
+  }
 }
 
 void AppWindow::ShowMenu() {
@@ -441,7 +448,7 @@ void AppWindow::UpdateTray() {
   data.cbSize = sizeof(data);
   data.hWnd = window_;
   data.uID = kTrayId;
-  if (!tray_) {
+  if (!tray_ && !hidden_) {
     if (tray_added_) {
       ::Shell_NotifyIconW(NIM_DELETE, &data);
       tray_added_ = false;
@@ -453,7 +460,8 @@ void AppWindow::UpdateTray() {
   data.hIcon = ::LoadIconW(::GetModuleHandleW(nullptr),
                            MAKEINTRESOURCEW(IDI_APP_ICON));
   wcsncpy_s(data.szTip, tooltip_.c_str(), _TRUNCATE);
-  if (::Shell_NotifyIconW(tray_added_ ? NIM_MODIFY : NIM_ADD, &data)) {
-    tray_added_ = true;
-  }
+  if (tray_added_ && ::Shell_NotifyIconW(NIM_MODIFY, &data)) return;
+  tray_added_ = ::Shell_NotifyIconW(NIM_ADD, &data) != FALSE;
+  // If Explorer cannot restore the icon, the window must remain reachable.
+  if (!tray_added_ && hidden_) Show();
 }

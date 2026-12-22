@@ -24,13 +24,16 @@
 // Channel "sealplayer/window", calls from Dart:
 //   setCloseHandled(bool) -> null. While true the close button does not close the
 //       window: Dart receives "close" and answers with "hideToTray" or "quit".
-//   setTray([bool visible, tooltip, showLabel, quitLabel]) -> null
+//   setTray([bool visible, tooltip, showLabel, quitLabel]) -> null. Hidden
+//       windows always retain a tray icon until restored.
 //   hideToTray(localizedMessage) -> null, notifies only when hidden
+//   notifyTray(localizedMessage) -> null, only while hidden
 //   show -> null
 //   quit -> null, closes the window for good
 //   chromeDrag([token, band LTRB, ...control LTRBs]) -> null. Drag region in
 //       logical pixels; [token] alone clears it. The rest stays client area.
-// Calls to Dart: "close" (close button), "quit" (tray menu), and on the event
+// Calls to Dart: "close" (close button), "quit" (tray menu), "shown"
+// (restored from tray), and on the event
 // channel "sealplayer/window_chrome": "chromeHover" (0 minimize, 1 maximize,
 // 2 close, -1 none), "chromePressed" (bool), "chromeMaximized" (bool),
 // "chromeLayout" (resize/DPI changed, report the drag rect again).
@@ -75,6 +78,7 @@ class AppWindow {
   bool close_handled_ = false;
   bool quitting_ = false;
   bool tray_ = false;
+  bool hidden_ = false;
   bool tray_added_ = false;
   std::wstring tooltip_;
   std::wstring show_label_;
