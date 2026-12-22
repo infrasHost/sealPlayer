@@ -1267,5 +1267,6 @@
   "languageJapanese": "日语",
   "languageKorean": "韩语",
   "settingsOnlineLanguageHint": "OpenSubtitles 会按所选语言搜索。ASSRT 会列出所有语言的结果。",
-  "syncRegistrationPending": "暂未开放，应用注册申请正在审核中。"
+  "syncRegistrationPending": "暂未开放，应用注册申请正在审核中。",
+  "settingsAdapter": "D3D11 渲染显卡"
 }

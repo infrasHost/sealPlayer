@@ -3240,4 +3240,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get syncRegistrationPending => '暂未开放，应用注册申请正在审核中。';
+
+  @override
+  String get settingsAdapter => 'D3D11 渲染显卡';
 }

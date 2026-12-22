@@ -40,6 +40,10 @@ class PlaybackSettings extends ConsumerWidget {
               'gpu-next': l10n.renderModern,
               'gpu': l10n.renderCompatibility,
             }),
+            PrefChoice(l10n.settingsAdapter, prefAdapter, {
+              '': l10n.settingsAudioDeviceAuto,
+              for (final adapter in ref.watch(videoAdaptersProvider).value ?? const <String>[]) adapter: adapter,
+            }),
             Check(
               label: l10n.settingsHDR,
               hint: l10n.settingsHDRHint,

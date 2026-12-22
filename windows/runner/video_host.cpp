@@ -1,5 +1,9 @@
 #include "video_host.h"
 
+#include "utils.h"
+
+#include <dxgi.h>
+#include <wrl/client.h>
 #include <dwmapi.h>
 #include <imm.h>
 #include <flutter/standard_method_codec.h>
@@ -7,6 +11,22 @@
 namespace {
 
 const wchar_t kClassName[] = L"SEALPLAYER_VIDEO_HOST";
+
+flutter::EncodableList VideoAdapters() {
+  using Microsoft::WRL::ComPtr;
+  flutter::EncodableList names;
+  ComPtr<IDXGIFactory1> factory;
+  if (FAILED(::CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return names;
+  for (UINT index = 0; ; ++index) {
+    ComPtr<IDXGIAdapter1> adapter;
+    if (FAILED(factory->EnumAdapters1(index, &adapter))) break;
+    DXGI_ADAPTER_DESC1 desc{};
+    if (SUCCEEDED(adapter->GetDesc1(&desc)) && !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) {
+      names.emplace_back(Utf8FromUtf16(desc.Description));
+    }
+  }
+  return names;
+}
 
 void RegisterWindowClass() {
   WNDCLASS window_class{};
@@ -52,7 +72,9 @@ VideoHost::VideoHost(HWND parent, flutter::BinaryMessenger* messenger)
       messenger, "sealplayer/video_host",
       &flutter::StandardMethodCodec::GetInstance());
   channel_->SetMethodCallHandler([this](const auto& call, auto result) {
-    if (call.method_name() == "create") {
+    if (call.method_name() == "adapters") {
+      result->Success(flutter::EncodableValue(VideoAdapters()));
+    } else if (call.method_name() == "create") {
       const HWND window = Create();
       if (window) {
         result->Success(flutter::EncodableValue(

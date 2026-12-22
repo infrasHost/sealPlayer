@@ -96,6 +96,7 @@ void main() {
       ...portable,
       'screenshotDir': r'C:\Alice\shots',
       'audio.device': 'pc-a',
+      'video.adapter': 'GPU A',
       'search.history.a': ['private'],
     });
     final backup = collectBackup(state, {});
@@ -103,9 +104,11 @@ void main() {
     expect(settings, portable);
     await state.clear();
     await state.put('screenshotDir', r'D:\Bob\shots');
+    await state.put('video.adapter', 'GPU B');
     settings.addAll({
       'screenshotDir': r'C:\Alice\shots',
       'audio.device': 'pc-a',
+      'video.adapter': 'GPU A',
       'subtitleFontsDir': r'C:\Alice\fonts',
     });
     await restoreBackup(
@@ -116,6 +119,7 @@ void main() {
     expect(state.get('screenshotDir'), r'D:\Bob\shots');
     expect(state.get('subtitleFontsDir'), isNull);
     expect(state.get('audio.device'), isNull);
+    expect(state.get('video.adapter'), isNull);
     for (final entry in portable.entries) {
       expect(state.get(entry.key), entry.value);
     }

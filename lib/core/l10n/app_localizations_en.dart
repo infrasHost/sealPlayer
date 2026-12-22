@@ -3526,4 +3526,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get syncRegistrationPending =>
       'Temporarily unavailable while app registration is pending.';
+
+  @override
+  String get settingsAdapter => 'D3D11 graphics adapter';
 }

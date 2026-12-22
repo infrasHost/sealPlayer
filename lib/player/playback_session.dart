@@ -496,16 +496,18 @@ class PlaybackSession extends ChangeNotifier {
     try {
       if (previous != null) await previous.future;
       if (_disposed) return;
+      final adapter = await adapterOptions(prefAdapter.read(_state));
+      if (_disposed) return;
       final hwnd = await _host.invokeMethod<int>('create');
       hostCreated = true;
       if (_disposed) return;
       final player = MpvPlayer(
         {...mpvOptions(hwnd!), ...options},
-        lenient: userOptions,
+        lenient: {...userOptions, ...adapter},
         onLog: prefPlayerLogging.read(_state) ? AppLog.player : null,
       );
       if (player.rejected.isNotEmpty) {
-        AppLog.info('mpv rejected user options: ${player.rejected.join(', ')}');
+        AppLog.info('mpv rejected optional settings: ${player.rejected.join(', ')}');
       }
       _player = player;
       _events = player.events.listen(_onEvent);

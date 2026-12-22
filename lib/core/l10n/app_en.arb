@@ -1123,5 +1123,6 @@
   "languageJapanese": "Japanese",
   "languageKorean": "Korean",
   "settingsOnlineLanguageHint": "OpenSubtitles searches in this language. ASSRT shows results in all languages.",
-  "syncRegistrationPending": "Temporarily unavailable while app registration is pending."
+  "syncRegistrationPending": "Temporarily unavailable while app registration is pending.",
+  "settingsAdapter": "D3D11 graphics adapter"
 }

@@ -73,6 +73,20 @@ void main() {
     await session.close();
     await Hive.close();
   });
+  test('DXGI passes only an installed hardware adapter to mpv', () async {
+    const channel = MethodChannel('sealplayer/video_host');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'adapters');
+      return ['GPU A', 'GPU A', 'Microsoft Basic Render Driver', 'GPU B'];
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    expect(await videoAdapters(), ['GPU A', 'GPU B']);
+    expect(await adapterOptions(''), isEmpty);
+    expect(await adapterOptions('GPU C'), isEmpty);
+    expect(await adapterOptions('GPU B'), {'d3d11-adapter': 'GPU B'});
+  });
+
   test('cache and volume limits reach mpv and the volume control', () async {
     final box = Hive.box<Object?>('controls');
     final container = ProviderContainer(

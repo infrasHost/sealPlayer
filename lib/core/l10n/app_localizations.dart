@@ -6199,6 +6199,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'暂未开放，应用注册申请正在审核中。'**
   String get syncRegistrationPending;
+
+  /// No description provided for @settingsAdapter.
+  ///
+  /// In zh, this message translates to:
+  /// **'D3D11 渲染显卡'**
+  String get settingsAdapter;
 }
 
 class _AppLocalizationsDelegate

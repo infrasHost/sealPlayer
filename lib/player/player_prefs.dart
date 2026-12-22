@@ -2,6 +2,7 @@ import 'dart:convert';
 // Player settings, and the mpv options and properties derived from them.
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/log/app_log.dart';
@@ -23,6 +24,7 @@ final prefWatchedPercent = Pref<double>('sync.watchedAt', 85);
 
 final prefHwdec = Pref('video.decode', 'auto-safe');
 final prefVideoOutput = Pref('video.output', 'gpu-next');
+final prefAdapter = Pref('video.adapter', '');
 final prefHdr = Pref('video.hdr', true);
 final prefFastDecode = Pref('video.fast', false);
 final prefStretchSubs = Pref('sub.stretch', false);
@@ -139,6 +141,25 @@ final playerOptionsProvider = Provider<Map<String, String>>((ref) {
 });
 
 final userMpvConfProvider = Provider((ref) => parseMpvConf(ref.watch(prefMpvConf.provider)));
+
+Future<List<String>> videoAdapters() async {
+  try {
+    final names = await const MethodChannel('sealplayer/video_host').invokeListMethod<String>('adapters');
+    return (names ?? const <String>[]).where((name) => name.isNotEmpty && name != 'Microsoft Basic Render Driver').toSet().toList();
+  } on PlatformException {
+    return const [];
+  } on MissingPluginException {
+    return const [];
+  }
+}
+
+final videoAdaptersProvider = FutureProvider.autoDispose((ref) => videoAdapters());
+
+// Re-check the hardware at player creation, including after unplugging an external GPU.
+Future<Map<String, String>> adapterOptions(String selected) async {
+  if (selected.isEmpty || !(await videoAdapters()).contains(selected)) return const {};
+  return {'d3d11-adapter': selected};
+}
 
 /// Audio outputs as mpv names them, for the device setting. Empty when mpv cannot be loaded.
 final audioDevicesProvider = FutureProvider<List<({String name, String description})>>((ref) async {
