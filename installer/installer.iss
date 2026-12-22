@@ -11,7 +11,7 @@
 #endif
 
 #define AppName "Seal Player"
-#define AppVersion "2.6.0"
+#define AppVersion "2.6.1"
 #define AppExe "SealPlayer.exe"
 #define Publisher "infrasHost"
 #define ProjectUrl "https://github.com/infrasHost/sealPlayer"
