@@ -6235,6 +6235,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'拉伸铺满'**
   String get videoStretch;
+
+  /// No description provided for @diskCacheLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'最大磁盘缓存大小（GB）'**
+  String get diskCacheLimit;
+
+  /// No description provided for @diskCacheDir.
+  ///
+  /// In zh, this message translates to:
+  /// **'磁盘缓存目录'**
+  String get diskCacheDir;
+
+  /// No description provided for @diskCacheHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'设为 0 即关闭。播放大文件时可用磁盘缓冲，方便回看。缓存随播放结束清理，无法用于离线播放。'**
+  String get diskCacheHint;
+
+  /// No description provided for @diskCacheUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'磁盘缓存占用'**
+  String get diskCacheUsed;
+
+  /// No description provided for @diskCacheClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空磁盘缓存'**
+  String get diskCacheClear;
+
+  /// No description provided for @diskCacheBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分文件正在使用，已跳过。'**
+  String get diskCacheBusy;
 }
 
 class _AppLocalizationsDelegate

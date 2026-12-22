@@ -1129,5 +1129,11 @@
   "videoZoom": "Zoom and aspect ratio",
   "videoFit": "Fit to window",
   "videoFill": "Fill and crop",
-  "videoStretch": "Stretch to fill"
+  "videoStretch": "Stretch to fill",
+  "diskCacheLimit": "Maximum disk cache size (GB)",
+  "diskCacheDir": "Disk cache folder",
+  "diskCacheHint": "Set to 0 to turn off. Buffer large videos on disk for smoother playback and rewinding. Temporary files are removed after playback and cannot be watched offline.",
+  "diskCacheUsed": "Disk cache in use",
+  "diskCacheClear": "Clear disk cache",
+  "diskCacheBusy": "Files in use were skipped."
 }

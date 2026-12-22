@@ -39,7 +39,7 @@ final secretWebdavPassword = Secret('webdav.password');
 bool isSetting(String key, [Object? value]) =>
     !const {'servers', 'currentServer', 'deviceId', 'trakt.queue', 'simkl.queue', 'wetrakr.queue', 'net.ignoreCertificates'}.contains(key) &&
     // Paths and device IDs belong to this installation, including on older imports.
-    !const {'screenshotDir', 'video.adapter', 'audio.device', 'subtitleFontsDir', 'sub.fontsDir'}.contains(key) &&
+    !const {'screenshotDir', 'player.diskDir', 'video.adapter', 'audio.device', 'subtitleFontsDir', 'sub.fontsDir'}.contains(key) &&
     !key.startsWith('search.history.') &&
     !key.startsWith('library.tab.') &&
     !key.startsWith('watchHistory.') &&
@@ -160,7 +160,7 @@ Future<void> restoreBackup(Map<String, Object?> data, Box<Object?> state, Flutte
     if (settings is Map) {
       final settingKeys = [
         for (final key in state.keys)
-          if (key is String && (isSetting(key) || key == 'video.adapter' || key.startsWith(_mihomoPrefix))) key,
+          if (key is String && (isSetting(key) || key == 'video.adapter' || key == 'player.diskDir' || key.startsWith(_mihomoPrefix))) key,
       ];
       changedState.addAll(settingKeys);
       await state.deleteAll(settingKeys);

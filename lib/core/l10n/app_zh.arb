@@ -1273,5 +1273,11 @@
   "videoZoom": "画面缩放与比例",
   "videoFit": "适应窗口",
   "videoFill": "填充裁切",
-  "videoStretch": "拉伸铺满"
+  "videoStretch": "拉伸铺满",
+  "diskCacheLimit": "最大磁盘缓存大小（GB）",
+  "diskCacheDir": "磁盘缓存目录",
+  "diskCacheHint": "设为 0 即关闭。播放大文件时可用磁盘缓冲，方便回看。缓存随播放结束清理，无法用于离线播放。",
+  "diskCacheUsed": "磁盘缓存占用",
+  "diskCacheClear": "清空磁盘缓存",
+  "diskCacheBusy": "部分文件正在使用，已跳过。"
 }

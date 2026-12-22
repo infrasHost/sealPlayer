@@ -27,6 +27,7 @@ import 'package:sealplayer2/player/media_relay.dart';
 import 'package:sealplayer2/player/mpv/mpv_player.dart';
 import 'package:sealplayer2/player/playback_logic.dart';
 import 'package:sealplayer2/player/playback_session.dart';
+import 'package:sealplayer2/player/disk_cache.dart';
 import 'package:sealplayer2/player/player_prefs.dart';
 import 'package:sealplayer2/player/watch_sync.dart';
 
@@ -349,6 +350,8 @@ void main() {
       final watched = <String>[];
       await box.putAll({
         prefWatchedPercent.key: 70.0,
+        prefDiskGB.key: 1.0,
+        prefDiskDir.key: dir.path,
         prefFullscreen.key: true,
         prefCountdown.key: 15,
         prefSecondary.key: true,
@@ -387,6 +390,7 @@ void main() {
 
       await until(bothSelected, 'distinct native sid and secondary-sid');
       expect(session.secondaryIndex, 2);
+      expect((await diskUsage(session.diskDirectory!)).bytes, greaterThan(0));
       expect(fullscreen, [true]);
       final firstHandle = session.playbackHandle!;
       session.setLocalSubtitle(

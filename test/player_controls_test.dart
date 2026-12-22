@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/widgets/seal_slider.dart';
+import 'package:sealplayer2/player/disk_cache.dart';
 import 'package:sealplayer2/player/player_prefs.dart';
 import 'package:sealplayer2/features/settings/playback_settings.dart';
 import 'package:sealplayer2/player/ui/player_page.dart';
@@ -86,6 +87,40 @@ void main() {
     expect(await adapterOptions(''), isEmpty);
     expect(await adapterOptions('GPU C'), isEmpty);
     expect(await adapterOptions('GPU B'), {'d3d11-adapter': 'GPU B'});
+  });
+
+  test('disk buffering is opt-in, stops at budget, and clears only closed packet files', () async {
+    final dir = await Directory.systemTemp.createTemp('seal-playback-');
+    addTearDown(() => dir.delete(recursive: true));
+    final c = ProviderContainer(overrides: [
+      stateBoxProvider.overrideWithValue(Hive.box<Object?>('controls')),
+      supportDirProvider.overrideWithValue(dir.path),
+    ]);
+    addTearDown(c.dispose);
+    expect(c.read(playerOptionsProvider).containsKey('cache-on-disk'), isFalse);
+    c.read(prefDiskGB.provider.notifier).set(3);
+    final defaults = c.read(playerOptionsProvider);
+    expect(defaults['cache-on-disk'], 'yes');
+    expect(defaults['demuxer-cache-dir'], contains('cache'));
+    expect(defaults['demuxer-cache-unlink-files'], 'whendone');
+    c.read(prefDiskDir.provider.notifier).set(dir.path);
+    final target = c.read(playerOptionsProvider)['demuxer-cache-dir']!;
+    await Directory(target).create();
+    final other = await File('$target/notes.txt').writeAsString('safe');
+    final file = await File('$target/mpv-cache-H4k90s.dat').writeAsBytes(Uint8List(3456));
+    expect((await diskUsage(target)).bytes, 3456);
+    expect((await diskUsage(target, clear: true, busy: true)).skipped, isTrue);
+    expect(file.existsSync(), isTrue);
+    expect(await diskUsage(target, clear: true), (bytes: 0, skipped: false));
+    expect(file.existsSync(), isFalse);
+    expect(other.readAsStringSync(), 'safe');
+    var stopped = 0;
+    final budget = DiskBudget(42, () => stopped++);
+    budget.consume(41);
+    expect(stopped, 0);
+    budget.consume(4);
+    budget.consume(7);
+    expect(stopped, 1);
   });
 
   test('cache and volume limits reach mpv and the volume control', () async {

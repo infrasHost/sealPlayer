@@ -20,6 +20,7 @@ import '../core/log/app_log.dart';
 import '../core/net/proxy.dart';
 import '../core/storage/watch_history.dart';
 import '../features/beacon/beacon.dart';
+import 'disk_cache.dart';
 import 'media_relay.dart';
 import 'mpv/mpv_player.dart';
 import 'playback_logic.dart';
@@ -232,7 +233,10 @@ class PlaybackSession extends ChangeNotifier {
   ];
 
   VideoZoom _initialZoom() => prefRememberZoom.read(_state)
-      ? VideoZoom.values.where((mode) => mode.name == prefZoom.read(_state)).firstOrNull ?? VideoZoom.fit
+      ? VideoZoom.values
+                .where((mode) => mode.name == prefZoom.read(_state))
+                .firstOrNull ??
+            VideoZoom.fit
       : VideoZoom.fit;
   late VideoZoom zoom = _initialZoom();
 
@@ -525,17 +529,20 @@ class PlaybackSession extends ChangeNotifier {
         onLog: prefPlayerLogging.read(_state) ? AppLog.player : null,
       );
       if (player.rejected.isNotEmpty) {
-        AppLog.info('mpv rejected optional settings: ${player.rejected.join(', ')}');
+        AppLog.info(
+          'mpv rejected optional settings: ${player.rejected.join(', ')}',
+        );
       }
       _player = player;
       _events = player.events.listen(_onEvent);
-      for (final name in const [
+      for (final name in [
         'time-pos',
         'duration',
         'pause',
         'paused-for-cache',
         'eof-reached',
         'demuxer-cache-time',
+        if (diskDirectory != null) 'demuxer-cache-state/file-cache-bytes',
         'hwdec-current',
       ]) {
         player.observe(name);
@@ -568,6 +575,30 @@ class PlaybackSession extends ChangeNotifier {
       _hostLease = null;
       if (identical(_hostTail, lease)) _hostTail = null;
       lease.complete();
+    }
+  }
+
+  String? get diskDirectory => options['demuxer-cache-dir'];
+  int _diskLimit = 0;
+
+  Future<void> _configureDiskCache(MediaRelay relay, MpvPlayer player) async {
+    final directory = diskDirectory;
+    if (directory == null) return;
+    var available = 0;
+    try {
+      final usage = await diskUsage(directory);
+      available =
+          (prefDiskGB.read(_state).round().clamp(0, 128) << 30) - usage.bytes;
+    } on FileSystemException {
+      // Fall back to memory on an inaccessible drive.
+    }
+    if (_relay != relay) return;
+    _diskLimit = available;
+    player.setProperty('cache-on-disk', available > 0 ? 'yes' : 'no');
+    if (available > 0) {
+      relay.onMediaBytes = DiskBudget(available * 98 ~/ 100, () {
+        if (_relay == relay) player.setProperty('cache-on-disk', 'no');
+      }).consume;
     }
   }
 
@@ -606,6 +637,8 @@ class PlaybackSession extends ChangeNotifier {
       }
       _relay = relay;
       await relay.prepare(url);
+      if (load != _loadId) return;
+      await _configureDiskCache(relay, player);
       if (load != _loadId) return;
       player.setProperty('sub-delay', '$subDelay');
       player.setProperty(
@@ -708,6 +741,12 @@ class PlaybackSession extends ChangeNotifier {
         if (!seeking) {
           buffering ? _armSlowTimer() : _clearSlow();
         }
+      case 'demuxer-cache-state/file-cache-bytes':
+        if (_diskLimit > 0 && (int.tryParse(value ?? '') ?? 0) >= _diskLimit) {
+          _diskLimit = 0;
+          _player?.setProperty('cache-on-disk', 'no');
+        }
+        return;
       case 'demuxer-cache-time':
         final seconds = double.tryParse(value ?? '');
         if (!seeking && seconds != null && seconds.isFinite) buffered = seconds;

@@ -3258,4 +3258,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get videoStretch => '拉伸铺满';
+
+  @override
+  String get diskCacheLimit => '最大磁盘缓存大小（GB）';
+
+  @override
+  String get diskCacheDir => '磁盘缓存目录';
+
+  @override
+  String get diskCacheHint => '设为 0 即关闭。播放大文件时可用磁盘缓冲，方便回看。缓存随播放结束清理，无法用于离线播放。';
+
+  @override
+  String get diskCacheUsed => '磁盘缓存占用';
+
+  @override
+  String get diskCacheClear => '清空磁盘缓存';
+
+  @override
+  String get diskCacheBusy => '部分文件正在使用，已跳过。';
 }

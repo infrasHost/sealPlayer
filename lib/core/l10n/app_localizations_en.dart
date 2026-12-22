@@ -3544,4 +3544,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get videoStretch => 'Stretch to fill';
+
+  @override
+  String get diskCacheLimit => 'Maximum disk cache size (GB)';
+
+  @override
+  String get diskCacheDir => 'Disk cache folder';
+
+  @override
+  String get diskCacheHint =>
+      'Set to 0 to turn off. Buffer large videos on disk for smoother playback and rewinding. Temporary files are removed after playback and cannot be watched offline.';
+
+  @override
+  String get diskCacheUsed => 'Disk cache in use';
+
+  @override
+  String get diskCacheClear => 'Clear disk cache';
+
+  @override
+  String get diskCacheBusy => 'Files in use were skipped.';
 }

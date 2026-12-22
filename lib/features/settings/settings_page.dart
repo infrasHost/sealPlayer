@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/l10n/app_localizations.dart';
+import '../../core/net/network_format.dart';
+import '../../core/storage/app_storage.dart';
 import '../../core/router/router.dart';
 import '../../core/servers/servers.dart';
 import '../../core/storage/library_prefs.dart';
@@ -15,6 +17,8 @@ import '../../core/widgets/content_motion.dart';
 import '../../core/widgets/glass_menu.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/smooth_scroll.dart';
+import '../../player/disk_cache.dart';
+import '../../player/playback_session.dart';
 import '../../player/player_prefs.dart';
 import '../../player/ui/side_panels.dart';
 import '../backup/backup_settings.dart';
@@ -449,10 +453,10 @@ class _Operations extends ConsumerWidget {
   }
 }
 
-class _PlaybackCache extends StatelessWidget {
+class _PlaybackCache extends ConsumerWidget {
   const _PlaybackCache();
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     return SettingsSection(
       children: [
@@ -472,7 +476,69 @@ class _PlaybackCache extends StatelessWidget {
           divisions: 117,
           format: (v) => l.settingsSeconds(v.round()),
         ),
+        PrefSlider(
+          label: l.diskCacheLimit,
+          pref: prefDiskGB,
+          min: 0,
+          max: 128,
+          divisions: 128,
+          format: (v) => v < 1 ? l.playerSubtitleOff : '${v.round()} GB',
+        ),
+        Hint(l.diskCacheHint),
+        PrefBox(
+          label: l.diskCacheDir,
+          pref: prefDiskDir,
+          placeholder: defaultDiskRoot(ref.watch(supportDirProvider)),
+          browseLabel: l.settingsBrowse,
+          onBrowse: getDirectoryPath,
+        ),
+        _DiskUsage(key: ValueKey(ref.watch(diskDirectoryProvider))),
       ],
+    );
+  }
+}
+
+class _DiskUsage extends ConsumerStatefulWidget {
+  const _DiskUsage({super.key});
+  @override
+  ConsumerState<_DiskUsage> createState() => _DiskUsageState();
+}
+
+class _DiskUsageState extends ConsumerState<_DiskUsage> {
+  late final directory = ref.read(diskDirectoryProvider);
+  late var usage = diskUsage(directory);
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return FutureBuilder(
+      future: usage,
+      builder: (context, snapshot) {
+        final result = snapshot.data;
+        return SettingsRow(
+          label: l.diskCacheUsed,
+          hint: snapshot.hasError
+              ? l.cacheFailed
+              : result == null
+              ? '…'
+              : [
+                  formatBytes(result.bytes),
+                  if (result.skipped) l.diskCacheBusy,
+                ].join(' · '),
+          controlWidth: 200,
+          child: Button(
+            onPressed: snapshot.connectionState == ConnectionState.waiting
+                ? null
+                : () => setState(() {
+                    usage = diskUsage(
+                      directory,
+                      clear: true,
+                      busy: PlaybackSession.active?.diskDirectory == directory,
+                    );
+                  }),
+            child: Text(l.diskCacheClear),
+          ),
+        );
+      },
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/log/app_log.dart';
 import '../core/storage/app_storage.dart';
 import '../core/storage/pref.dart';
+import 'disk_cache.dart';
 import 'mpv/mpv_player.dart';
 import 'playback_logic.dart';
 
@@ -128,6 +129,11 @@ final playerOptionsProvider = Provider<Map<String, String>>((ref) {
       'demuxer-max-bytes': '${mb}MiB',
       'demuxer-max-back-bytes': '${mb ~/ 2}MiB',
       'cache-secs': '${ref.watch(prefCacheSeconds.provider).round().clamp(30, 1200)}',
+      if (ref.watch(prefDiskGB.provider) >= 1) ...{
+        'cache-on-disk': 'yes',
+        'demuxer-cache-dir': ref.watch(diskDirectoryProvider),
+        'demuxer-cache-unlink-files': 'whendone',
+      },
       ...ref.watch(subtitleStyleProvider),
       'hwdec': const {'auto-safe','d3d11va','d3d11va-copy','no'}.contains(hwdec) ? hwdec : 'auto-safe',
       'vo': ref.watch(prefVideoOutput.provider) == 'gpu' ? 'gpu' : 'gpu-next',

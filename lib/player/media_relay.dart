@@ -78,6 +78,7 @@ class MediaRelay {
   final _clients = <HttpClient>{};
   bool _closed = false;
   _Read? _first;
+  void Function(int bytes)? onMediaBytes;
   String _root = '';
   String get root => _root;
   late final String format;
@@ -332,6 +333,7 @@ class MediaRelay {
           // Do not forward an upstream cancellation as a sink stream error:
           // HttpResponse also reports it to its owner after revocation.
           await for (final chunk in read.body()) {
+            onMediaBytes?.call(chunk.length);
             out.add(chunk);
             await out.flush();
           }
