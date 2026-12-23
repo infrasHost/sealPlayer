@@ -638,13 +638,50 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverRoutes => 'Routes';
 
   @override
+  String get routeManage => 'Manage routes';
+
+  @override
+  String routeAccount(String name, String username) {
+    return '$name · $username (uses the current account)';
+  }
+
+  @override
+  String get routeReuse =>
+      'Using the current account. No need to enter your password again.';
+
+  @override
+  String get routeEdit => 'Edit route';
+
+  @override
+  String get routeSave => 'Save route';
+
+  @override
+  String get routeCurrent => 'Current';
+
+  @override
+  String get routeProbe => 'Test latency';
+
+  @override
+  String get routeUnreachable => 'Unreachable';
+
+  @override
+  String get routeIgnoreCert => 'Certificate ignored';
+
+  @override
+  String get routeConflict =>
+      'The route already exists, the account or server does not match, or the list has changed. Check the address and account and try again.';
+
+  @override
+  String get routeConfirmRemove => 'Delete this route?';
+
+  @override
   String get routeAdd => 'Add route';
 
   @override
   String get routeRemove => 'Delete route';
 
   @override
-  String get routeName => 'Route name';
+  String get routeName => 'Route name (optional)';
 
   @override
   String get routeNameHint => 'For example: LAN, reverse proxy';
@@ -2140,7 +2177,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serverVerifyRoute =>
-      'Use this account’s password to verify the new route.';
+      'Verify this account once. Your password will be encrypted on this device for future routes.';
+
+  @override
+  String get serverConnectionStep => 'Connection';
+
+  @override
+  String get serverDetailsStep => 'Details';
+
+  @override
+  String get serverSaveConnection => 'Save connection';
+
+  @override
+  String get serverSaveConfig => 'Save settings';
+
+  @override
+  String get serverPreviousStep => 'Go back';
+
+  @override
+  String get serverSkipCheck => 'Continue to network settings and notes';
+
+  @override
+  String get serverSettings => 'Server settings';
+
+  @override
+  String get serverServices => 'Related services';
+
+  @override
+  String get serverNetwork => 'Network settings';
 
   @override
   String get serverNote => 'Note';
@@ -4152,10 +4216,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check your Seerr address and network connection.';
 
   @override
-  String get seerrConnected => 'Signed in to Seerr with Emby';
+  String get discoverSearchScope => 'Discover';
 
   @override
-  String get seerrModerator => 'Signed in with Emby · Can manage requests';
+  String get seerrConnected => 'Connected';
+
+  @override
+  String get seerrModerator => 'Can approve requests';
 
   @override
   String get seerrRecentMedia => 'Recently added';
@@ -4235,14 +4302,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get seerrConfigTitle => 'Seerr address (optional)';
 
   @override
-  String get seerrConfigAccount => 'Sign in with the Emby account above';
+  String get seerrConfigAccount => 'Sign in with the current Emby account';
 
   @override
   String get seerrConfigExample => 'e.g. https://seerr.example.com';
 
   @override
-  String get seerrConfigTrust =>
-      'Ignore Seerr certificate errors (self-signed)';
+  String get seerrConfigTrust => 'Ignore certificate errors for this service';
 
   @override
   String get seerrConfigNetwork => 'Uses this server’s network settings';
@@ -4257,7 +4323,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get seerrConfigPassword =>
-      'Enter your Emby password above to test sign-in to Seerr.';
+      'Go back and enter your Emby password to sign in to Seerr.';
 
   @override
   String get seerrConfigRejected =>

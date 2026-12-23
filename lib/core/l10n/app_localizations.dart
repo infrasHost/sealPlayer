@@ -1208,6 +1208,72 @@ abstract class AppLocalizations {
   /// **'线路'**
   String get serverRoutes;
 
+  /// No description provided for @routeManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理线路'**
+  String get routeManage;
+
+  /// No description provided for @routeAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name} · {username}（自动复用当前账号）'**
+  String routeAccount(String name, String username);
+
+  /// No description provided for @routeReuse.
+  ///
+  /// In zh, this message translates to:
+  /// **'已自动复用当前账号，无需重填密码。'**
+  String get routeReuse;
+
+  /// No description provided for @routeEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑线路'**
+  String get routeEdit;
+
+  /// No description provided for @routeSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存线路'**
+  String get routeSave;
+
+  /// No description provided for @routeCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前'**
+  String get routeCurrent;
+
+  /// No description provided for @routeProbe.
+  ///
+  /// In zh, this message translates to:
+  /// **'测速'**
+  String get routeProbe;
+
+  /// No description provided for @routeUnreachable.
+  ///
+  /// In zh, this message translates to:
+  /// **'不可达'**
+  String get routeUnreachable;
+
+  /// No description provided for @routeIgnoreCert.
+  ///
+  /// In zh, this message translates to:
+  /// **'忽略证书'**
+  String get routeIgnoreCert;
+
+  /// No description provided for @routeConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'线路已存在、账号或服务器不匹配，或线路列表已变更。请核对地址和账号后重试。'**
+  String get routeConflict;
+
+  /// No description provided for @routeConfirmRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定删除这条线路？'**
+  String get routeConfirmRemove;
+
   /// No description provided for @routeAdd.
   ///
   /// In zh, this message translates to:
@@ -1223,7 +1289,7 @@ abstract class AppLocalizations {
   /// No description provided for @routeName.
   ///
   /// In zh, this message translates to:
-  /// **'线路名称'**
+  /// **'线路名称（可选）'**
   String get routeName;
 
   /// No description provided for @routeNameHint.
@@ -3779,8 +3845,62 @@ abstract class AppLocalizations {
   /// No description provided for @serverVerifyRoute.
   ///
   /// In zh, this message translates to:
-  /// **'请使用该账号的密码验证新线路。'**
+  /// **'请验证一次当前账号。密码会加密保存在本机，后续新增线路无需重填。'**
   String get serverVerifyRoute;
+
+  /// No description provided for @serverConnectionStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接信息'**
+  String get serverConnectionStep;
+
+  /// No description provided for @serverDetailsStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'详细配置'**
+  String get serverDetailsStep;
+
+  /// No description provided for @serverSaveConnection.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存连接信息'**
+  String get serverSaveConnection;
+
+  /// No description provided for @serverSaveConfig.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存配置'**
+  String get serverSaveConfig;
+
+  /// No description provided for @serverPreviousStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回上页'**
+  String get serverPreviousStep;
+
+  /// No description provided for @serverSkipCheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'仍前往配置网络与备注'**
+  String get serverSkipCheck;
+
+  /// No description provided for @serverSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器设置'**
+  String get serverSettings;
+
+  /// No description provided for @serverServices.
+  ///
+  /// In zh, this message translates to:
+  /// **'配套设施'**
+  String get serverServices;
+
+  /// No description provided for @serverNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络设置'**
+  String get serverNetwork;
 
   /// No description provided for @serverNote.
   ///
@@ -7220,16 +7340,22 @@ abstract class AppLocalizations {
   /// **'请检查 Seerr 地址和网络连接。'**
   String get seerrConnectionHint;
 
+  /// No description provided for @discoverSearchScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'探索库'**
+  String get discoverSearchScope;
+
   /// No description provided for @seerrConnected.
   ///
   /// In zh, this message translates to:
-  /// **'已用 Emby 账号登录 Seerr'**
+  /// **'已连接'**
   String get seerrConnected;
 
   /// No description provided for @seerrModerator.
   ///
   /// In zh, this message translates to:
-  /// **'已用 Emby 账号登录 Seerr · 可审批请求'**
+  /// **'可审批请求'**
   String get seerrModerator;
 
   /// No description provided for @seerrRecentMedia.
@@ -7379,7 +7505,7 @@ abstract class AppLocalizations {
   /// No description provided for @seerrConfigAccount.
   ///
   /// In zh, this message translates to:
-  /// **'使用上方 Emby 账号登录'**
+  /// **'使用当前 Emby 账号登录'**
   String get seerrConfigAccount;
 
   /// No description provided for @seerrConfigExample.
@@ -7391,7 +7517,7 @@ abstract class AppLocalizations {
   /// No description provided for @seerrConfigTrust.
   ///
   /// In zh, this message translates to:
-  /// **'忽略 Seerr 证书错误（自签名证书）'**
+  /// **'忽略此服务的证书错误'**
   String get seerrConfigTrust;
 
   /// No description provided for @seerrConfigNetwork.
@@ -7415,7 +7541,7 @@ abstract class AppLocalizations {
   /// No description provided for @seerrConfigPassword.
   ///
   /// In zh, this message translates to:
-  /// **'请在上方输入 Emby 密码，再测试 Seerr 登录。'**
+  /// **'请返回上页填写 Emby 密码，再登录 Seerr。'**
   String get seerrConfigPassword;
 
   /// No description provided for @seerrConfigRejected.

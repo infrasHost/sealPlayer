@@ -30,7 +30,8 @@ typedef SeerrTarget = ({
   NetworkRoute route,
 });
 
-const seerrStoragePrefixes = ['password.', 'seerr.session.', 'seerr.bound.'];
+const _passwordPrefix = 'password.';
+const seerrStoragePrefixes = [_passwordPrefix, 'seerr.session.', 'seerr.bound.'];
 const _public = '/settings/public';
 const _me = '/auth/me';
 const _sid = 'connect.sid';
@@ -38,7 +39,7 @@ const _sid = 'connect.sid';
 extension on SeerrTarget {
   String get binding =>
       jsonEncode([id, userId, username, base.toString(), trust]);
-  String get passwordKey => 'password.$id';
+  String get passwordKey => '$_passwordPrefix$id';
   String get sessionKey => 'seerr.session.$id';
   String get bindingKey => 'seerr.bound.$id';
 }
@@ -118,13 +119,26 @@ class SeerrSessions {
     return _approved(target);
   });
 
+  // Emby credentials belong to the account. Serialize them with session
+  // updates and restores, even for accounts without a companion service.
+  Future<String?> embyPassword(String id) => _serial(() {
+    _check();
+    return _storage.read(key: '$_passwordPrefix$id');
+  });
+
+  Future<void> saveEmbyPassword(String id, String password) => _serial(() {
+    _check();
+    return _storage.write(key: '$_passwordPrefix$id', value: password);
+  });
+
   /// Revoke the old client synchronously. Cleanup is queued ahead of any
   /// request for the replacement. Logout uses only the previous destination.
   Future<void> change(
     String id,
     SeerrTarget? before,
-    SeerrTarget? after,
-  ) async {
+    SeerrTarget? after, {
+    bool forgetAccount = false,
+  }) async {
     _check();
     _clients.remove(id)?._close();
     if (before != null && before.binding == after?.binding) return;
@@ -135,12 +149,9 @@ class SeerrSessions {
           ? await _storage.read(key: before.sessionKey)
           : null;
       await _storage.delete(key: 'seerr.bound.$id');
-      await _storage.delete(key: 'password.$id');
+      if (forgetAccount) await _storage.delete(key: '$_passwordPrefix$id');
       await _storage.delete(key: 'seerr.session.$id');
-      // Neither a new display name nor a certificate setting approves an import.
-      if (after != null && (approved || before?.base != after.base)) {
-        await _storage.write(key: after.bindingKey, value: after.binding);
-      }
+      // A new destination needs its own approval before using the password.
       return previous;
     });
     if (before != null && sid != null) await _logout(before, sid);
@@ -286,10 +297,7 @@ class SeerrClient {
     if (!supplied || fromEmby) {
       password = await _secure((storage) async {
         if (!await _owner._approved(_target)) return null;
-        if (fromEmby) {
-          await storage.write(key: _target.passwordKey, value: password);
-          return password;
-        }
+        if (fromEmby) return password;
         return storage.read(key: _target.passwordKey);
       });
     }
@@ -317,7 +325,7 @@ class SeerrClient {
     } on SeerrPasswordRequired {
       next.cookies.clear();
       await _secure((storage) async {
-        await storage.delete(key: _target.passwordKey);
+        await storage.delete(key: _target.bindingKey);
         await storage.delete(key: _target.sessionKey);
       });
       rethrow;

@@ -13,6 +13,7 @@ import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/theme/theme.dart';
 import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/widgets/media.dart' show BackButton;
 import 'package:sealplayer2/features/servers/login_page.dart';
@@ -26,8 +27,12 @@ import 'support/fake_emby.dart';
 class _TestServers extends ServersNotifier {
   int attempts = 0;
 
+  final saves = <(String, String?, String?, String?, NetworkRoute?)>[];
+  final routeChecks = <(int?, ServerRoute?, String?, bool)>[];
+  final probes = <ServerRoute>[];
+
   @override
-  Future<Server> login(
+  Future<Server> loginConfigured(
     String url,
     String username,
     String password, {
@@ -38,15 +43,54 @@ class _TestServers extends ServersNotifier {
     String? alias,
     String? note,
     bool? isPrivate,
-    String? additionalRouteName,
     bool? proxyPrivate,
     NetworkRoute? routeOverride,
+    String? seerrUrl,
+    bool seerrIgnoreCertificateErrors = false,
+    bool seerrConfirmed = false,
   }) async {
-    expect(testOnly, isTrue);
-    expect(url, 'http://media.test/one/two');
-    attempts++;
-    if (password == 'wrong') throw EmbyApiException('Denied', statusCode: 401);
+    if (testOnly) {
+      attempts++;
+      expect(seerrUrl, isNull);
+      if (password == 'wrong' || editing != null) {
+        throw EmbyApiException('Denied', statusCode: 401);
+      }
+    } else {
+      saves.add((password, alias, note, seerrUrl, routeOverride));
+    }
     return state.first;
+  }
+
+  @override
+  Future<int> probeRoute(Server server, ServerRoute route) async {
+    probes.add(route);
+    if (route.name == 'Offline') throw const SocketException('offline');
+    return route == server.currentRoute ? 32 : 451;
+  }
+
+  @override
+  Future<Server> saveRoute(
+    Server server,
+    ServerRoute route, {
+    int? routeIndex,
+    ServerRoute? originalRoute,
+    String? password,
+    bool testOnly = false,
+  }) async {
+    routeChecks.add((routeIndex, originalRoute, password, testOnly));
+    if (routeIndex == null && password == null) {
+      throw const RoutePasswordRequired();
+    }
+    if (testOnly) return server;
+    final routes = [...server.routes];
+    if (routeIndex == null) {
+      routes.add(route);
+    } else {
+      routes[routeIndex] = route;
+    }
+    final result = server.copyWith(routes: routes);
+    await put(result);
+    return result;
   }
 }
 
@@ -281,7 +325,6 @@ void main() {
       expect(required.map((span) => span.text), [
         labels.loginServerUrl,
         labels.loginUsername,
-        labels.loginPassword,
       ]);
       await tester.enterText(host, 'http://media.test/one/two///');
       await tester.pump();
@@ -299,7 +342,10 @@ void main() {
       await tester.enterText(find.byKey(const Key('serverUsername')), 'alex');
       await tester.pumpAndSettle();
       expect(value(path), '/one/two');
-      expect(find.text('Add').hitTestable(), findsOneWidget);
+      expect(
+        find.text(labels.serverSaveConnection).hitTestable(),
+        findsOneWidget,
+      );
       expect(find.text('Cancel').hitTestable(), findsOneWidget);
       final initial = tester.getRect(action);
       await tester.tap(action);
@@ -399,7 +445,11 @@ void main() {
       );
       await t.enterText(host, 'https://new.test:8443/new/path');
       await t.pump();
-      expect(passwordLabel(), 'Password *');
+      expect(passwordLabel(), 'Password');
+      expect(
+        t.widget<PasswordBox>(find.byType(PasswordBox)).placeholder,
+        'Blank if passwordless',
+      );
       expect(
         t.widget<TextBox>(find.byKey(const Key('serverPort'))).controller!.text,
         '8443',
@@ -415,7 +465,13 @@ void main() {
       final trust = find.byKey(const Key('serverTrust'));
       final proxy = find.byKey(const Key('serverProxyPrivate'));
       final exit = find.byKey(const Key('serverExit'));
-      final labels = AppLocalizations.of(t.element(exit));
+      final labels = AppLocalizations.of(t.element(host));
+      Future<void> details() async {
+        await t.ensureVisible(find.textContaining(labels.serverDetailsStep));
+        await t.tap(find.textContaining(labels.serverDetailsStep));
+        await t.pumpAndSettle();
+      }
+
       Future<void> selectExit(String label) async {
         await t.ensureVisible(exit);
         await t.tap(exit);
@@ -424,7 +480,6 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      await selectExit(labels.netSystem);
       await t.ensureVisible(trust);
       await t.tap(trust);
       await t.pumpAndSettle();
@@ -436,6 +491,8 @@ void main() {
       await t.enterText(port, '9000');
       await t.pumpAndSettle();
       expect(t.widget<Checkbox>(trust).checked, isFalse);
+      await details();
+      await selectExit(labels.netSystem);
       await t.ensureVisible(proxy);
       await t.tap(proxy);
       await t.tap(find.text('Cancel'));
@@ -451,12 +508,13 @@ void main() {
       );
       await open();
       await t.enterText(host, '${b.url}///');
+      await details();
       await selectExit(labels.netSubscription);
       await t.ensureVisible(proxy);
       await t.tap(proxy);
       await t.ensureVisible(alias);
       await t.enterText(alias, 'Archive');
-      await t.tap(find.text('Save'));
+      await t.tap(find.text(labels.serverSaveConfig));
       await t.pumpAndSettle();
       expect(find.byType(ContentDialog), findsNothing);
       final updated = c.read(savedAccountProvider(b.id))!;
@@ -477,10 +535,11 @@ void main() {
       expect(c.read(currentServerProvider)?.id, a.id);
       expect(c.read(tokensProvider), isEmpty);
       await open();
+      await details();
       final private = find.byKey(const Key('serverPrivate'));
       await t.ensureVisible(private);
       await t.tap(private);
-      await t.tap(find.text('Save'));
+      await t.tap(find.text(labels.serverSaveConfig));
       await t.pumpAndSettle();
       expect(c.read(savedAccountProvider(b.id)), isNull);
       c.read(showPrivateServersProvider.notifier).set(true);
@@ -490,7 +549,7 @@ void main() {
       addTearDown(t.view.reset);
       await open();
       await t.enterText(host, 'https://bad.test:65536/');
-      await t.tap(find.text('Save'));
+      await t.tap(find.text(labels.serverSaveConnection));
       await t.pumpAndSettle();
       expect(find.text(labels.serverUrlInvalid).hitTestable(), findsOneWidget);
       expect(c.read(savedAccountProvider(b.id))!.url, b.url);
@@ -523,8 +582,8 @@ void main() {
       final proxy = find.byKey(const Key('serverProxyPrivate'));
       NetworkRoute selected() => tester.widget<ServerExitField>(exit).value;
       bool? checked() => tester.widget<Checkbox>(proxy).checked;
-      expect(selected(), NetworkRoute.inherit);
-      expect(checked(), isFalse);
+      expect(exit, findsNothing);
+      expect(proxy, findsNothing);
       await tester.enterText(find.byKey(const Key('serverHost')), '${b.url}/');
       await tester.enterText(
         find.byKey(const Key('serverUsername')),
@@ -539,8 +598,8 @@ void main() {
       expect(checked(), isFalse);
       await tester.enterText(find.byKey(const Key('serverUsername')), 'other');
       await tester.pump();
-      expect(selected(), NetworkRoute.inherit);
-      expect(checked(), isFalse);
+      expect(exit, findsNothing);
+      expect(proxy, findsNothing);
       await tester.enterText(
         find.byKey(const Key('serverUsername')),
         b.username,
@@ -549,7 +608,7 @@ void main() {
       expect(checked(), isTrue);
       await tester.enterText(find.byKey(const Key('serverHost')), a.url);
       await tester.pump();
-      expect(checked(), isFalse);
+      expect(proxy, findsNothing);
       expect(c.read(savedAccountProvider(b.id))!.proxyPrivate, isTrue);
     },
   );
@@ -579,8 +638,219 @@ void main() {
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
       expect(find.byType(Checkbox), findsNothing);
-      expect(find.text('Beta · b'), findsOneWidget);
+      expect(find.textContaining('Beta · b'), findsOneWidget);
+      expect(find.text('b.test'), findsOneWidget);
+      expect(find.text(b.url), findsOneWidget);
+      expect(find.byIcon(FluentIcons.delete), findsNothing);
       expect(c.read(currentServerProvider)?.id, a.id);
+    },
+  );
+
+  Future<ProviderContainer> pumpEditor(
+    WidgetTester t,
+    _TestServers servers, {
+    Server? routes,
+  }) async {
+    final scope = ProviderContainer(
+      overrides: [
+        stateBoxProvider.overrideWithValue(c.read(stateBoxProvider)),
+        serversProvider.overrideWith(() => servers),
+      ],
+    );
+    addTearDown(scope.dispose);
+    if (routes != null) await scope.read(serversProvider.notifier).put(routes);
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: scope,
+        child: FluentApp(
+          locale: const Locale('en'),
+          theme: sealTheme,
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            FluentLocalizations.delegate,
+          ],
+          home: Builder(
+            builder: (context) => Column(
+              children: [
+                Button(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const ServerLoginForm(dialog: true),
+                  ),
+                  child: const Text('New'),
+                ),
+                Button(
+                  onPressed: () => editServer(
+                    context,
+                    scope.read(savedAccountProvider(b.id))!,
+                  ),
+                  child: const Text('Edit'),
+                ),
+                Button(
+                  onPressed: () => manageServerRoutes(context, b),
+                  child: const Text('Routes'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return scope;
+  }
+
+  Future<void> press(WidgetTester t, Finder target) async {
+    await t.ensureVisible(target);
+    await t.tap(target);
+    await t.pumpAndSettle();
+  }
+
+  testWidgets(
+    'new connections verify before details, keep drafts and save only at the end',
+    (t) async {
+      t.view.physicalSize = const Size(360, 540);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final servers = _TestServers();
+      await pumpEditor(t, servers);
+      await press(t, find.text('New'));
+      final submit = find.byKey(const Key('serverSubmit'));
+      final alias = find.byKey(const Key('serverAlias'));
+      final note = find.byKey(const Key('serverNote'));
+      final seerr = find.byKey(const Key('serverSeerrUrl'));
+      await press(t, find.textContaining('Details'));
+      expect(alias, findsNothing);
+      await t.enterText(
+        find.byKey(const Key('serverHost')),
+        'http://media.test/one/two',
+      );
+      await t.enterText(find.byKey(const Key('serverUsername')), 'alex');
+      await t.enterText(find.byType(PasswordBox), 'wrong');
+      await press(t, submit);
+      expect(alias, findsNothing);
+      await press(t, find.byKey(const Key('serverConnectionHelp')));
+      await press(t, find.byKey(const Key('serverExit')));
+      await press(t, find.text('Direct').last);
+      await t.enterText(find.byType(PasswordBox), '');
+      await press(t, submit);
+      expect(t.widget<TextBox>(alias).placeholder, 'Alpha');
+      expect(t.widget<TextBox>(alias).controller!.text, isEmpty);
+      await t.enterText(note, 'watch later');
+      await t.enterText(seerr, 'https://bad.test?key');
+      await press(t, find.text('Go back'));
+      await press(t, submit);
+      expect(servers.attempts, 3);
+      expect(servers.saves, isEmpty);
+      expect(t.widget<TextBox>(note).controller!.text, 'watch later');
+      expect(t.widget<TextBox>(seerr).controller!.text, 'https://bad.test?key');
+      await press(t, submit);
+      expect(servers.saves, isEmpty);
+      await t.enterText(seerr, 'https://requests.test/');
+      await press(t, submit);
+      expect(servers.saves, [
+        ('', null, 'watch later', 'https://requests.test', NetworkRoute.direct),
+      ]);
+      expect(find.byType(ContentDialog), findsNothing);
+    },
+  );
+
+  testWidgets('failed edit can save notes offline with the current token', (
+    t,
+  ) async {
+    final servers = _TestServers();
+    final scope = await pumpEditor(t, servers);
+    await scope.read(tokensProvider.notifier).put(b.id, 'valid');
+    await press(t, find.text('Edit'));
+    await press(t, find.text('Save connection'));
+    await press(t, find.text('Continue to network settings and notes'));
+    await t.enterText(find.byKey(const Key('serverNote')), 'Offline');
+    await press(t, find.text('Save settings'));
+    expect(scope.read(savedAccountProvider(b.id))!.note, 'Offline');
+    expect(scope.read(tokensProvider)[b.id], 'valid');
+    expect(servers.saves, isEmpty);
+  });
+
+  testWidgets(
+    'route probes, edit snapshots, fallback and narrow delete confirmation stay scoped',
+    (t) async {
+      const other = ServerRoute(
+        name: 'Alternate',
+        url: 'https://remote.test:445/reverse/proxy',
+        ignoreCertificateErrors: true,
+      );
+      final routes = b.copyWith(
+        route: 1,
+        routes: [
+          other,
+          b.currentRoute,
+          const ServerRoute(name: 'Offline', url: 'https://offline.test'),
+        ],
+      );
+      final servers = _TestServers();
+      final scope = await pumpEditor(t, servers, routes: routes);
+      Server saved() => scope.read(savedAccountProvider(b.id))!;
+      await press(t, find.text('Routes'));
+      await press(t, find.text('Test all'));
+      expect(servers.probes, routes.routes);
+      for (final result in [
+        '32 ms',
+        '451 ms',
+        'Unreachable',
+        'Certificate ignored',
+      ]) {
+        expect(find.text(result), findsOneWidget);
+      }
+      await press(t, find.byIcon(FluentIcons.speed_high).first);
+      expect(servers.probes.last, same(other));
+      await press(t, find.byIcon(FluentIcons.edit).first);
+      final submit = find.byKey(const Key('serverSubmit'));
+      final host = find.byKey(const Key('serverHost'));
+      final password = find.byType(PasswordBox);
+      expect(find.byKey(const Key('serverUsername')), findsNothing);
+      expect(password, findsNothing);
+      expect(t.widget<TextBox>(host).controller!.text, 'remote.test');
+      await t.enterText(find.byKey(const Key('serverAlias')), 'Office');
+      await press(t, find.byKey(const Key('serverTest')));
+      await press(t, submit);
+      expect(servers.routeChecks, [
+        (0, other, null, true),
+        (0, other, null, false),
+      ]);
+      expect(saved().routes.first.name, 'Office');
+      expect(saved().route, 1);
+      expect(saved().url, b.url);
+      t.view.physicalSize = const Size(360, 560);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpAndSettle();
+      await press(t, find.text('Add route'));
+      await t.enterText(host, 'https://new.test');
+      expect(password, findsNothing);
+      await press(t, submit);
+      expect(servers.routeChecks.last, (null, null, null, false));
+      expect(password, findsOneWidget);
+      await t.enterText(password, 'fixture');
+      await t.enterText(host, 'https://different.test');
+      await t.pumpAndSettle();
+      expect(password, findsNothing);
+      await press(t, submit);
+      expect(t.widget<PasswordBox>(password).controller!.text, isEmpty);
+      await press(t, submit);
+      expect(servers.routeChecks.last, (null, null, '', false));
+      expect(saved().routes.last.url, 'https://different.test');
+      final menu = find.byIcon(FluentIcons.more);
+      await press(t, menu.first);
+      await press(t, find.text('Delete route'));
+      expect(saved().routes.length, 4);
+      await press(t, find.text('Cancel'));
+      expect(saved().routes.length, 4);
+      await press(t, menu.first);
+      await press(t, find.text('Delete route'));
+      await press(t, find.text('Delete'));
+      expect(saved().routes.length, 3);
+      expect(saved().route, 0);
+      expect(saved().url, b.url);
+      expect(scope.read(currentServerProvider)!.id, a.id);
     },
   );
 
@@ -719,6 +989,14 @@ void main() {
               'AccessToken': 'fresh-fixture-token',
             }),
           );
+        } else if (request.uri.path.endsWith('/Users/user')) {
+          request.response.write(
+            jsonEncode({
+              'Id': 'user',
+              'Name': 'verified',
+              'ServerId': serverId,
+            }),
+          );
         } else {
           request.response.write(
             jsonEncode({
@@ -778,13 +1056,10 @@ void main() {
       );
       expect(replacement.routes.map((item) => item.name), ['home', 'second']);
       expect(replacement.url, 'http://updated.test');
-      final added = await store.login(
-        'http://third.test',
-        'verified',
-        '',
-        editing: replacement,
-        additionalRouteName: 'Third',
-        makeCurrent: false,
+      c.read(showPrivateServersProvider.notifier).set(true);
+      final added = await store.saveRoute(
+        replacement,
+        const ServerRoute(name: 'Third', url: 'http://third.test'),
       );
       expect(added.url, 'http://updated.test');
       expect(added.routes.map((item) => item.url), [
@@ -799,16 +1074,13 @@ void main() {
         isTrue,
       );
       await expectLater(
-        store.login(
-          'http://THIRD.test/',
-          'verified',
-          '',
-          editing: added,
-          additionalRouteName: 'Duplicate',
+        store.saveRoute(
+          added,
+          const ServerRoute(name: 'Duplicate', url: 'http://THIRD.test/'),
         ),
         throwsA(isA<ServerEditConflict>()),
       );
-      expect(auth, [null, null, null, null, null]);
+      expect(auth, [null, null, null, null]);
       expect(c.read(serversProvider).map((item) => item.id), [
         a.id,
         changed.id,

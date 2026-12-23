@@ -76,9 +76,22 @@ void main() {
         await tap(find.text('Edit'));
         final address = find.byKey(const Key('serverSeerrUrl'));
         final trust = find.byKey(const Key('serverSeerrTrust'));
-        final labels = AppLocalizations.of(tester.element(address));
+        final labels = AppLocalizations.of(
+          tester.element(find.byType(PasswordBox)),
+        );
+        final details = find.textContaining(labels.serverDetailsStep);
+        final submit = find.byKey(const Key('serverSubmit'));
+        expect(address, findsNothing);
+        await tap(details);
         expect(labels.localeName, startsWith(locale));
-        expect(find.byIcon(FluentIcons.glimmer), findsOneWidget);
+        expect(find.byIcon(FluentIcons.glimmer), findsNothing);
+        for (final group in [
+          labels.serverSettings,
+          labels.serverServices,
+          labels.serverNetwork,
+        ]) {
+          expect(find.text(group), findsOneWidget);
+        }
         expect(find.text(labels.seerrConfigTitle), findsOneWidget);
         Future<void> enter(String text) async {
           await tester.ensureVisible(address);
@@ -87,22 +100,25 @@ void main() {
         }
 
         await enter('https://foo:password@host/');
-        await tap(find.byKey(const Key('serverTest')));
+        await tap(submit);
         expect(find.text(labels.seerrConfigInvalid), findsOneWidget);
         expect(root.read(currentServerProvider), same(server));
         await enter('https://requests.test:5055/media');
         await tap(trust);
         await tap(find.text(labels.certificatesConfirm));
         expect(tester.widget<Checkbox>(trust).checked, isTrue);
+        await tap(find.text(labels.serverPreviousStep));
         expect(
           tester.widget<Checkbox>(find.byKey(const Key('serverTrust'))).checked,
           isFalse,
         );
+        await tap(details);
+        expect(tester.widget<Checkbox>(trust).checked, isTrue);
         await enter('https://requests.test:5055/other');
         expect(tester.widget<Checkbox>(trust).checked, isFalse);
         await enter('http://Requests.test:5055/other///');
         expect(tester.widget<Checkbox>(trust).onChanged, isNull);
-        await tap(find.byKey(const Key('serverSubmit')));
+        await tap(submit);
         expect(
           root.read(currentServerProvider)!.seerrUrl,
           'http://requests.test:5055/other',
@@ -115,31 +131,31 @@ void main() {
         await tap(find.text('Route'));
         expect(address, findsNothing);
         expect(trust, findsNothing);
-        await tap(find.text(labels.cancel));
+        await tap(find.text(labels.back));
         // A backup contains the server, but no local authorization to sign in.
         const storage = FlutterSecureStorage();
         await storage.delete(key: 'seerr.bound.home:1');
         await tap(find.text('Edit'));
         await tester.enterText(find.byType(PasswordBox), 'entered');
         await tester.pumpAndSettle();
-        for (final action in ['serverTest', 'serverSubmit']) {
-          // The pending action keeps a progress ring running below the dialog.
-          await tester.tap(find.byKey(Key(action)));
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 350));
-          final target = find.byKey(const Key('seerrLoginTarget'));
-          expect(
-            tester.widget<Text>(target).data,
-            contains('http://requests.test:5055/other'),
-          );
-          await tap(find.text(labels.cancel).last);
-          expect(target, findsNothing);
-          expect(
-            tester.widget<PasswordBox>(find.byType(PasswordBox)).enabled,
-            isTrue,
-          );
-          expect(await storage.readAll(), isEmpty);
-        }
+        await tap(details);
+        // Saving a password must ask before forwarding it to a restored URL.
+        await tester.tap(submit);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        final target = find.byKey(const Key('seerrLoginTarget'));
+        expect(
+          tester.widget<Text>(target).data,
+          contains('http://requests.test:5055/other'),
+        );
+        await tap(find.text(labels.cancel).last);
+        expect(target, findsNothing);
+        await tap(find.text(labels.serverPreviousStep));
+        expect(
+          tester.widget<PasswordBox>(find.byType(PasswordBox)).enabled,
+          isTrue,
+        );
+        expect(await storage.readAll(), isEmpty);
         await tap(find.text(labels.cancel));
         expect(tester.takeException(), isNull);
       },

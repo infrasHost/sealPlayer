@@ -17,11 +17,17 @@ Future<void> editServer(
   BuildContext context,
   Server server, {
   bool addRoute = false,
+  int? routeIndex,
 }) => showDialog<void>(
   context: context,
   barrierDismissible: false,
-  builder: (_) =>
-      ServerLoginForm(dialog: true, editing: server, addRoute: addRoute),
+  builder: (_) => ServerLoginForm(
+    dialog: true,
+    editing: server,
+    addRoute: addRoute,
+    routeIndex: routeIndex,
+    originalRoute: routeIndex == null ? null : server.routes[routeIndex],
+  ),
 );
 
 bool needsSignIn(Object? error) =>

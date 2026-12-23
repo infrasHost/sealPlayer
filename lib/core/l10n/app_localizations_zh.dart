@@ -579,13 +579,48 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverRoutes => '线路';
 
   @override
+  String get routeManage => '管理线路';
+
+  @override
+  String routeAccount(String name, String username) {
+    return '$name · $username（自动复用当前账号）';
+  }
+
+  @override
+  String get routeReuse => '已自动复用当前账号，无需重填密码。';
+
+  @override
+  String get routeEdit => '编辑线路';
+
+  @override
+  String get routeSave => '保存线路';
+
+  @override
+  String get routeCurrent => '当前';
+
+  @override
+  String get routeProbe => '测速';
+
+  @override
+  String get routeUnreachable => '不可达';
+
+  @override
+  String get routeIgnoreCert => '忽略证书';
+
+  @override
+  String get routeConflict => '线路已存在、账号或服务器不匹配，或线路列表已变更。请核对地址和账号后重试。';
+
+  @override
+  String get routeConfirmRemove => '确定删除这条线路？';
+
+  @override
   String get routeAdd => '添加线路';
 
   @override
   String get routeRemove => '删除线路';
 
   @override
-  String get routeName => '线路名称';
+  String get routeName => '线路名称（可选）';
 
   @override
   String get routeNameHint => '例如：内网、反代';
@@ -1964,7 +1999,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverBlankPassword => '无密码账号可留空';
 
   @override
-  String get serverVerifyRoute => '请使用该账号的密码验证新线路。';
+  String get serverVerifyRoute => '请验证一次当前账号。密码会加密保存在本机，后续新增线路无需重填。';
+
+  @override
+  String get serverConnectionStep => '连接信息';
+
+  @override
+  String get serverDetailsStep => '详细配置';
+
+  @override
+  String get serverSaveConnection => '保存连接信息';
+
+  @override
+  String get serverSaveConfig => '保存配置';
+
+  @override
+  String get serverPreviousStep => '返回上页';
+
+  @override
+  String get serverSkipCheck => '仍前往配置网络与备注';
+
+  @override
+  String get serverSettings => '服务器设置';
+
+  @override
+  String get serverServices => '配套设施';
+
+  @override
+  String get serverNetwork => '网络设置';
 
   @override
   String get serverNote => '备注';
@@ -3795,10 +3857,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get seerrConnectionHint => '请检查 Seerr 地址和网络连接。';
 
   @override
-  String get seerrConnected => '已用 Emby 账号登录 Seerr';
+  String get discoverSearchScope => '探索库';
 
   @override
-  String get seerrModerator => '已用 Emby 账号登录 Seerr · 可审批请求';
+  String get seerrConnected => '已连接';
+
+  @override
+  String get seerrModerator => '可审批请求';
 
   @override
   String get seerrRecentMedia => '最新添加';
@@ -3875,13 +3940,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get seerrConfigTitle => 'Seerr 求片地址（可选）';
 
   @override
-  String get seerrConfigAccount => '使用上方 Emby 账号登录';
+  String get seerrConfigAccount => '使用当前 Emby 账号登录';
 
   @override
   String get seerrConfigExample => '例如 https://seerr.example.com';
 
   @override
-  String get seerrConfigTrust => '忽略 Seerr 证书错误（自签名证书）';
+  String get seerrConfigTrust => '忽略此服务的证书错误';
 
   @override
   String get seerrConfigNetwork => '沿用此服务器的网络设置';
@@ -3894,7 +3959,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '请填写有效的 Seerr 地址，例如 https://example.com/seerr。';
 
   @override
-  String get seerrConfigPassword => '请在上方输入 Emby 密码，再测试 Seerr 登录。';
+  String get seerrConfigPassword => '请返回上页填写 Emby 密码，再登录 Seerr。';
 
   @override
   String get seerrConfigRejected => 'Seerr 登录失败。请确认此账号可以使用 Emby 登录 Seerr。';

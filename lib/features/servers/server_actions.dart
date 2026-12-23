@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/emby/emby_client.dart';
 import '../../core/l10n/app_localizations.dart';
+import '../../core/net/network_profile.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/content_motion.dart';
+import '../../core/widgets/glass_menu.dart';
 import '../../core/widgets/media.dart' show describeError;
 import '../../core/widgets/windows_ime.dart';
-import 'server_editor.dart';
+import 'login_page.dart';
 import 'server_dialog.dart';
 
 Future<void> editServerNote(BuildContext context, Server server) =>
@@ -308,91 +311,378 @@ Future<void> removeServer(
 }
 
 /// Edit routes of this exact account; switching routes never selects another login.
-Future<void> manageServerRoutes(
-  BuildContext context,
-  Server server,
-) => showDialog<void>(
-  context: context,
-  builder: (context) => Consumer(
-    builder: (context, ref, _) {
-      final saved = ref.watch(savedAccountProvider(server.id));
-      final notifier = ref.read(serversProvider.notifier);
-      final l10n = AppLocalizations.of(context);
-      return ServerDialog(
-        title: l10n.serverRoutes,
-        onClose: () => Navigator.pop(context),
-        content: saved == null
-            ? Text(l10n.accountUnavailable)
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${saved.displayName} · ${saved.username}'),
-                  const SizedBox(height: SealSpace.md),
-                  RadioGroup<int>(
-                    groupValue: saved.route,
-                    onChanged: (index) =>
-                        notifier.put(saved.copyWith(route: index)),
-                    child: Column(
-                      children: [
-                        for (final (index, route) in saved.routes.indexed)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: SealSpace.sm,
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: RadioButton<int>(
-                                    value: index,
-                                    content: Text(
-                                      route.name.isEmpty
-                                          ? route.url
-                                          : '${route.name}  ·  ${route.url}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ),
-                                // The route in use and the last route cannot be removed.
-                                if (index != saved.route)
-                                  Tooltip(
-                                    message: l10n.routeRemove,
-                                    child: IconButton(
-                                      icon: const Icon(
-                                        FluentIcons.delete,
-                                        size: 14,
-                                      ),
-                                      onPressed: () => notifier.put(
-                                        saved.copyWith(
-                                          routes: [...saved.routes]
-                                            ..removeAt(index),
-                                          route: saved.route > index
-                                              ? saved.route - 1
-                                              : saved.route,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
+Future<void> manageServerRoutes(BuildContext context, Server server) =>
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _RoutesDialog(server.id),
+    );
+
+class _RoutesDialog extends ConsumerStatefulWidget {
+  const _RoutesDialog(this.id);
+  final String id;
+
+  @override
+  ConsumerState<_RoutesDialog> createState() => _RoutesDialogState();
+}
+
+class _RoutesDialogState extends ConsumerState<_RoutesDialog> {
+  // A late result belongs to this exact route and exit, even if rows move.
+  final _delays = <(ServerRoute, NetworkRoute, bool), int>{};
+  final _testing = <(ServerRoute, NetworkRoute, bool)>{};
+  ServerRoute? _deleting;
+  Server? _editing;
+  int? _index;
+  bool _busy = false;
+  String? _error;
+
+  void _edit(Server? server, [int? index]) {
+    setState(() {
+      _editing = server;
+      _index = index;
+      _deleting = null;
+      _error = null;
+    });
+  }
+
+  Future<void> _probe(Server server, ServerRoute route) async {
+    final key = (route, server.routeOverride, server.proxyPrivate);
+    if (_testing.contains(key)) return;
+    setState(() => _testing.add(key));
+    int delay;
+    try {
+      delay = await ref
+          .read(serversProvider.notifier)
+          .probeRoute(server, route);
+    } on Object {
+      delay = -1;
+    }
+    if (!mounted) return;
+    setState(() {
+      _testing.remove(key);
+      _delays[key] = delay;
+    });
+  }
+
+  Future<void> _update(Server saved, int index, {bool remove = false}) async {
+    if (_busy ||
+        index == saved.route ||
+        !identical(saved, ref.read(savedAccountProvider(widget.id)))) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _deleting = null;
+      _error = null;
+    });
+    try {
+      final next = remove
+          ? saved.copyWith(
+              routes: [...saved.routes]..removeAt(index),
+              route: saved.route > index ? saved.route - 1 : saved.route,
+            )
+          : saved.copyWith(route: index);
+      await ref.read(serversProvider.notifier).put(next);
+    } on Object catch (error) {
+      if (mounted) _error = describeError(AppLocalizations.of(context), error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final saved = ref.watch(savedAccountProvider(widget.id));
+    final editing = _editing;
+    final index = _index;
+    final labels = AppLocalizations.of(context);
+    void close() => Navigator.pop(context);
+    return ContentMotion(
+      index: editing == null ? 0 : 1,
+      directional: true,
+      child: editing != null
+          ? ServerLoginForm(
+              dialog: true,
+              editing: editing,
+              addRoute: index == null,
+              routeIndex: index,
+              originalRoute: index == null ? null : editing.routes[index],
+              onRouteBack: () => _edit(null),
+            )
+          : PopScope(
+              canPop: !_busy,
+              child: ServerDialog(
+                title: labels.routeManage,
+                onClose: _busy ? null : close,
+                content: saved == null
+                    ? Text(labels.accountUnavailable)
+                    : _list(saved, labels),
+                notice: _error == null
+                    ? null
+                    : InfoBar.error(title: Text(_error!)),
+                actions: [
+                  Button(
+                    onPressed: _busy ? null : close,
+                    child: Text(labels.close),
                   ),
-                  HyperlinkButton(
-                    onPressed: () => editServer(context, saved, addRoute: true),
-                    child: Text(l10n.routeAdd),
+                  FilledButton(
+                    onPressed: saved == null || _busy
+                        ? null
+                        : () => _edit(saved),
+                    child: Text(labels.routeAdd),
                   ),
                 ],
               ),
-        actions: [
-          Button(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l10n.close),
+            ),
+    );
+  }
+
+  Widget _list(Server server, AppLocalizations labels) {
+    final routes = server.routes;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final narrow = box.maxWidth < 410 * scale;
+        return RadioGroup<int>(
+          groupValue: server.route,
+          onChanged: (index) {
+            if (index != null) _update(server, index);
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: SealSpace.sm,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: SealSpace.sm,
+                runSpacing: SealSpace.sm,
+                children: [
+                  Text(
+                    labels.routeAccount(server.displayName, server.username),
+                    style: const TextStyle(color: SealColors.textSecondary),
+                  ),
+                  Button(
+                    onPressed: _testing.isNotEmpty
+                        ? null
+                        : () {
+                            for (final route in routes) {
+                              _probe(server, route);
+                            }
+                          },
+                    child: Text(labels.netTestAll),
+                  ),
+                ],
+              ),
+              for (final (index, route) in routes.indexed)
+                _card(server, index, route, labels, narrow),
+            ],
           ),
+        );
+      },
+    );
+  }
+
+  Widget _card(
+    Server server,
+    int index,
+    ServerRoute route,
+    AppLocalizations labels,
+    bool narrow,
+  ) {
+    final selected = server.route == index;
+    final key = (route, server.routeOverride, server.proxyPrivate);
+    final testing = _testing.contains(key);
+    final delay = _delays[key];
+    final name = route.name.isNotEmpty
+        ? route.name
+        : Uri.tryParse(route.url)?.host ?? route.url;
+    final actions = <(String, IconData, VoidCallback?)>[
+      (
+        labels.routeProbe,
+        FluentIcons.speed_high,
+        testing ? null : () => _probe(server, route),
+      ),
+      (labels.routeEdit, FluentIcons.edit, () => _edit(server, index)),
+      if (!selected)
+        (
+          labels.routeRemove,
+          FluentIcons.delete,
+          () => setState(() => _deleting = route),
+        ),
+    ];
+    return Container(
+      key: ObjectKey(route),
+      padding: const EdgeInsets.all(SealSpace.sm),
+      decoration: BoxDecoration(
+        color: selected ? SealColors.glassHover : SealColors.glassTint,
+        border: Border.all(
+          color: selected ? SealColors.glassBorder : SealColors.divider,
+        ),
+        borderRadius: BorderRadius.circular(SealRadius.lg),
+      ),
+      child: Column(
+        spacing: SealSpace.sm,
+        children: [
+          Row(
+            spacing: SealSpace.xs,
+            children: [
+              Expanded(
+                child: RadioButton<int>(
+                  value: index,
+                  enabled: !_busy,
+                  content: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: SealSpace.xs,
+                    children: [
+                      Wrap(
+                        spacing: SealSpace.xs,
+                        runSpacing: SealSpace.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          if (selected)
+                            _badge(labels.routeCurrent, SealColors.textPrimary),
+                          if (testing)
+                            const SizedBox.square(
+                              dimension: 14,
+                              child: ProgressRing(strokeWidth: 2),
+                            )
+                          else if (delay != null)
+                            _badge(
+                              delay < 0
+                                  ? labels.routeUnreachable
+                                  : labels.netDelayMs(delay.toString()),
+                              switch (delay) {
+                                < 0 => SealColors.star,
+                                > 400 => SealColors.ratingStar,
+                                _ => SealColors.success,
+                              },
+                            ),
+                          if (route.ignoreCertificateErrors)
+                            _badge(
+                              labels.routeIgnoreCert,
+                              SealColors.ratingStar,
+                            ),
+                        ],
+                      ),
+                      Tooltip(
+                        message: route.url,
+                        child: Text(
+                          route.url,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: SealColors.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (narrow)
+                _RouteMenu(actions, disabled: _busy)
+              else
+                for (final (label, icon, action) in actions)
+                  _command(label, icon, _busy ? null : action),
+            ],
+          ),
+          if (!selected && identical(_deleting, route))
+            Wrap(
+              spacing: SealSpace.sm,
+              runSpacing: SealSpace.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(labels.routeConfirmRemove),
+                Button(
+                  onPressed: () => setState(() => _deleting = null),
+                  child: Text(labels.cancel),
+                ),
+                Button(
+                  onPressed: () => _update(server, index, remove: true),
+                  child: Text(
+                    labels.delete,
+                    style: const TextStyle(color: SealColors.star),
+                  ),
+                ),
+              ],
+            ),
         ],
-      );
-    },
+      ),
+    );
+  }
+}
+
+Widget _badge(String text, Color color) => Container(
+  padding: const EdgeInsets.symmetric(horizontal: SealSpace.sm, vertical: 2),
+  decoration: BoxDecoration(
+    color: color.withValues(alpha: .12),
+    borderRadius: BorderRadius.circular(SealRadius.lg),
+  ),
+  child: Text(
+    text,
+    style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
   ),
 );
+
+Widget _command(String label, IconData icon, VoidCallback? action) => Tooltip(
+  message: label,
+  excludeFromSemantics: true,
+  child: SizedBox.square(
+    dimension: 32,
+    child: IconButton(
+      iconButtonMode: IconButtonMode.small,
+      style: const ButtonStyle(
+        padding: WidgetStatePropertyAll(EdgeInsets.zero),
+        shape: WidgetStatePropertyAll(CircleBorder()),
+      ),
+      icon: Icon(icon, size: 15, semanticLabel: label),
+      onPressed: action,
+    ),
+  ),
+);
+
+class _RouteMenu extends StatefulWidget {
+  const _RouteMenu(this.actions, {required this.disabled});
+  final List<(String, IconData, VoidCallback?)> actions;
+  final bool disabled;
+
+  @override
+  State<_RouteMenu> createState() => _RouteMenuState();
+}
+
+class _RouteMenuState extends State<_RouteMenu> {
+  final _controller = FlyoutController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FlyoutTarget(
+    controller: _controller,
+    child: _command(
+      AppLocalizations.of(context).serverMore,
+      FluentIcons.more,
+      widget.disabled
+          ? null
+          : () => _controller.showChoices([
+              for (final (label, icon, action) in widget.actions)
+                MenuFlyoutItem(
+                  leading: Icon(icon, size: 15),
+                  text: Text(label),
+                  onPressed: action,
+                ),
+            ], compact: true),
+    ),
+  );
+}

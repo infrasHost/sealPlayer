@@ -25,6 +25,7 @@ class ServerDialog extends StatelessWidget {
     required this.actions,
     this.notice,
     this.onClose,
+    this.onBack,
     this.maxWidth = 520,
     this.scrollable = true,
     this.overVideo = false,
@@ -38,6 +39,7 @@ class ServerDialog extends StatelessWidget {
   /// Close button action. `null` disables the button, e.g. while busy; there
   /// is no fallback. The route's Escape handling is the caller's.
   final VoidCallback? onClose;
+  final VoidCallback? onBack;
 
   final double maxWidth;
   final bool scrollable;
@@ -55,6 +57,7 @@ class ServerDialog extends StatelessWidget {
     final typography = FluentTheme.of(context).typography;
     final size = MediaQuery.sizeOf(context);
     final width = (size.width - 48).clamp(0.0, maxWidth);
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
 
     // ContentDialog starts with a full-size Align. Give it loose height so
     // the filter clips to the actual panel, not to the dialog route.
@@ -121,6 +124,14 @@ class ServerDialog extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: SealSpace.sm,
                     children: [
+                      if (onBack != null)
+                        Tooltip(
+                          message: AppLocalizations.of(context).back,
+                          child: IconButton(
+                            icon: const Icon(FluentIcons.back, size: 15),
+                            onPressed: onBack,
+                          ),
+                        ),
                       Expanded(child: Text(title)),
                       PanelCloseButton(onPressed: onClose),
                     ],
@@ -143,7 +154,19 @@ class ServerDialog extends StatelessWidget {
                           ],
                         )
                       : content,
-                  actions: actions,
+                  // ContentDialog normally gives every action equal width.
+                  // Let longer labels wrap as whole buttons on narrow screens.
+                  actions: actions.length >= 3 && width < 450 * scale
+                      ? [
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: SealSpace.sm,
+                            runSpacing: SealSpace.sm,
+                            children: actions,
+                          ),
+                        ]
+                      : actions,
                 ),
               ),
             ),

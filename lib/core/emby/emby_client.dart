@@ -50,12 +50,14 @@ class EmbyClient {
     this.ignoreCertificateErrors = false,
     this.proxyPrivate = false,
     this.routeOverride = NetworkRoute.inherit,
+    bool followRedirects = true,
     Dio? dio,
   })  : _serverUrl = _normalizeBase(serverUrl) {
     _dio = dio ??
         businessDio(
           BaseOptions(
             baseUrl: _serverUrl,
+            followRedirects: followRedirects,
             connectTimeout: const Duration(seconds: 15),
             receiveTimeout: const Duration(seconds: 30),
             contentType: 'application/json',
@@ -70,6 +72,9 @@ class EmbyClient {
       onRequest: (options, handler) {
         if (dio == null && !sameHttpOrigin(Uri.parse(_serverUrl), options.uri)) {
           return handler.reject(DioException(requestOptions: options, message: 'invalid server origin'));
+        }
+        if (options.path == '/System/Info/Public' && !_credentials.isAuthenticated) {
+          return handler.next(options);
         }
         options.headers['X-Emby-Authorization'] =
             _credentials.authorizationHeader;

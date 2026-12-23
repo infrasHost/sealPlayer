@@ -452,7 +452,8 @@ void main() {
         throwsA(isA<SeerrPasswordRequired>()),
       );
       expect(root.read(seerrPasswordRequiredProvider), isTrue);
-      expect(await storage.read(key: 'password.home:1'), isNull);
+      expect(await storage.read(key: 'password.home:1'), 'first');
+      expect(await storage.read(key: 'seerr.bound.home:1'), isNull);
       expect(await storage.read(key: 'seerr.session.home:1'), isNull);
       root.read(prefCurrentServer.provider.notifier).set(_other.id);
       expect(root.read(seerrPasswordRequiredProvider), isFalse);
@@ -497,7 +498,7 @@ void main() {
   );
 
   test(
-    'changing paths cancels stale requests and deletes both secrets before reuse',
+    'changing paths retires the session without granting the new service access to the Emby password',
     () async {
       await store.put(_server);
       final old = current();
@@ -521,7 +522,7 @@ void main() {
       await stale;
       expect(logouts.single, contains('s%3A1.signed'));
       expect(calls.last.uri.toString(), '$_url/api/v1/auth/logout');
-      expect(await storage.read(key: 'password.home:1'), isNull);
+      expect(await storage.read(key: 'password.home:1'), 'p');
       expect(await storage.read(key: 'seerr.session.home:1'), isNull);
       await expectLater(
         current().get('/auth/me'),
@@ -532,6 +533,8 @@ void main() {
       expect(logins.map((e) => e['password']), ['p', 'approved']);
       await store.put(changed.copyWith(seerrUrl: ''));
       expect(logouts, hasLength(2));
+      expect(await storage.readAll(), {'password.home:1': 'approved'});
+      await store.remove(changed.id);
       expect(await storage.readAll(), isEmpty);
     },
   );
@@ -582,7 +585,7 @@ void main() {
         throwsA(isA<SeerrPasswordRequired>()),
       );
       expect(logins, hasLength(1));
-      expect(await storage.read(key: 'password.home:1'), isNull);
+      expect(await storage.read(key: 'password.home:1'), 'new-emby-password');
       expect(calls.last.uri.host, 'home.test');
       final changed = saved.copyWith(seerrIgnoreCertificateErrors: false);
       await restarted.read(serversProvider.notifier).put(changed);

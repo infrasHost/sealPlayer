@@ -218,6 +218,11 @@ class ServerEditConflict implements Exception {
   const ServerEditConflict();
 }
 
+/// An old profile has neither a usable token nor a cached password.
+class RoutePasswordRequired implements Exception {
+  const RoutePasswordRequired();
+}
+
 /// [url] with a trailing slash dropped and a lower-case scheme and host, so a
 /// typed address matches a saved route.
 String _routeKey(String url) {
@@ -361,7 +366,9 @@ class ServersNotifier extends Notifier<List<Server>> {
   Future<void> remove(String id) async {
     final before = state.where((s) => s.id == id).firstOrNull;
     await Future.wait([
-      ref.read(seerrSessionsProvider).change(id, before?.seerrTarget, null),
+      ref
+          .read(seerrSessionsProvider)
+          .change(id, before?.seerrTarget, null, forgetAccount: true),
       _save([
         for (final s in state)
           if (s.id != id) s,
@@ -400,20 +407,185 @@ class ServersNotifier extends Notifier<List<Server>> {
     return auth;
   }
 
-  Future<void> reauthenticate(Server server, String password) async {
-    final id = server.id;
-    final oldToken = ref.read(tokensProvider)[id];
-    void checkAccount() {
-      if (!ref.mounted ||
-          !identical(ref.container.read(savedAccountProvider(id)), server) ||
-          ref.read(tokensProvider)[id] != oldToken) {
+  void _checkAccount(Server server, String? token) {
+    if (!ref.mounted ||
+        !identical(
+          ref.container.read(savedAccountProvider(server.id)),
+          server,
+        ) ||
+        ref.read(tokensProvider)[server.id] != token) {
+      throw const ServerEditConflict();
+    }
+  }
+
+  EmbyClient _routeClient(Server server, ServerRoute route, {String? token}) {
+    final blank = ref.read(_blankCredentialsProvider);
+    return EmbyClient(
+      serverUrl: route.url,
+      credentials: token == null
+          ? blank
+          : blank.copyWith(userId: server.userId, token: token),
+      ignoreCertificateErrors: route.ignoreCertificateErrors,
+      proxyPrivate: server.proxyPrivate,
+      routeOverride: server.routeOverride,
+      // A redirect could otherwise answer the public check for a different
+      // destination from the one that will receive the credentials.
+      followRedirects: false,
+    );
+  }
+
+  /// Reachability is not proof of identity. Latency probes never sign in.
+  Future<int> probeRoute(Server server, ServerRoute route) async {
+    await _refreshSystemRoute(server.routeOverride);
+    final client = _routeClient(server, route);
+    try {
+      final watch = Stopwatch()..start();
+      await client.getPublicSystemInfo();
+      return watch.elapsedMilliseconds;
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Edits one slot of the original account, never the selected slot by
+  /// implication. Null password means not supplied, '' is a real password.
+  Future<Server> saveRoute(
+    Server server,
+    ServerRoute route, {
+    int? routeIndex,
+    ServerRoute? originalRoute,
+    String? password,
+    bool testOnly = false,
+  }) async {
+    final token = ref.read(tokensProvider)[server.id];
+    _checkAccount(server, token);
+    final routes = [...server.routes];
+    final address = parseServerAddress(route.url);
+    if (address == null ||
+        (routeIndex == null) != (originalRoute == null) ||
+        routeIndex != null &&
+            (routeIndex < 0 ||
+                routeIndex >= routes.length ||
+                !identical(routes[routeIndex], originalRoute))) {
+      throw const ServerEditConflict();
+    }
+    final url = address.toString();
+    for (final (index, saved) in routes.indexed) {
+      if (index != routeIndex && _routeKey(saved.url) == url) {
+        throw const ServerEditConflict();
+      }
+    }
+    final endpoint = ServerRoute(
+      name: route.name.trim(),
+      url: url,
+      ignoreCertificateErrors:
+          address.scheme == 'https' && route.ignoreCertificateErrors,
+    );
+    final trusted =
+        originalRoute != null &&
+        _routeKey(originalRoute.url) == url &&
+        originalRoute.ignoreCertificateErrors ==
+            endpoint.ignoreCertificateErrors;
+    if (routeIndex == null) {
+      routes.add(endpoint);
+    } else {
+      routes[routeIndex] = endpoint;
+    }
+    final updated = server.copyWith(routes: routes);
+    if (testOnly || !trusted) {
+      await _refreshSystemRoute(server.routeOverride);
+      _checkAccount(server, token);
+      await _verifyRoute(
+        server,
+        endpoint,
+        token,
+        password,
+        trusted: trusted,
+        testOnly: testOnly,
+      );
+    }
+    if (!testOnly) {
+      if (!ref.mounted || !state.contains(server)) {
+        throw const ServerEditConflict();
+      }
+      await put(updated);
+    }
+    return updated;
+  }
+
+  Future<void> _verifyRoute(
+    Server server,
+    ServerRoute route,
+    String? token,
+    String? password, {
+    required bool trusted,
+    required bool testOnly,
+    Server? snapshot,
+  }) async {
+    final original = snapshot ?? server;
+    void checkServerId(String? id) {
+      if (id == null ||
+          id.isEmpty ||
+          '$id:${server.userId}' != server.id ||
+          server.nativeId != null && server.nativeId != id) {
         throw const ServerEditConflict();
       }
     }
 
-    checkAccount();
+    final client = _routeClient(server, route);
+    try {
+      if (!trusted) {
+        final info = await client.getPublicSystemInfo();
+        final id = info['Id'] ?? info['ServerId'];
+        checkServerId(id is String ? id : null);
+        _checkAccount(original, token);
+      }
+      if (token != null && token.isNotEmpty) {
+        final authenticated = _routeClient(server, route, token: token);
+        try {
+          final user = await authenticated.validateCredentials();
+          if (user.id != server.userId) throw const ServerEditConflict();
+          if (user.serverId != null) checkServerId(user.serverId);
+          _checkAccount(original, token);
+          return;
+        } on EmbyApiException catch (error) {
+          if (trusted || error.statusCode != 401 && error.statusCode != 403) {
+            rethrow;
+          }
+        } finally {
+          authenticated.close();
+        }
+      }
+      _checkAccount(original, token);
+      final sessions = ref.read(seerrSessionsProvider);
+      final secret = password ?? await sessions.embyPassword(server.id);
+      _checkAccount(original, token);
+      if (secret == null) {
+        if (!trusted && snapshot == null) throw const RoutePasswordRequired();
+        throw EmbyApiException('Missing or expired token', statusCode: 401);
+      }
+      final auth = await _authenticate(client, server.username, secret);
+      if (auth.user.id != server.userId) throw const ServerEditConflict();
+      if (auth.serverId != null) checkServerId(auth.serverId);
+      if (auth.user.serverId != null) checkServerId(auth.user.serverId);
+      _checkAccount(original, token);
+      if (testOnly) return;
+      await ref.read(tokensProvider.notifier).put(server.id, auth.accessToken);
+      _checkAccount(original, auth.accessToken);
+      if (password != null) {
+        await sessions.saveEmbyPassword(server.id, password);
+      }
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> reauthenticate(Server server, String password) async {
+    final id = server.id;
+    final oldToken = ref.read(tokensProvider)[id];
+    _checkAccount(server, oldToken);
     await _refreshSystemRoute(server.routeOverride);
-    checkAccount();
+    _checkAccount(server, oldToken);
     final client = EmbyClient(
       serverUrl: server.url,
       credentials: ref.read(_blankCredentialsProvider),
@@ -430,7 +602,7 @@ class ServersNotifier extends Notifier<List<Server>> {
       if (auth.user.id != server.userId || '$serverId:${auth.user.id}' != id) {
         throw const ServerEditConflict();
       }
-      checkAccount();
+      _checkAccount(server, oldToken);
       await ref.read(tokensProvider.notifier).put(id, auth.accessToken);
       if (ref.mounted && auth.accessToken == oldToken) {
         ref.container.invalidate(accountClientProvider(id));
@@ -446,11 +618,48 @@ class ServersNotifier extends Notifier<List<Server>> {
     String password, {
     bool confirmed = false,
   }) async {
+    if (!ref.mounted || !state.contains(server)) return;
+    final sessions = ref.read(seerrSessionsProvider);
+    await sessions.saveEmbyPassword(server.id, password);
     final target = server.seerrTarget;
     if (target == null || !ref.mounted || !state.contains(server)) return;
-    await ref
-        .read(seerrSessionsProvider)
-        .signedIn(target, password, confirmed: confirmed);
+    await sessions.signedIn(target, password, confirmed: confirmed);
+  }
+
+  /// Saving notes and network settings must work when the old exit is down.
+  /// Only an explicitly edited companion address may receive a cached password.
+  Future<void> saveSettings(Server original, Server updated) async {
+    final token = ref.read(tokensProvider)[original.id];
+    _checkAccount(original, token);
+    if (updated.id != original.id ||
+        !original.matchesCurrentLogin(updated.url, updated.username)) {
+      throw const ServerEditConflict();
+    }
+    if (updated.ignoreCertificateErrors && !original.ignoreCertificateErrors) {
+      await _verifyRoute(
+        updated,
+        updated.currentRoute,
+        token,
+        null,
+        trusted: false,
+        testOnly: true,
+        snapshot: original,
+      );
+      _checkAccount(original, token);
+    }
+    await put(updated);
+    final target = updated.seerrTarget;
+    if (target == null ||
+        !ref.mounted ||
+        !state.contains(updated) ||
+        original.seerrUrl == updated.seerrUrl) {
+      return;
+    }
+    final sessions = ref.read(seerrSessionsProvider);
+    final password = await sessions.embyPassword(updated.id);
+    if (password != null && ref.mounted && state.contains(updated)) {
+      await sessions.signedIn(target, password, confirmed: true);
+    }
   }
 
   /// Signs in and saves the server. Signing in again to the same server and user
@@ -466,7 +675,6 @@ class ServersNotifier extends Notifier<List<Server>> {
     String? alias,
     String? note,
     bool? isPrivate,
-    String? additionalRouteName,
     bool? proxyPrivate,
     NetworkRoute? routeOverride,
   }) => loginConfigured(
@@ -480,7 +688,6 @@ class ServersNotifier extends Notifier<List<Server>> {
     alias: alias,
     note: note,
     isPrivate: isPrivate,
-    additionalRouteName: additionalRouteName,
     proxyPrivate: proxyPrivate,
     routeOverride: routeOverride,
   );
@@ -496,25 +703,21 @@ class ServersNotifier extends Notifier<List<Server>> {
     String? alias,
     String? note,
     bool? isPrivate,
-    String? additionalRouteName,
     bool? proxyPrivate,
     NetworkRoute? routeOverride,
     String? seerrUrl,
     bool seerrIgnoreCertificateErrors = false,
     bool seerrConfirmed = false,
   }) async {
-    final adding = additionalRouteName != null;
     final snapshot = state;
     final seerr = parseSeerrAddress(seerrUrl ?? '');
     if (seerr == null && seerrUrl != null && seerrUrl.trim().isNotEmpty) {
       throw const SeerrException();
     }
     final target = _routeKey(url);
-    if (adding && editing == null) throw const ServerEditConflict();
     if (editing != null) {
       for (final (index, endpoint) in editing.routes.indexed) {
-        if ((adding || index != editing.route) &&
-            _routeKey(endpoint.url) == target) {
+        if (index != editing.route && _routeKey(endpoint.url) == target) {
           throw const ServerEditConflict();
         }
       }
@@ -526,37 +729,36 @@ class ServersNotifier extends Notifier<List<Server>> {
         known?.routeOverride ??
         NetworkRoute.inherit;
     await _refreshSystemRoute(route);
-    var credentials = ref.read(_blankCredentialsProvider);
     if (testOnly &&
         editing != null &&
-        !adding &&
         password.isEmpty &&
         editing.matchesCurrentLogin(url, username)) {
-      if (!identical(
-        ref.container.read(savedAccountProvider(editing.id)),
-        editing,
-      )) {
-        throw const ServerEditConflict();
-      }
-      credentials = credentials.copyWith(
-        userId: editing.userId,
-        token: ref.read(tokensProvider)[editing.id],
+      final token = ref.read(tokensProvider)[editing.id];
+      _checkAccount(editing, token);
+      await _verifyRoute(
+        editing.copyWith(routeOverride: route, proxyPrivate: proxyPrivate),
+        ServerRoute(
+          name: editing.currentRoute.name,
+          url: url,
+          ignoreCertificateErrors: ignoreCertificateErrors,
+        ),
+        token,
+        null,
+        trusted: !ignoreCertificateErrors || editing.ignoreCertificateErrors,
+        testOnly: true,
+        snapshot: editing,
       );
+      return editing;
     }
     final client = EmbyClient(
       serverUrl: url,
-      credentials: credentials,
+      credentials: ref.read(_blankCredentialsProvider),
       ignoreCertificateErrors: ignoreCertificateErrors,
       proxyPrivate:
           proxyPrivate ?? editing?.proxyPrivate ?? known?.proxyPrivate ?? false,
       routeOverride: route,
     );
     try {
-      if (credentials.isAuthenticated && editing != null) {
-        final user = await client.validateCredentials();
-        if (user.id != editing.userId) throw const ServerEditConflict();
-        return editing;
-      }
       final auth = await _authenticate(client, username, password);
       final info = await client.getPublicSystemInfo();
       final serverId =
@@ -573,25 +775,21 @@ class ServersNotifier extends Notifier<List<Server>> {
           )) {
         throw const ServerEditConflict();
       }
-      if (editing != null &&
-          id != editing.id &&
-          (existing != null || additionalRouteName != null)) {
+      if (editing != null && id != editing.id && existing != null) {
         throw const ServerEditConflict();
       }
       final routes = [...?existing?.routes];
       final duplicate = routes.indexWhere(
         (item) => _routeKey(item.url) == target,
       );
-      final replacing = editing != null && existing != null && !adding;
+      final replacing = editing != null && existing != null;
       final index = replacing
           ? existing.route
           : duplicate < 0
           ? routes.length
           : duplicate;
       final endpoint = ServerRoute(
-        name:
-            additionalRouteName ??
-            (index < routes.length ? routes[index].name : ''),
+        name: index < routes.length ? routes[index].name : '',
         url: client.serverUrl,
         ignoreCertificateErrors:
             ignoreCertificateErrors &&
@@ -616,14 +814,14 @@ class ServersNotifier extends Notifier<List<Server>> {
             info['ProductName'] as String? ?? existing?.productName ?? '',
         username: auth.user.name,
         userId: auth.user.id,
-        seerrUrl: adding || seerrUrl == null
+        seerrUrl: seerrUrl == null
             ? existing?.seerrUrl ?? ''
             : seerr?.toString() ?? '',
-        seerrIgnoreCertificateErrors: adding || seerrUrl == null
+        seerrIgnoreCertificateErrors: seerrUrl == null
             ? existing?.seerrIgnoreCertificateErrors ?? false
             : seerr?.scheme == 'https' && seerrIgnoreCertificateErrors,
         routes: routes,
-        route: adding ? existing!.route : index,
+        route: index,
         proxyPrivate:
             proxyPrivate ??
             existing?.proxyPrivate ??
@@ -645,7 +843,12 @@ class ServersNotifier extends Notifier<List<Server>> {
         final wasCurrent = defaultId == editing.id;
         final sessions = ref.read(seerrSessionsProvider);
         await Future.wait([
-          sessions.change(editing.id, editing.seerrTarget, null),
+          sessions.change(
+            editing.id,
+            editing.seerrTarget,
+            null,
+            forgetAccount: true,
+          ),
           if (server.seerrTarget case final target?)
             sessions.change(id, null, target),
           _save([
@@ -659,7 +862,7 @@ class ServersNotifier extends Notifier<List<Server>> {
         if (!state.any((item) => item.id == editing.id)) {
           await _forget(editing.id);
         }
-        await syncSeerr(server, password);
+        await syncSeerr(server, password, confirmed: seerrUrl != null);
         return server;
       }
       if (!makeCurrent) {
@@ -669,8 +872,16 @@ class ServersNotifier extends Notifier<List<Server>> {
         }
       }
       await put(server);
-      if (!adding && (seerrUrl != null || existing == known)) {
-        await syncSeerr(server, password, confirmed: seerrConfirmed);
+      if (seerrUrl != null || existing == known) {
+        await syncSeerr(
+          server,
+          password,
+          confirmed:
+              seerrConfirmed ||
+              (seerrUrl != null && existing?.seerrUrl != server.seerrUrl),
+        );
+      } else if (state.contains(server)) {
+        await ref.read(seerrSessionsProvider).saveEmbyPassword(id, password);
       }
       if (makeCurrent &&
           (!server.isPrivate || ref.read(showPrivateServersProvider))) {

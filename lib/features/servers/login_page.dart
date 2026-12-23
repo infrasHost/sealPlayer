@@ -14,12 +14,15 @@ import '../../core/net/network_profile.dart';
 import '../../core/router/router.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/content_motion.dart';
 import '../../core/widgets/glass_menu.dart';
+import '../../core/widgets/panel_segments.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/windows_ime.dart';
 import '../seerr/seerr_client.dart';
 import '../settings/network_notice.dart';
 import '../settings/network_setup.dart';
+import '../settings/settings_widgets.dart' show Hint, SettingsSection;
 import '../startup/setup_page.dart';
 import 'server_address.dart';
 import 'server_dialog.dart';
@@ -154,10 +157,20 @@ class ServerLoginForm extends ConsumerStatefulWidget {
     this.dialog = false,
     this.editing,
     this.addRoute = false,
-  });
+    this.routeIndex,
+    this.originalRoute,
+    this.onRouteBack,
+  }) : assert((routeIndex == null) == (originalRoute == null)),
+       assert(!addRoute || routeIndex == null),
+       assert(editing != null || (!addRoute && routeIndex == null));
   final bool dialog;
   final Server? editing;
   final bool addRoute;
+  final int? routeIndex;
+  final ServerRoute? originalRoute;
+  final VoidCallback? onRouteBack;
+
+  bool get routeForm => addRoute || routeIndex != null;
 
   @override
   ConsumerState<ServerLoginForm> createState() => _LoginPageState();
@@ -168,10 +181,10 @@ enum _LoginAction { test, submit }
 class _LoginPageState extends ConsumerState<ServerLoginForm>
     with SingleTickerProviderStateMixin {
   late final _address = ServerAddress(
-    widget.addRoute ? null : widget.editing?.url,
+    widget.routeForm ? widget.originalRoute?.url : widget.editing?.url,
   );
   late final _alias = TextEditingController(
-    text: widget.addRoute ? '' : widget.editing?.alias,
+    text: widget.routeForm ? widget.originalRoute?.name : widget.editing?.alias,
   );
   late final _note = TextEditingController(text: widget.editing?.note);
   late final _username = TextEditingController(text: widget.editing?.username);
@@ -180,7 +193,13 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
   Server? _seerrSource;
   Uri? _trustedSeerr;
   bool _seerrEdited = false;
-  bool _seerrPassed = false;
+  bool _details = false;
+  bool _passwordRequired = false;
+  bool _showNetwork = false;
+  String? _remoteName;
+  final _steps = GlobalKey();
+  final _network = GlobalKey();
+  final _routePassword = GlobalKey();
   final _hostFocus = FocusNode();
   final _pathFocus = FocusNode();
   final _warning = GlobalKey();
@@ -202,8 +221,11 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
   @override
   void initState() {
     super.initState();
-    if (!widget.addRoute) _loadSeerr(widget.editing);
-    if (widget.editing?.ignoreCertificateErrors == true && !widget.addRoute) {
+    if (!widget.routeForm) _loadSeerr(widget.editing);
+    final route = widget.routeForm
+        ? widget.originalRoute
+        : widget.editing?.currentRoute;
+    if (route?.ignoreCertificateErrors == true) {
       _trustedOrigin = _address.value?.origin;
     }
     _hostFocus.addListener(() {
@@ -297,7 +319,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
     final old = widget.editing;
     final endpoint = _address.value;
     return old != null &&
-        !widget.addRoute &&
+        !widget.routeForm &&
         endpoint != null &&
         old.matchesCurrentLogin(endpoint.toString(), _username.text.trim());
   }
@@ -307,7 +329,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
     if (_shake.isAnimating) _shake.reset();
     _testPassed = null;
     _testError = null;
-    _seerrPassed = false;
+    _error = null;
   }
 
   void _tested([String? error]) {
@@ -316,12 +338,11 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
       _error = null;
       _testPassed = error == null;
       _testError = error;
-      _seerrPassed = error == null && _seerr.text.isNotEmpty;
     });
     if (error != null && !MediaQuery.disableAnimationsOf(context)) {
       _shake.forward(from: 0);
     }
-    if (error != null && !widget.dialog || _seerrPassed) _showWarning();
+    if (error != null && !widget.dialog) _reveal(_warning);
     _feedbackTimer = Timer(const Duration(milliseconds: 1500), () {
       setState(() => _testPassed = null);
       if (widget.dialog && _testError != null) {
@@ -337,12 +358,12 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
       _clearTest();
       _error = message;
     });
-    _showWarning();
+    if (!widget.dialog) _reveal(_warning);
   }
 
-  void _showWarning() {
+  void _reveal(GlobalKey key) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final warning = _warning.currentContext;
+      final warning = key.currentContext;
       if (warning != null) Scrollable.ensureVisible(warning);
     });
   }
@@ -358,8 +379,109 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
     }
     setState(() {
       _clearTest();
+      _resetRoutePassword();
       _trustedOrigin = checked == true ? target!.origin : null;
     });
+  }
+
+  void _resetRoutePassword() {
+    if (!_passwordRequired) return;
+    _passwordRequired = false;
+    _password.clear();
+  }
+
+  void _goToStep(bool details) {
+    if (details == _details) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _clearTest();
+      _details = details;
+    });
+    _reveal(_steps);
+  }
+
+  Future<bool> _saveSettings(Uri endpoint, String username) async {
+    final old = widget.editing;
+    final store = ref.read(serversProvider.notifier);
+    final seerr = parseSeerrAddress(_seerr.text);
+    if (_seerr.text.trim().isNotEmpty && seerr == null) {
+      _warn(AppLocalizations.of(context).seerrConfigInvalid);
+      return false;
+    }
+    final seerrUrl = seerr?.toString() ?? '';
+    final trustSeerr = seerr != null && _trustedSeerr == seerr;
+    final password = _password.text;
+    final keepLogin = _sameLogin && password.isEmpty;
+    final source = _seerrSource;
+    _seerr.text = seerrUrl;
+
+    // A restored address can be prefilled, even in the add-account form.
+    // Check local consent before forwarding a newly entered password.
+    var confirmed = false;
+    if (seerr != null && !keepLogin) {
+      final target = source?.seerrTarget;
+      if (target != null &&
+          target.base == seerr &&
+          !await ref.read(seerrSessionsProvider).isApproved(target)) {
+        if (!mounted || !await _confirmSeerr(username, seerr, trustSeerr)) {
+          return false;
+        }
+        confirmed = true;
+      }
+      if (!mounted) return false;
+      if (source != null &&
+          !identical(ref.read(savedAccountProvider(source.id)), source)) {
+        throw const ServerEditConflict();
+      }
+    }
+    if (old != null && keepLogin) {
+      if (_routeOverride == NetworkRoute.system &&
+          old.routeOverride != _routeOverride) {
+        await ref.read(networkBootProvider)?.refreshSystem(forServer: true);
+        if (!mounted) return false;
+      }
+      if (!identical(ref.read(savedAccountProvider(old.id)), old)) {
+        throw const ServerEditConflict();
+      }
+      final routes = [...old.routes];
+      routes[old.route] = ServerRoute(
+        name: old.currentRoute.name,
+        url: endpoint.toString(),
+        ignoreCertificateErrors: _trusted,
+      );
+      await store.saveSettings(
+        old,
+        old.copyWith(
+          alias: _alias.text.trim(),
+          note: _note.text.trim(),
+          isPrivate: _private,
+          proxyPrivate: _proxyPrivate,
+          routeOverride: _routeOverride,
+          routes: routes,
+          seerrUrl: seerrUrl,
+          seerrIgnoreCertificateErrors: trustSeerr,
+        ),
+      );
+    } else {
+      await store.loginConfigured(
+        endpoint.toString(),
+        username,
+        password,
+        seerrUrl: seerrUrl,
+        seerrIgnoreCertificateErrors: trustSeerr,
+        seerrConfirmed: confirmed,
+        editing: old,
+        alias: old == null && _alias.text.trim().isEmpty ? null : _alias.text,
+        note: old == null && _note.text.trim().isEmpty ? null : _note.text,
+        isPrivate: _private ?? old?.isPrivate,
+        ignoreCertificateErrors: _trusted,
+        routeOverride: _routeOverride ?? old?.routeOverride,
+        proxyPrivate: _proxyPrivate ?? old?.proxyPrivate,
+        makeCurrent: !widget.dialog,
+      );
+    }
+
+    return true;
   }
 
   Future<void> _submit({bool testOnly = false}) async {
@@ -380,136 +502,70 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
     }
     final old = widget.editing;
     final store = ref.read(serversProvider.notifier);
-    final seerr = parseSeerrAddress(_seerr.text);
-    if (_seerr.text.trim().isNotEmpty && seerr == null) {
-      reportError(labels.seerrConfigInvalid);
-      return;
-    }
-    final seerrUrl = seerr?.toString() ?? '';
-    final trustSeerr = seerr != null && _trustedSeerr == seerr;
-    final password = _password.text;
-    final keepLogin = _sameLogin && password.isEmpty;
-    final source = _seerrSource;
-    _seerr.text = seerrUrl;
     setState(() {
       _clearTest();
       _pending = testOnly ? _LoginAction.test : _LoginAction.submit;
-      _error = null;
     });
     try {
-      // A restored address can be prefilled, even in the add-account form.
-      // Check local consent before forwarding a newly entered password.
-      var confirmed = false;
-      if (seerr != null && !keepLogin) {
-        final target = source?.seerrTarget;
-        if (target != null &&
-            target.base == seerr &&
-            !await ref.read(seerrSessionsProvider).isApproved(target)) {
-          if (!mounted || !await _confirmSeerr(username, seerr, trustSeerr)) {
-            return;
-          }
-          confirmed = true;
-        }
+      if (widget.routeForm) {
+        await store.saveRoute(
+          old!,
+          ServerRoute(
+            name: _alias.text.trim(),
+            url: endpoint.toString(),
+            ignoreCertificateErrors: _trusted,
+          ),
+          routeIndex: widget.routeIndex,
+          originalRoute: widget.originalRoute,
+          password: _passwordRequired ? _password.text : null,
+          testOnly: testOnly,
+        );
         if (!mounted) return;
-        if (source != null &&
-            !identical(ref.read(savedAccountProvider(source.id)), source)) {
-          throw const ServerEditConflict();
+        if (testOnly) {
+          _tested();
+        } else if (widget.onRouteBack != null) {
+          widget.onRouteBack!();
+        } else {
+          Navigator.pop(context);
         }
+        return;
       }
-      if (testOnly) {
+      if (!_details) {
         final verified = await store.login(
           endpoint.toString(),
           username,
-          password,
+          _password.text,
           testOnly: true,
           editing: old,
-          additionalRouteName: widget.addRoute ? _alias.text.trim() : null,
           ignoreCertificateErrors: _trusted,
           routeOverride: _routeOverride ?? old?.routeOverride,
           proxyPrivate: _proxyPrivate ?? old?.proxyPrivate,
         );
-        if (seerr != null && mounted) {
-          final target = verified
-              .copyWith(
-                seerrUrl: seerrUrl,
-                seerrIgnoreCertificateErrors: trustSeerr,
-                routeOverride: _routeOverride,
-                proxyPrivate: _proxyPrivate,
-              )
-              .seerrTarget!;
-          await ref
-              .read(seerrSessionsProvider)
-              .test(
-                target,
-                keepLogin ? null : password,
-                confirmed: _seerrEdited || confirmed,
-                current: () =>
-                    mounted &&
-                    (source == null ||
-                        identical(
-                          ref.read(savedAccountProvider(source.id)),
-                          source,
-                        )),
-              );
+        if (!mounted) return;
+        _remoteName = verified.name;
+        if (testOnly) {
+          _tested();
+        } else {
+          _goToStep(true);
         }
-      } else if (old != null && keepLogin) {
-        if (_routeOverride == NetworkRoute.system &&
-            old.routeOverride != _routeOverride) {
-          await ref.read(networkBootProvider)?.refreshSystem(forServer: true);
-          if (!mounted) return;
-        }
-        if (!identical(ref.read(savedAccountProvider(old.id)), old)) {
-          throw const ServerEditConflict();
-        }
-        final routes = [...old.routes];
-        routes[old.route] = ServerRoute(
-          name: old.currentRoute.name,
-          url: endpoint.toString(),
-          ignoreCertificateErrors: _trusted,
-        );
-        await store.put(
-          old.copyWith(
-            alias: _alias.text.trim(),
-            note: _note.text.trim(),
-            isPrivate: _private,
-            proxyPrivate: _proxyPrivate,
-            routeOverride: _routeOverride,
-            routes: routes,
-            seerrUrl: seerrUrl,
-            seerrIgnoreCertificateErrors: trustSeerr,
-          ),
-        );
-      } else {
-        await store.loginConfigured(
-          endpoint.toString(),
-          username,
-          password,
-          seerrUrl: seerrUrl,
-          seerrIgnoreCertificateErrors: trustSeerr,
-          seerrConfirmed: confirmed,
-          editing: old,
-          alias: widget.addRoute || old == null && _alias.text.trim().isEmpty
-              ? null
-              : _alias.text,
-          note: old == null && _note.text.trim().isEmpty ? null : _note.text,
-          isPrivate: _private ?? old?.isPrivate,
-          additionalRouteName: widget.addRoute ? _alias.text.trim() : null,
-          ignoreCertificateErrors: _trusted,
-          routeOverride: _routeOverride ?? old?.routeOverride,
-          proxyPrivate: _proxyPrivate ?? old?.proxyPrivate,
-          makeCurrent: !widget.dialog,
-        );
+        return;
       }
-      if (!mounted) return;
-      if (testOnly) {
-        _tested();
-      } else if (widget.dialog) {
+      if (!await _saveSettings(endpoint, username) || !mounted) return;
+      if (widget.dialog) {
         Navigator.pop(context);
       } else {
         ref.read(routerProvider).go(AppDestination.home.path);
       }
+    } on RoutePasswordRequired {
+      if (!mounted || !widget.routeForm) return;
+      setState(() => _passwordRequired = true);
+      _reveal(_routePassword);
     } on ServerEditConflict {
-      if (mounted) reportError(labels.serverEditConflict);
+      if (mounted) {
+        reportError(
+          widget.routeForm ? labels.routeConflict : labels.serverEditConflict,
+        );
+      }
     } on SeerrPasswordRequired catch (error) {
       if (mounted) {
         reportError(
@@ -538,7 +594,8 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
         });
       } else if (error is EmbyApiException &&
           error.badCertificate &&
-          !_trusted) {
+          !_trusted &&
+          !_details) {
         await _trust(true);
         if (!mounted) return;
         if (_trusted) {
@@ -560,7 +617,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
     final l10n = AppLocalizations.of(context);
     final hasServers = ref.watch(serversProvider).isNotEmpty;
     final old = widget.editing;
-    final addRoute = widget.addRoute;
+    final routeForm = widget.routeForm;
     Server? matchingAccount() {
       if (old != null || !hasServers) return old;
       final endpoint = _address.value;
@@ -576,9 +633,10 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
     void accountChanged(String _) {
       setState(() {
         _clearTest();
-        _error = null;
+        _remoteName = null;
+        _resetRoutePassword();
         if (!_trusted) _trustedOrigin = null;
-        if (!addRoute && !_seerrEdited) {
+        if (!routeForm && !_seerrEdited) {
           _loadSeerr(
             old == null
                 ? matchingAccount()
@@ -613,7 +671,6 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
       TextEditingController controller, {
       String? hint,
       FocusNode? focusNode,
-      bool enabled = true,
       bool mandatory = false,
       ValueChanged<String>? changed,
     }) => InfoLabel.rich(
@@ -625,7 +682,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
         decoration: serverFieldDecoration,
         foregroundDecoration: serverFieldForegroundDecoration,
         controller: controller,
-        enabled: enabled && !_busy,
+        enabled: !_busy,
         placeholder: hint,
         onChanged: changed,
         onSubmitted: (_) => _submit(),
@@ -648,16 +705,54 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
                   ],
                 ),
         );
-    final fields = Column(
+    final network = [
+      ServerExitField(
+        value: _routeOverride ?? saved?.routeOverride ?? NetworkRoute.inherit,
+        onChanged: _busy
+            ? null
+            : (route) => setState(() {
+                _clearTest();
+                _routeOverride = route;
+              }),
+      ),
+      ServerPrivateProxyField(
+        value: _proxyPrivate ?? saved?.proxyPrivate ?? false,
+        onChanged: _busy
+            ? null
+            : (value) => setState(() {
+                _clearTest();
+                _proxyPrivate = value;
+              }),
+      ),
+    ];
+    final password = InfoLabel(
+      label: l10n.loginPassword,
+      child: PasswordImeScope(
+        child: PasswordBox(
+          placeholder: sameLogin
+              ? l10n.serverKeepLogin
+              : l10n.serverBlankPassword,
+          autofocus: _passwordRequired,
+          decoration: serverFieldDecoration,
+          foregroundDecoration: serverFieldForegroundDecoration,
+          controller: _password,
+          enabled: !_busy,
+          onChanged: (_) => setState(_clearTest),
+          onSubmitted: (_) => _submit(),
+        ),
+      ),
+    );
+    Widget connection() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: SealSpace.md,
       children: [
-        if (addRoute)
+        if (routeForm)
           field(
             'serverAlias',
             l10n.routeName,
             _alias,
             hint: l10n.routeNameHint,
+            changed: (_) => setState(_clearTest),
           ),
         field(
           'serverHost',
@@ -722,94 +817,123 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
             ),
           ],
         ),
-        pair(
-          field(
-            'serverUsername',
-            l10n.loginUsername,
-            _username,
-            mandatory: true,
-            enabled: !addRoute,
-            changed: accountChanged,
-          ),
-          InfoLabel.rich(
-            label: fieldLabel(l10n.loginPassword, mandatory: !sameLogin),
-            child: PasswordImeScope(
-              child: PasswordBox(
-                placeholder: sameLogin
-                    ? l10n.serverKeepLogin
-                    : l10n.serverBlankPassword,
-                decoration: serverFieldDecoration,
-                foregroundDecoration: serverFieldForegroundDecoration,
-                controller: _password,
-                enabled: !_busy,
-                onChanged: accountChanged,
-                onSubmitted: (_) => _submit(),
-              ),
-            ),
-          ),
-        ),
-        if (old != null)
+
+        if (routeForm) ...[
           Text(
-            addRoute ? l10n.serverVerifyRoute : l10n.serverLoginHint,
+            _passwordRequired ? l10n.serverVerifyRoute : l10n.routeReuse,
+            key: _routePassword,
             style: const TextStyle(color: SealColors.textSecondary),
           ),
-        if (!addRoute) ...[
-          _SeerrSection(
-            controller: _seerr,
-            enabled: !_busy,
-            trusted: _trustedSeerr != null,
-            onTrust: _trustSeerr,
-            onChanged: (text) => setState(() {
-              _clearTest();
-              _error = null;
-              _seerrEdited = true;
-              if (_trustedSeerr != parseSeerrAddress(text)) {
-                _trustedSeerr = null;
-              }
-            }),
-            onSubmitted: (_) => _submit(),
-            successKey: _seerrPassed ? _warning : null,
-          ),
+          if (_passwordRequired) password,
+        ] else ...[
           pair(
-            field('serverAlias', l10n.serverAlias, _alias, hint: old?.name),
-            field('serverNote', l10n.serverNote, _note),
+            field(
+              'serverUsername',
+              l10n.loginUsername,
+              _username,
+              mandatory: true,
+              changed: accountChanged,
+            ),
+            password,
           ),
-          Checkbox(
-            key: const Key('serverPrivate'),
-            checked: _private ?? saved?.isPrivate ?? false,
-            content: Flexible(child: Text(l10n.serverPrivate)),
-            onChanged: _busy
-                ? null
-                : (checked) => setState(() => _private = checked == true),
-          ),
-          ServerExitField(
-            value:
-                _routeOverride ?? saved?.routeOverride ?? NetworkRoute.inherit,
-            onChanged: _busy
-                ? null
-                : (route) => setState(() {
-                    _clearTest();
-                    _routeOverride = route;
-                  }),
-          ),
-          ServerPrivateProxyField(
-            value: _proxyPrivate ?? saved?.proxyPrivate ?? false,
-            onChanged: _busy
-                ? null
-                : (value) => setState(() {
-                    _clearTest();
-                    _proxyPrivate = value;
-                  }),
-          ),
+          if (old != null)
+            Text(
+              l10n.serverLoginHint,
+              style: const TextStyle(color: SealColors.textSecondary),
+            ),
+          // First launch and returning logins need the effective exit visible
+          // before credentials are sent. Other new logins can reveal it on error.
+          if (old == null && (!hasServers || saved != null || _showNetwork))
+            Column(
+              key: _network,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: SealSpace.md,
+              children: network,
+            ),
         ],
-        if (_error != null)
-          InfoBar(
-            key: _warning,
-            title: Text(_error!),
-            severity: InfoBarSeverity.error,
-          ),
       ],
     );
+    Widget details() => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: SealSpace.lg,
+      children: [
+        SettingsSection(
+          title: l10n.serverSettings,
+          children: [
+            pair(
+              field(
+                'serverAlias',
+                l10n.serverAlias,
+                _alias,
+                hint: _remoteName ?? old?.name,
+              ),
+              field('serverNote', l10n.serverNote, _note),
+            ),
+            Checkbox(
+              key: const Key('serverPrivate'),
+              checked: _private ?? saved?.isPrivate ?? false,
+              content: Flexible(child: Text(l10n.serverPrivate)),
+              onChanged: _busy
+                  ? null
+                  : (checked) => setState(() => _private = checked == true),
+            ),
+          ],
+        ),
+        SettingsSection(
+          title: l10n.serverServices,
+          children: [
+            field(
+              'serverSeerrUrl',
+              l10n.seerrConfigTitle,
+              _seerr,
+              hint: l10n.seerrConfigExample,
+              changed: (text) => setState(() {
+                _clearTest();
+                _seerrEdited = true;
+                if (_trustedSeerr != parseSeerrAddress(text)) {
+                  _trustedSeerr = null;
+                }
+              }),
+            ),
+            Hint('${l10n.seerrConfigAccount} · ${l10n.seerrConfigNetwork}'),
+            if (_seerr.text.trim().isNotEmpty) Hint(l10n.seerrConfigPrivacy),
+            Checkbox(
+              key: const Key('serverSeerrTrust'),
+              checked: _trustedSeerr != null,
+              content: Flexible(child: Text(l10n.seerrConfigTrust)),
+              onChanged:
+                  !_busy && parseSeerrAddress(_seerr.text)?.scheme == 'https'
+                  ? _trustSeerr
+                  : null,
+            ),
+          ],
+        ),
+        SettingsSection(title: l10n.serverNetwork, children: network),
+      ],
+    );
+    final fields = routeForm
+        ? connection()
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: SealSpace.lg,
+            children: [
+              PanelSegments(
+                key: _steps,
+                labels: [
+                  '1 ${l10n.serverConnectionStep}',
+                  '2 ${l10n.serverDetailsStep}',
+                ],
+                selected: _details ? 1 : 0,
+                disabledIndex: old == null && !_details ? 1 : null,
+                onChanged: _busy ? null : (index) => _goToStep(index == 1),
+              ),
+              ContentMotion(
+                index: _details ? 1 : 0,
+                directional: true,
+                child: _details ? details() : connection(),
+              ),
+            ],
+          );
     const spinner = SizedBox.square(
       dimension: 16,
       child: ProgressRing(strokeWidth: 2),
@@ -864,22 +988,22 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
       child: _pending == _LoginAction.submit
           ? spinner
           : Text(
-              !widget.dialog
-                  ? l10n.loginAction
-                  : old == null || addRoute
-                  ? l10n.add
-                  : l10n.netSave,
+              routeForm
+                  ? l10n.routeSave
+                  : _details
+                  ? l10n.serverSaveConfig
+                  : l10n.serverSaveConnection,
             ),
     );
-    final testError = _testError;
-    final popup = testError == null
+    final error = _testError ?? _error;
+    final popup = error == null
         ? null
         : ConstrainedBox(
             key: _warning,
             constraints: const BoxConstraints(maxWidth: 440),
             child: InfoBar.error(
               key: const Key('serverTestError'),
-              title: Text(testError),
+              title: Text(error),
               isIconVisible: false,
               style: const InfoBarThemeData(
                 padding: EdgeInsets.symmetric(
@@ -887,29 +1011,69 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
                   vertical: SealSpace.sm,
                 ),
               ),
-              onClose: () => setState(() => _testError = null),
+              onClose: () => setState(_clearTest),
+              action: routeForm || _details
+                  ? null
+                  : Button(
+                      key: const Key('serverConnectionHelp'),
+                      onPressed: _busy
+                          ? null
+                          : () {
+                              if (old != null) {
+                                _goToStep(true);
+                              } else {
+                                setState(() {
+                                  _clearTest();
+                                  _showNetwork = true;
+                                });
+                                _reveal(_network);
+                              }
+                            },
+                      child: Text(
+                        old == null ? l10n.serverNetwork : l10n.serverSkipCheck,
+                      ),
+                    ),
             ),
           );
+    void close() {
+      if (widget.dialog) {
+        Navigator.pop(context);
+      } else if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(AppDestination.home.path);
+      }
+    }
+
+    final actions = [
+      if (widget.dialog || hasServers)
+        Button(
+          onPressed: _busy ? null : widget.onRouteBack ?? close,
+          child: Text(routeForm ? l10n.back : l10n.cancel),
+        ),
+      if (_details)
+        Button(
+          onPressed: _busy ? null : () => _goToStep(false),
+          child: Text(l10n.serverPreviousStep),
+        )
+      else
+        test,
+      submit,
+    ];
     if (widget.dialog) {
       return PopScope(
         canPop: !_busy,
         child: ServerDialog(
-          title: addRoute
-              ? l10n.routeAdd
+          title: routeForm
+              ? (widget.addRoute ? l10n.routeAdd : l10n.routeEdit)
               : old == null
               ? l10n.serverAdd
               : l10n.serverEdit,
-          onClose: _busy ? null : () => Navigator.pop(context),
+          onClose: _busy ? null : close,
+          onBack: _busy ? null : widget.onRouteBack,
           content: fields,
           notice: popup,
-          actions: [
-            Button(
-              onPressed: _busy ? null : () => Navigator.pop(context),
-              child: Text(l10n.cancel),
-            ),
-            test,
-            submit,
-          ],
+          actions: actions,
         ),
       );
     }
@@ -917,11 +1081,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
       library: true,
       leading: !hasServers
           ? null
-          : BackButton(
-              onPressed: () => context.canPop()
-                  ? context.pop()
-                  : context.go(AppDestination.home.path),
-            ),
+          : BackButton(onPressed: _busy ? () {} : close),
       notice: popup,
       actions: [
         if (!hasServers && ref.watch(networkBootProvider) != null)
@@ -937,162 +1097,11 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
               ],
             ),
           ),
-        test,
-        submit,
+        ...actions,
       ],
       child: fields,
     );
   }
-}
-
-class _SeerrSection extends StatelessWidget {
-  const _SeerrSection({
-    required this.controller,
-    required this.enabled,
-    required this.trusted,
-    required this.onTrust,
-    required this.onChanged,
-    required this.onSubmitted,
-    required this.successKey,
-  });
-
-  final TextEditingController controller;
-  final bool enabled, trusted;
-  final ValueChanged<bool?> onTrust;
-  final ValueChanged<String> onChanged, onSubmitted;
-  final Key? successKey;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final https = parseSeerrAddress(controller.text)?.scheme == 'https';
-    const hint = TextStyle(fontSize: 12, color: SealColors.textSecondary);
-    return CustomPaint(
-      painter: const _SeerrBorder(),
-      child: Padding(
-        padding: const EdgeInsets.all(SealSpace.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: SealSpace.sm,
-          children: [
-            Wrap(
-              spacing: SealSpace.sm,
-              runSpacing: SealSpace.xs,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: SealSpace.sm,
-                  children: [
-                    const Icon(
-                      FluentIcons.glimmer,
-                      size: 14,
-                      color: Color(0xFFE2D9FF),
-                    ),
-                    Flexible(
-                      child: Text(
-                        l.seerrConfigTitle,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFFE2D9FF),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                Text(l.seerrConfigAccount, style: hint),
-              ],
-            ),
-            Semantics(
-              label: l.seerrConfigTitle,
-              child: TextBox(
-                key: const Key('serverSeerrUrl'),
-                controller: controller,
-                enabled: enabled,
-                placeholder: l.seerrConfigExample,
-                decoration: serverFieldDecoration,
-                foregroundDecoration: serverFieldForegroundDecoration,
-                onChanged: onChanged,
-                onSubmitted: onSubmitted,
-              ),
-            ),
-            Wrap(
-              spacing: SealSpace.sm,
-              runSpacing: SealSpace.xs,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Checkbox(
-                  key: const Key('serverSeerrTrust'),
-                  checked: trusted,
-                  content: Flexible(
-                    child: Text(l.seerrConfigTrust, style: hint),
-                  ),
-                  onChanged: enabled && https ? onTrust : null,
-                ),
-                Text(l.seerrConfigNetwork, style: hint),
-              ],
-            ),
-            if (controller.text.trim().isNotEmpty)
-              Text(l.seerrConfigPrivacy, style: hint),
-            if (successKey != null)
-              Container(
-                key: successKey,
-                padding: const EdgeInsets.all(SealSpace.sm),
-                decoration: BoxDecoration(
-                  color: SealColors.success.withValues(alpha: .14),
-                  border: Border.all(
-                    color: SealColors.success.withValues(alpha: .38),
-                  ),
-                  borderRadius: BorderRadius.circular(SealRadius.md),
-                ),
-                child: Row(
-                  spacing: SealSpace.sm,
-                  children: [
-                    const Icon(
-                      FluentIcons.check_mark,
-                      color: SealColors.success,
-                      size: 14,
-                    ),
-                    Expanded(
-                      child: Text(
-                        l.seerrConfigConnected,
-                        style: hint.copyWith(color: const Color(0xFFA8ECC0)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SeerrBorder extends CustomPainter {
-  const _SeerrBorder();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = RRect.fromRectAndRadius(
-      (Offset.zero & size).deflate(.5),
-      const Radius.circular(10),
-    );
-    canvas.drawRRect(rect, Paint()..color = const Color(0x149B7BFF));
-    final edge = (Path()..addRRect(rect)).computeMetrics().first;
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = const Color(0x6B9B7BFF);
-    for (var start = 0.0; start < edge.length; start += 7) {
-      canvas.drawPath(edge.extractPath(start, start + 4), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_SeerrBorder oldDelegate) => false;
 }
 
 /// A wrong password is the usual cause of 401 here, not an expired session.
