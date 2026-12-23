@@ -2,6 +2,17 @@
 param([string]$Dist = "$PSScriptRoot\..\build\dist\2.7.0-candidate")
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..").Path
+# Prefer installed 7 even when an older ISCC is on PATH.
+$iscc = @(
+    "$env:ProgramFiles\Inno Setup 7\ISCC.exe"
+    "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
+    "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe"
+    (Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue).Source
+    "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+if (!$iscc) { throw 'Install Inno Setup 7 (or 6) before packaging' }
 $work = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))).FullName
 try {
     $src = (New-Item -ItemType Directory -Path "$work\src").FullName
@@ -47,9 +58,8 @@ try {
     $toolsVersion = (Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -Raw).Trim()
     & "$PSScriptRoot\check_payload.ps1" $payload "$vs\VC\Tools\MSVC\$toolsVersion\bin\Hostx64\x64\dumpbin.exe"
     $out = (New-Item -ItemType Directory -Path "$work\out").FullName
-    $iscc = @((Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source,"$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe","${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-    if (!$iscc) { throw 'Install Inno Setup 6 before packaging' }
-    & $iscc /Qp "/DSourceDir=$payload" "/DOutputDir=$out" "$root\installer\installer.iss"
+    Write-Host "ISCC: $iscc"
+    & $iscc "/DSourceDir=$payload" "/DOutputDir=$out" "$root\installer\installer.iss"
     if ($LASTEXITCODE) { throw 'Installer compile failed' }
     $name = 'SealPlayer-2.7.0-windows-x64'
     if (!(Test-Path "$out\$name-setup.exe")) { throw 'Installer output name mismatch' }
