@@ -267,6 +267,35 @@ class _Poster extends ConsumerWidget {
       }
     }
 
+    // Fluent's compact desktop density would trim 2 px from each padding edge.
+    final action = FluentTheme(
+      data: FluentTheme.of(
+        context,
+      ).copyWith(visualDensity: VisualDensity.standard),
+      child: FilledButton(
+        onPressed: act,
+        style: const ButtonStyle(
+          padding: WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          ),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(6)),
+            ),
+          ),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            height: 19 / 12,
+          ),
+        ),
+      ),
+    );
     final title = seerrTitle(l, media);
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -313,11 +342,7 @@ class _Poster extends ConsumerWidget {
                               duration: duration,
                               child: ExcludeFocus(
                                 excluding: !active,
-                                child: SeerrButton(
-                                  label: label,
-                                  onPressed: act,
-                                  primary: true,
-                                ),
+                                child: action,
                               ),
                             ),
                           ),

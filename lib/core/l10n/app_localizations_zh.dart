@@ -3806,7 +3806,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get seerrMovie => '电影';
 
   @override
-  String get seerrWatch => '在 Seal Player 中观看';
+  String get seerrWatch => '去观看';
 
   @override
   String get seerrLoadFailed => '暂时无法加载，请稍后重试。';

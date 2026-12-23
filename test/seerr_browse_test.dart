@@ -4,7 +4,8 @@ import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/rendering.dart'
+    show RenderParagraph, RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,7 @@ import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/theme/theme.dart';
 import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/widgets/content_motion.dart';
 import 'package:sealplayer2/core/widgets/image_cache.dart';
@@ -589,6 +591,106 @@ void main() {
   );
 
   for (final locale in ['zh', 'en']) {
+    testWidgets(
+      '148px posters show compact single-line actions in $locale',
+      (t) async {
+        final font = FontLoader('MiSans')
+          ..addFont(rootBundle.load('assets/fonts/MiSans-Semibold.ttf'));
+        await font.load();
+        const session = SeerrSession(
+          user: SeerrUser(id: 8, permissions: SeerrPermissions(32 | 1024)),
+          settings: SeerrSettings(movie4kEnabled: true),
+        );
+        SeerrMedia movie(
+          int id,
+          SeerrStatus status, {
+          SeerrStatus status4k = SeerrStatus.unknown,
+        }) => SeerrMedia(
+          type: SeerrType.movie,
+          tmdbId: id,
+          title: 'Movie $id',
+          status: status,
+          status4k: status4k,
+        );
+        await t.pumpWidget(
+          ProviderScope(
+            overrides: [
+              currentServerProvider.overrideWithValue(null),
+              seerrSessionProvider.overrideWith((_) => session),
+            ],
+            child: FluentApp(
+              theme: sealTheme.copyWith(visualDensity: VisualDensity.compact),
+              locale: Locale(locale),
+              localizationsDelegates: const [
+                ...AppLocalizations.localizationsDelegates,
+                FluentLocalizations.delegate,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: SeerrRail(
+                title: 'Movies',
+                items: [
+                  movie(1, SeerrStatus.available),
+                  movie(2, SeerrStatus.unknown),
+                  movie(3, SeerrStatus.pending),
+                  movie(
+                    4,
+                    SeerrStatus.failed,
+                    status4k: SeerrStatus.processing,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        final l = AppLocalizations.of(t.element(find.byType(SeerrRail)));
+        final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer();
+        addTearDown(mouse.removePointer);
+        for (final label in [
+          locale == 'zh' ? '去观看' : 'Watch',
+          l.seerrRequest,
+          l.seerrRequest4k,
+          l.seerrMore,
+        ]) {
+          final button = find.widgetWithText(FilledButton, label);
+          final clip = find
+              .ancestor(of: button, matching: find.byType(ClipRRect))
+              .first;
+          final cover = t.getRect(clip);
+          expect(cover.size, const Size(148, 222));
+          expect(
+            t.widget<ClipRRect>(clip).borderRadius,
+            BorderRadius.circular(8),
+          );
+          expect(button.hitTestable(), findsNothing);
+          await mouse.moveTo(t.getCenter(button));
+          await t.pumpAndSettle();
+          expect(button.hitTestable(), findsOneWidget);
+          final rect = t.getRect(button);
+          expect(rect.bottomLeft, cover.bottomLeft + const Offset(8, -8));
+          expect(rect.width, 132);
+          expect(rect.height, inInclusiveRange(28, 30));
+          final style = t.widget<FilledButton>(button).style!;
+          expect(
+            style.shape!.resolve({WidgetState.hovered}),
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          );
+          expect(
+            style.padding!.resolve({WidgetState.hovered}),
+            const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          );
+          final text = t.renderObject<RenderParagraph>(find.text(label));
+          expect(text.text.style!.fontSize, 12);
+          expect(text.text.style!.fontWeight, FontWeight.w600);
+          expect(text.maxLines, 1);
+          expect(text.overflow, TextOverflow.ellipsis);
+          expect(text.didExceedMaxLines, isFalse);
+        }
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
     testWidgets(
       'all Discover shelves, filters, paging and TV details at 360px in $locale',
       (t) async {

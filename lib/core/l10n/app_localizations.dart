@@ -7247,7 +7247,7 @@ abstract class AppLocalizations {
   /// No description provided for @seerrWatch.
   ///
   /// In zh, this message translates to:
-  /// **'在 Seal Player 中观看'**
+  /// **'去观看'**
   String get seerrWatch;
 
   /// No description provided for @seerrLoadFailed.

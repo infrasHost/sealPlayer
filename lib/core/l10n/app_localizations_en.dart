@@ -4162,7 +4162,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get seerrMovie => 'Movie';
 
   @override
-  String get seerrWatch => 'Watch in Seal Player';
+  String get seerrWatch => 'Watch';
 
   @override
   String get seerrLoadFailed =>
