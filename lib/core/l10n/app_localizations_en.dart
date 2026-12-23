@@ -1486,6 +1486,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watchTogether => 'Watch together';
 
   @override
+  String get beaconLinkRoom => 'Connected to a room';
+
+  @override
+  String get beaconLinkReady => 'Connected to the server, no room joined';
+
+  @override
+  String get beaconLinkDown => 'Not connected';
+
+  @override
   String get roomVersionMissing =>
       'The selected version is unavailable. Choose another version below.';
 

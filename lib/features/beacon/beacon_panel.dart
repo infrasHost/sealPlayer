@@ -69,6 +69,12 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
   AppLocalizations get labels => AppLocalizations.of(context);
 
   @override
+  void initState() {
+    super.initState();
+    beacon.refreshReachability();
+  }
+
+  @override
   void dispose() {
     for (final controller in [_code, _password]) {
       controller.dispose();

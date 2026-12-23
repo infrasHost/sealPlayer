@@ -1365,6 +1365,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watchTogether => '一起看';
 
   @override
+  String get beaconLinkRoom => '已连接房间';
+
+  @override
+  String get beaconLinkReady => '已连接服务器，尚未加入房间';
+
+  @override
+  String get beaconLinkDown => '未连接或连接已断开';
+
+  @override
   String get roomVersionMissing => '找不到房间里选的版本，请从下方选择其他版本。';
 
   @override

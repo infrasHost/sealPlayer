@@ -248,6 +248,8 @@ String? _accountName(Object? identity) {
   return null;
 }
 
+enum BeaconLink { offline, idle, inRoom }
+
 class Beacon extends ChangeNotifier {
   Beacon(this._storage, String? saved, {Dio? dio, Box<Object?>? settings})
     : _settings = settings,
@@ -261,6 +263,28 @@ class Beacon extends ChangeNotifier {
               responseType: ResponseType.json,
             ),
           ) {
+    // Account calls and the room's existing clock, heartbeat and poll requests
+    // all share this client. Only the current Beacon origin informs its badge.
+    _http.interceptors.add(
+      InterceptorsWrapper(
+        onResponse: (response, handler) {
+          _recordReachability(response.requestOptions, true);
+          handler.next(response);
+        },
+        onError: (error, handler) {
+          if (error.type != DioExceptionType.cancel &&
+              (error.response == null ||
+                  (error.response?.statusCode ?? 0) >= 500)) {
+            _recordReachability(error.requestOptions, false);
+          }
+          handler.next(error);
+        },
+      ),
+    );
+    _network = coreChanges.listen((_) {
+      _cancelProbe();
+      refreshReachability();
+    });
     final stored = settings?.get(_serviceKey);
     if (stored case {'origin': final String site, 'appId': final String id}) {
       try {
@@ -296,6 +320,7 @@ class Beacon extends ChangeNotifier {
       notice = 'invalid_session';
     }
     _schedule();
+    refreshReachability();
   }
 
   final FlutterSecureStorage _storage;
@@ -326,12 +351,26 @@ class Beacon extends ChangeNotifier {
   Uri? _endpoint;
   Future<void>? _refreshing;
   Timer? _renewal;
+  late final StreamSubscription<void> _network;
+  Timer? _probeTimer;
+  CancelToken? _probeCancel;
+  bool _serverReachable = false;
+  bool get serverReachable => _serverReachable;
   int _identity = 0;
   int get _now => DateTime.now().millisecondsSinceEpoch;
   bool get canRefresh => _refresh != null;
   Json _caps = {};
   BeaconRoom? room;
   bool get signedIn => _access.isNotEmpty && (canRefresh || _expires > _now);
+  BeaconLink get link {
+    if (!signedIn || !serverReachable) return BeaconLink.offline;
+    final current = room;
+    if (current == null) return BeaconLink.idle;
+    return current.ready && current.error == null
+        ? BeaconLink.inRoom
+        : BeaconLink.offline;
+  }
+
   bool get configured => _access.isNotEmpty;
   bool get supportsEmby => (_caps['mediaModes'] as List).contains('emby');
   String? notice;
@@ -341,6 +380,69 @@ class Beacon extends ChangeNotifier {
   String? approvalNumber;
   bool get waiting => approvalNumber != null;
   bool _disposed = false;
+
+  void _recordReachability(RequestOptions request, bool reachable) {
+    if (_disposed ||
+        !signedIn ||
+        request.cancelToken?.isCancelled == true ||
+        !request.path.startsWith('$origin/api/v1/')) {
+      return;
+    }
+    // A real API result supersedes any idle check still in flight.
+    if (room == null &&
+        (_probeCancel == null || request.cancelToken != _probeCancel)) {
+      _cancelProbe();
+      _scheduleProbe();
+    }
+    if (_serverReachable == reachable) return;
+    _serverReachable = reachable;
+    notifyListeners();
+  }
+
+  void _cancelProbe() {
+    _probeTimer?.cancel();
+    _probeCancel?.cancel();
+    _probeCancel = null;
+  }
+
+  void refreshReachability() {
+    if (_probeCancel == null) _scheduleProbe(const Duration(milliseconds: 500));
+  }
+
+  void _scheduleProbe([Duration delay = const Duration(seconds: 75)]) {
+    _probeTimer?.cancel();
+    if (!_disposed && signedIn && room == null) {
+      _probeTimer = Timer(delay, _probe);
+    }
+  }
+
+  Future<void> _probe() async {
+    if (_disposed || room != null) return;
+    if (!signedIn) {
+      // A cached access token with no refresh token may have expired while idle.
+      _serverReachable = false;
+      notifyListeners();
+      return;
+    }
+    final cancel = _probeCancel = CancelToken();
+    try {
+      await _http.get<dynamic>(
+        '$origin/api/v1/time',
+        cancelToken: cancel,
+        options: Options(
+          connectTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 5),
+        ),
+      );
+    } on DioException {
+      // The interceptor already recorded transport failures. No panel notice.
+    } finally {
+      if (_probeCancel == cancel) {
+        _probeCancel = null;
+        _scheduleProbe();
+      }
+    }
+  }
 
   // Room expiry can race a sign-in, join or sign-out already writing this key.
   Future<void> _stored = Future.value();
@@ -576,6 +678,8 @@ class Beacon extends ChangeNotifier {
     _refresh = null;
     accountName = _accountName(tokens['id_token']);
     _caps = caps;
+    _cancelProbe();
+    _serverReachable = true;
     await _acceptTokens(tokens, access);
   }, login: true);
 
@@ -600,12 +704,15 @@ class Beacon extends ChangeNotifier {
         when rotated.isNotEmpty) {
       _refresh = rotated;
     }
+    if (signingIn) _scheduleProbe();
     // Persist the rotated credential before trying any room requests.
     await _save();
     if (!_maintaining) _schedule(retry: _expires - _now <= 60000);
   }
 
   Future<void> _expired() async {
+    _cancelProbe();
+    _serverReachable = false;
     _refresh = null;
     _expires = 0;
     _renewal?.cancel();
@@ -774,14 +881,18 @@ class Beacon extends ChangeNotifier {
   Future<void> logout() => _run((_) async {
     if (room != null) throw const BeaconError('leave_first');
     _renewal?.cancel();
+    _cancelProbe();
     await _refreshing?.catchError((Object _) {});
     try {
       await _save(erase: true);
     } on BeaconError {
       _schedule();
+      _scheduleProbe();
       rethrow;
     }
     _identity++;
+    _cancelProbe();
+    _serverReachable = false;
     _renewal?.cancel();
     _refresh = null;
     _access = '';
@@ -863,6 +974,7 @@ class Beacon extends ChangeNotifier {
 
   void _attach(Json data) {
     final active = BeaconRoom(_http, origin, _caps, data);
+    _cancelProbe();
     room = active;
     active.onExpired = () {
       if (room != active) return;
@@ -895,6 +1007,7 @@ class Beacon extends ChangeNotifier {
     final previous = room;
     room = null;
     previous?.dispose();
+    _scheduleProbe();
     _schedule();
     if (!_disposed) notifyListeners();
     await _save();
@@ -904,6 +1017,8 @@ class Beacon extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _renewal?.cancel();
+    _cancelProbe();
+    unawaited(_network.cancel());
     cancel();
     room?.dispose();
     _http.close(force: true);

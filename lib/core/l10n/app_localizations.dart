@@ -2660,6 +2660,24 @@ abstract class AppLocalizations {
   /// **'一起看'**
   String get watchTogether;
 
+  /// No description provided for @beaconLinkRoom.
+  ///
+  /// In zh, this message translates to:
+  /// **'已连接房间'**
+  String get beaconLinkRoom;
+
+  /// No description provided for @beaconLinkReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'已连接服务器，尚未加入房间'**
+  String get beaconLinkReady;
+
+  /// No description provided for @beaconLinkDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'未连接或连接已断开'**
+  String get beaconLinkDown;
+
   /// No description provided for @roomVersionMissing.
   ///
   /// In zh, this message translates to:

@@ -114,52 +114,66 @@ class BeaconButton extends StatelessWidget {
   final PlaybackSession? player;
   @override
   Widget build(BuildContext context) => BeaconStatus(
-    builder: (label, color, pulse, ready) => Stack(
-      clipBehavior: Clip.none,
-      children: [
-        WindowRoundButton(
-          label: label,
-          onPressed: onPressed,
-          child: _StatusIcon(
-            icon: FluentIcons.people,
-            color: player == null && color == SealColors.success ? null : color,
-            pulse: pulse,
-          ),
+    builder: (label, color, pulse, link) {
+      final l = AppLocalizations.of(context);
+      final (icon, linkColor, description) = switch (link) {
+        BeaconLink.inRoom => (Icons.link, SealColors.success, l.beaconLinkRoom),
+        BeaconLink.idle => (
+          Icons.link,
+          SealColors.ratingStar,
+          l.beaconLinkReady,
         ),
-        if (player == null)
-          Positioned(
-            right: -2,
-            bottom: -2,
-            child: IgnorePointer(
-              child: Container(
-                width: 16,
-                height: 16,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: const Color(0xFF191D23),
-                  border: Border.all(
+        BeaconLink.offline => (
+          Icons.link_off,
+          SealColors.star,
+          l.beaconLinkDown,
+        ),
+      };
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          WindowRoundButton(
+            label: player == null ? '${l.watchTogether} · $description' : label,
+            onPressed: onPressed,
+            child: _StatusIcon(
+              icon: FluentIcons.people,
+              color: player == null && color == SealColors.success
+                  ? null
+                  : color,
+              pulse: pulse,
+            ),
+          ),
+          if (player == null)
+            Positioned(
+              right: -2,
+              bottom: -2,
+              child: IgnorePointer(
+                child: Container(
+                  width: 16,
+                  height: 16,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
                     color: const Color(0xFF191D23),
-                    width: 1.5,
+                    border: Border.all(
+                      color: const Color(0xFF191D23),
+                      width: 1.5,
+                    ),
                   ),
-                ),
-                child: Icon(
-                  ready ? Icons.link : Icons.link_off,
-                  size: 12,
-                  color: ready ? SealColors.success : SealColors.star,
+                  child: Icon(icon, size: 12, color: linkColor),
                 ),
               ),
             ),
-          ),
-      ],
-    ),
+        ],
+      );
+    },
     player: player,
   );
 }
 
 class BeaconStatus extends ConsumerWidget {
   const BeaconStatus({super.key, required this.builder, this.player});
-  final Widget Function(String label, Color? color, bool pulse, bool ready)
+  final Widget Function(String label, Color? color, bool pulse, BeaconLink link)
   builder;
   final PlaybackSession? player;
   @override
@@ -188,7 +202,7 @@ class BeaconStatus extends ConsumerWidget {
                 ? null
                 : SealColors.ratingStar,
             beacon.busy,
-            false,
+            beacon.link,
           );
         }
         return ListenableBuilder(
@@ -211,7 +225,7 @@ class BeaconStatus extends ConsumerWidget {
                   ? SealColors.success
                   : SealColors.ratingStar,
               !room.ready,
-              room.ready,
+              beacon.link,
             );
           },
         );

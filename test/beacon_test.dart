@@ -15,6 +15,7 @@ import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/features/home/home_page.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
+import 'package:sealplayer2/core/net/proxy.dart' show publishCore;
 import 'package:sealplayer2/core/router/panel_buttons.dart';
 import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
@@ -207,7 +208,7 @@ void main() {
       expect(beacon.signedIn, isTrue);
       FlutterSecureStorage.setMockInitialValues({beaconKey: savedLogin});
       await t.pump(const Duration(seconds: 31));
-      expect(api.requests, hasLength(1));
+      expect(api.requests.map((r) => r.uri.path), ['/token', '/api/v1/time']);
       expect(
         jsonDecode((await storage.read(key: beaconKey))!)['refresh'],
         'replacement',
@@ -462,7 +463,6 @@ void main() {
       saved(),
       dio: Dio()..httpClientAdapter = api,
     );
-    addTearDown(beacon.dispose);
     final result = expectLater(
       beacon.enter(invitation: parseInvitation('K7M3X9PA', origin)),
       throwsA(isA<BeaconError>().having((e) => e.code, 'code', 'denied_join')),
@@ -481,6 +481,7 @@ void main() {
       '/api/v1/join-requests/pending',
       '/api/v1/join-requests/pending',
     ]);
+    beacon.dispose();
   });
 
   testWidgets(
@@ -702,6 +703,7 @@ void main() {
       await signIn();
       expect(beacon.signedIn, true);
       expect(beacon.accountName, 'Sam');
+      expect(beacon.link, BeaconLink.idle);
       expect(
         jsonDecode((await storage.read(key: beaconKey))!)['refresh'],
         'offline',
@@ -802,9 +804,25 @@ void main() {
   testWidgets('browse link badge follows room readiness and preserves alerts', (
     t,
   ) async {
-    final http = Dio();
-    final beacon = Beacon(storage, saved(), dio: http);
-    addTearDown(beacon.dispose);
+    final events = Completer<Object?>();
+    var offline = true;
+    final api = StubHttpAdapter((request) {
+      if (offline) {
+        throw DioException.connectionTimeout(
+          timeout: Duration.zero,
+          requestOptions: request,
+        );
+      }
+      if (request.method == 'DELETE') return (204, null);
+      if (request.uri.path.endsWith('/time')) return {'t1': 1, 't2': 1};
+      if (request.uri.path.endsWith('/rooms')) return (201, entry);
+      return events.future;
+    });
+    final beacon = Beacon(
+      storage,
+      saved(),
+      dio: Dio()..httpClientAdapter = api,
+    );
     var taps = 0;
     await t.pumpWidget(
       ProviderScope(
@@ -821,11 +839,24 @@ void main() {
       ),
     );
     final button = find.byType(BeaconButton);
-    void checkLink(bool ready) {
-      final link = find.byIcon(ready ? Icons.link : Icons.link_off);
+    final l = AppLocalizations.of(t.element(button));
+    void checkLink(Color color, String description) {
+      final label = '${l.watchTogether} · $description';
+      expect(
+        t
+            .widget<Tooltip>(
+              find.descendant(of: button, matching: find.byType(Tooltip)),
+            )
+            .message,
+        label,
+      );
+      expect(find.bySemanticsLabel(label), findsOneWidget);
+      final link = find.byIcon(
+        color == SealColors.star ? Icons.link_off : Icons.link,
+      );
       final icon = t.widget<Icon>(link);
       expect(icon.size, 12);
-      expect(icon.color, ready ? SealColors.success : SealColors.star);
+      expect(icon.color, color);
       final badge = find
           .ancestor(of: link, matching: find.byType(IgnorePointer))
           .first;
@@ -836,16 +867,21 @@ void main() {
       );
     }
 
+    await t.pump(const Duration(milliseconds: 500));
     expect(beacon.signedIn, isTrue);
-    checkLink(false);
+    checkLink(SealColors.star, l.beaconLinkDown);
     await t.tapAt(t.getCenter(find.byIcon(Icons.link_off)));
     await t.pumpAndSettle();
     expect(taps, 1);
-    final room = BeaconRoom(http, origin, caps, entry);
-    beacon.room = room;
-    beacon.reportFailure('network');
-    await t.pump();
-    checkLink(true);
+    offline = false;
+    beacon.refreshReachability();
+    await t.pump(const Duration(milliseconds: 500));
+    checkLink(SealColors.ratingStar, l.beaconLinkReady);
+    final joining = beacon.enter();
+    await t.pump(Duration.zero);
+    await joining;
+    final room = beacon.room!;
+    checkLink(SealColors.success, l.beaconLinkRoom);
     final dots = find.descendant(
       of: button,
       matching: find.byWidgetPredicate(
@@ -859,17 +895,32 @@ void main() {
     room.error = 'network';
     room.dismissRequest();
     await t.pump();
-    checkLink(true);
+    checkLink(SealColors.star, l.beaconLinkDown);
     expect(
       (t.widget<Container>(dots).decoration! as BoxDecoration).color,
       SealColors.ratingStar,
     );
+    room.error = null;
     room.recovering = true;
     room.dismissRequest();
     await t.pump();
-    checkLink(false);
+    checkLink(SealColors.star, l.beaconLinkDown);
     expect(find.byType(RepeatingAnimationBuilder<double>), findsOneWidget);
+    room.recovering = false;
+    room.dismissRequest();
+    await t.pump();
+    checkLink(SealColors.success, l.beaconLinkRoom);
+    final leaving = beacon.leave();
+    await t.pump(Duration.zero);
+    await leaving;
+    events.complete({'events': []});
+    await t.pump();
+    checkLink(SealColors.ratingStar, l.beaconLinkReady);
+    await beacon.logout();
+    await t.pump();
+    checkLink(SealColors.star, l.beaconLinkDown);
     await t.pumpWidget(const SizedBox());
+    beacon.dispose();
   });
 
   Widget panel(Beacon beacon) => ProviderScope(
@@ -884,6 +935,118 @@ void main() {
       home: ScaffoldPage(content: SingleChildScrollView(child: BeaconPanel())),
     ),
   );
+
+  testWidgets('idle checks debounce panel opens and follow network changes', (
+    t,
+  ) async {
+    addTearDown(() => publishCore(null));
+    final api = StubHttpAdapter((r) => {'t1': 1, 't2': 1});
+    final beacon = Beacon(
+      storage,
+      saved(),
+      dio: Dio()..httpClientAdapter = api,
+    );
+    await t.pump(const Duration(milliseconds: 500));
+    final probe = api.requests.single;
+    expect(probe.method, 'GET');
+    expect(probe.uri.toString(), '$origin/api/v1/time');
+    expect(probe.headers, isNot(contains('Authorization')));
+    expect(probe.connectTimeout, const Duration(seconds: 5));
+    expect(probe.receiveTimeout, const Duration(seconds: 5));
+    expect(beacon.link, BeaconLink.idle);
+    await t.pump(const Duration(seconds: 74));
+    expect(api.requests, hasLength(1));
+    await t.pump(const Duration(seconds: 1));
+    expect(api.requests, hasLength(2));
+    for (var i = 0; i < 3; i++) {
+      await t.pumpWidget(panel(beacon));
+      await t.pump(const Duration(milliseconds: 200));
+      await t.pumpWidget(const SizedBox());
+    }
+    expect(api.requests, hasLength(2));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(api.requests, hasLength(3));
+    publishCore('seal:fixture@127.0.0.1:9123');
+    await t.pump(const Duration(milliseconds: 500));
+    expect(api.requests, hasLength(4));
+    beacon.dispose();
+  });
+
+  testWidgets(
+    'transport errors preserve credentials and real traffic supersedes idle checks',
+    (t) async {
+      await storage.write(key: beaconKey, value: saved());
+      final pending = Completer<Object?>();
+      var status = 200;
+      final api = StubHttpAdapter((r) {
+        if (status == 0) {
+          throw DioException.connectionTimeout(
+            timeout: Duration.zero,
+            requestOptions: r,
+          );
+        }
+        if (status == 202 && r.uri.path.endsWith('/time')) {
+          return pending.future;
+        }
+        return (status, {'code': 'forbidden'});
+      });
+      final http = Dio()..httpClientAdapter = api;
+      final beacon = Beacon(storage, saved(), dio: http);
+      await t.pump(const Duration(milliseconds: 500));
+      expect(beacon.serverReachable, isTrue);
+      for (final code in [403, 0]) {
+        status = code;
+        final failed = expectLater(beacon.enter(), throwsA(isA<BeaconError>()));
+        await t.pump(Duration.zero);
+        await failed;
+        expect(beacon.serverReachable, code == 403);
+      }
+      expect(beacon.signedIn, isTrue);
+      expect(beacon.notice, isNull);
+      expect(await storage.read(key: beaconKey), saved());
+      status = 202;
+      beacon.refreshReachability();
+      await t.pump(const Duration(milliseconds: 500));
+      final token = api.requests.last.cancelToken!;
+      final traffic = http.get<dynamic>('$origin/api/v1/me/preferences');
+      await t.pump(Duration.zero);
+      await traffic;
+      expect(token.isCancelled, isTrue);
+      expect(beacon.serverReachable, isTrue);
+      pending.complete((503, {}));
+      await t.pump();
+      expect(beacon.serverReachable, isTrue);
+      beacon.dispose();
+    },
+  );
+
+  for (final logout in [false, true]) {
+    testWidgets(
+      'cancel an in-flight idle check on ${logout ? "logout" : "dispose"}',
+      (t) async {
+        final pending = Completer<Object?>();
+        final api = StubHttpAdapter((r) => pending.future);
+        final beacon = Beacon(
+          storage,
+          saved(),
+          dio: Dio()..httpClientAdapter = api,
+        );
+        await t.pump(const Duration(milliseconds: 500));
+        final cancel = api.requests.single.cancelToken!;
+        if (logout) {
+          await beacon.logout();
+        } else {
+          beacon.dispose();
+        }
+        expect(cancel.isCancelled, isTrue);
+        pending.complete({'t1': 1, 't2': 1});
+        await t.pump(const Duration(seconds: 80));
+        expect(api.requests, hasLength(1));
+        expect(beacon.serverReachable, isFalse);
+        if (logout) beacon.dispose();
+      },
+    );
+  }
 
   testWidgets(
     'hosts decide requests, lock the room and copy one-time invites',
@@ -1147,13 +1310,16 @@ void main() {
   testWidgets('closing and reopening the panel preserves a pending request', (
     tester,
   ) async {
-    final api = StubHttpAdapter((r) => (202, {'requestId': 'pending'}));
+    final api = StubHttpAdapter(
+      (r) => r.uri.path.endsWith('/time')
+          ? {'t1': 1, 't2': 1}
+          : (202, {'requestId': 'pending'}),
+    );
     final beacon = Beacon(
       storage,
       saved(),
       dio: Dio()..httpClientAdapter = api,
     );
-    addTearDown(beacon.dispose);
     await tester.pumpWidget(panel(beacon));
     await tester.pumpAndSettle();
     final join = find.widgetWithText(FilledButton, 'Join room');
@@ -1172,14 +1338,22 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pump(const Duration(seconds: 3));
     expect(beacon.busy, isFalse);
-    expect(api.requests, hasLength(1));
+    expect(api.requests.map((r) => r.uri.path), [
+      '/api/v1/join',
+      '/api/v1/time',
+    ]);
+    await tester.pumpWidget(const SizedBox());
+    beacon.dispose();
   });
 
   testWidgets('home starts with an empty room and offers three recent videos', (
     tester,
   ) async {
-    final beacon = Beacon(storage, saved());
-    addTearDown(beacon.dispose);
+    final beacon = Beacon(
+      storage,
+      saved(),
+      dio: Dio()..httpClientAdapter = StubHttpAdapter((_) => {}),
+    );
     const server = Server(
       id: 'home',
       name: 'Home',
@@ -1226,6 +1400,8 @@ void main() {
     await tester.tap(find.text('One'));
     await tester.pumpAndSettle();
     expect(find.text('Create Emby room and play'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    beacon.dispose();
   });
 
   testWidgets('creating a room starts empty by default', (tester) async {
@@ -1316,7 +1492,9 @@ void main() {
       expect(find.text('https://next.test'), findsOneWidget);
       expect(find.text('K7M3-X9PA'), findsOneWidget);
       expect(find.text('native'), findsNothing);
-      expect(api.requests, isEmpty);
+      expect(api.requests.map((r) => r.uri.toString()), [
+        '$origin/api/v1/time',
+      ]);
     },
   );
 
