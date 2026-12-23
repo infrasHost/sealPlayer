@@ -145,6 +145,10 @@ class _PasswordDialogState extends ConsumerState<_PasswordDialog> {
         newPassword: _next.text,
       );
       if (!mounted) return;
+      await ref
+          .read(serversProvider.notifier)
+          .syncSeerr(widget.server, _next.text);
+      if (!mounted) return;
       _current.clear();
       _next.clear();
       _repeat.clear();

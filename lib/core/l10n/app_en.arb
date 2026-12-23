@@ -1206,13 +1206,44 @@
   "offlineOpenFolder": "Open downloads folder",
   "offlineStorage": "Downloads use {size}",
   "offlineSummary": "{titles, plural, =1{1 title} other{{titles} titles}} · {files, plural, =1{1 file} other{{files} files}}",
+  "@offlineSummary": {
+    "placeholders": {
+      "titles": {
+        "type": "int"
+      },
+      "files": {
+        "type": "int"
+      }
+    }
+  },
   "offlineClearFilters": "Clear filters",
   "offlineQueueHint": "{count, plural, =1{One download at a time} other{Up to {count} simultaneous downloads}} · Downloads resume after proxy changes",
+  "@offlineQueueHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "offlineLocalPlay": "Play offline",
   "offlineContinue": "Resume",
   "offlineFrom": "From {server}",
   "offlineAudio": "{count, plural, =1{1 audio track} other{{count} audio tracks}}",
+  "@offlineAudio": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "offlineSeries": "Series · {count, plural, =1{1 episode offline} other{{count} episodes offline}}",
+  "@offlineSeries": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "offlineWatchedTo": "Watched to {time}",
   "offlineWatched": "Watched",
   "offlineManageSeries": "Expand to play and manage episodes",
@@ -1222,15 +1253,53 @@
   "offlinePlay": "Play offline",
   "offlineRecent": "Recent downloads (available offline)",
   "offlineRunning": "Downloading ({count})",
+  "@offlineRunning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "offlineTimeLeft": "About {duration} left",
   "offlineMinutesSeconds": "{minutes} min {seconds} s",
+  "@offlineMinutesSeconds": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
   "offlineWaiting": "Waiting in queue",
   "offlineQueuePosition": "Queued #{position}",
+  "@offlineQueuePosition": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
   "offlineSubtitleCount": "{count, plural, =1{1 external subtitle} other{{count} external subtitles}}",
+  "@offlineSubtitleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "offlineDriveFree": "{size} free on {drive}:",
   "offlineDiskFree": "{size} free",
   "offlineEmptyHint": "Download a movie or episode from its details page to watch offline. Progress syncs when you reconnect.",
   "offlineTasks": "Downloads ({count})",
+  "@offlineTasks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "offlineDone": "Downloaded",
   "offlineActive": "Downloading",
   "offlineQueued": "Queued",
@@ -1270,5 +1339,145 @@
   "offlineUnknown": "Unknown",
   "offlineEnter": "Continue offline",
   "offlinePlaybackError": "Can’t play this local file. Check your download folder or download it again.",
-  "trayHidden": "Seal Player is in the system tray. Click its icon to reopen the window."
+  "trayHidden": "Seal Player is in the system tray. Click its icon to reopen the window.",
+  "navDiscover": "Discover",
+  "seerrMovies": "Movies",
+  "seerrTv": "TV Shows",
+  "seerrRequests": "Requests",
+  "seerrMovie": "Movie",
+  "seerrWatch": "Watch in Seal Player",
+  "seerrLoadFailed": "Couldn’t load this right now. Try again later.",
+  "seerrAvailable": "Available",
+  "seerrPartial": "Partially available",
+  "seerrProcessing": "Processing",
+  "seerrPending": "Pending",
+  "seerrFailed": "Failed",
+  "seerrDeclined": "Declined",
+  "seerrRequest": "Request",
+  "seerrRequest4k": "Request 4K",
+  "seerrSearchHint": "Search movies and TV shows...",
+  "seerrSetup": "Set up Seerr to start exploring",
+  "seerrSetupHint": "Add a Seerr address for {name} to discover titles, make requests and track approvals with your Emby account.",
+  "seerrEditServer": "Open server settings",
+  "seerrVerify": "Verify your Emby account",
+  "seerrVerifyHint": "Enter your Emby password to sign in to Seerr. It will be encrypted on this PC for automatic sign-in.",
+  "seerrVerifyAction": "Verify and sign in",
+  "seerrVerifyRejected": "Couldn’t sign in to Seerr. Check your username and password.",
+  "seerrConnectionHint": "Check your Seerr address and network connection.",
+  "seerrConnected": "Signed in to Seerr with Emby",
+  "seerrModerator": "Signed in with Emby · Can manage requests",
+  "seerrRecentMedia": "Recently added",
+  "seerrRecentRequests": "Recent requests",
+  "seerrSeeRequests": "View all requests",
+  "seerrTrending": "Trending",
+  "seerrPopularMovies": "Popular movies",
+  "seerrUpcomingMovies": "Upcoming movies",
+  "seerrPopularShows": "Popular TV shows",
+  "seerrUpcomingShows": "Upcoming TV shows",
+  "seerrMore": "View details",
+  "seerrNoTitles": "No titles found",
+  "seerrTryFilters": "Try another genre.",
+  "seerrTryQuery": "Try another title or a shorter search.",
+  "seerrSearchTitle": "Search results for “{term}”",
+  "seerrSortPopularity": "Most popular",
+  "seerrSortRating": "Top rated",
+  "seerrSortNew": "Newest first",
+  "seerrSortOld": "Oldest first",
+  "seerrBackPage": "Previous page",
+  "seerrNextPage": "Next page",
+  "seerrWatchNotFound": "This title isn’t available to your account. Check your library or access permissions.",
+  "seerrWatchFound": "The original link expired. Found this title in your library.",
+  "seerrRequestEmpty": "No requests yet",
+  "seerrRequestEmptyHint": "Choose a movie or TV show to make a request.",
+  "seerrConfigTitle": "Seerr address (optional)",
+  "seerrConfigAccount": "Sign in with the Emby account above",
+  "seerrConfigExample": "e.g. https://seerr.example.com",
+  "seerrConfigTrust": "Ignore Seerr certificate errors (self-signed)",
+  "seerrConfigNetwork": "Uses this server’s network settings",
+  "seerrConfigPrivacy": "Use a trusted address. Your password is encrypted on this device for automatic sign-in to Seerr.",
+  "seerrConfigInvalid": "Enter a valid Seerr address, such as https://example.com/seerr.",
+  "seerrConfigPassword": "Enter your Emby password above to test sign-in to Seerr.",
+  "seerrConfigRejected": "Seerr couldn’t sign you in. Check that this Emby account can access Seerr.",
+  "seerrConfigUnavailable": "Couldn’t connect to Seerr. Check the address and network settings.",
+  "seerrConfigCertificate": "Seerr’s certificate isn’t trusted. Check the address and certificate, then try again.",
+  "seerrConfigConnected": "Signed in to Emby and Seerr. Save to stay signed in automatically.",
+  "seerrReqAllTypes": "All types",
+  "seerrReqScopeManage": "You can view and manage all requests",
+  "seerrReqScopeView": "You can view all requests",
+  "seerrReqScopeMine": "Only your requests are shown",
+  "seerrReqEmpty": "No matching requests",
+  "seerrReqStatus": "Status",
+  "seerrReqMine": "You",
+  "seerrReqNoActions": "No actions available",
+  "seerrReqApprove": "Approve",
+  "seerrReqDecline": "Decline",
+  "seerrReqEdit": "Edit",
+  "seerrReqDelete": "Delete request",
+  "seerrReqCancel": "Cancel request",
+  "seerrReqKeep": "Keep request",
+  "seerrReqConfirmDelete": "Delete this request? This cannot be undone.",
+  "seerrReqConfirmCancel": "Cancel this request?",
+  "seerrReqApproved": "Request approved",
+  "seerrReqDeclined": "Request declined",
+  "seerrReqRetried": "Request resubmitted",
+  "seerrReqDeleted": "Request deleted",
+  "seerrReqCancelled": "Request cancelled",
+  "seerrReqSaved": "Changes saved",
+  "seerrReqSavedAndApproved": "Changes saved and request approved",
+  "seerrReqSubmitted": "Request submitted",
+  "seerrReqActionFailed": "Couldn’t update the request. Refresh the list and try again.",
+  "seerrReqSaveFailed": "Couldn’t save your changes. Check your selections and try again.",
+  "seerrReqApprovalFailed": "Changes saved, but approval failed. Try approving again from Requests.",
+  "seerrReqSubmitFailed": "Couldn’t submit the request. Check your quota and the title’s availability, then try again.",
+  "seerrReqUnavailable": "This version can’t be requested right now. Refresh to check its availability and request status.",
+  "seerrReqEditTitle": "Edit request",
+  "seerrReqCreateMovie": "Request movie",
+  "seerrReqCreateTv": "Request series",
+  "seerrReqSelectSeasons": "Select seasons to request",
+  "seerrReqSelectAll": "Select all eligible seasons",
+  "seerrReqClear": "Clear selection",
+  "seerrReqResolution": "Resolution",
+  "seerrReqStandard": "Standard",
+  "seerrReqAdvanced": "Advanced options",
+  "seerrReqService": "Server",
+  "seerrReqQuality": "Quality profile",
+  "seerrReqRoot": "Root folder",
+  "seerrReqLanguage": "Language profile",
+  "seerrReqServicesFailed": "Couldn’t load the server options. Try again.",
+  "seerrReqNoServices": "No servers to choose from for this version. The default settings will be used.",
+  "seerrReqSave": "Save changes",
+  "seerrReqSaveApprove": "Save and approve",
+  "seerrReqSubmit": "Submit request",
+  "seerrDetailUntitled": "Untitled",
+  "seerrDetailRemaining": "Request remaining seasons",
+  "seerrDetailNotRequested": "Not requested",
+  "seerrDetailWatch4k": "Watch in 4K in Seal Player",
+  "seerrDetailSeasons": "Seasons and availability",
+  "seerrDetailLocked": "Seasons already available or requested are locked",
+  "seerrDetailSpecials": "Specials",
+  "seerrDetailSeason": "Season {number}",
+  "@seerrDetailSeason": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "seerrDetailSeasonCount": "{count, plural, =1{1 season} other{{count} seasons}}",
+  "@seerrDetailSeasonCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seerrDetailEpisode": "Episode {number}",
+  "@seerrDetailEpisode": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "seerrDetailRecommended": "Recommendations"
 }

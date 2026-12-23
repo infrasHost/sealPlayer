@@ -36,6 +36,31 @@ Uri? parseServerAddress(String text) {
   }
 }
 
+/// The service URL is also the boundary for password and cookie reuse. Keep
+/// reverse-proxy paths, and reject ambiguous separators and dot segments
+/// before Uri.parse can silently move the endpoint up a level.
+Uri? parseSeerrAddress(String text) {
+  final address = normalizeServerUrl(text);
+  final uri = parseServerAddress(address);
+  if (uri == null || _authority(address).contains('%')) return null;
+  try {
+    for (final segment in address.split('/').skip(3)) {
+      final value = Uri.decodeComponent(segment);
+      if (value == '.' ||
+          value == '..' ||
+          RegExp(r'[/\\\x00-\x1f\x7f]').hasMatch(value)) {
+        return null;
+      }
+    }
+  } on FormatException {
+    return null;
+  } on ArgumentError {
+    // Uri.decodeComponent throws for incomplete percent escapes while typing.
+    return null;
+  }
+  return uri;
+}
+
 class ServerAddress {
   ServerAddress([String? initial]) {
     if (initial == null) return;

@@ -312,9 +312,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('通过内置代理'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(proxy);
       await tester.tap(proxy);
       await tester.pumpAndSettle();
       expect(tester.widget<Checkbox>(proxy).checked, isTrue);
+      await tester.ensureVisible(find.text('登录'));
       await tester.runAsync(() async {
         final routes = await serveLogin();
         final saved = Completer<void>();

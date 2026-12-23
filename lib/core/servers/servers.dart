@@ -4,6 +4,8 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/seerr/seerr_client.dart';
+import '../../features/servers/server_address.dart';
 import '../emby/emby_auth.dart';
 import '../emby/emby_client.dart';
 import '../emby/models/authentication_result.dart';
@@ -57,9 +59,12 @@ class Server {
     this.route = 0,
     this.proxyPrivate = false,
     this.routeOverride = NetworkRoute.inherit,
+    this.seerrUrl = '',
+    this.seerrIgnoreCertificateErrors = false,
   });
 
   final String id;
+
   /// Emby's own server ID. Older accounts can obtain it from System/Info/Public.
   final String? nativeId;
   final String name;
@@ -81,6 +86,23 @@ class Server {
 
   /// Send this server through the current upstream. Loopback stays direct.
   final bool proxyPrivate;
+  final String seerrUrl;
+  final bool seerrIgnoreCertificateErrors;
+
+  SeerrTarget? get seerrTarget {
+    if (seerrUrl.isEmpty) return null;
+    final base = parseSeerrAddress(seerrUrl);
+    if (base == null) return null;
+    return (
+      id: id,
+      username: username,
+      userId: userId,
+      base: base,
+      trust: seerrIgnoreCertificateErrors && base.scheme == 'https',
+      route: routeOverride,
+      proxyPrivate: proxyPrivate,
+    );
+  }
 
   ServerRoute get currentRoute => routes[route.clamp(0, routes.length - 1)];
   String get url => currentRoute.url;
@@ -100,6 +122,8 @@ class Server {
     int? route,
     bool? proxyPrivate,
     NetworkRoute? routeOverride,
+    String? seerrUrl,
+    bool? seerrIgnoreCertificateErrors,
   }) => Server(
     id: id,
     nativeId: nativeId,
@@ -117,6 +141,11 @@ class Server {
     route: route ?? this.route,
     proxyPrivate: proxyPrivate ?? this.proxyPrivate,
     routeOverride: routeOverride ?? this.routeOverride,
+    seerrUrl: seerrUrl ?? this.seerrUrl,
+    seerrIgnoreCertificateErrors:
+        seerrIgnoreCertificateErrors ??
+        ((seerrUrl == null || seerrUrl == this.seerrUrl) &&
+            this.seerrIgnoreCertificateErrors),
   );
 
   Map<String, Object?> toJson() => {
@@ -136,6 +165,9 @@ class Server {
     'route': route,
     'proxyPrivate': proxyPrivate,
     'routeOverride': routeOverride.name,
+    if (seerrUrl.isNotEmpty) 'seerrUrl': seerrUrl,
+    if (seerrUrl.isNotEmpty && seerrIgnoreCertificateErrors)
+      'seerrIgnoreCertificateErrors': true,
   };
 
   factory Server.fromJson(Map<String, dynamic> json) {
@@ -144,6 +176,7 @@ class Server {
         ServerRoute.fromJson(entry as Map<String, dynamic>),
     ];
     final route = json['route'] as int? ?? 0;
+    final seerr = parseSeerrAddress(json['seerrUrl'] as String? ?? '');
     if (json['ignoreCertificateErrors'] == true &&
         route >= 0 &&
         route < routes.length &&
@@ -170,6 +203,10 @@ class Server {
       routes: routes,
       route: routes.isEmpty ? 0 : route.clamp(0, routes.length - 1),
       proxyPrivate: json['proxyPrivate'] == true,
+      seerrUrl: seerr?.toString() ?? '',
+      seerrIgnoreCertificateErrors:
+          seerr?.scheme == 'https' &&
+          json['seerrIgnoreCertificateErrors'] == true,
       routeOverride: NetworkRoute.values.byName(
         json['routeOverride'] as String? ?? NetworkRoute.inherit.name,
       ),
@@ -234,6 +271,12 @@ final serversProvider = NotifierProvider<ServersNotifier, List<Server>>(
   ServersNotifier.new,
 );
 
+final seerrSessionsProvider = Provider<SeerrSessions>((ref) {
+  final sessions = SeerrSessions(ref.watch(secureStorageProvider));
+  ref.onDispose(sessions.close);
+  return sessions;
+});
+
 List<Server> decodeSavedServers(Object? raw) {
   if (raw == null) return const [];
   if (raw is! String) throw const FormatException('server list');
@@ -272,15 +315,21 @@ class ServersNotifier extends Notifier<List<Server>> {
   }
 
   /// Adds [server], or replaces the one with the same id.
-  Future<void> put(Server server) {
+  Future<void> put(Server server) async {
     final index = state.indexWhere((item) => item.id == server.id);
     final servers = [...state];
+    final previous = index < 0 ? null : servers[index].seerrTarget;
+    final next = server.seerrTarget;
     if (index < 0) {
       servers.add(server);
     } else {
       servers[index] = server;
     }
-    return _save(servers);
+    await Future.wait([
+      if (previous != next)
+        ref.read(seerrSessionsProvider).change(server.id, previous, next),
+      _save(servers),
+    ]);
   }
 
   void reorderVisible(int from, int to) {
@@ -310,9 +359,13 @@ class ServersNotifier extends Notifier<List<Server>> {
   }
 
   Future<void> remove(String id) async {
-    await _save([
-      for (final s in state)
-        if (s.id != id) s,
+    final before = state.where((s) => s.id == id).firstOrNull;
+    await Future.wait([
+      ref.read(seerrSessionsProvider).change(id, before?.seerrTarget, null),
+      _save([
+        for (final s in state)
+          if (s.id != id) s,
+      ]),
     ]);
     if (!state.any((server) => server.id == id)) await _forget(id);
   }
@@ -382,9 +435,22 @@ class ServersNotifier extends Notifier<List<Server>> {
       if (ref.mounted && auth.accessToken == oldToken) {
         ref.container.invalidate(accountClientProvider(id));
       }
+      await syncSeerr(server, password);
     } finally {
       client.close();
     }
+  }
+
+  Future<void> syncSeerr(
+    Server server,
+    String password, {
+    bool confirmed = false,
+  }) async {
+    final target = server.seerrTarget;
+    if (target == null || !ref.mounted || !state.contains(server)) return;
+    await ref
+        .read(seerrSessionsProvider)
+        .signedIn(target, password, confirmed: confirmed);
   }
 
   /// Signs in and saves the server. Signing in again to the same server and user
@@ -403,8 +469,46 @@ class ServersNotifier extends Notifier<List<Server>> {
     String? additionalRouteName,
     bool? proxyPrivate,
     NetworkRoute? routeOverride,
+  }) => loginConfigured(
+    url,
+    username,
+    password,
+    ignoreCertificateErrors: ignoreCertificateErrors,
+    testOnly: testOnly,
+    makeCurrent: makeCurrent,
+    editing: editing,
+    alias: alias,
+    note: note,
+    isPrivate: isPrivate,
+    additionalRouteName: additionalRouteName,
+    proxyPrivate: proxyPrivate,
+    routeOverride: routeOverride,
+  );
+
+  Future<Server> loginConfigured(
+    String url,
+    String username,
+    String password, {
+    bool ignoreCertificateErrors = false,
+    bool testOnly = false,
+    bool makeCurrent = true,
+    Server? editing,
+    String? alias,
+    String? note,
+    bool? isPrivate,
+    String? additionalRouteName,
+    bool? proxyPrivate,
+    NetworkRoute? routeOverride,
+    String? seerrUrl,
+    bool seerrIgnoreCertificateErrors = false,
+    bool seerrConfirmed = false,
   }) async {
     final adding = additionalRouteName != null;
+    final snapshot = state;
+    final seerr = parseSeerrAddress(seerrUrl ?? '');
+    if (seerr == null && seerrUrl != null && seerrUrl.trim().isNotEmpty) {
+      throw const SeerrException();
+    }
     final target = _routeKey(url);
     if (adding && editing == null) throw const ServerEditConflict();
     if (editing != null) {
@@ -459,6 +563,9 @@ class ServersNotifier extends Notifier<List<Server>> {
           auth.serverId ?? info['Id'] as String? ?? client.serverUrl;
       final id = '$serverId:${auth.user.id}';
       final existing = state.where((s) => s.id == id).firstOrNull;
+      if (!identical(snapshot.where((s) => s.id == id).firstOrNull, existing)) {
+        throw const ServerEditConflict();
+      }
       if (editing != null &&
           !identical(
             state.where((s) => s.id == editing.id).firstOrNull,
@@ -509,6 +616,12 @@ class ServersNotifier extends Notifier<List<Server>> {
             info['ProductName'] as String? ?? existing?.productName ?? '',
         username: auth.user.name,
         userId: auth.user.id,
+        seerrUrl: adding || seerrUrl == null
+            ? existing?.seerrUrl ?? ''
+            : seerr?.toString() ?? '',
+        seerrIgnoreCertificateErrors: adding || seerrUrl == null
+            ? existing?.seerrIgnoreCertificateErrors ?? false
+            : seerr?.scheme == 'https' && seerrIgnoreCertificateErrors,
         routes: routes,
         route: adding ? existing!.route : index,
         proxyPrivate:
@@ -521,12 +634,23 @@ class ServersNotifier extends Notifier<List<Server>> {
       );
       if (testOnly) return server;
       await ref.read(tokensProvider.notifier).put(id, auth.accessToken);
+      if (!ref.mounted ||
+          !identical(state.where((s) => s.id == id).firstOrNull, existing) ||
+          editing != null && !state.contains(editing)) {
+        throw const ServerEditConflict();
+      }
       if (editing != null && editing.id != id) {
         // Save the verified replacement before removing the previous local token.
         final defaultId = ref.container.read(currentServerProvider)?.id;
         final wasCurrent = defaultId == editing.id;
-        await _save([
-          for (final item in state) item.id == editing.id ? server : item,
+        final sessions = ref.read(seerrSessionsProvider);
+        await Future.wait([
+          sessions.change(editing.id, editing.seerrTarget, null),
+          if (server.seerrTarget case final target?)
+            sessions.change(id, null, target),
+          _save([
+            for (final item in state) item.id == editing.id ? server : item,
+          ]),
         ]);
         if (wasCurrent &&
             (!server.isPrivate || ref.read(showPrivateServersProvider))) {
@@ -535,6 +659,7 @@ class ServersNotifier extends Notifier<List<Server>> {
         if (!state.any((item) => item.id == editing.id)) {
           await _forget(editing.id);
         }
+        await syncSeerr(server, password);
         return server;
       }
       if (!makeCurrent) {
@@ -544,6 +669,9 @@ class ServersNotifier extends Notifier<List<Server>> {
         }
       }
       await put(server);
+      if (!adding && (seerrUrl != null || existing == known)) {
+        await syncSeerr(server, password, confirmed: seerrConfirmed);
+      }
       if (makeCurrent &&
           (!server.isPrivate || ref.read(showPrivateServersProvider))) {
         ref.read(prefCurrentServer.provider.notifier).set(id);

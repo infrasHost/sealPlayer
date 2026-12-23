@@ -197,24 +197,43 @@ void notifyFavoriteChanged(WidgetRef ref) {
   }
 }
 
-final recentSearchesProvider = StateProvider<List<String>>((ref) {
-  final account = ref.watch(searchAccount);
-  final saved = ref.watch(stateBoxProvider).get('search.history.$account');
+final seerrSearchTermProvider = StateProvider<String>((ref) {
+  ref.watch(currentServerProvider.select((s) => (s?.id, s?.seerrUrl)));
+  return '';
+});
+
+// Both sources share the same retention setting and backup exclusion.
+String _historyKey(String? account, bool seerr) =>
+    'search.history.${seerr ? 'seerr.' : ''}$account';
+
+final recentSearchesProvider = StateProvider.family<List<String>, bool>((
+  ref,
+  seerr,
+) {
+  final key = _historyKey(ref.watch(searchAccount), seerr);
+  final saved = ref.watch(stateBoxProvider).get(key);
   return saved is List ? saved.whereType<String>().take(12).toList() : [];
 });
 
-void submitSearch(WidgetRef ref, String term) {
-  ref.read(searchTermProvider.notifier).state = term;
+void submitSearch(WidgetRef ref, String term, {bool seerr = false}) {
+  final source = seerr ? seerrSearchTermProvider : searchTermProvider;
+  ref.read(source.notifier).state = term;
   if (term.isEmpty || !ref.read(prefSearchHistory.provider)) return;
-  final history = ref.read(recentSearchesProvider);
-  saveSearchHistory(ref, [term, ...history.where((t) => t != term).take(11)]);
+  final history = ref.read(recentSearchesProvider(seerr));
+  saveSearchHistory(ref, [
+    term,
+    ...history.where((t) => t != term).take(11),
+  ], seerr: seerr);
 }
 
-void saveSearchHistory(WidgetRef ref, List<String> terms) {
-  ref.read(recentSearchesProvider.notifier).state = terms;
-  ref
-      .read(stateBoxProvider)
-      .put('search.history.${ref.read(searchAccount)}', terms);
+void saveSearchHistory(
+  WidgetRef ref,
+  List<String> terms, {
+  required bool seerr,
+}) {
+  ref.read(recentSearchesProvider(seerr).notifier).state = terms;
+  final key = _historyKey(ref.read(searchAccount), seerr);
+  ref.read(stateBoxProvider).put(key, terms);
 }
 
 class SearchPage extends ConsumerStatefulWidget {

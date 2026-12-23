@@ -3718,4 +3718,373 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get trayHidden => '已收起到系统托盘，点击托盘图标可重新打开。';
+
+  @override
+  String get navDiscover => '探索';
+
+  @override
+  String get seerrMovies => '电影';
+
+  @override
+  String get seerrTv => '电视节目';
+
+  @override
+  String get seerrRequests => '请求';
+
+  @override
+  String get seerrMovie => '电影';
+
+  @override
+  String get seerrWatch => '在 Seal Player 中观看';
+
+  @override
+  String get seerrLoadFailed => '暂时无法加载，请稍后重试。';
+
+  @override
+  String get seerrAvailable => '已入库';
+
+  @override
+  String get seerrPartial => '部分可用';
+
+  @override
+  String get seerrProcessing => '处理中';
+
+  @override
+  String get seerrPending => '待审批';
+
+  @override
+  String get seerrFailed => '失败';
+
+  @override
+  String get seerrDeclined => '已拒绝';
+
+  @override
+  String get seerrRequest => '发起请求';
+
+  @override
+  String get seerrRequest4k => '请求 4K';
+
+  @override
+  String get seerrSearchHint => '搜索电影、电视节目...';
+
+  @override
+  String get seerrSetup => '尚未配置 Seerr 求片地址';
+
+  @override
+  String seerrSetupHint(Object name) {
+    return '为「$name」添加 Seerr 地址，即可用当前 Emby 账号探索新片、发起请求并查看审批进度。';
+  }
+
+  @override
+  String get seerrEditServer => '前往服务器设置';
+
+  @override
+  String get seerrVerify => '验证 Emby 账号';
+
+  @override
+  String get seerrVerifyHint =>
+      '请输入当前账号的 Emby 密码。密码会加密保存在这台电脑上，之后 Seerr 会自动登录。';
+
+  @override
+  String get seerrVerifyAction => '验证并登录';
+
+  @override
+  String get seerrVerifyRejected => '无法登录 Seerr，请核对账号和密码。';
+
+  @override
+  String get seerrConnectionHint => '请检查 Seerr 地址和网络连接。';
+
+  @override
+  String get seerrConnected => '已用 Emby 账号登录 Seerr';
+
+  @override
+  String get seerrModerator => '已用 Emby 账号登录 Seerr · 可审批请求';
+
+  @override
+  String get seerrRecentMedia => '最新添加';
+
+  @override
+  String get seerrRecentRequests => '最新请求';
+
+  @override
+  String get seerrSeeRequests => '查看全部请求';
+
+  @override
+  String get seerrTrending => '热门趋势';
+
+  @override
+  String get seerrPopularMovies => '热门电影';
+
+  @override
+  String get seerrUpcomingMovies => '即将上映电影';
+
+  @override
+  String get seerrPopularShows => '热门剧集';
+
+  @override
+  String get seerrUpcomingShows => '即将播出剧集';
+
+  @override
+  String get seerrMore => '查看详情';
+
+  @override
+  String get seerrNoTitles => '没有找到影片';
+
+  @override
+  String get seerrTryFilters => '换一种类型试试看。';
+
+  @override
+  String get seerrTryQuery => '试试其他片名或更短的关键词。';
+
+  @override
+  String seerrSearchTitle(Object term) {
+    return '搜索结果 · $term';
+  }
+
+  @override
+  String get seerrSortPopularity => '人气最高';
+
+  @override
+  String get seerrSortRating => '评分最高';
+
+  @override
+  String get seerrSortNew => '最新上映';
+
+  @override
+  String get seerrSortOld => '最早上映';
+
+  @override
+  String get seerrBackPage => '上一页';
+
+  @override
+  String get seerrNextPage => '下一页';
+
+  @override
+  String get seerrWatchNotFound => '当前账号无法观看这部影片，请检查媒体库或访问权限。';
+
+  @override
+  String get seerrWatchFound => '原来的链接已失效，已在媒体库中找到这部影片。';
+
+  @override
+  String get seerrRequestEmpty => '还没有请求';
+
+  @override
+  String get seerrRequestEmptyHint => '选择喜欢的电影或电视节目即可发起请求。';
+
+  @override
+  String get seerrConfigTitle => 'Seerr 求片地址（可选）';
+
+  @override
+  String get seerrConfigAccount => '使用上方 Emby 账号登录';
+
+  @override
+  String get seerrConfigExample => '例如 https://seerr.example.com';
+
+  @override
+  String get seerrConfigTrust => '忽略 Seerr 证书错误（自签名证书）';
+
+  @override
+  String get seerrConfigNetwork => '沿用此服务器的网络设置';
+
+  @override
+  String get seerrConfigPrivacy => '仅填写你信任的地址。密码会加密保存在本机，用于自动登录 Seerr。';
+
+  @override
+  String get seerrConfigInvalid =>
+      '请填写有效的 Seerr 地址，例如 https://example.com/seerr。';
+
+  @override
+  String get seerrConfigPassword => '请在上方输入 Emby 密码，再测试 Seerr 登录。';
+
+  @override
+  String get seerrConfigRejected => 'Seerr 登录失败。请确认此账号可以使用 Emby 登录 Seerr。';
+
+  @override
+  String get seerrConfigUnavailable => '无法连接到 Seerr，请检查求片地址和网络设置。';
+
+  @override
+  String get seerrConfigCertificate => 'Seerr 的证书不受信任。请核实地址和证书后重试。';
+
+  @override
+  String get seerrConfigConnected => 'Emby 和 Seerr 登录成功。保存后将自动续期。';
+
+  @override
+  String get seerrReqAllTypes => '全部类型';
+
+  @override
+  String get seerrReqScopeManage => '可查看和管理所有人的请求';
+
+  @override
+  String get seerrReqScopeView => '可查看所有人的请求';
+
+  @override
+  String get seerrReqScopeMine => '仅显示我的请求';
+
+  @override
+  String get seerrReqEmpty => '没有符合条件的请求';
+
+  @override
+  String get seerrReqStatus => '状态';
+
+  @override
+  String get seerrReqMine => '当前账号';
+
+  @override
+  String get seerrReqNoActions => '暂无可用操作';
+
+  @override
+  String get seerrReqApprove => '批准';
+
+  @override
+  String get seerrReqDecline => '拒绝';
+
+  @override
+  String get seerrReqEdit => '编辑';
+
+  @override
+  String get seerrReqDelete => '删除记录';
+
+  @override
+  String get seerrReqCancel => '取消请求';
+
+  @override
+  String get seerrReqKeep => '保留请求';
+
+  @override
+  String get seerrReqConfirmDelete => '确定要删除这条请求记录吗？删除后无法恢复。';
+
+  @override
+  String get seerrReqConfirmCancel => '确定要取消这条请求吗？';
+
+  @override
+  String get seerrReqApproved => '已批准请求';
+
+  @override
+  String get seerrReqDeclined => '已拒绝请求';
+
+  @override
+  String get seerrReqRetried => '已重新提交请求';
+
+  @override
+  String get seerrReqDeleted => '已删除请求记录';
+
+  @override
+  String get seerrReqCancelled => '已取消请求';
+
+  @override
+  String get seerrReqSaved => '已保存修改';
+
+  @override
+  String get seerrReqSavedAndApproved => '已保存修改并批准请求';
+
+  @override
+  String get seerrReqSubmitted => '已提交请求';
+
+  @override
+  String get seerrReqActionFailed => '操作失败，请刷新请求列表后重试。';
+
+  @override
+  String get seerrReqSaveFailed => '未能保存修改，请检查选择后重试。';
+
+  @override
+  String get seerrReqApprovalFailed => '已保存修改，但批准失败。请在请求列表中重试。';
+
+  @override
+  String get seerrReqSubmitFailed => '提交失败，请检查请求额度和影片状态后重试。';
+
+  @override
+  String get seerrReqUnavailable => '当前无法请求此版本。请刷新后查看入库和请求状态。';
+
+  @override
+  String get seerrReqEditTitle => '编辑请求';
+
+  @override
+  String get seerrReqCreateMovie => '发起电影请求';
+
+  @override
+  String get seerrReqCreateTv => '发起剧集请求';
+
+  @override
+  String get seerrReqSelectSeasons => '选择要请求的季';
+
+  @override
+  String get seerrReqSelectAll => '全选可请求的季';
+
+  @override
+  String get seerrReqClear => '清空选择';
+
+  @override
+  String get seerrReqResolution => '清晰度';
+
+  @override
+  String get seerrReqStandard => '标准';
+
+  @override
+  String get seerrReqAdvanced => '高级选项';
+
+  @override
+  String get seerrReqService => '目标服务器';
+
+  @override
+  String get seerrReqQuality => '质量配置';
+
+  @override
+  String get seerrReqRoot => '根目录';
+
+  @override
+  String get seerrReqLanguage => '语言配置';
+
+  @override
+  String get seerrReqServicesFailed => '无法加载服务器配置，请重试。';
+
+  @override
+  String get seerrReqNoServices => '此版本暂无可选服务器，将使用默认配置。';
+
+  @override
+  String get seerrReqSave => '保存修改';
+
+  @override
+  String get seerrReqSaveApprove => '保存并批准';
+
+  @override
+  String get seerrReqSubmit => '提交请求';
+
+  @override
+  String get seerrDetailUntitled => '未命名影片';
+
+  @override
+  String get seerrDetailRemaining => '请求剩余季';
+
+  @override
+  String get seerrDetailNotRequested => '未请求';
+
+  @override
+  String get seerrDetailWatch4k => '在 Seal Player 中观看 4K 版';
+
+  @override
+  String get seerrDetailSeasons => '季信息与入库状态';
+
+  @override
+  String get seerrDetailLocked => '已入库或已请求的季会自动锁定';
+
+  @override
+  String get seerrDetailSpecials => '特别篇';
+
+  @override
+  String seerrDetailSeason(int number) {
+    return '第 $number 季';
+  }
+
+  @override
+  String seerrDetailSeasonCount(int count) {
+    return '共 $count 季';
+  }
+
+  @override
+  String seerrDetailEpisode(int number) {
+    return '第 $number 集';
+  }
+
+  @override
+  String get seerrDetailRecommended => '相关推荐';
 }

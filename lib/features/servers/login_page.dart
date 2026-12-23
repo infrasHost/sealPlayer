@@ -17,6 +17,7 @@ import '../../core/theme/tokens.dart';
 import '../../core/widgets/glass_menu.dart';
 import '../../core/widgets/media.dart';
 import '../../core/widgets/windows_ime.dart';
+import '../seerr/seerr_client.dart';
 import '../settings/network_notice.dart';
 import '../settings/network_setup.dart';
 import '../startup/setup_page.dart';
@@ -175,6 +176,11 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
   late final _note = TextEditingController(text: widget.editing?.note);
   late final _username = TextEditingController(text: widget.editing?.username);
   final _password = TextEditingController();
+  final _seerr = TextEditingController();
+  Server? _seerrSource;
+  Uri? _trustedSeerr;
+  bool _seerrEdited = false;
+  bool _seerrPassed = false;
   final _hostFocus = FocusNode();
   final _pathFocus = FocusNode();
   final _warning = GlobalKey();
@@ -196,6 +202,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
   @override
   void initState() {
     super.initState();
+    if (!widget.addRoute) _loadSeerr(widget.editing);
     if (widget.editing?.ignoreCertificateErrors == true && !widget.addRoute) {
       _trustedOrigin = _address.value?.origin;
     }
@@ -218,6 +225,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
     _note.dispose();
     _username.dispose();
     _password.dispose();
+    _seerr.dispose();
     super.dispose();
   }
 
@@ -225,6 +233,65 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
       _address.https &&
       _trustedOrigin != null &&
       _trustedOrigin == _address.value?.origin;
+
+  void _loadSeerr(Server? server) {
+    _seerrSource = server;
+    _seerr.text = server?.seerrUrl ?? '';
+    _trustedSeerr = server?.seerrIgnoreCertificateErrors == true
+        ? parseSeerrAddress(_seerr.text)
+        : null;
+  }
+
+  Future<bool> _confirmSeerr(String username, Uri address, bool trust) async {
+    final labels = AppLocalizations.of(context);
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialog) => ServerDialog(
+            title: labels.seerrVerify,
+            onClose: () => Navigator.pop(dialog, false),
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: SealSpace.sm,
+              children: [
+                Text('Emby · $username'),
+                Text('Seerr · $address', key: const Key('seerrLoginTarget')),
+                Text(labels.seerrConfigPrivacy),
+                if (trust) Text(labels.serverCertificateWarning),
+              ],
+            ),
+            actions: [
+              Button(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: Text(labels.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(labels.loginAction),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<void> _trustSeerr(bool? checked) async {
+    final target = parseSeerrAddress(_seerr.text);
+    if (checked == true) {
+      if (target == null || target.scheme != 'https') return;
+      final confirmed = await confirmServerCertificate(
+        context,
+        target.toString(),
+      );
+      if (!confirmed || !mounted || parseSeerrAddress(_seerr.text) != target) {
+        return;
+      }
+    }
+    setState(() {
+      _clearTest();
+      _seerrEdited = true;
+      _trustedSeerr = checked == true ? target : null;
+    });
+  }
 
   bool get _sameLogin {
     final old = widget.editing;
@@ -240,6 +307,7 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
     if (_shake.isAnimating) _shake.reset();
     _testPassed = null;
     _testError = null;
+    _seerrPassed = false;
   }
 
   void _tested([String? error]) {
@@ -248,11 +316,12 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
       _error = null;
       _testPassed = error == null;
       _testError = error;
+      _seerrPassed = error == null && _seerr.text.isNotEmpty;
     });
     if (error != null && !MediaQuery.disableAnimationsOf(context)) {
       _shake.forward(from: 0);
     }
-    if (error != null && !widget.dialog) _showWarning();
+    if (error != null && !widget.dialog || _seerrPassed) _showWarning();
     _feedbackTimer = Timer(const Duration(milliseconds: 1500), () {
       setState(() => _testPassed = null);
       if (widget.dialog && _testError != null) {
@@ -311,13 +380,79 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
     }
     final old = widget.editing;
     final store = ref.read(serversProvider.notifier);
+    final seerr = parseSeerrAddress(_seerr.text);
+    if (_seerr.text.trim().isNotEmpty && seerr == null) {
+      reportError(labels.seerrConfigInvalid);
+      return;
+    }
+    final seerrUrl = seerr?.toString() ?? '';
+    final trustSeerr = seerr != null && _trustedSeerr == seerr;
+    final password = _password.text;
+    final keepLogin = _sameLogin && password.isEmpty;
+    final source = _seerrSource;
+    _seerr.text = seerrUrl;
     setState(() {
       _clearTest();
       _pending = testOnly ? _LoginAction.test : _LoginAction.submit;
       _error = null;
     });
     try {
-      if (!testOnly && old != null && _sameLogin && _password.text.isEmpty) {
+      // A restored address can be prefilled, even in the add-account form.
+      // Check local consent before forwarding a newly entered password.
+      var confirmed = false;
+      if (seerr != null && !keepLogin) {
+        final target = source?.seerrTarget;
+        if (target != null &&
+            target.base == seerr &&
+            !await ref.read(seerrSessionsProvider).isApproved(target)) {
+          if (!mounted || !await _confirmSeerr(username, seerr, trustSeerr)) {
+            return;
+          }
+          confirmed = true;
+        }
+        if (!mounted) return;
+        if (source != null &&
+            !identical(ref.read(savedAccountProvider(source.id)), source)) {
+          throw const ServerEditConflict();
+        }
+      }
+      if (testOnly) {
+        final verified = await store.login(
+          endpoint.toString(),
+          username,
+          password,
+          testOnly: true,
+          editing: old,
+          additionalRouteName: widget.addRoute ? _alias.text.trim() : null,
+          ignoreCertificateErrors: _trusted,
+          routeOverride: _routeOverride ?? old?.routeOverride,
+          proxyPrivate: _proxyPrivate ?? old?.proxyPrivate,
+        );
+        if (seerr != null && mounted) {
+          final target = verified
+              .copyWith(
+                seerrUrl: seerrUrl,
+                seerrIgnoreCertificateErrors: trustSeerr,
+                routeOverride: _routeOverride,
+                proxyPrivate: _proxyPrivate,
+              )
+              .seerrTarget!;
+          await ref
+              .read(seerrSessionsProvider)
+              .test(
+                target,
+                keepLogin ? null : password,
+                confirmed: _seerrEdited || confirmed,
+                current: () =>
+                    mounted &&
+                    (source == null ||
+                        identical(
+                          ref.read(savedAccountProvider(source.id)),
+                          source,
+                        )),
+              );
+        }
+      } else if (old != null && keepLogin) {
         if (_routeOverride == NetworkRoute.system &&
             old.routeOverride != _routeOverride) {
           await ref.read(networkBootProvider)?.refreshSystem(forServer: true);
@@ -340,14 +475,18 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
             proxyPrivate: _proxyPrivate,
             routeOverride: _routeOverride,
             routes: routes,
+            seerrUrl: seerrUrl,
+            seerrIgnoreCertificateErrors: trustSeerr,
           ),
         );
       } else {
-        await store.login(
+        await store.loginConfigured(
           endpoint.toString(),
           username,
-          _password.text,
-          testOnly: testOnly,
+          password,
+          seerrUrl: seerrUrl,
+          seerrIgnoreCertificateErrors: trustSeerr,
+          seerrConfirmed: confirmed,
           editing: old,
           alias: widget.addRoute || old == null && _alias.text.trim().isEmpty
               ? null
@@ -371,6 +510,22 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
       }
     } on ServerEditConflict {
       if (mounted) reportError(labels.serverEditConflict);
+    } on SeerrPasswordRequired catch (error) {
+      if (mounted) {
+        reportError(
+          error.rejected
+              ? labels.seerrConfigRejected
+              : labels.seerrConfigPassword,
+        );
+      }
+    } on SeerrException catch (error) {
+      if (mounted) {
+        reportError(
+          error.badCertificate
+              ? labels.seerrConfigCertificate
+              : labels.seerrConfigUnavailable,
+        );
+      }
     } on Object catch (error, stack) {
       AppLog.error('sign-in failed', error, stack);
       if (!mounted) return;
@@ -423,6 +578,15 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
         _clearTest();
         _error = null;
         if (!_trusted) _trustedOrigin = null;
+        if (!addRoute && !_seerrEdited) {
+          _loadSeerr(
+            old == null
+                ? matchingAccount()
+                : _sameLogin
+                ? old
+                : null,
+          );
+        }
         if (saved?.id != matchingAccount()?.id) {
           _routeOverride = null;
           _proxyPrivate = null;
@@ -590,6 +754,22 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
             style: const TextStyle(color: SealColors.textSecondary),
           ),
         if (!addRoute) ...[
+          _SeerrSection(
+            controller: _seerr,
+            enabled: !_busy,
+            trusted: _trustedSeerr != null,
+            onTrust: _trustSeerr,
+            onChanged: (text) => setState(() {
+              _clearTest();
+              _error = null;
+              _seerrEdited = true;
+              if (_trustedSeerr != parseSeerrAddress(text)) {
+                _trustedSeerr = null;
+              }
+            }),
+            onSubmitted: (_) => _submit(),
+            successKey: _seerrPassed ? _warning : null,
+          ),
           pair(
             field('serverAlias', l10n.serverAlias, _alias, hint: old?.name),
             field('serverNote', l10n.serverNote, _note),
@@ -763,6 +943,156 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
       child: fields,
     );
   }
+}
+
+class _SeerrSection extends StatelessWidget {
+  const _SeerrSection({
+    required this.controller,
+    required this.enabled,
+    required this.trusted,
+    required this.onTrust,
+    required this.onChanged,
+    required this.onSubmitted,
+    required this.successKey,
+  });
+
+  final TextEditingController controller;
+  final bool enabled, trusted;
+  final ValueChanged<bool?> onTrust;
+  final ValueChanged<String> onChanged, onSubmitted;
+  final Key? successKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final https = parseSeerrAddress(controller.text)?.scheme == 'https';
+    const hint = TextStyle(fontSize: 12, color: SealColors.textSecondary);
+    return CustomPaint(
+      painter: const _SeerrBorder(),
+      child: Padding(
+        padding: const EdgeInsets.all(SealSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: SealSpace.sm,
+          children: [
+            Wrap(
+              spacing: SealSpace.sm,
+              runSpacing: SealSpace.xs,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: SealSpace.sm,
+                  children: [
+                    const Icon(
+                      FluentIcons.glimmer,
+                      size: 14,
+                      color: Color(0xFFE2D9FF),
+                    ),
+                    Flexible(
+                      child: Text(
+                        l.seerrConfigTitle,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFE2D9FF),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Text(l.seerrConfigAccount, style: hint),
+              ],
+            ),
+            Semantics(
+              label: l.seerrConfigTitle,
+              child: TextBox(
+                key: const Key('serverSeerrUrl'),
+                controller: controller,
+                enabled: enabled,
+                placeholder: l.seerrConfigExample,
+                decoration: serverFieldDecoration,
+                foregroundDecoration: serverFieldForegroundDecoration,
+                onChanged: onChanged,
+                onSubmitted: onSubmitted,
+              ),
+            ),
+            Wrap(
+              spacing: SealSpace.sm,
+              runSpacing: SealSpace.xs,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Checkbox(
+                  key: const Key('serverSeerrTrust'),
+                  checked: trusted,
+                  content: Flexible(
+                    child: Text(l.seerrConfigTrust, style: hint),
+                  ),
+                  onChanged: enabled && https ? onTrust : null,
+                ),
+                Text(l.seerrConfigNetwork, style: hint),
+              ],
+            ),
+            if (controller.text.trim().isNotEmpty)
+              Text(l.seerrConfigPrivacy, style: hint),
+            if (successKey != null)
+              Container(
+                key: successKey,
+                padding: const EdgeInsets.all(SealSpace.sm),
+                decoration: BoxDecoration(
+                  color: SealColors.success.withValues(alpha: .14),
+                  border: Border.all(
+                    color: SealColors.success.withValues(alpha: .38),
+                  ),
+                  borderRadius: BorderRadius.circular(SealRadius.md),
+                ),
+                child: Row(
+                  spacing: SealSpace.sm,
+                  children: [
+                    const Icon(
+                      FluentIcons.check_mark,
+                      color: SealColors.success,
+                      size: 14,
+                    ),
+                    Expanded(
+                      child: Text(
+                        l.seerrConfigConnected,
+                        style: hint.copyWith(color: const Color(0xFFA8ECC0)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SeerrBorder extends CustomPainter {
+  const _SeerrBorder();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(.5),
+      const Radius.circular(10),
+    );
+    canvas.drawRRect(rect, Paint()..color = const Color(0x149B7BFF));
+    final edge = (Path()..addRRect(rect)).computeMetrics().first;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = const Color(0x6B9B7BFF);
+    for (var start = 0.0; start < edge.length; start += 7) {
+      canvas.drawPath(edge.extractPath(start, start + 4), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SeerrBorder oldDelegate) => false;
 }
 
 /// A wrong password is the usual cause of 401 here, not an expired session.

@@ -7075,6 +7075,720 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已收起到系统托盘，点击托盘图标可重新打开。'**
   String get trayHidden;
+
+  /// No description provided for @navDiscover.
+  ///
+  /// In zh, this message translates to:
+  /// **'探索'**
+  String get navDiscover;
+
+  /// No description provided for @seerrMovies.
+  ///
+  /// In zh, this message translates to:
+  /// **'电影'**
+  String get seerrMovies;
+
+  /// No description provided for @seerrTv.
+  ///
+  /// In zh, this message translates to:
+  /// **'电视节目'**
+  String get seerrTv;
+
+  /// No description provided for @seerrRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'请求'**
+  String get seerrRequests;
+
+  /// No description provided for @seerrMovie.
+  ///
+  /// In zh, this message translates to:
+  /// **'电影'**
+  String get seerrMovie;
+
+  /// No description provided for @seerrWatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 Seal Player 中观看'**
+  String get seerrWatch;
+
+  /// No description provided for @seerrLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法加载，请稍后重试。'**
+  String get seerrLoadFailed;
+
+  /// No description provided for @seerrAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'已入库'**
+  String get seerrAvailable;
+
+  /// No description provided for @seerrPartial.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分可用'**
+  String get seerrPartial;
+
+  /// No description provided for @seerrProcessing.
+  ///
+  /// In zh, this message translates to:
+  /// **'处理中'**
+  String get seerrProcessing;
+
+  /// No description provided for @seerrPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'待审批'**
+  String get seerrPending;
+
+  /// No description provided for @seerrFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'失败'**
+  String get seerrFailed;
+
+  /// No description provided for @seerrDeclined.
+  ///
+  /// In zh, this message translates to:
+  /// **'已拒绝'**
+  String get seerrDeclined;
+
+  /// No description provided for @seerrRequest.
+  ///
+  /// In zh, this message translates to:
+  /// **'发起请求'**
+  String get seerrRequest;
+
+  /// No description provided for @seerrRequest4k.
+  ///
+  /// In zh, this message translates to:
+  /// **'请求 4K'**
+  String get seerrRequest4k;
+
+  /// No description provided for @seerrSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索电影、电视节目...'**
+  String get seerrSearchHint;
+
+  /// No description provided for @seerrSetup.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未配置 Seerr 求片地址'**
+  String get seerrSetup;
+
+  /// No description provided for @seerrSetupHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'为「{name}」添加 Seerr 地址，即可用当前 Emby 账号探索新片、发起请求并查看审批进度。'**
+  String seerrSetupHint(Object name);
+
+  /// No description provided for @seerrEditServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往服务器设置'**
+  String get seerrEditServer;
+
+  /// No description provided for @seerrVerify.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证 Emby 账号'**
+  String get seerrVerify;
+
+  /// No description provided for @seerrVerifyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入当前账号的 Emby 密码。密码会加密保存在这台电脑上，之后 Seerr 会自动登录。'**
+  String get seerrVerifyHint;
+
+  /// No description provided for @seerrVerifyAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证并登录'**
+  String get seerrVerifyAction;
+
+  /// No description provided for @seerrVerifyRejected.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法登录 Seerr，请核对账号和密码。'**
+  String get seerrVerifyRejected;
+
+  /// No description provided for @seerrConnectionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请检查 Seerr 地址和网络连接。'**
+  String get seerrConnectionHint;
+
+  /// No description provided for @seerrConnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已用 Emby 账号登录 Seerr'**
+  String get seerrConnected;
+
+  /// No description provided for @seerrModerator.
+  ///
+  /// In zh, this message translates to:
+  /// **'已用 Emby 账号登录 Seerr · 可审批请求'**
+  String get seerrModerator;
+
+  /// No description provided for @seerrRecentMedia.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新添加'**
+  String get seerrRecentMedia;
+
+  /// No description provided for @seerrRecentRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新请求'**
+  String get seerrRecentRequests;
+
+  /// No description provided for @seerrSeeRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看全部请求'**
+  String get seerrSeeRequests;
+
+  /// No description provided for @seerrTrending.
+  ///
+  /// In zh, this message translates to:
+  /// **'热门趋势'**
+  String get seerrTrending;
+
+  /// No description provided for @seerrPopularMovies.
+  ///
+  /// In zh, this message translates to:
+  /// **'热门电影'**
+  String get seerrPopularMovies;
+
+  /// No description provided for @seerrUpcomingMovies.
+  ///
+  /// In zh, this message translates to:
+  /// **'即将上映电影'**
+  String get seerrUpcomingMovies;
+
+  /// No description provided for @seerrPopularShows.
+  ///
+  /// In zh, this message translates to:
+  /// **'热门剧集'**
+  String get seerrPopularShows;
+
+  /// No description provided for @seerrUpcomingShows.
+  ///
+  /// In zh, this message translates to:
+  /// **'即将播出剧集'**
+  String get seerrUpcomingShows;
+
+  /// No description provided for @seerrMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看详情'**
+  String get seerrMore;
+
+  /// No description provided for @seerrNoTitles.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有找到影片'**
+  String get seerrNoTitles;
+
+  /// No description provided for @seerrTryFilters.
+  ///
+  /// In zh, this message translates to:
+  /// **'换一种类型试试看。'**
+  String get seerrTryFilters;
+
+  /// No description provided for @seerrTryQuery.
+  ///
+  /// In zh, this message translates to:
+  /// **'试试其他片名或更短的关键词。'**
+  String get seerrTryQuery;
+
+  /// No description provided for @seerrSearchTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索结果 · {term}'**
+  String seerrSearchTitle(Object term);
+
+  /// No description provided for @seerrSortPopularity.
+  ///
+  /// In zh, this message translates to:
+  /// **'人气最高'**
+  String get seerrSortPopularity;
+
+  /// No description provided for @seerrSortRating.
+  ///
+  /// In zh, this message translates to:
+  /// **'评分最高'**
+  String get seerrSortRating;
+
+  /// No description provided for @seerrSortNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新上映'**
+  String get seerrSortNew;
+
+  /// No description provided for @seerrSortOld.
+  ///
+  /// In zh, this message translates to:
+  /// **'最早上映'**
+  String get seerrSortOld;
+
+  /// No description provided for @seerrBackPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一页'**
+  String get seerrBackPage;
+
+  /// No description provided for @seerrNextPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一页'**
+  String get seerrNextPage;
+
+  /// No description provided for @seerrWatchNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前账号无法观看这部影片，请检查媒体库或访问权限。'**
+  String get seerrWatchNotFound;
+
+  /// No description provided for @seerrWatchFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'原来的链接已失效，已在媒体库中找到这部影片。'**
+  String get seerrWatchFound;
+
+  /// No description provided for @seerrRequestEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有请求'**
+  String get seerrRequestEmpty;
+
+  /// No description provided for @seerrRequestEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择喜欢的电影或电视节目即可发起请求。'**
+  String get seerrRequestEmptyHint;
+
+  /// No description provided for @seerrConfigTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Seerr 求片地址（可选）'**
+  String get seerrConfigTitle;
+
+  /// No description provided for @seerrConfigAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用上方 Emby 账号登录'**
+  String get seerrConfigAccount;
+
+  /// No description provided for @seerrConfigExample.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如 https://seerr.example.com'**
+  String get seerrConfigExample;
+
+  /// No description provided for @seerrConfigTrust.
+  ///
+  /// In zh, this message translates to:
+  /// **'忽略 Seerr 证书错误（自签名证书）'**
+  String get seerrConfigTrust;
+
+  /// No description provided for @seerrConfigNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'沿用此服务器的网络设置'**
+  String get seerrConfigNetwork;
+
+  /// No description provided for @seerrConfigPrivacy.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅填写你信任的地址。密码会加密保存在本机，用于自动登录 Seerr。'**
+  String get seerrConfigPrivacy;
+
+  /// No description provided for @seerrConfigInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请填写有效的 Seerr 地址，例如 https://example.com/seerr。'**
+  String get seerrConfigInvalid;
+
+  /// No description provided for @seerrConfigPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'请在上方输入 Emby 密码，再测试 Seerr 登录。'**
+  String get seerrConfigPassword;
+
+  /// No description provided for @seerrConfigRejected.
+  ///
+  /// In zh, this message translates to:
+  /// **'Seerr 登录失败。请确认此账号可以使用 Emby 登录 Seerr。'**
+  String get seerrConfigRejected;
+
+  /// No description provided for @seerrConfigUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法连接到 Seerr，请检查求片地址和网络设置。'**
+  String get seerrConfigUnavailable;
+
+  /// No description provided for @seerrConfigCertificate.
+  ///
+  /// In zh, this message translates to:
+  /// **'Seerr 的证书不受信任。请核实地址和证书后重试。'**
+  String get seerrConfigCertificate;
+
+  /// No description provided for @seerrConfigConnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'Emby 和 Seerr 登录成功。保存后将自动续期。'**
+  String get seerrConfigConnected;
+
+  /// No description provided for @seerrReqAllTypes.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部类型'**
+  String get seerrReqAllTypes;
+
+  /// No description provided for @seerrReqScopeManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'可查看和管理所有人的请求'**
+  String get seerrReqScopeManage;
+
+  /// No description provided for @seerrReqScopeView.
+  ///
+  /// In zh, this message translates to:
+  /// **'可查看所有人的请求'**
+  String get seerrReqScopeView;
+
+  /// No description provided for @seerrReqScopeMine.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅显示我的请求'**
+  String get seerrReqScopeMine;
+
+  /// No description provided for @seerrReqEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有符合条件的请求'**
+  String get seerrReqEmpty;
+
+  /// No description provided for @seerrReqStatus.
+  ///
+  /// In zh, this message translates to:
+  /// **'状态'**
+  String get seerrReqStatus;
+
+  /// No description provided for @seerrReqMine.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前账号'**
+  String get seerrReqMine;
+
+  /// No description provided for @seerrReqNoActions.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无可用操作'**
+  String get seerrReqNoActions;
+
+  /// No description provided for @seerrReqApprove.
+  ///
+  /// In zh, this message translates to:
+  /// **'批准'**
+  String get seerrReqApprove;
+
+  /// No description provided for @seerrReqDecline.
+  ///
+  /// In zh, this message translates to:
+  /// **'拒绝'**
+  String get seerrReqDecline;
+
+  /// No description provided for @seerrReqEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑'**
+  String get seerrReqEdit;
+
+  /// No description provided for @seerrReqDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除记录'**
+  String get seerrReqDelete;
+
+  /// No description provided for @seerrReqCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消请求'**
+  String get seerrReqCancel;
+
+  /// No description provided for @seerrReqKeep.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留请求'**
+  String get seerrReqKeep;
+
+  /// No description provided for @seerrReqConfirmDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定要删除这条请求记录吗？删除后无法恢复。'**
+  String get seerrReqConfirmDelete;
+
+  /// No description provided for @seerrReqConfirmCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定要取消这条请求吗？'**
+  String get seerrReqConfirmCancel;
+
+  /// No description provided for @seerrReqApproved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已批准请求'**
+  String get seerrReqApproved;
+
+  /// No description provided for @seerrReqDeclined.
+  ///
+  /// In zh, this message translates to:
+  /// **'已拒绝请求'**
+  String get seerrReqDeclined;
+
+  /// No description provided for @seerrReqRetried.
+  ///
+  /// In zh, this message translates to:
+  /// **'已重新提交请求'**
+  String get seerrReqRetried;
+
+  /// No description provided for @seerrReqDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除请求记录'**
+  String get seerrReqDeleted;
+
+  /// No description provided for @seerrReqCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消请求'**
+  String get seerrReqCancelled;
+
+  /// No description provided for @seerrReqSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存修改'**
+  String get seerrReqSaved;
+
+  /// No description provided for @seerrReqSavedAndApproved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存修改并批准请求'**
+  String get seerrReqSavedAndApproved;
+
+  /// No description provided for @seerrReqSubmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已提交请求'**
+  String get seerrReqSubmitted;
+
+  /// No description provided for @seerrReqActionFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作失败，请刷新请求列表后重试。'**
+  String get seerrReqActionFailed;
+
+  /// No description provided for @seerrReqSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能保存修改，请检查选择后重试。'**
+  String get seerrReqSaveFailed;
+
+  /// No description provided for @seerrReqApprovalFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存修改，但批准失败。请在请求列表中重试。'**
+  String get seerrReqApprovalFailed;
+
+  /// No description provided for @seerrReqSubmitFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交失败，请检查请求额度和影片状态后重试。'**
+  String get seerrReqSubmitFailed;
+
+  /// No description provided for @seerrReqUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前无法请求此版本。请刷新后查看入库和请求状态。'**
+  String get seerrReqUnavailable;
+
+  /// No description provided for @seerrReqEditTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑请求'**
+  String get seerrReqEditTitle;
+
+  /// No description provided for @seerrReqCreateMovie.
+  ///
+  /// In zh, this message translates to:
+  /// **'发起电影请求'**
+  String get seerrReqCreateMovie;
+
+  /// No description provided for @seerrReqCreateTv.
+  ///
+  /// In zh, this message translates to:
+  /// **'发起剧集请求'**
+  String get seerrReqCreateTv;
+
+  /// No description provided for @seerrReqSelectSeasons.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择要请求的季'**
+  String get seerrReqSelectSeasons;
+
+  /// No description provided for @seerrReqSelectAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全选可请求的季'**
+  String get seerrReqSelectAll;
+
+  /// No description provided for @seerrReqClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空选择'**
+  String get seerrReqClear;
+
+  /// No description provided for @seerrReqResolution.
+  ///
+  /// In zh, this message translates to:
+  /// **'清晰度'**
+  String get seerrReqResolution;
+
+  /// No description provided for @seerrReqStandard.
+  ///
+  /// In zh, this message translates to:
+  /// **'标准'**
+  String get seerrReqStandard;
+
+  /// No description provided for @seerrReqAdvanced.
+  ///
+  /// In zh, this message translates to:
+  /// **'高级选项'**
+  String get seerrReqAdvanced;
+
+  /// No description provided for @seerrReqService.
+  ///
+  /// In zh, this message translates to:
+  /// **'目标服务器'**
+  String get seerrReqService;
+
+  /// No description provided for @seerrReqQuality.
+  ///
+  /// In zh, this message translates to:
+  /// **'质量配置'**
+  String get seerrReqQuality;
+
+  /// No description provided for @seerrReqRoot.
+  ///
+  /// In zh, this message translates to:
+  /// **'根目录'**
+  String get seerrReqRoot;
+
+  /// No description provided for @seerrReqLanguage.
+  ///
+  /// In zh, this message translates to:
+  /// **'语言配置'**
+  String get seerrReqLanguage;
+
+  /// No description provided for @seerrReqServicesFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法加载服务器配置，请重试。'**
+  String get seerrReqServicesFailed;
+
+  /// No description provided for @seerrReqNoServices.
+  ///
+  /// In zh, this message translates to:
+  /// **'此版本暂无可选服务器，将使用默认配置。'**
+  String get seerrReqNoServices;
+
+  /// No description provided for @seerrReqSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存修改'**
+  String get seerrReqSave;
+
+  /// No description provided for @seerrReqSaveApprove.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存并批准'**
+  String get seerrReqSaveApprove;
+
+  /// No description provided for @seerrReqSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交请求'**
+  String get seerrReqSubmit;
+
+  /// No description provided for @seerrDetailUntitled.
+  ///
+  /// In zh, this message translates to:
+  /// **'未命名影片'**
+  String get seerrDetailUntitled;
+
+  /// No description provided for @seerrDetailRemaining.
+  ///
+  /// In zh, this message translates to:
+  /// **'请求剩余季'**
+  String get seerrDetailRemaining;
+
+  /// No description provided for @seerrDetailNotRequested.
+  ///
+  /// In zh, this message translates to:
+  /// **'未请求'**
+  String get seerrDetailNotRequested;
+
+  /// No description provided for @seerrDetailWatch4k.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 Seal Player 中观看 4K 版'**
+  String get seerrDetailWatch4k;
+
+  /// No description provided for @seerrDetailSeasons.
+  ///
+  /// In zh, this message translates to:
+  /// **'季信息与入库状态'**
+  String get seerrDetailSeasons;
+
+  /// No description provided for @seerrDetailLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已入库或已请求的季会自动锁定'**
+  String get seerrDetailLocked;
+
+  /// No description provided for @seerrDetailSpecials.
+  ///
+  /// In zh, this message translates to:
+  /// **'特别篇'**
+  String get seerrDetailSpecials;
+
+  /// No description provided for @seerrDetailSeason.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {number} 季'**
+  String seerrDetailSeason(int number);
+
+  /// No description provided for @seerrDetailSeasonCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {count} 季'**
+  String seerrDetailSeasonCount(int count);
+
+  /// No description provided for @seerrDetailEpisode.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {number} 集'**
+  String seerrDetailEpisode(int number);
+
+  /// No description provided for @seerrDetailRecommended.
+  ///
+  /// In zh, this message translates to:
+  /// **'相关推荐'**
+  String get seerrDetailRecommended;
 }
 
 class _AppLocalizationsDelegate

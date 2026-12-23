@@ -15,6 +15,7 @@ import '../../core/servers/servers.dart';
 import '../../core/storage/pref.dart';
 import '../../core/storage/secret.dart';
 import '../../core/storage/watch_history.dart' show watchHistoryPrefix;
+import '../seerr/seerr_client.dart';
 
 const backupFileName = 'sealplayer-backup.zip';
 const _format = 'sealplayer2-backup';
@@ -37,6 +38,7 @@ final secretWebdavPassword = Secret('webdav.password');
 /// A manual proxy address is a setting only while it carries no sign-in: a password in it
 /// belongs to the machine that typed it.
 bool isSetting(String key, [Object? value]) =>
+    !seerrStoragePrefixes.any(key.startsWith) &&
     !const {'servers', 'currentServer', 'deviceId', 'trakt.queue', 'simkl.queue', 'wetrakr.queue', 'net.ignoreCertificates'}.contains(key) &&
     // Paths and device IDs belong to this installation, including on older imports.
     !const {'screenshotDir', 'player.diskDir', 'video.adapter', 'audio.device', 'subtitleFontsDir', 'sub.fontsDir'}.contains(key) &&
@@ -122,7 +124,22 @@ Map<String, Object?> decodeBackup(List<int> bytes, {String password = ''}) {
 
 /// Replaces each part that [data] holds: servers and sign-ins, settings, keys. The app must be
 /// restarted afterwards, because everything on screen was read before.
-Future<void> restoreBackup(Map<String, Object?> data, Box<Object?> state, FlutterSecureStorage storage, {Future<void> Function()? commit}) async {
+Future<void> restoreBackup(
+  Map<String, Object?> data,
+  Box<Object?> state,
+  FlutterSecureStorage storage, {
+  Future<void> Function()? commit,
+}) {
+  Future<void> restore() => _restore(data, state, storage, commit);
+  return data['servers'] is List ? SeerrSessions.restoring(restore) : restore();
+}
+
+Future<void> _restore(
+  Map<String, Object?> data,
+  Box<Object?> state,
+  FlutterSecureStorage storage,
+  Future<void> Function()? commit,
+) async {
   final previousState = state.toMap();
   final secure = Map<String, String>.of(await storage.readAll());
   final changedState = <Object>{};
@@ -139,6 +156,13 @@ Future<void> restoreBackup(Map<String, Object?> data, Box<Object?> state, Flutte
   try {
     final servers = data['servers'];
     if (servers is List) {
+      // Imported IDs, addresses and certificate exceptions are not proof of
+      // local consent. Even a matching ID must be verified again in Discover.
+      for (final key in secure.keys) {
+        if (seerrStoragePrefixes.any(key.startsWith)) {
+          await storage.delete(key: key);
+        }
+      }
       if (previousState['servers'] case final String previous) {
         final retained = {for (final server in servers.whereType<Map>()) server['id']};
         final removed = {
@@ -188,7 +212,11 @@ Future<void> restoreBackup(Map<String, Object?> data, Box<Object?> state, Flutte
         await state.put(key, previousState[key]);
       }
       await state.flush();
-      for (final prefix in [_tokenPrefix, _secretPrefix]) {
+      for (final prefix in [
+        _tokenPrefix,
+        _secretPrefix,
+        if (data['servers'] is List) ...seerrStoragePrefixes,
+      ]) {
         final current = await storage.readAll();
         for (final key in current.keys.where((key) => key.startsWith(prefix)).toList()) {
           await storage.delete(key: key);
@@ -206,6 +234,18 @@ Future<void> restoreBackup(Map<String, Object?> data, Box<Object?> state, Flutte
       Error.throwWithStackTrace(StateError('backup restore failed ($error); rollback also failed ($rollbackError)'), rollbackStack);
     }
     Error.throwWithStackTrace(error, stack);
+  }
+  if (data['servers'] is List &&
+      secure.keys.any((key) => key.startsWith('seerr.session.'))) {
+    try {
+      await Future.wait([
+        for (final server in decodeSavedServers(previousState['servers']))
+          if (server.seerrTarget case final target?)
+            SeerrSessions.logoutPrevious(target, secure),
+      ]);
+    } on Object {
+      // A successful restore also replaces damaged local profiles.
+    }
   }
 }
 

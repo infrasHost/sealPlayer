@@ -5,6 +5,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart' show StateProvider;
 import 'package:go_router/go_router.dart';
 
 import '../../features/beacon/beacon_panel.dart';
@@ -15,6 +16,8 @@ import '../../features/offline/offline_manager.dart';
 import '../../features/servers/server_dialog.dart';
 import '../../features/library/library_page.dart';
 import '../../features/search/search_page.dart';
+import '../../features/seerr/seerr_providers.dart';
+import '../../features/seerr/seerr_widgets.dart';
 import '../../features/servers/server_picker.dart';
 import '../../features/servers/server_avatar.dart';
 import '../../features/servers/server_editor.dart';
@@ -40,6 +43,7 @@ const _tabs = [
   AppDestination.home,
   AppDestination.library,
   AppDestination.favorites,
+  AppDestination.discover,
 ];
 
 class BrowsePane extends StatelessWidget {
@@ -88,6 +92,9 @@ class _AppShellState extends ConsumerState<AppShell> {
   Timer? _debounce;
   var _selected = AppDestination.home;
   var _searching = false;
+  bool _seerr = false;
+  StateProvider<List<String>> get _historySource =>
+      recentSearchesProvider(_seerr);
   double _refreshTurns = 0;
   bool _compactInput = false;
 
@@ -280,7 +287,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       if (_focus.hasFocus) _showHistory();
     }
     _debounce?.cancel();
-    if (_input.text.trim() == ref.read(searchTermProvider)) {
+    if (_seerr || _input.text.trim() == ref.read(searchTermProvider)) {
       return;
     }
     _debounce = Timer(
@@ -298,8 +305,16 @@ class _AppShellState extends ConsumerState<AppShell> {
       return;
     }
     final term = _input.text.trim();
-    if (!live || _matches(ref.read(recentSearchesProvider)).isEmpty) {
+    if (!live || _matches(ref.read(_historySource)).isEmpty) {
       _hideHistory();
+    }
+    if (_seerr) {
+      if (live) return;
+      if (term.isNotEmpty && term == ref.read(seerrSearchTermProvider)) {
+        refreshSeerr(ref);
+      }
+      submitSearch(ref, term, seerr: true);
+      return;
     }
     if (!live && term.isNotEmpty && term == ref.read(searchTermProvider)) {
       refreshSearch(ref);
@@ -344,7 +359,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       _hideHistory();
       return KeyEventResult.handled;
     }
-    final matches = _matches(ref.read(recentSearchesProvider));
+    final matches = _matches(ref.read(_historySource));
     if (matches.isEmpty) return KeyEventResult.ignored;
     if (key == LogicalKeyboardKey.arrowUp ||
         key == LogicalKeyboardKey.arrowDown) {
@@ -426,9 +441,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                               saveSearchHistory(
                                 ref,
                                 ref
-                                    .read(recentSearchesProvider)
+                                    .read(_historySource)
                                     .where((s) => s != query)
                                     .toList(),
+                                seerr: _seerr,
                               );
                             },
                           ),
@@ -442,7 +458,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       text: Text(l.searchClearHistory),
                       onPressed: () {
                         _debounce?.cancel();
-                        saveSearchHistory(ref, []);
+                        saveSearchHistory(ref, [], seerr: _seerr);
                         _hideHistory();
                       },
                     ),
@@ -463,6 +479,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     _focus.unfocus();
     _debounce?.cancel();
     ref.read(searchTermProvider.notifier).state = '';
+    ref.read(seerrSearchTermProvider.notifier).state = '';
     _input.clear();
   }
 
@@ -495,6 +512,11 @@ class _AppShellState extends ConsumerState<AppShell> {
         refreshLibraries(ref);
       case AppDestination.favorites:
         refreshFavorites(ref);
+      case AppDestination.discover:
+        if (_seerr) {
+          ref.invalidate(seerrSessionProvider);
+          refreshSeerr(ref);
+        }
       default:
         return;
     }
@@ -628,7 +650,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                       key: const Key('browseSearch'),
                       controller: _input,
                       focusNode: _focus,
-                      placeholder: ref.watch(searchAllProvider)
+                      placeholder: _seerr
+                          ? l.seerrSearchHint
+                          : ref.watch(searchAllProvider)
                           ? l.searchAllServers
                           : l.searchCurrent,
                       textInputAction: TextInputAction.search,
@@ -640,7 +664,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                         valueListenable: _input,
                         builder: (context, value, _) => SizedBox(
                           width: slim
-                              ? 36
+                              ? (_seerr ? 0 : 36)
                               : value.text.isEmpty
                               ? 58
                               : 90,
@@ -692,7 +716,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                               },
                             ),
                           ),
-                        if (!slim)
+                        if (!slim && !_seerr)
                           SizedBox(
                             width: 22,
                             child: Center(
@@ -712,7 +736,13 @@ class _AppShellState extends ConsumerState<AppShell> {
                               ),
                             ),
                           ),
-                        _scopeToggle(l, ref.watch(searchAllProvider)),
+                        if (!_seerr)
+                          _scopeToggle(l, ref.watch(searchAllProvider))
+                        else if (!slim)
+                          const Padding(
+                            padding: EdgeInsets.only(right: 9),
+                            child: SeerrTag('Seerr'),
+                          ),
                       ],
                     ),
                   ),
@@ -728,8 +758,16 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    ref.listen(searchTermProvider, (_, term) {
-      if (term.isNotEmpty && term != _input.text.trim()) {
+    _seerr =
+        widget.location == AppDestination.discover.path &&
+        ref.watch(
+          currentServerProvider.select((s) => s?.seerrUrl.isNotEmpty == true),
+        );
+    ref.listen(_seerr ? seerrSearchTermProvider : searchTermProvider, (
+      _,
+      term,
+    ) {
+      if (term != _input.text.trim() && (_seerr || term.isNotEmpty)) {
         _input.value = TextEditingValue(
           text: term,
           selection: TextSelection.collapsed(offset: term.length),
@@ -752,7 +790,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (browsing) _searching = widget.location == AppDestination.search.path;
     final matches =
         browsing && _historyOpen && ref.watch(prefSearchHistory.provider)
-        ? _matches(ref.watch(recentSearchesProvider))
+        ? _matches(ref.watch(_historySource))
         : const <String>[];
     return WindowChromeHost(
       child: LayoutBuilder(
@@ -785,13 +823,17 @@ class _AppShellState extends ConsumerState<AppShell> {
             spacing: gap,
             children: [
               if (compact && !editing)
-                _tool(l.searchCurrent, FluentIcons.search, () {
-                  _closePopovers();
-                  setState(() => _compactInput = true);
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) _focus.requestFocus();
-                  });
-                }),
+                _tool(
+                  _seerr ? l.seerrSearchHint : l.searchCurrent,
+                  FluentIcons.search,
+                  () {
+                    _closePopovers();
+                    setState(() => _compactInput = true);
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) _focus.requestFocus();
+                    });
+                  },
+                ),
               ChromeControl(
                 child: WindowRoundButton(
                   label: l.refreshPage,
@@ -908,7 +950,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                 );
           final showLabels =
               box.maxWidth >=
-              440 * MediaQuery.textScalerOf(context).scale(14) / 14;
+              500 * MediaQuery.textScalerOf(context).scale(14) / 14;
+          final idx = _tabs.indexOf(_selected);
           final dock = WindowGlass(
             child: Padding(
               padding: const EdgeInsets.all(4),
@@ -920,7 +963,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                           ? Duration.zero
                           : SealMotion.short,
                       curve: Curves.easeOutCubic,
-                      alignment: Alignment(_tabs.indexOf(_selected) - 1.0, 0),
+                      alignment: Alignment(
+                        -1.0 + 2.0 * idx / (_tabs.length - 1),
+                        0,
+                      ),
                       child: FractionallySizedBox(
                         widthFactor: 1 / _tabs.length,
                         heightFactor: 1,

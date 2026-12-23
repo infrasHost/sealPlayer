@@ -4072,4 +4072,401 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get trayHidden =>
       'Seal Player is in the system tray. Click its icon to reopen the window.';
+
+  @override
+  String get navDiscover => 'Discover';
+
+  @override
+  String get seerrMovies => 'Movies';
+
+  @override
+  String get seerrTv => 'TV Shows';
+
+  @override
+  String get seerrRequests => 'Requests';
+
+  @override
+  String get seerrMovie => 'Movie';
+
+  @override
+  String get seerrWatch => 'Watch in Seal Player';
+
+  @override
+  String get seerrLoadFailed =>
+      'Couldn’t load this right now. Try again later.';
+
+  @override
+  String get seerrAvailable => 'Available';
+
+  @override
+  String get seerrPartial => 'Partially available';
+
+  @override
+  String get seerrProcessing => 'Processing';
+
+  @override
+  String get seerrPending => 'Pending';
+
+  @override
+  String get seerrFailed => 'Failed';
+
+  @override
+  String get seerrDeclined => 'Declined';
+
+  @override
+  String get seerrRequest => 'Request';
+
+  @override
+  String get seerrRequest4k => 'Request 4K';
+
+  @override
+  String get seerrSearchHint => 'Search movies and TV shows...';
+
+  @override
+  String get seerrSetup => 'Set up Seerr to start exploring';
+
+  @override
+  String seerrSetupHint(Object name) {
+    return 'Add a Seerr address for $name to discover titles, make requests and track approvals with your Emby account.';
+  }
+
+  @override
+  String get seerrEditServer => 'Open server settings';
+
+  @override
+  String get seerrVerify => 'Verify your Emby account';
+
+  @override
+  String get seerrVerifyHint =>
+      'Enter your Emby password to sign in to Seerr. It will be encrypted on this PC for automatic sign-in.';
+
+  @override
+  String get seerrVerifyAction => 'Verify and sign in';
+
+  @override
+  String get seerrVerifyRejected =>
+      'Couldn’t sign in to Seerr. Check your username and password.';
+
+  @override
+  String get seerrConnectionHint =>
+      'Check your Seerr address and network connection.';
+
+  @override
+  String get seerrConnected => 'Signed in to Seerr with Emby';
+
+  @override
+  String get seerrModerator => 'Signed in with Emby · Can manage requests';
+
+  @override
+  String get seerrRecentMedia => 'Recently added';
+
+  @override
+  String get seerrRecentRequests => 'Recent requests';
+
+  @override
+  String get seerrSeeRequests => 'View all requests';
+
+  @override
+  String get seerrTrending => 'Trending';
+
+  @override
+  String get seerrPopularMovies => 'Popular movies';
+
+  @override
+  String get seerrUpcomingMovies => 'Upcoming movies';
+
+  @override
+  String get seerrPopularShows => 'Popular TV shows';
+
+  @override
+  String get seerrUpcomingShows => 'Upcoming TV shows';
+
+  @override
+  String get seerrMore => 'View details';
+
+  @override
+  String get seerrNoTitles => 'No titles found';
+
+  @override
+  String get seerrTryFilters => 'Try another genre.';
+
+  @override
+  String get seerrTryQuery => 'Try another title or a shorter search.';
+
+  @override
+  String seerrSearchTitle(Object term) {
+    return 'Search results for “$term”';
+  }
+
+  @override
+  String get seerrSortPopularity => 'Most popular';
+
+  @override
+  String get seerrSortRating => 'Top rated';
+
+  @override
+  String get seerrSortNew => 'Newest first';
+
+  @override
+  String get seerrSortOld => 'Oldest first';
+
+  @override
+  String get seerrBackPage => 'Previous page';
+
+  @override
+  String get seerrNextPage => 'Next page';
+
+  @override
+  String get seerrWatchNotFound =>
+      'This title isn’t available to your account. Check your library or access permissions.';
+
+  @override
+  String get seerrWatchFound =>
+      'The original link expired. Found this title in your library.';
+
+  @override
+  String get seerrRequestEmpty => 'No requests yet';
+
+  @override
+  String get seerrRequestEmptyHint =>
+      'Choose a movie or TV show to make a request.';
+
+  @override
+  String get seerrConfigTitle => 'Seerr address (optional)';
+
+  @override
+  String get seerrConfigAccount => 'Sign in with the Emby account above';
+
+  @override
+  String get seerrConfigExample => 'e.g. https://seerr.example.com';
+
+  @override
+  String get seerrConfigTrust =>
+      'Ignore Seerr certificate errors (self-signed)';
+
+  @override
+  String get seerrConfigNetwork => 'Uses this server’s network settings';
+
+  @override
+  String get seerrConfigPrivacy =>
+      'Use a trusted address. Your password is encrypted on this device for automatic sign-in to Seerr.';
+
+  @override
+  String get seerrConfigInvalid =>
+      'Enter a valid Seerr address, such as https://example.com/seerr.';
+
+  @override
+  String get seerrConfigPassword =>
+      'Enter your Emby password above to test sign-in to Seerr.';
+
+  @override
+  String get seerrConfigRejected =>
+      'Seerr couldn’t sign you in. Check that this Emby account can access Seerr.';
+
+  @override
+  String get seerrConfigUnavailable =>
+      'Couldn’t connect to Seerr. Check the address and network settings.';
+
+  @override
+  String get seerrConfigCertificate =>
+      'Seerr’s certificate isn’t trusted. Check the address and certificate, then try again.';
+
+  @override
+  String get seerrConfigConnected =>
+      'Signed in to Emby and Seerr. Save to stay signed in automatically.';
+
+  @override
+  String get seerrReqAllTypes => 'All types';
+
+  @override
+  String get seerrReqScopeManage => 'You can view and manage all requests';
+
+  @override
+  String get seerrReqScopeView => 'You can view all requests';
+
+  @override
+  String get seerrReqScopeMine => 'Only your requests are shown';
+
+  @override
+  String get seerrReqEmpty => 'No matching requests';
+
+  @override
+  String get seerrReqStatus => 'Status';
+
+  @override
+  String get seerrReqMine => 'You';
+
+  @override
+  String get seerrReqNoActions => 'No actions available';
+
+  @override
+  String get seerrReqApprove => 'Approve';
+
+  @override
+  String get seerrReqDecline => 'Decline';
+
+  @override
+  String get seerrReqEdit => 'Edit';
+
+  @override
+  String get seerrReqDelete => 'Delete request';
+
+  @override
+  String get seerrReqCancel => 'Cancel request';
+
+  @override
+  String get seerrReqKeep => 'Keep request';
+
+  @override
+  String get seerrReqConfirmDelete =>
+      'Delete this request? This cannot be undone.';
+
+  @override
+  String get seerrReqConfirmCancel => 'Cancel this request?';
+
+  @override
+  String get seerrReqApproved => 'Request approved';
+
+  @override
+  String get seerrReqDeclined => 'Request declined';
+
+  @override
+  String get seerrReqRetried => 'Request resubmitted';
+
+  @override
+  String get seerrReqDeleted => 'Request deleted';
+
+  @override
+  String get seerrReqCancelled => 'Request cancelled';
+
+  @override
+  String get seerrReqSaved => 'Changes saved';
+
+  @override
+  String get seerrReqSavedAndApproved => 'Changes saved and request approved';
+
+  @override
+  String get seerrReqSubmitted => 'Request submitted';
+
+  @override
+  String get seerrReqActionFailed =>
+      'Couldn’t update the request. Refresh the list and try again.';
+
+  @override
+  String get seerrReqSaveFailed =>
+      'Couldn’t save your changes. Check your selections and try again.';
+
+  @override
+  String get seerrReqApprovalFailed =>
+      'Changes saved, but approval failed. Try approving again from Requests.';
+
+  @override
+  String get seerrReqSubmitFailed =>
+      'Couldn’t submit the request. Check your quota and the title’s availability, then try again.';
+
+  @override
+  String get seerrReqUnavailable =>
+      'This version can’t be requested right now. Refresh to check its availability and request status.';
+
+  @override
+  String get seerrReqEditTitle => 'Edit request';
+
+  @override
+  String get seerrReqCreateMovie => 'Request movie';
+
+  @override
+  String get seerrReqCreateTv => 'Request series';
+
+  @override
+  String get seerrReqSelectSeasons => 'Select seasons to request';
+
+  @override
+  String get seerrReqSelectAll => 'Select all eligible seasons';
+
+  @override
+  String get seerrReqClear => 'Clear selection';
+
+  @override
+  String get seerrReqResolution => 'Resolution';
+
+  @override
+  String get seerrReqStandard => 'Standard';
+
+  @override
+  String get seerrReqAdvanced => 'Advanced options';
+
+  @override
+  String get seerrReqService => 'Server';
+
+  @override
+  String get seerrReqQuality => 'Quality profile';
+
+  @override
+  String get seerrReqRoot => 'Root folder';
+
+  @override
+  String get seerrReqLanguage => 'Language profile';
+
+  @override
+  String get seerrReqServicesFailed =>
+      'Couldn’t load the server options. Try again.';
+
+  @override
+  String get seerrReqNoServices =>
+      'No servers to choose from for this version. The default settings will be used.';
+
+  @override
+  String get seerrReqSave => 'Save changes';
+
+  @override
+  String get seerrReqSaveApprove => 'Save and approve';
+
+  @override
+  String get seerrReqSubmit => 'Submit request';
+
+  @override
+  String get seerrDetailUntitled => 'Untitled';
+
+  @override
+  String get seerrDetailRemaining => 'Request remaining seasons';
+
+  @override
+  String get seerrDetailNotRequested => 'Not requested';
+
+  @override
+  String get seerrDetailWatch4k => 'Watch in 4K in Seal Player';
+
+  @override
+  String get seerrDetailSeasons => 'Seasons and availability';
+
+  @override
+  String get seerrDetailLocked =>
+      'Seasons already available or requested are locked';
+
+  @override
+  String get seerrDetailSpecials => 'Specials';
+
+  @override
+  String seerrDetailSeason(int number) {
+    return 'Season $number';
+  }
+
+  @override
+  String seerrDetailSeasonCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count seasons',
+      one: '1 season',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String seerrDetailEpisode(int number) {
+    return 'Episode $number';
+  }
+
+  @override
+  String get seerrDetailRecommended => 'Recommendations';
 }

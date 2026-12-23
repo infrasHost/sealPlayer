@@ -12,6 +12,9 @@ import '../../features/library/library_page.dart';
 import '../../features/live/live_page.dart';
 import '../../features/offline/offline_page.dart';
 import '../../features/search/search_page.dart';
+import '../../features/seerr/seerr_detail_page.dart';
+import '../../features/seerr/seerr_models.dart';
+import '../../features/seerr/seerr_page.dart';
 import '../../features/servers/login_page.dart';
 import '../../features/settings/licenses_page.dart';
 import '../../features/settings/settings_page.dart';
@@ -33,6 +36,7 @@ enum AppDestination {
   home('/home', FluentIcons.home),
   library('/library', FluentIcons.library),
   favorites('/favorites', FluentIcons.favorite_star),
+  discover('/discover', FluentIcons.compass_n_w),
   search('/search', FluentIcons.search),
   settings('/settings', FluentIcons.settings, footer: true);
 
@@ -45,6 +49,7 @@ enum AppDestination {
     home => l10n.navHome,
     library => l10n.navLibrary,
     favorites => l10n.navFavorites,
+    discover => l10n.navDiscover,
     search => l10n.navSearch,
     settings => l10n.navSettings,
   };
@@ -53,6 +58,7 @@ enum AppDestination {
     home => const HomePage(),
     library => const LibraryPage(),
     favorites => const FavoritesPage(),
+    discover => const SeerrPage(),
     search => const SearchPage(),
     settings => SettingsPage(
       key: ValueKey(uri),
@@ -271,7 +277,9 @@ final routerProvider = Provider<GoRouter>((ref) {
                   settings
                       ? content
                       : BrowsePane(
-                          home: destination == AppDestination.home,
+                          home:
+                              destination == AppDestination.home ||
+                              destination == AppDestination.discover,
                           child: content,
                         ),
                   motion: switch (destination) {
@@ -281,6 +289,27 @@ final routerProvider = Provider<GoRouter>((ref) {
                   },
                 );
               },
+            ),
+          for (final type in SeerrType.values)
+            GoRoute(
+              path: '/seerr/${type.name}/:tmdbId',
+              redirect: (_, state) =>
+                  (int.tryParse(state.pathParameters['tmdbId']!) ?? 0) > 0
+                  ? null
+                  : AppDestination.discover.path,
+              pageBuilder: (context, state) => _MotionPage(
+                context,
+                state,
+                SmoothScroll(
+                  child: SeerrPage(
+                    detail: SeerrDetailPage(
+                      type: type,
+                      tmdbId: int.parse(state.pathParameters['tmdbId']!),
+                    ),
+                  ),
+                ),
+                motion: _Motion.detail,
+              ),
             ),
           GoRoute(
             path: offlinePath,
