@@ -179,7 +179,7 @@ class _SetupFormState extends State<_SetupForm> {
           nodes = n;
           groups = widget.boot.imported!.groups;
           group = '';
-          selected = n.first['name'] as String;
+          selected = widget.boot.imported!.initialExit;
         });
       }
     } on Object catch (e) {
@@ -464,17 +464,19 @@ class _SetupFormState extends State<_SetupForm> {
                         ? null
                         : (v) => setState(() => selected = v!),
                     items: [
-                      if (group.isEmpty &&
-                          selected.isNotEmpty &&
-                          !nodes.any((node) => node['name'] == selected) &&
-                          previous.active?.contains(selected) == true)
-                        ComboBoxItem(
-                          value: selected,
-                          child: Text(
-                            selected,
-                            overflow: TextOverflow.ellipsis,
+                      if (group.isEmpty)
+                        for (final item
+                            in (b.imported ?? previous.active)
+                                    ?.policy
+                                    ?.proxyGroups ??
+                                const <Map<String, Object?>>[])
+                          ComboBoxItem(
+                            value: item['name'] as String,
+                            child: Text(
+                              item['name'] as String,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
                       for (final n in nodes.where(
                         (n) =>
                             group.isEmpty || groups[group]!.contains(n['name']),

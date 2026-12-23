@@ -329,7 +329,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
       for (final group in feed.policy?.proxyGroups ?? const [])
         group['name'] as String,
     ];
-    var selected = feed.contains(feed.lastNode) ? feed.lastNode : names.first;
+    var selected = feed.initialExit;
     final node = await showDialog<String>(
       context: context,
       builder: (dialog) => StatefulBuilder(
@@ -524,7 +524,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
     final sortable = profile.catalog.length > 1 && idle;
     final interval = feed.interval < 0 ? profile.hours : feed.interval;
     final enabled = feed.enabled && interval > 0;
-    final selected = active ? profile.selected : feed.lastNode;
+    final selected = active ? boot.exitLabel : feed.lastNode;
     final count = feed.nodes.length;
     final summary = [
       if (feed.local) context.labels.netLocal,

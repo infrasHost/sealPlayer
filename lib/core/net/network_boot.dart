@@ -108,6 +108,114 @@ class NetworkBoot extends ChangeNotifier {
   }
 
   bool busy = false;
+  Map<String, String> _liveGroups = const {};
+  Map<String, String> get liveGroups => _liveGroups;
+  int _groupReaders = 0, _groupEpoch = 0;
+  bool _readingGroups = false, _groupsDirty = false;
+  Timer? _groupTimer;
+
+  List<String> resolveExitChain([String? target]) {
+    final feed = profile?.active;
+    final path = <String>{};
+    String? name = target ?? profile?.selected;
+    while (name != null && name.isNotEmpty && path.add(name)) {
+      final group = feed?.policy?.proxyGroups
+          .where((item) => item['name'] == name)
+          .firstOrNull;
+      if (group == null) break;
+      // The controller starts each manual group on its first configured member.
+      final members = group['proxies'] as List;
+      final selected = _liveGroups[name] ?? feed?.selections[name];
+      if (selected != null && selected.isNotEmpty) {
+        name = selected;
+      } else if (group['type'] == 'select') {
+        name = members.firstOrNull as String?;
+      } else {
+        break;
+      }
+    }
+    return path.toList();
+  }
+
+  String? get effectiveLeafNode {
+    final last = resolveExitChain().lastOrNull;
+    if (profile?.active?.policy?.proxyGroups.any((g) => g['name'] == last) ==
+        true) {
+      return null;
+    }
+    return last;
+  }
+
+  String get exitLabel {
+    final selected = profile?.selected ?? '';
+    final leaf = effectiveLeafNode;
+    return leaf == null || leaf == selected ? selected : '$selected → $leaf';
+  }
+
+  VoidCallback observeGroups() {
+    if (++_groupReaders == 1) _syncGroupPolling();
+    return () {
+      if (--_groupReaders == 0) {
+        _groupTimer?.cancel();
+        _groupTimer = null;
+      }
+    };
+  }
+
+  bool get _canReadGroups =>
+      _closing == null &&
+      phase == BootPhase.ready &&
+      _core?.alive == true &&
+      profile?.active?.policy?.proxyGroups.isNotEmpty == true;
+
+  void _resetGroups() {
+    ++_groupEpoch;
+    _groupTimer?.cancel();
+    _groupTimer = null;
+    _groupsDirty = false;
+    _liveGroups = const {};
+  }
+
+  void _syncGroupPolling({bool force = false}) {
+    if (!_canReadGroups) return;
+    if (_groupReaders > 0) {
+      _groupTimer ??= Timer.periodic(const Duration(seconds: 5), (_) {
+        if (!busy && !_readingGroups) unawaited(_readGroups());
+      });
+    }
+    if (force || !busy && !_readingGroups) unawaited(_readGroups());
+  }
+
+  Future<Map<String, String>> groupStatus() async =>
+      await _core?.groupStatus() ?? const {};
+
+  Future<void> _readGroups() async {
+    if (_readingGroups) {
+      _groupsDirty = true;
+      return;
+    }
+    _readingGroups = true;
+    try {
+      do {
+        _groupsDirty = false;
+        final epoch = _groupEpoch;
+        try {
+          final snapshot = await groupStatus();
+          if (epoch == _groupEpoch &&
+              _canReadGroups &&
+              !mapEquals(snapshot, _liveGroups)) {
+            _liveGroups = Map.unmodifiable(snapshot);
+            _changed();
+          }
+        } on Object {
+          // A transient controller error leaves the last good sample intact.
+        }
+      } while (_groupsDirty && _canReadGroups);
+    } finally {
+      _readingGroups = false;
+    }
+  }
+
   final delays = <String, int>{};
   final measuring = <String>{};
   String notice = '';
@@ -219,6 +327,11 @@ class NetworkBoot extends ChangeNotifier {
   void _state(BootPhase p, [String error = '']) {
     phase = p;
     issue = error;
+    if (p == BootPhase.ready) {
+      _syncGroupPolling(force: true);
+    } else {
+      _resetGroups();
+    }
     notifyListeners();
   }
 
@@ -261,11 +374,14 @@ class NetworkBoot extends ChangeNotifier {
   }
 
   Future<void> _drop() async {
+    final hadGroups = _liveGroups.isNotEmpty;
+    _resetGroups();
     publishCore(null);
     monitor.attach(null);
     startedAt = null;
     final c = _core;
     _core = null;
+    if (hadGroups) _changed();
     await c?.stop();
     // Do not start a second save (or a restored scope) while a previous write is in flight.
     final saving = _saving;
@@ -479,6 +595,7 @@ class NetworkBoot extends ChangeNotifier {
   }
 
   void _watch(CoreProcess c) {
+    _resetGroups();
     startedAt = DateTime.now();
     monitor.attach(c);
     delays.clear();

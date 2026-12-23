@@ -24,11 +24,7 @@ String _systemStatus(
   }
 }
 
-String networkStatus(
-  AppLocalizations l,
-  NetworkBoot? boot, [
-  Map<String, String> current = const {},
-]) {
+String networkStatus(AppLocalizations l, NetworkBoot? boot) {
   final p = boot?.profile;
   if (boot == null || p == null || boot.phase != BootPhase.ready) {
     return l.netStopped;
@@ -42,10 +38,7 @@ String networkStatus(
     ),
     NetworkMode.subscription when p.ruleMode =>
       '${l.netProxyShort} · ${l.netByRules}',
-    _ => [
-      '${l.netProxyShort} · ${p.selected}',
-      ?current[p.selected],
-    ].join(' → '),
+    _ => '${l.netProxyShort} · ${boot.exitLabel}',
   };
 }
 
@@ -68,13 +61,12 @@ Color _delayColor(int value) => switch (value) {
 };
 
 class _Status extends StatelessWidget {
-  const _Status({required this.boot, required this.current});
+  const _Status({required this.boot});
   final NetworkBoot boot;
-  final Map<String, String> current;
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final text = networkStatus(l, boot, current);
+    final text = networkStatus(l, boot);
     final monitor = boot.monitor;
     final typography = FluentTheme.of(context).typography;
     return Container(

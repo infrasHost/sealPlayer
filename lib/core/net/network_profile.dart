@@ -51,6 +51,14 @@ class NetworkFeed {
   bool contains(String name) =>
       nodes.any((node) => node['name'] == name) ||
       policy?.proxyGroups.any((group) => group['name'] == name) == true;
+  String get initialExit {
+    if (contains(lastNode)) return lastNode;
+    final manual = policy?.proxyGroups
+        .where((group) => group['type'] == 'select')
+        .firstOrNull;
+    return (manual ?? nodes.first)['name'] as String;
+  }
+
   final List<Map<String, Object?>> nodes;
   final Map<String, List<String>> groups;
   final bool enabled;

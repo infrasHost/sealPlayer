@@ -20,6 +20,7 @@ import 'package:sealplayer2/core/net/network_format.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/net/subscription_policy.dart';
+import 'package:sealplayer2/core/router/panel_buttons.dart';
 import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
@@ -29,6 +30,7 @@ import 'package:sealplayer2/features/home/home_page.dart';
 import 'package:sealplayer2/features/offline/offline_manager.dart';
 import 'package:sealplayer2/features/offline/offline_record.dart';
 import 'package:sealplayer2/features/servers/login_page.dart';
+import 'package:sealplayer2/features/settings/network_settings.dart';
 import 'package:sealplayer2/features/settings/network_setup.dart';
 import 'package:sealplayer2/features/startup/startup.dart';
 import 'package:sealplayer2/features/trakt/trakt.dart';
@@ -43,6 +45,7 @@ class _Core extends Fake implements CoreProcess {
   _Core(this.number);
   final int number;
   int polls = 0;
+  int groupPolls = 0;
   final selections = <String, String>{};
   @override
   Future<void> select(String group, String member) async {
@@ -52,7 +55,14 @@ class _Core extends Fake implements CoreProcess {
   @override
   Future<int> delay(String name, String url, int timeout) async => 85;
   @override
-  Future<Map<String, String>> groupStatus() async => selections;
+  Future<Map<String, String>> groupStatus() async {
+    groupPolls++;
+    return {...selections};
+  }
+
+  @override
+  Future<void> disconnectConnections(Map<String, String> changes) async {}
+
   @override
   Future<({List<NetworkConnection> rows, int up, int down, int memory})>
   connections() async {
@@ -171,28 +181,170 @@ void main() {
     },
   );
 
-  Widget quickPanel({VoidCallback? manage}) => ProviderScope(
+  Widget networkApp(Widget content, {String language = 'en'}) => ProviderScope(
     overrides: [
       networkBootProvider.overrideWithValue(boot),
       stateBoxProvider.overrideWithValue(state),
     ],
     child: FluentApp(
-      locale: const Locale('en'),
+      locale: Locale(language),
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: const [
         ...AppLocalizations.localizationsDelegates,
         FluentLocalizations.delegate,
       ],
-      home: ScaffoldPage(
-        content: Center(
-          child: SizedBox(
-            width: 308,
-            height: 490,
-            child: NetworkPanel(onManageFeeds: manage),
-          ),
-        ),
+      home: ScaffoldPage(content: content),
+    ),
+  );
+
+  Widget quickPanel({VoidCallback? manage}) => networkApp(
+    Center(
+      child: SizedBox(
+        width: 308,
+        height: 490,
+        child: NetworkPanel(onManageFeeds: manage),
       ),
     ),
+  );
+
+  Future<_Core> nestedProxy(String selected) async {
+    final policy = await readSubscriptionPolicy('''
+proxies:
+  - {name: West, type: http, server: west.example, port: 8080}
+  - {name: East, type: http, server: east.example, port: 8080}
+proxy-groups:
+  - {name: Main, type: select, proxies: [West, Auto]}
+  - {name: Auto, type: url-test, proxies: [West, East]}
+rules: ['MATCH,Main']
+''', fetch: (_) async => throw StateError('unexpected fetch'));
+    const url = 'https://feed.example/nested';
+    await boot.apply(
+      NetworkProfile(
+        NetworkMode.subscription,
+        address: url,
+        selected: selected,
+        nodes: policy.nodes,
+        feeds: [
+          NetworkFeed(url, policy.nodes, policy: policy, groups: policy.groups),
+        ],
+      ),
+      save: false,
+    );
+    final core = boot.launches.single;
+    core.selections.addAll({
+      'Seal proxy': selected,
+      'Main': 'Auto',
+      'Auto': 'East',
+    });
+    return core;
+  }
+
+  testWidgets(
+    'top tooltip, quick panel and settings share the live nested exit',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1440, 900);
+      addTearDown(tester.view.reset);
+      final core = await nestedProxy('Main');
+      await tester.pumpWidget(
+        networkApp(
+          Row(
+            children: [
+              Column(
+                children: [
+                  NetworkButton(onPressed: () {}),
+                  const SizedBox(
+                    width: 308,
+                    height: 490,
+                    child: NetworkPanel(),
+                  ),
+                ],
+              ),
+              const Expanded(
+                child: SingleChildScrollView(child: NetworkSettings()),
+              ),
+            ],
+          ),
+          language: 'zh',
+        ),
+      );
+      await tester.pumpAndSettle();
+      final settings = find.byType(NetworkSettings);
+      final labels = AppLocalizations.of(tester.element(settings));
+      Finder inSettings(String text) =>
+          find.descendant(of: settings, matching: find.text(text));
+      final tooltip = find.descendant(
+        of: find.byType(NetworkButton),
+        matching: find.byType(Tooltip),
+      );
+      void expectExit(String exit) {
+        final status = '${labels.netProxyShort} · $exit';
+        expect(
+          tester.widget<Tooltip>(tooltip).message,
+          '${labels.netSwitchTitle} · $status',
+        );
+        expect(find.widgetWithText(NetworkPanel, status), findsOneWidget);
+        expect(find.textContaining('Seal proxy'), findsNothing);
+      }
+
+      const exit = 'Main → East';
+      expectExit(exit);
+      expect(inSettings(exit), findsNWidgets(2));
+      expect(inSettings('${labels.proxyEmbyHint} · $exit'), findsOneWidget);
+      expect(inSettings('${labels.proxyOthersHint} · $exit'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('network-1')));
+      await tester.pumpAndSettle();
+      expect(inSettings(labels.netGlobalProxy(exit)), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('network-2')));
+      await tester.pumpAndSettle();
+      expect(inSettings('${labels.netNodeCount(2)} · $exit'), findsOneWidget);
+
+      final beforeRefresh = core.groupPolls;
+      core.selections['Auto'] = 'West';
+      await tester.pump(const Duration(seconds: 5));
+      expect(core.groupPolls, beforeRefresh + 1);
+      await tester.pumpAndSettle();
+      expectExit('Main → West');
+      expect(
+        inSettings('${labels.netNodeCount(2)} · Main → West'),
+        findsOneWidget,
+      );
+      expect(find.textContaining(exit), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      final polls = core.groupPolls;
+      await tester.pump(const Duration(seconds: 5));
+      expect(core.groupPolls, polls);
+      await tester.runAsync(boot.shutdown);
+    },
+  );
+
+  testWidgets(
+    'quick panel follows external switches between a node and a group',
+    (tester) async {
+      await nestedProxy('West');
+      await tester.pumpWidget(quickPanel());
+      await tester.pumpAndSettle();
+      expect(find.text('Proxy · West'), findsOneWidget);
+      expect(find.text('All nodes'), findsOneWidget);
+      expect(find.text('East'), findsOneWidget);
+      expect(find.text('Auto'), findsNothing);
+
+      await boot.choose(boot.profile!.active!, 'Main', '');
+      await tester.pumpAndSettle();
+      expect(find.text('Proxy · Main → East'), findsOneWidget);
+      expect(find.text('Main'), findsOneWidget);
+      expect(find.text('Auto'), findsOneWidget);
+      expect(find.text('East'), findsNothing);
+      expect(find.textContaining('Current global proxy'), findsOneWidget);
+
+      await boot.choose(boot.profile!.active!, 'East', '');
+      await tester.pumpAndSettle();
+      expect(find.text('Proxy · East'), findsOneWidget);
+      expect(find.text('All nodes'), findsOneWidget);
+      expect(find.text('Auto'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(boot.shutdown);
+    },
   );
 
   testWidgets(

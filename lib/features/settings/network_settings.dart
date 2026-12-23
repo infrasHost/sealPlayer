@@ -40,6 +40,29 @@ class _Controls extends StatefulWidget {
 class _ControlsState extends State<_Controls> with NetworkChecks {
   NetworkBoot get b => widget.boot;
   AppLocalizations get l => AppLocalizations.of(context);
+  late VoidCallback stopObservingGroups;
+
+  @override
+  void initState() {
+    super.initState();
+    stopObservingGroups = b.observeGroups();
+  }
+
+  @override
+  void didUpdateWidget(_Controls oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.boot != b) {
+      stopObservingGroups();
+      stopObservingGroups = b.observeGroups();
+    }
+  }
+
+  @override
+  void dispose() {
+    stopObservingGroups();
+    super.dispose();
+  }
+
   Future<void> run(Future<void> Function() action) async {
     try {
       await action();
@@ -99,7 +122,7 @@ class _ControlsState extends State<_Controls> with NetworkChecks {
       NetworkMode.system when b.systemOff => l.netSystemOff,
       NetworkMode.subscription when p.ruleMode => l.netByRules,
       NetworkMode.subscription =>
-        p.selected.isEmpty ? l.netNeedNode : p.selected,
+        b.exitLabel.isEmpty ? l.netNeedNode : b.exitLabel,
       _ => modeName(mode),
     };
     final choices = {
@@ -185,9 +208,9 @@ class _ControlsState extends State<_Controls> with NetworkChecks {
             ),
           ),
           SettingsRow(
-            label: profile.ruleMode ? l.netRuleMode : profile.selected,
+            label: b.exitLabel,
             hint: profile.ruleMode
-                ? l.netRuleCount(feed.policy?.rules.length ?? 0)
+                ? '${l.netRuleMode} · ${l.netRuleCount(feed.policy?.rules.length ?? 0)}'
                 : l.netNodeOrGroup,
             child: Wrap(
               spacing: SealSpace.sm,

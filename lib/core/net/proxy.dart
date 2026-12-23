@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../storage/pref.dart';
 import 'core_http.dart';
+import 'network_profile.dart';
 
 export 'tls_endpoint.dart' show matchesTlsEndpoint, sameHttpOrigin, serverHttpClient;
 
@@ -126,6 +127,12 @@ bool get coreReady => _coreEndpoint != null;
 String get currentCoreAuthority => _coreEndpoint ?? (throw StateError('Network is not ready'));
 final _coreChanges = StreamController<void>.broadcast(sync: true);
 Stream<void> get coreChanges => _coreChanges.stream;
+// Hot selection changes keep the same listening port. Consumers can check
+// their own server override against the profile that was just applied.
+final _routeChanges = StreamController<NetworkProfile>.broadcast(sync: true);
+Stream<NetworkProfile> get routeChanges => _routeChanges.stream;
+void publishRouteChange(NetworkProfile profile) => _routeChanges.add(profile);
+
 void publishCore(String? authority) {
   managedNetwork = true;
   if (_coreEndpoint == authority) return;

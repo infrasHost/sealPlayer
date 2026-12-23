@@ -277,10 +277,7 @@ extension SubscriptionManagement on NetworkBoot {
   Future<void> choose(NetworkFeed feed, String node, String group) =>
       _operation(() => _promote(_select(profile!, feed, node, group)));
   Future<void> activate(NetworkFeed feed, {bool switchToProxy = false}) {
-    final selected = feed.contains(feed.lastNode)
-        ? feed.lastNode
-        : feed.nodes.first['name'] as String;
-    final next = _select(profile!, feed, selected, '');
+    final next = _select(profile!, feed, feed.initialExit, '');
     return configure(
       switchToProxy ? next.withSettings(mode: NetworkMode.subscription) : next,
     );
@@ -296,6 +293,8 @@ extension SubscriptionManagement on NetworkBoot {
     }
     await _promote(
       current.withSettings(
+        selected: current.ruleMode ? null : group,
+        group: current.ruleMode ? null : '',
         feeds: [
           for (final source in current.catalog)
             if (source.url == feed.url)
@@ -306,8 +305,7 @@ extension SubscriptionManagement on NetworkBoot {
       ),
     );
   });
-  Future<Map<String, String>> groupStatus() async =>
-      await _core?.groupStatus() ?? {};
+
   Future<void> measure(Iterable<String> names) async {
     final current = profile, owner = _core;
     if (current == null ||
@@ -640,6 +638,22 @@ extension SubscriptionManagement on NetworkBoot {
       }
       final encoded = next.encode();
       NetworkProfile.decode(encoded);
+      final changes = <String, String>{
+        if (trial == null && next.active != null) ...{
+          for (final entry in next.active!.selections.entries)
+            if (old.active?.selections[entry.key] != entry.value)
+              entry.key: entry.value,
+          // Install the destination before routing traffic through it.
+          if (old.selected != next.selected) 'Seal proxy': next.selected,
+        },
+      };
+      final affectsRoute =
+          changes.isNotEmpty &&
+          (next.ruleMode ||
+              changes.containsKey('Seal proxy') ||
+              resolveExitChain().any(changes.containsKey));
+      ++_groupEpoch;
+      _groupsDirty = false;
       // Keep recovery/shutdown behind both the write and any rollback. A
       // stream can start, or either core can exit, during the encrypted write.
       Future<bool> persist() async {
@@ -661,18 +675,30 @@ extension SubscriptionManagement on NetworkBoot {
           announcement = notice = 'deferred';
           return false;
         }
-        if (trial == null && next.active != null) {
-          final changes = <String, String>{
-            if (old.selected != next.selected) 'Seal proxy': next.selected,
-            for (final entry in next.active!.selections.entries)
-              if (old.active?.selections[entry.key] != entry.value)
-                entry.key: entry.value,
-          };
+        if (changes.isNotEmpty) {
+          final undo = <String, String>{};
           try {
             for (final change in changes.entries) {
+              final before = change.key == 'Seal proxy'
+                  ? old.selected
+                  : resolveExitChain(change.key).elementAtOrNull(1);
+              if (before != null) undo[change.key] = before;
               await owner.select(change.key, change.value);
+              _check(epoch);
+              if (!owner.alive) throw StateError('core unavailable');
             }
           } on Object {
+            // A lost PUT response may also mean that the write succeeded.
+            var failed = false;
+            for (final group in undo.keys.toList().reversed) {
+              if (!owner.alive) break;
+              try {
+                await owner.select(group, undo[group]!);
+              } on Object {
+                failed = true;
+              }
+            }
+            if (failed) unawaited(owner.stop()); // Recover the saved route.
             await saveProfile(old.encode());
             rethrow;
           }
@@ -687,6 +713,9 @@ extension SubscriptionManagement on NetworkBoot {
           onError: (Object _, StackTrace _) {},
         );
         if (!await write) return;
+      } on Object {
+        if (epoch == _epoch) _syncGroupPolling(force: true);
+        rethrow;
       } finally {
         _saving = null;
       }
@@ -702,7 +731,24 @@ extension SubscriptionManagement on NetworkBoot {
         _retried = false;
         _watch(trial);
         trial = null;
+        _syncGroupPolling(force: true);
+        _changed();
         await owner.stop();
+      } else {
+        if (changes.isNotEmpty) {
+          _liveGroups = Map.unmodifiable({..._liveGroups, ...changes});
+          _changed();
+        }
+        _syncGroupPolling(force: true);
+        if (affectsRoute) {
+          publishRouteChange(next);
+          // Selection is committed. Cleanup failure must not roll it back.
+          try {
+            await owner.disconnectConnections(changes);
+          } on Object {
+            // Business listeners can also close their own upstreams.
+          }
+        }
       }
     } finally {
       if (trial != null) await _discard(trial);

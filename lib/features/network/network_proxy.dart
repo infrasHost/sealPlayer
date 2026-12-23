@@ -94,10 +94,15 @@ extension _ProxyView on _NetworkControlsState {
         ),
         if (!rules) Hint(l.netGlobalOnly),
         _Nodes(
-          key: ValueKey((feed.url, feed.nodes, profile.ruleMode)),
+          key: ValueKey((
+            feed.url,
+            feed.nodes,
+            profile.ruleMode,
+            profile.selected,
+          )),
           boot: boot,
           feed: feed,
-          live: _current,
+          live: _preview ? const {} : boot.liveGroups,
           disabled: blocked,
           choose: (group, name, manual) => _run(
             () => manual
@@ -142,14 +147,14 @@ class _NodesState extends State<_Nodes> {
     for (final entry in groups.entries)
       entry.key: (entry.value['proxies'] as List).cast<String>(),
   };
-  late String group = groups.containsKey(profile.selected)
-      ? profile.selected
+  late String group = !profile.ruleMode
+      ? (groups.containsKey(profile.selected) ? profile.selected : '')
+      : members.containsKey(profile.group)
+      ? profile.group
       : groups.keys
                 .where((name) => groups[name]!['type'] == 'select')
                 .firstOrNull ??
-            (members.containsKey(profile.group)
-                ? profile.group
-                : members.keys.first);
+            members.keys.first;
   final _search = TextEditingController();
   @override
   void dispose() {
@@ -165,10 +170,10 @@ class _NodesState extends State<_Nodes> {
     final manual = kind == 'select';
     final choices = members[group]!;
     final selected = manual
-        ? feed.selections[group] ?? widget.live[group] ?? choices.firstOrNull
+        ? widget.live[group] ?? feed.selections[group] ?? choices.firstOrNull
         : kind == null
         ? profile.selected
-        : widget.live[group];
+        : widget.live[group] ?? feed.selections[group];
     final leaves = group.isEmpty
         ? nodes.keys
         : feed.policy?.groups[group] ?? feed.groups[group] ?? const <String>[];
@@ -214,21 +219,31 @@ class _NodesState extends State<_Nodes> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (!profile.ruleMode)
+              if (!profile.ruleMode && profile.selected == group)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: SealSpace.sm,
+                    vertical: SealSpace.xs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: SealColors.glassSelected,
+                    borderRadius: BorderRadius.circular(SealRadius.md),
+                  ),
+                  child: Text(
+                    l.netCurrentGlobal,
+                    style: FluentTheme.of(context).typography.caption?.copyWith(
+                      color: SealColors.textSecondary,
+                    ),
+                  ),
+                ),
+              if (!profile.ruleMode && profile.selected != group)
                 Tooltip(
-                  message: profile.selected == group
-                      ? l.netCurrentGlobal
-                      : l.netSetGlobal,
+                  message: l.netSetGlobal,
                   child: IconButton(
-                    onPressed: widget.disabled || profile.selected == group
+                    onPressed: widget.disabled
                         ? null
                         : () => widget.choose('', group, false),
-                    icon: Icon(
-                      profile.selected == group
-                          ? FluentIcons.check_mark
-                          : FluentIcons.globe,
-                      size: 14,
-                    ),
+                    icon: const Icon(FluentIcons.globe, size: 14),
                   ),
                 ),
             ],
@@ -273,6 +288,8 @@ class _NodesState extends State<_Nodes> {
                 final measuring = boot.measuring.contains(name);
                 final protocol = nodes[name]?['type']?.toString().toUpperCase();
                 final udp = feed.policy?.udpNodes.contains(name) == true;
+                final activateGroup =
+                    manual && !profile.ruleMode && profile.selected != group;
                 return Row(
                   children: [
                     Expanded(
@@ -281,7 +298,7 @@ class _NodesState extends State<_Nodes> {
                         child: Semantics(
                           selected: active,
                           child: HoverButton(
-                            onPressed: !canSelect || active
+                            onPressed: !canSelect || active && !activateGroup
                                 ? null
                                 : () => widget.choose(group, name, manual),
                             builder: (context, states) => Container(
@@ -308,7 +325,21 @@ class _NodesState extends State<_Nodes> {
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
-                                  if (protocol != null &&
+                                  if (active &&
+                                      group.isEmpty &&
+                                      !profile.ruleMode)
+                                    Flexible(
+                                      child: Text(
+                                        l.netCurrentGlobal,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          color: SealColors.textSecondary,
+                                        ),
+                                      ),
+                                    )
+                                  else if (protocol != null &&
                                       MediaQuery.textScalerOf(
                                             context,
                                           ).scale(12) <

@@ -1,6 +1,7 @@
 @TestOn('windows')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -104,8 +105,13 @@ void main() {
               ],
           });
       var body = doc([second]), leaks = 0, probeOK = true;
+      final held = Completer<HttpRequest>();
       origin.listen((r) {
         final path = r.uri.path;
+        if (path == '/held') {
+          held.complete(r);
+          return;
+        }
         hits.update(path, (n) => n + 1, ifAbsent: () => 1);
         if ([
           'authorization',
@@ -318,7 +324,33 @@ void main() {
           });
       body = grouped(['A', 'B']);
       await boot.refreshFeed(boot.profile!.active!);
+      await boot.choose(boot.profile!.active!, 'A', '');
+      final oldClient = fixedProxyClient(
+        scopedAuthority(currentCoreAuthority, emby: true),
+      );
+      addTearDown(() => oldClient.close(force: true));
+      final pending = await oldClient.getUrl(Uri.parse('https://$h/held'));
+      final disconnected = expectLater(
+        pending.close().timeout(const Duration(seconds: 8)),
+        throwsA(isA<IOException>()),
+      );
+      await held.future.timeout(const Duration(seconds: 4));
+      final throughA = ah[h], throughB = bh[h]!;
+      final changed = routeChanges.first;
       await boot.selectGroup('Manual', 'B');
+      expect((await changed).selected, 'Manual');
+      expect(await boot.groupStatus(), containsPair('Seal proxy', 'Manual'));
+      expect(await boot.groupStatus(), containsPair('Manual', 'B'));
+      expect(boot.effectiveLeafNode, 'B');
+      await disconnected;
+      final newClient = fixedProxyClient(
+        scopedAuthority(currentCoreAuthority, emby: true),
+      );
+      addTearDown(() => newClient.close(force: true));
+      final request = await newClient.getUrl(Uri.parse('https://$h/204'));
+      expect((await request.close()).statusCode, 204);
+      expect(ah[h], throughA);
+      expect(bh[h], throughB + 1);
       await boot.choose(boot.profile!.active!, 'A', '');
       final beforeA = ah[h], beforeB = bh[h]!;
       await boot.configure(boot.profile!.withSettings(ruleMode: true));
@@ -375,6 +407,7 @@ void main() {
       expect((await boot.groupStatus())['Manual'], 'A');
       await boot.configure(boot.profile!.withSettings(ruleMode: false));
       await boot.selectGroup('Manual', 'A');
+      await boot.choose(boot.profile!.active!, 'A', '');
       body = doc([first, second], group: false);
       await boot.refreshFeed(boot.profile!.active!, automatic: true);
       expect(boot.profile!.active!.selections, isEmpty);

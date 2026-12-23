@@ -17,6 +17,7 @@ class _Core extends Fake implements CoreProcess {
   final exit = Completer<int>();
   final selections = {'Auto': 'East'};
   final measured = <String>[];
+  final puts = <(String, String)>[];
   int statusReads = 0;
   bool fail = false;
 
@@ -32,8 +33,10 @@ class _Core extends Fake implements CoreProcess {
   }
 
   @override
-  Future<void> select(String group, String member) async =>
-      selections[group] = member;
+  Future<void> select(String group, String member) async {
+    puts.add((group, member));
+    selections[group] = member;
+  }
 
   @override
   Future<Map<String, String>> groupStatus() async {
@@ -134,54 +137,73 @@ rules: ['MATCH,Main']
     await tester.pumpAndSettle();
   }
 
-  testWidgets(
-    'selects a member separately from a global group, then uses rules',
-    (tester) async {
-      await mount(tester);
-      expect(
-        tester.getTopLeft(find.text('West')).dy,
-        tester.getTopLeft(find.text('East')).dy,
-      );
-      expect(find.text('UDP'), findsOneWidget);
-      expect(find.text('SOCKS5'), findsOneWidget);
-      await tap(tester, find.text('Main'));
-      expect(find.text('South'), findsOneWidget);
-      await tap(tester, find.byKey(const ValueKey(('Main', 'East'))));
-      expect(boot.profile!.active!.selections['Main'], 'East');
-      expect(boot.profile!.group, isEmpty);
-      expect(boot.profile!.selected, 'West');
-      await tap(tester, find.byTooltip('Set as global proxy').first);
-      expect(boot.profile!.selected, 'Main');
-      expect(boot.profile!.mode, NetworkMode.direct);
-      await tap(tester, find.text('Rule'));
-      expect(boot.profile!.ruleMode, isTrue);
-      expect(find.byTooltip('Set as global proxy'), findsNothing);
-      await tap(tester, find.text('West'));
-      expect(boot.profile!.active!.selections['Main'], 'West');
-      expect(boot.profile!.selected, 'Main');
-      await tap(tester, find.text('Global'));
-      expect(boot.profile!.ruleMode, isFalse);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('global group and node selections remain in sync', (
+    tester,
+  ) async {
+    await mount(tester);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey(('', 'West')))).dy,
+      tester.getTopLeft(find.byKey(const ValueKey(('', 'East')))).dy,
+    );
+    expect(find.text('UDP'), findsOneWidget);
+    expect(find.text('SOCKS5'), findsOneWidget);
+    await tap(tester, find.text('Auto'));
+    expect(boot.profile!.selected, 'Auto');
+    expect(boot.exitLabel, 'Auto → East');
+    await tap(tester, find.byKey(const ValueKey(('group-toggle', 'Main'))));
+    expect(find.text('South'), findsOneWidget);
+    await tap(tester, find.byKey(const ValueKey(('Main', 'East'))));
+    expect(boot.core.puts, [
+      ('Seal proxy', 'Auto'),
+      ('Main', 'East'),
+      ('Seal proxy', 'Main'),
+    ]);
+    expect(boot.profile!.active!.selections['Main'], 'East');
+    expect(boot.profile!.group, isEmpty);
+    expect(boot.profile!.selected, 'Main');
+    expect(boot.profile!.mode, NetworkMode.direct);
+    expect(boot.exitLabel, 'Main → East');
+    await tester.pumpAndSettle();
+    expect(find.text('Global proxy · Main → East'), findsOneWidget);
+    await tap(tester, find.byKey(const ValueKey(('', 'West'))));
+    expect(boot.profile!.selected, 'West');
+    expect(boot.profile!.active!.selections['Main'], 'East');
+    await tap(tester, find.byKey(const ValueKey(('Main', 'East'))));
+    expect(boot.profile!.selected, 'Main');
+    expect(boot.profile!.active!.selections['Main'], 'East');
+    expect(boot.exitLabel, 'Main → East');
+    expect(find.byTooltip('Current global proxy'), findsOneWidget);
+    await tap(tester, find.text('Rule'));
+    expect(boot.profile!.ruleMode, isTrue);
+    expect(find.byTooltip('Set as global proxy'), findsNothing);
+    await tap(tester, find.byKey(const ValueKey(('Main', 'West'))));
+    expect(boot.profile!.active!.selections['Main'], 'West');
+    expect(boot.profile!.selected, 'Main');
+    expect(boot.exitLabel, 'Main → West');
+    await tap(tester, find.text('Global'));
+    expect(boot.profile!.ruleMode, isFalse);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('narrow layout expands and collapses groups independently', (
     tester,
   ) async {
     await mount(tester, language: 'zh', width: 340);
-    await tap(tester, find.byTooltip('全部收起'));
+    await tap(tester, find.byTooltip('全部收起').first);
     expect(find.text('West'), findsNothing);
-    await tap(tester, find.text('Auto'));
-    await tap(tester, find.text('Main'));
+    await tap(tester, find.byKey(const ValueKey(('group-toggle', 'Auto'))));
+    await tap(tester, find.byKey(const ValueKey(('group-toggle', 'Main'))));
     expect(find.text('West'), findsNWidgets(2));
     expect(find.text('South'), findsNothing);
-    await tap(tester, find.text('Main'));
+    await tap(tester, find.byKey(const ValueKey(('Main', 'West'))));
+    expect(boot.profile!.selected, 'Main');
+    await tap(tester, find.byKey(const ValueKey(('group-toggle', 'Main'))));
     expect(find.byKey(const ValueKey(('Auto', 'West'))), findsOneWidget);
     expect(find.byKey(const ValueKey(('Main', 'West'))), findsNothing);
-    await tap(tester, find.byTooltip('全部展开'));
+    await tap(tester, find.byTooltip('全部展开').first);
     expect(find.text('West'), findsNWidgets(3));
     expect(find.text('South'), findsOneWidget);
-    await tap(tester, find.byTooltip('全部收起'));
+    await tap(tester, find.byTooltip('全部收起').first);
     expect(find.text('West'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -199,8 +221,8 @@ rules: ['MATCH,Main']
     );
     boot.profile = profile.withSettings(feeds: [feed], selected: names.first);
     await mount(tester);
-    await tap(tester, find.byTooltip('Collapse all'));
-    await tap(tester, find.byTooltip('Expand all'));
+    await tap(tester, find.byTooltip('Collapse all').first);
+    await tap(tester, find.byTooltip('Expand all').first);
     expect(find.text('Node 0'), findsNWidgets(8));
     expect(find.text('Node 25'), findsNothing);
     await tap(tester, find.textContaining('Show more').first);
@@ -240,14 +262,18 @@ rules: ['MATCH,Main']
     (tester) async {
       await mount(tester, language: 'zh', width: 360);
       expect(
-        tester.getTopLeft(find.text('West')).dy,
-        lessThan(tester.getTopLeft(find.text('East')).dy),
+        tester.getTopLeft(find.byKey(const ValueKey(('', 'West')))).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const ValueKey(('', 'East')))).dy,
+        ),
       );
       await tap(tester, find.text('订阅顺序'));
       await tap(tester, find.text('按名称排序'));
       expect(
-        tester.getTopLeft(find.text('East')).dy,
-        lessThan(tester.getTopLeft(find.text('West')).dy),
+        tester.getTopLeft(find.byKey(const ValueKey(('', 'East')))).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const ValueKey(('', 'West')))).dy,
+        ),
       );
       await tester.enterText(find.byType(TextBox), 'nothing');
       await tester.pumpAndSettle();
@@ -261,7 +287,7 @@ rules: ['MATCH,Main']
       await tester.pumpAndSettle();
       expect(boot.profile!.selected, 'East');
       await tap(tester, find.text('所有节点'));
-      expect(find.text('East'), findsNothing);
+      expect(find.byKey(const ValueKey(('', 'East'))), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -337,15 +363,20 @@ rules: ['MATCH,Main']
     );
     boot.profile = profile.withSettings(feeds: [feed]);
     await mount(tester);
-    await tap(tester, find.byTooltip('Collapse all'));
-    await tap(tester, find.text('Favorites'));
+    await tap(tester, find.byTooltip('Collapse all').first);
+    await tap(
+      tester,
+      find.byKey(const ValueKey(('group-toggle', 'Favorites'))),
+    );
     expect(find.text('South'), findsNothing);
     expect(find.byTooltip('Set as global proxy'), findsNothing);
-    await tap(tester, find.text('East'));
+    await tap(tester, find.byKey(const ValueKey(('Favorites', 'West'))));
+    expect(boot.profile!.selected, 'West');
+    await tap(tester, find.byKey(const ValueKey(('Favorites', 'East'))));
     expect(boot.profile!.selected, 'East');
     expect(boot.profile!.group, 'Favorites');
     expect(boot.profile!.active!.selections, isEmpty);
-    await tap(tester, find.text('All nodes'));
+    await tap(tester, find.byKey(const ValueKey(('group-toggle', ''))));
     await tap(tester, find.byKey(const ValueKey(('', 'West'))));
     expect(boot.profile!.selected, 'West');
     expect(boot.profile!.group, isEmpty);

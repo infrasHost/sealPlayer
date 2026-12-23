@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_localizations.dart';
@@ -103,62 +102,31 @@ class _NetworkControlsState extends ConsumerState<_NetworkControls>
   void _pickFeed(String url) => setState(() => _feedUrl = url);
   bool _preview = false, _saving = false;
   bool get disabled => _saving || boot.busy || boot.phase != BootPhase.ready;
-  Map<String, String> _current = {};
-  Timer? _timer;
-  bool _reading = false;
+  VoidCallback? _releaseGroups;
 
   @override
   void initState() {
     super.initState();
-    _syncGroups();
+    _observeGroups();
   }
 
   @override
   void didUpdateWidget(_NetworkControls oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (profile.active != null) _preview = false;
-    _syncGroups();
+    _observeGroups();
   }
 
-  String? _observingFeed;
-  void _syncGroups() {
-    if (_observingFeed != profile.address) {
-      _observingFeed = profile.address;
-      _current = {};
-      _timer?.cancel();
-      _timer = null;
-    }
-    if (profile.mode == NetworkMode.subscription &&
-        profile.active?.policy?.proxyGroups.isNotEmpty == true) {
-      if (_timer != null) return;
-      _readGroups();
-      _timer = Timer.periodic(const Duration(seconds: 5), (_) => _readGroups());
-    } else {
-      _timer?.cancel();
-      _timer = null;
-      _current = {};
-    }
-  }
-
-  Future<void> _readGroups() async {
-    if (_reading || boot.busy || profile.active?.policy == null) return;
-    final route = boot.checkRoute;
-    _reading = true;
-    try {
-      final result = await boot.groupStatus();
-      if (mounted && route == boot.checkRoute && !mapEquals(result, _current)) {
-        setState(() => _current = result);
-      }
-    } on Object {
-      // A core change invalidates the live selection. Retry on the next sample.
-    } finally {
-      _reading = false;
-    }
+  void _observeGroups() {
+    final observe = profile.mode == NetworkMode.subscription && !_preview;
+    if (observe == (_releaseGroups != null)) return;
+    _releaseGroups?.call();
+    _releaseGroups = observe ? boot.observeGroups() : null;
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _releaseGroups?.call();
     super.dispose();
   }
 
@@ -172,9 +140,9 @@ class _NetworkControlsState extends ConsumerState<_NetworkControls>
       _saving = true;
       _error = null;
     });
+    _observeGroups();
     try {
       await action();
-      if (mounted && _timer != null) unawaited(_readGroups());
     } on Object catch (error) {
       if (mounted) {
         _error = error is SubscriptionFailure ? error.code : 'failed';
@@ -185,6 +153,7 @@ class _NetworkControlsState extends ConsumerState<_NetworkControls>
           _pending = null;
           _saving = false;
         });
+        _observeGroups();
       }
     }
   }
@@ -195,6 +164,7 @@ class _NetworkControlsState extends ConsumerState<_NetworkControls>
       _error = null;
       _preview = target == NetworkMode.subscription && profile.active == null;
     });
+    _observeGroups();
     if (_preview || target == profile.mode) return;
     _run(
       () => boot.configure(profile.withSettings(mode: target)),
@@ -402,7 +372,7 @@ class _NetworkControlsState extends ConsumerState<_NetworkControls>
     final mode = _preview ? NetworkMode.subscription : profile.mode;
     final override = _override(ref.watch(currentServerProvider));
     final header = <Widget>[
-      _Status(boot: boot, current: _current),
+      _Status(boot: boot),
       PanelSegments(
         labels: [for (final candidate in _modes) networkLabel(l, candidate)],
         icons: _modes.map(networkIcon).toList(),

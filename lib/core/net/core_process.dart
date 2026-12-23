@@ -283,6 +283,41 @@ class CoreProcess {
     await _controlJson(id: id);
   }
 
+  /// Mihomo lists a connection's chain leaf first. Compare the hop just
+  /// before each changed group so requests already on the new path survive.
+  Future<void> disconnectConnections(Map<String, String> changes) async {
+    final snapshot = await _controlJson();
+    final ids = <String>[];
+    for (final row in snapshot['connections'] as List? ?? const []) {
+      if (row case {
+        'id': String id,
+        'metadata': {'inboundUser': String user},
+        'chains': List chain,
+      }) {
+        if (user != 'seal' && !user.startsWith('emby')) continue;
+        if (chain.contains('DIRECT') || !_connectionId.hasMatch(id)) continue;
+        for (var i = 1; i < chain.length; i++) {
+          final member = changes[chain[i]];
+          if (member != null && chain[i - 1] != member) {
+            ids.add(id);
+            break;
+          }
+        }
+      }
+    }
+    Future<void> close() async {
+      while (alive && ids.isNotEmpty) {
+        try {
+          await disconnectConnection(ids.removeLast());
+        } on Object {
+          // A connection can close between the snapshot and DELETE.
+        }
+      }
+    }
+
+    await Future.wait(List.generate(min(8, ids.length), (_) => close()));
+  }
+
   Future<HttpClientResponse> _controlRequest(
     HttpClient client,
     String path, {

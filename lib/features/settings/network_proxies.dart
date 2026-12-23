@@ -1,7 +1,4 @@
-import 'dart:async';
-
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter/foundation.dart' show mapEquals;
 
 import '../../core/l10n/app_localizations.dart';
 import '../../core/net/network_boot.dart';
@@ -101,31 +98,35 @@ class _ProxiesState extends State<_Proxies> {
   };
   static const _batchSize = 48;
   static const _expandAllBudget = 192;
-  String get initialGroup => profile.ruleMode
-      ? groups.keys.firstOrNull ?? ''
-      : groups.containsKey(profile.selected)
-      ? profile.selected
-      : '';
+  String get initialGroup {
+    if (!live) return '';
+    if (profile.ruleMode) return groups.keys.firstOrNull ?? '';
+    return groups.containsKey(profile.selected) ? profile.selected : '';
+  }
+
   late final expanded = <String, int>{initialGroup: _batchSize};
   _Sort sort = _Sort.original;
-  Map<String, String> current = {};
-  Timer? timer;
-  bool reading = false;
   bool get live => widget.preview == null;
   bool get idle => live && !boot.busy && boot.measuring.isEmpty;
+  VoidCallback? stopObservingGroups;
 
   @override
   void initState() {
     super.initState();
     if (live && groups.isNotEmpty) {
-      unawaited(refresh());
-      timer = Timer.periodic(const Duration(seconds: 5), (_) => refresh());
+      stopObservingGroups = boot.observeGroups();
     }
   }
 
   @override
   void didUpdateWidget(_Proxies oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.boot != boot) {
+      stopObservingGroups?.call();
+      stopObservingGroups = live && groups.isNotEmpty
+          ? boot.observeGroups()
+          : null;
+    }
     if (profile.ruleMode != oldWidget.profile.ruleMode) {
       filter(search.text);
     }
@@ -133,30 +134,14 @@ class _ProxiesState extends State<_Proxies> {
 
   @override
   void dispose() {
-    timer?.cancel();
+    stopObservingGroups?.call();
     search.dispose();
     super.dispose();
-  }
-
-  Future<void> refresh() async {
-    if (reading || !idle || groups.isEmpty) return;
-    reading = true;
-    try {
-      final next = await boot.groupStatus();
-      if (mounted && next.isNotEmpty && !mapEquals(current, next)) {
-        setState(() => current = next);
-      }
-    } on Object {
-      return;
-    } finally {
-      reading = false;
-    }
   }
 
   Future<void> run(Future<void> Function() action) async {
     try {
       await action();
-      if (mounted) await refresh();
     } on Object {
       return;
     }
@@ -186,15 +171,15 @@ class _ProxiesState extends State<_Proxies> {
   String? active(String group) {
     if (!live) return null;
     if (!groups.containsKey(group)) {
-      return profile.ruleMode ? null : profile.selected;
+      return profile.ruleMode
+          ? null
+          : boot.effectiveLeafNode ?? profile.selected;
     }
     final selected = feed.selections[group];
-    if (groups[group]!['type'] == 'select' &&
-        selected != null &&
-        members[group]!.contains(selected)) {
-      return selected;
-    }
-    return current[group] ??
+    return boot.liveGroups[group] ??
+        (selected != null && members[group]!.contains(selected)
+            ? selected
+            : null) ??
         (groups[group]!['type'] == 'select'
             ? members[group]!.firstOrNull
             : null);
@@ -276,9 +261,7 @@ class _ProxiesState extends State<_Proxies> {
                       : labels.netSubscription,
                   hint: profile.ruleMode
                       ? AppLocalizations.of(context).netRulesEnabled(rules)
-                      : AppLocalizations.of(
-                          context,
-                        ).netGlobalProxy(profile.selected),
+                      : labels.netGlobalProxy(boot.exitLabel),
                   child: Wrap(
                     spacing: SealSpace.sm,
                     runSpacing: SealSpace.sm,
@@ -412,7 +395,15 @@ class _ProxiesState extends State<_Proxies> {
     final group = groups[name], selected = active(name), limit = expanded[name];
     final title = name.isEmpty ? AppLocalizations.of(context).netAll : name;
     final type = group == null ? null : typeName(group['type'] as String);
-    final global = !profile.ruleMode && name == profile.selected;
+    final global =
+        live && group != null && !profile.ruleMode && name == profile.selected;
+    void toggle() => setState(() {
+      if (limit == null) {
+        expanded[name] = _batchSize;
+      } else {
+        expanded.remove(name);
+      }
+    });
     final info = [
       ?type,
       '${visible.length}',
@@ -428,56 +419,64 @@ class _ProxiesState extends State<_Proxies> {
         Row(
           spacing: SealSpace.xs,
           children: [
+            Tooltip(
+              message: title,
+              child: IconButton(
+                key: ValueKey(('group-toggle', name)),
+                icon: Icon(
+                  limit != null
+                      ? FluentIcons.chevron_down
+                      : FluentIcons.chevron_right,
+                  size: 12,
+                ),
+                onPressed: toggle,
+              ),
+            ),
             Expanded(
               child: Semantics(
-                expanded: limit != null,
+                selected: global,
                 child: Button(
                   style: _surface,
-                  onPressed: () => setState(() {
-                    if (limit == null) {
-                      expanded[name] = _batchSize;
-                    } else {
-                      expanded.remove(name);
-                    }
-                  }),
-                  child: Row(
-                    spacing: SealSpace.md,
+                  onPressed:
+                      !live || group == null || profile.ruleMode || global
+                      ? toggle
+                      : !idle
+                      ? null
+                      : () {
+                          if (limit == null) {
+                            setState(() => expanded[name] = _batchSize);
+                          }
+                          run(() => boot.choose(feed, name, ''));
+                        },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: SealSpace.xs,
                     children: [
-                      Icon(
-                        limit != null
-                            ? FluentIcons.chevron_down
-                            : FluentIcons.chevron_right,
-                        size: 12,
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 16,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: SealSpace.xs,
-                          children: [
-                            Text(
-                              title,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 16,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            Tooltip(
-                              message: info,
-                              child: Text(
-                                info,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: SealColors.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ],
+                      Tooltip(
+                        message: info,
+                        child: Text(
+                          info,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: SealColors.textSecondary,
+                          ),
                         ),
                       ),
+                      if (global)
+                        exitBadge(
+                          AppLocalizations.of(context).netCurrentGlobal,
+                        ),
                     ],
                   ),
                 ),
@@ -554,7 +553,21 @@ class _ProxiesState extends State<_Proxies> {
                 child: nodeTile(
                   name,
                   selected == name,
-                  !canPick || !idle || selected == name
+                  globalExitLabel:
+                      live &&
+                          !profile.ruleMode &&
+                          group.isEmpty &&
+                          profile.selected == name
+                      ? AppLocalizations.of(context).netCurrentGlobal
+                      : null,
+                  choose:
+                      !canPick ||
+                          !idle ||
+                          selected == name &&
+                              !profile.ruleMode &&
+                              (manual
+                                  ? profile.selected == group
+                                  : profile.selected == name)
                       ? null
                       : () => run(
                           () => manual
@@ -569,7 +582,36 @@ class _ProxiesState extends State<_Proxies> {
     );
   }
 
-  Widget nodeTile(String name, bool selected, VoidCallback? choose) {
+  Widget exitBadge(String label) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: SealColors.glassSelected,
+      border: Border.all(color: SealColors.glassBorder),
+      borderRadius: BorderRadius.circular(SealRadius.sm),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: SealSpace.sm,
+        vertical: SealSpace.xs,
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: SealColors.textSecondary,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+  );
+
+  Widget nodeTile(
+    String name,
+    bool selected, {
+    String? globalExitLabel,
+    VoidCallback? choose,
+  }) {
     final type = nodes[name]?['type'] ?? groups[name]?['type'];
     final measuring = live && boot.measuring.contains(name);
     final delay = live ? boot.delays[name] : null;
@@ -604,6 +646,7 @@ class _ProxiesState extends State<_Proxies> {
           runSpacing: SealSpace.xs,
           children: [
             if (type is String) _badge(typeName(type)),
+            if (globalExitLabel != null) exitBadge(globalExitLabel),
             if (feed.policy?.udpNodes.contains(name) ?? false)
               Tooltip(
                 message: AppLocalizations.of(context).netUdpHint,

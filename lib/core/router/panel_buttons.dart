@@ -12,16 +12,43 @@ import '../theme/tokens.dart';
 import '../widgets/glass_menu.dart';
 import 'window_chrome.dart';
 
-class NetworkButton extends ConsumerWidget {
+class NetworkButton extends ConsumerStatefulWidget {
   const NetworkButton({super.key, required this.onPressed, this.pill});
   final VoidCallback onPressed;
   final FlyoutController? pill;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NetworkButton> createState() => _NetworkButtonState();
+}
+
+class _NetworkButtonState extends ConsumerState<NetworkButton> {
+  NetworkBoot? _observedBoot;
+  VoidCallback? _releaseGroups;
+
+  void _syncGroups(NetworkBoot? boot) {
+    final observe =
+        boot?.phase == BootPhase.ready &&
+        boot?.profile?.mode == NetworkMode.subscription;
+    if (identical(_observedBoot, boot) && observe == (_releaseGroups != null)) {
+      return;
+    }
+    _releaseGroups?.call();
+    _observedBoot = boot;
+    _releaseGroups = observe ? boot!.observeGroups() : null;
+  }
+
+  @override
+  void dispose() {
+    _releaseGroups?.call();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final boot = ref.watch(networkBootProvider);
     final l = AppLocalizations.of(context);
     Widget button() {
+      _syncGroups(boot);
       final mode = boot?.profile?.mode ?? NetworkMode.direct;
       final color = networkColor(boot);
       final status = boot?.busy == true
@@ -34,10 +61,10 @@ class NetworkButton extends ConsumerWidget {
             ? null
             : color,
       );
-      if (pill == null) {
+      if (widget.pill == null) {
         return WindowRoundButton(
           label: label,
-          onPressed: onPressed,
+          onPressed: widget.onPressed,
           child: icon,
         );
       }
@@ -46,7 +73,7 @@ class NetworkButton extends ConsumerWidget {
           message: label,
           excludeFromSemantics: true,
           child: HoverButton(
-            onPressed: onPressed,
+            onPressed: widget.onPressed,
             builder: (context, states) => Semantics(
               button: true,
               label: label,
@@ -93,7 +120,7 @@ class NetworkButton extends ConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    FlyoutChevron(pill!),
+                    FlyoutChevron(widget.pill!),
                   ],
                 ),
               ),
