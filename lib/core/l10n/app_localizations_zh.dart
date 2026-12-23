@@ -2589,7 +2589,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get netChecks => '网络检测';
 
   @override
-  String get netChecksHint => '按需检测默认出口。查询 IP 会访问 api.ipify.org。';
+  String get netChecksHint => '检测使用第三方服务的网络出口。查询 IP 会访问 api.ipify.org。';
+
+  @override
+  String get netServiceOffline => '网络服务已停止。重新启动后即可更改连接设置。';
+
+  @override
+  String get netRetryService => '重试启动网络服务';
 
   @override
   String get netCore => '网络服务';

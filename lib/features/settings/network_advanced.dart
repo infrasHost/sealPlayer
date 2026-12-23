@@ -23,6 +23,32 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
   final _banner = GlobalKey();
   String? _feedback;
 
+  @override
+  void initState() {
+    super.initState();
+    boot.monitor.addListener(_monitorChanged);
+  }
+
+  @override
+  void didUpdateWidget(NetworkAdvanced oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.boot != boot) {
+      oldWidget.boot.monitor.removeListener(_monitorChanged);
+      boot.monitor.addListener(_monitorChanged);
+      _updated = boot.geo.updated();
+    }
+  }
+
+  @override
+  void dispose() {
+    boot.monitor.removeListener(_monitorChanged);
+    super.dispose();
+  }
+
+  void _monitorChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _warn(String message) {
     setState(() => _feedback = message);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -124,7 +150,8 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
   @override
   Widget build(BuildContext context) {
     final labels = AppLocalizations.of(context);
-    final profile = boot.profile!;
+    final profile = boot.profile;
+    if (profile == null) return Hint(labels.netStarting);
     final monitor = boot.monitor;
     final started = boot.startedAt;
     Future<void> editProbe() async {
@@ -132,10 +159,9 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
         context: context,
         builder: (_) => NetworkTestDialog(profile: profile),
       );
-      if (!mounted || result == null || boot.busy || boot.profile == null) {
-        return;
-      }
-      final current = boot.profile!;
+      if (!mounted || result == null || boot.busy) return;
+      final current = boot.profile;
+      if (current == null) return;
       await _run(
         () => boot.configure(
           current.withSettings(probeUrl: result.url, timeout: result.timeout),
@@ -262,7 +288,7 @@ class _NetworkAdvancedState extends State<NetworkAdvanced> {
                             if (mounted) {
                               setState(() => _updated = boot.geo.updated());
                             }
-                          }, restart: true),
+                          }, restart: profile.ruleMode),
                     child: Text(labels.netUpdateNow),
                   ),
                 );

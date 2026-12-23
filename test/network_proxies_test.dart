@@ -193,7 +193,8 @@ rules: ['MATCH,Main']
     expect(find.text('West'), findsNothing);
     await tap(tester, find.byKey(const ValueKey(('group-toggle', 'Auto'))));
     await tap(tester, find.byKey(const ValueKey(('group-toggle', 'Main'))));
-    expect(find.text('West'), findsNWidgets(2));
+    expect(find.byKey(const ValueKey(('Auto', 'West'))), findsOneWidget);
+    expect(find.byKey(const ValueKey(('Main', 'West'))), findsOneWidget);
     expect(find.text('South'), findsNothing);
     await tap(tester, find.byKey(const ValueKey(('Main', 'West'))));
     expect(boot.profile!.selected, 'Main');
@@ -201,8 +202,10 @@ rules: ['MATCH,Main']
     expect(find.byKey(const ValueKey(('Auto', 'West'))), findsOneWidget);
     expect(find.byKey(const ValueKey(('Main', 'West'))), findsNothing);
     await tap(tester, find.byTooltip('全部展开').first);
-    expect(find.text('West'), findsNWidgets(3));
-    expect(find.text('South'), findsOneWidget);
+    expect(find.byKey(const ValueKey(('', 'West'))), findsOneWidget);
+    expect(find.byKey(const ValueKey(('Auto', 'West'))), findsOneWidget);
+    expect(find.byKey(const ValueKey(('Main', 'West'))), findsOneWidget);
+    expect(find.byKey(const ValueKey(('', 'South'))), findsOneWidget);
     await tap(tester, find.byTooltip('全部收起').first);
     expect(find.text('West'), findsNothing);
     expect(tester.takeException(), isNull);

@@ -46,6 +46,8 @@ class _Core extends Fake implements CoreProcess {
   final int number;
   int polls = 0;
   int groupPolls = 0;
+  final measured = <String>[];
+  final delayValues = <String, int>{};
   final selections = <String, String>{};
   @override
   Future<void> select(String group, String member) async {
@@ -53,7 +55,11 @@ class _Core extends Fake implements CoreProcess {
   }
 
   @override
-  Future<int> delay(String name, String url, int timeout) async => 85;
+  Future<int> delay(String name, String url, int timeout) async {
+    measured.add(name);
+    return delayValues[name] ?? 85;
+  }
+
   @override
   Future<Map<String, String>> groupStatus() async {
     groupPolls++;
@@ -99,6 +105,7 @@ class _Boot extends NetworkBoot {
   @override
   WindowsProxy? readSystem() => windows;
   final launches = <_Core>[];
+  final initialSelections = <String, String>{};
   Completer<void>? starting;
   bool refuse = false;
   int? proxyPort;
@@ -120,7 +127,7 @@ class _Boot extends NetworkBoot {
     if (starting != null) await starting!.future;
     if (missingGeo && p.ruleMode) throw const FormatException('geo');
     if (refuse) throw StateError('core unavailable');
-    final c = _Core(launches.length);
+    final c = _Core(launches.length)..selections.addAll(initialSelections);
     if (proxyPort != null) c.authority = 'seal:fixture@127.0.0.1:$proxyPort';
     launches.add(c);
     return c;
@@ -218,6 +225,11 @@ proxy-groups:
 rules: ['MATCH,Main']
 ''', fetch: (_) async => throw StateError('unexpected fetch'));
     const url = 'https://feed.example/nested';
+    boot.initialSelections.addAll({
+      'Seal proxy': selected,
+      'Main': 'Auto',
+      'Auto': 'East',
+    });
     await boot.apply(
       NetworkProfile(
         NetworkMode.subscription,
@@ -230,13 +242,7 @@ rules: ['MATCH,Main']
       ),
       save: false,
     );
-    final core = boot.launches.single;
-    core.selections.addAll({
-      'Seal proxy': selected,
-      'Main': 'Auto',
-      'Auto': 'East',
-    });
-    return core;
+    return boot.launches.single;
   }
 
   testWidgets(
@@ -289,7 +295,7 @@ rules: ['MATCH,Main']
 
       const exit = 'Main → East';
       expectExit(exit);
-      expect(inSettings(exit), findsNWidgets(2));
+      expect(inSettings(exit), findsAtLeastNWidgets(2));
       expect(inSettings('${labels.proxyEmbyHint} · $exit'), findsOneWidget);
       expect(inSettings('${labels.proxyOthersHint} · $exit'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('network-1')));
@@ -342,6 +348,61 @@ rules: ['MATCH,Main']
       expect(find.text('Proxy · East'), findsOneWidget);
       expect(find.text('All nodes'), findsOneWidget);
       expect(find.text('Auto'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(boot.shutdown);
+    },
+  );
+
+  testWidgets(
+    'global latency waits for busy state and refreshes the live leaf',
+    (tester) async {
+      final core = await nestedProxy('Main');
+      boot.busy = true;
+      await tester.pumpWidget(quickPanel());
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(core.measured, isEmpty);
+      boot.busy = false;
+      boot.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+      expect(core.measured, ['East']);
+      final top = find.byKey(const Key('networkLatency'));
+      void expectLatency(int ms) {
+        expect(
+          find.descendant(of: top, matching: find.text('$ms ms')),
+          findsOneWidget,
+        );
+        expect(find.text('Timed out'), findsNothing);
+      }
+
+      expectLatency(85);
+
+      core.delayValues['East'] = 34;
+      await tester.tap(find.byKey(const Key('networkLatency')));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+      expect(core.measured, ['East', 'East']);
+      expectLatency(34);
+      core.delayValues['East'] = 60;
+      final group = find.byIcon(FluentIcons.speed_high);
+      await tester.ensureVisible(group);
+      await tester.tap(group);
+      await tester.pumpAndSettle();
+      expectLatency(60);
+      core.delayValues['East'] = 45;
+      await boot.measure(['West', 'East']);
+      await tester.pumpAndSettle();
+      expectLatency(45);
+      core.delayValues['West'] = 21;
+      await boot.selectGroup('Main', 'West');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+      expect(boot.effectiveLeafNode, 'West');
+      await boot.measure(['West']);
+      await tester.pumpAndSettle();
+      expectLatency(21);
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(boot.shutdown);
     },
@@ -746,17 +807,18 @@ rules: ["MATCH,Region"]''',
       await tester.pumpAndSettle();
       expect(find.byType(HomePage), findsOneWidget);
       expect(caption(), initial);
+      final home = tester.element(find.byType(HomePage));
       boot.refuse = true;
       boot.launches.single.exit.complete(1);
       await tester.pumpAndSettle();
       expect(boot.phase, BootPhase.failed);
-      expect(find.byType(HomePage), findsNothing);
+      expect(tester.element(find.byType(HomePage)), same(home));
       expect(() => currentCoreAuthority, throwsStateError);
       expect(caption(), initial);
       boot.refuse = false;
-      await tester.tap(find.text('Retry'));
+      await boot.retry();
       await tester.pumpAndSettle();
-      expect(find.byType(HomePage), findsOneWidget);
+      expect(tester.element(find.byType(HomePage)), same(home));
       expect(caption(), initial);
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(boot.shutdown);

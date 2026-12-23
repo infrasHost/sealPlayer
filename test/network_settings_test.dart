@@ -23,6 +23,12 @@ class _Boot extends NetworkBoot {
   Completer<String>? pending;
 
   @override
+  Future<void> retry() async {
+    phase = BootPhase.ready;
+    notifyListeners();
+  }
+
+  @override
   Future<String> checkNetwork(String service) =>
       pending?.future ?? Future.value(service == 'IP' ? '192.0.2.41' : '17 ms');
 
@@ -110,6 +116,21 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('HTTP 403'), findsNothing);
+        final notice = t.widget<InfoBar>(find.byType(InfoBar).first);
+        notice.onClose!();
+        await t.pumpAndSettle();
+        expect(boot.notice, isEmpty);
+        boot.phase = BootPhase.failed;
+        boot.update(boot.profile!);
+        await t.pumpAndSettle();
+        expect(find.byType(SettingsCombo<NetworkRoute>), findsNothing);
+        final recoveryLabels = AppLocalizations.of(
+          t.element(find.byType(NetworkSettings)),
+        );
+        expect(find.text(recoveryLabels.netServiceOffline), findsOneWidget);
+        await t.tap(find.text(recoveryLabels.netRetryService));
+        await t.pumpAndSettle();
+        expect(boot.phase, BootPhase.ready);
         expect(find.text(url), findsNothing);
         expect(t.takeException(), isNull);
 

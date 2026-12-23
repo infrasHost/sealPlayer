@@ -193,8 +193,12 @@ class _LatencyState extends State<_Latency> {
   late final route = boot.checkRoute;
   Timer? _timer;
   int? _delay;
-  bool _testing = false;
+  bool _testing = false, _waiting = false;
   double _turns = 0;
+
+  bool get _global =>
+      boot.profile?.mode == NetworkMode.subscription &&
+      boot.profile?.ruleMode == false;
 
   @override
   void initState() {
@@ -202,11 +206,23 @@ class _LatencyState extends State<_Latency> {
     final last = _cache[boot];
     if (last != null &&
         last.route == route &&
+        !_global &&
         DateTime.now().difference(last.started) < const Duration(seconds: 10)) {
       _listen(last.result);
     } else {
-      _timer = Timer(const Duration(milliseconds: 150), _test);
+      _schedule();
     }
+  }
+
+  void _schedule() {
+    _waiting = false;
+    _timer = Timer(const Duration(milliseconds: 150), _test);
+  }
+
+  @override
+  void didUpdateWidget(_Latency oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_waiting && !boot.busy && boot.phase == BootPhase.ready) _schedule();
   }
 
   @override
@@ -216,22 +232,29 @@ class _LatencyState extends State<_Latency> {
   }
 
   void _test({bool manual = false}) {
-    if (_testing ||
-        boot.busy ||
-        boot.phase != BootPhase.ready ||
-        route != boot.checkRoute) {
+    if (_testing || route != boot.checkRoute) return;
+    if (boot.busy || boot.phase != BootPhase.ready) {
+      _waiting = true;
       return;
     }
     final previous = _cache[boot];
     final now = DateTime.now();
-    if (previous != null &&
+    if (!_global &&
+        previous != null &&
         previous.route == route &&
         now.difference(previous.started) < const Duration(seconds: 1)) {
       return;
     }
     _timer?.cancel();
     if (manual) _turns++;
-    final result = _measure(boot);
+    if (_global) {
+      final leaf = boot.effectiveLeafNode;
+      if (leaf != null && (manual || !boot.delays.containsKey(leaf))) {
+        unawaited(boot.measure([leaf]));
+      }
+      return;
+    }
+    final result = boot.probeCurrentLatency().catchError((Object _) => -1);
     _cache[boot] = (route: route, started: now, result: result);
     _listen(result);
   }
@@ -247,35 +270,17 @@ class _LatencyState extends State<_Latency> {
     }
   }
 
-  static Future<int> _measure(NetworkBoot boot) async {
-    final p = boot.profile!;
-    try {
-      if (p.mode == NetworkMode.subscription &&
-          !p.ruleMode &&
-          p.active != null) {
-        await boot.measure([p.selected]);
-        return boot.delays[p.selected] ?? -1;
-      }
-      return await boot.probeCurrentLatency();
-    } on Object {
-      return -1;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final p = boot.profile!;
-    final node = p.mode == NetworkMode.subscription && !p.ruleMode;
-    final testing = _testing || node && boot.measuring.contains(p.selected);
-    final delay = node ? boot.delays[p.selected] ?? _delay : _delay;
+    final leaf = _global ? boot.effectiveLeafNode : null;
+    final testing = _testing || leaf != null && boot.measuring.contains(leaf);
+    final delay = _global ? boot.delays[leaf] : _delay;
     return Tooltip(
       message: l.netLatency,
       child: HoverButton(
         key: const Key('networkLatency'),
-        onPressed: testing || boot.busy || (node && boot.measuring.isNotEmpty)
-            ? null
-            : () => _test(manual: true),
+        onPressed: testing || boot.busy ? null : () => _test(manual: true),
         builder: (context, states) => Container(
           padding: const EdgeInsets.all(SealSpace.xs),
           decoration: BoxDecoration(

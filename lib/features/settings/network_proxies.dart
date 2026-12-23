@@ -195,6 +195,11 @@ class _ProxiesState extends State<_Proxies> {
         .toList();
   }
 
+  String delayNode(String name) {
+    if (!live || !groups.containsKey(name)) return name;
+    return boot.resolveExitChain(name).lastOrNull ?? name;
+  }
+
   void filter(String value) => setState(() {
     final first = value.trim().isEmpty
         ? initialGroup
@@ -522,7 +527,7 @@ class _ProxiesState extends State<_Proxies> {
   Widget grid(String group, List<String> visible, String? selected, int limit) {
     final ordered = sort == _Sort.original ? visible : visible.toList();
     int delay(String name) {
-      final value = boot.delays[name];
+      final value = boot.delays[delayNode(name)];
       return value == null || value < 0 ? 1 << 30 : value;
     }
 
@@ -613,8 +618,9 @@ class _ProxiesState extends State<_Proxies> {
     VoidCallback? choose,
   }) {
     final type = nodes[name]?['type'] ?? groups[name]?['type'];
-    final measuring = live && boot.measuring.contains(name);
-    final delay = live ? boot.delays[name] : null;
+    final measuredName = delayNode(name);
+    final measuring = live && boot.measuring.contains(measuredName);
+    final delay = live ? boot.delays[measuredName] : null;
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: SealSpace.xs,

@@ -190,7 +190,10 @@ class NetworkFeed {
       useRules: j['useRules'] == true,
       usedBytes: j['usedBytes'] as int?,
       totalBytes: j['totalBytes'] as int?,
-      expires: j['expires'] as int?,
+      expires: switch (j['expires']) {
+        int ms when ms > 0 && ms < 253402300800000 => ms,
+        _ => null,
+      },
     );
   }
 }

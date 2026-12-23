@@ -2809,7 +2809,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netChecksHint =>
-      'Tests use the default route. IP lookup contacts api.ipify.org.';
+      'Tests use the route for third-party services. IP lookup contacts api.ipify.org.';
+
+  @override
+  String get netServiceOffline =>
+      'The network service is offline. Start it again to change your connection settings.';
+
+  @override
+  String get netRetryService => 'Retry network startup';
 
   @override
   String get netCore => 'Network service';

@@ -284,8 +284,11 @@ class _NodesState extends State<_Nodes> {
               itemBuilder: (context, index) {
                 final name = visible[index];
                 final active = selected == name;
-                final delay = boot.delays[name];
-                final measuring = boot.measuring.contains(name);
+                final measuredName = groups.containsKey(name)
+                    ? boot.resolveExitChain(name).lastOrNull ?? name
+                    : name;
+                final delay = boot.delays[measuredName];
+                final measuring = boot.measuring.contains(measuredName);
                 final protocol = nodes[name]?['type']?.toString().toUpperCase();
                 final udp = feed.policy?.udpNodes.contains(name) == true;
                 final activateGroup =
@@ -378,7 +381,7 @@ class _NodesState extends State<_Nodes> {
                         child: IconButton(
                           onPressed: widget.disabled
                               ? null
-                              : () => boot.measure([name]),
+                              : () => boot.measure([measuredName]),
                           icon: SizedBox(
                             width: 65,
                             child: FittedBox(

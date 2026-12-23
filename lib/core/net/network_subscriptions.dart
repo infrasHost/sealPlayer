@@ -308,33 +308,102 @@ extension SubscriptionManagement on NetworkBoot {
 
   Future<void> measure(Iterable<String> names) async {
     final current = profile, owner = _core;
+    final feed = current?.active;
     if (current == null ||
-        current.active == null ||
+        feed == null ||
         owner == null ||
-        measuring.isNotEmpty) {
+        !owner.alive ||
+        phase != BootPhase.ready ||
+        _closing != null) {
       return;
     }
-    final queue = names.toSet().where(current.active!.contains).toList();
-    measuring.addAll(queue);
+    final requested = <Future<void>>[];
+    for (final name in names.toSet().where(feed.contains)) {
+      final probe = _measurements.putIfAbsent(name, () {
+        _measureQueue.add(name);
+        return Completer<void>();
+      });
+      requested.add(probe.future);
+    }
+    if (requested.isEmpty) return;
+    _pumpMeasurements(owner);
     _changed();
-    Future<void> worker() async {
-      while (queue.isNotEmpty && identical(owner, _core) && owner.alive) {
-        final name = queue.removeLast();
-        var delay = -1;
-        try {
-          delay = await owner.delay(name, current.probeUrl, current.timeout);
-        } on Object {
-          delay = -1;
+    await Future.wait(requested);
+  }
+
+  void _pumpMeasurements(CoreProcess owner) {
+    final current = profile!;
+    while (_measureQueue.isNotEmpty && _workers < current.parallelism) {
+      final name = _measureQueue.first;
+      _measureQueue.remove(name);
+      _workers++;
+      unawaited(_measureOne(owner, current, name, _measurements[name]!));
+    }
+  }
+
+  Future<void> _measureOne(
+    CoreProcess owner,
+    NetworkProfile config,
+    String name,
+    Completer<void> probe,
+  ) async {
+    var delay = -1;
+    try {
+      delay = await owner.delay(name, config.probeUrl, config.timeout);
+    } on Object {
+      // A failed probe is a result for this node only.
+    } finally {
+      if (identical(owner, _core)) {
+        _workers--;
+        if (identical(probe, _measurements[name])) {
+          if (owner.alive && _closing == null) delays[name] = delay;
+          _measurements.remove(name);
+          probe.complete();
         }
-        if (identical(owner, _core) && _closing == null) {
-          delays[name] = delay;
-          measuring.remove(name);
+        if (!owner.alive || _closing != null) {
+          _resetMeasurements();
+        } else {
+          _pumpMeasurements(owner);
           _changed();
         }
       }
     }
+  }
 
-    await Future.wait(List.generate(current.parallelism, (_) => worker()));
+  void _resetMeasurements() {
+    for (final probe in _measurements.values) {
+      probe.complete();
+    }
+    _measurements.clear();
+    _measureQueue.clear();
+    _workers = 0;
+    delays.clear();
+  }
+
+  void _invalidateDelays(
+    NetworkProfile old,
+    NetworkProfile next,
+    Iterable<String> changed,
+  ) {
+    final affected = changed.toSet();
+    final parents = <String, Set<String>>{};
+    for (final group in next.active?.policy?.proxyGroups ?? const []) {
+      for (final member in group['proxies'] as List) {
+        (parents[member as String] ??= {}).add(group['name'] as String);
+      }
+    }
+    final pending = affected.toList();
+    while (pending.isNotEmpty) {
+      final name = pending.removeLast();
+      for (final parent in parents[name] ?? const <String>{}) {
+        if (affected.add(parent)) pending.add(parent);
+      }
+    }
+    for (final name in {...affected, old.selected, next.selected}) {
+      delays.remove(name);
+      _measureQueue.remove(name);
+      _measurements.remove(name)?.complete();
+    }
   }
 
   Future<void> importLocal(String body, String label) => _operation(() async {
@@ -354,20 +423,20 @@ extension SubscriptionManagement on NetworkBoot {
   });
   Future<void> refreshAll({
     Future<bool> Function(List<String>)? confirmReset,
-  }) async {
+  }) => _operation(() async {
+    final epoch = _epoch;
     String? failure;
-    for (final feed in profile!.catalog.where((item) => !item.local)) {
+    final feeds = profile!.catalog.where((item) => !item.local);
+    for (final feed in feeds) {
+      _check(epoch);
       try {
-        await refreshFeed(feed, confirmReset: confirmReset);
-      } on Object {
-        failure = notice;
+        await _refreshFeed(feed, confirmReset: confirmReset);
+      } on Object catch (error) {
+        failure = error is SubscriptionFailure ? error.code : 'failed';
       }
     }
-    if (failure != null) {
-      notice = failure;
-      _changed();
-    }
-  }
+    if (failure != null) notice = failure;
+  });
 
   bool canRemoveFeed(NetworkFeed feed) =>
       profile!.address != feed.url || !_needsProbe(profile!);
@@ -422,7 +491,21 @@ extension SubscriptionManagement on NetworkBoot {
     NetworkMode? rescue,
     bool automatic = false,
     Future<bool> Function(List<String>)? confirmReset,
-  }) => _operation(() async {
+  }) => _operation(
+    () => _refreshFeed(
+      f,
+      rescue: rescue,
+      automatic: automatic,
+      confirmReset: confirmReset,
+    ),
+  );
+
+  Future<void> _refreshFeed(
+    NetworkFeed f, {
+    NetworkMode? rescue,
+    bool automatic = false,
+    Future<bool> Function(List<String>)? confirmReset,
+  }) async {
     if (f.local) return;
     final p = profile!,
         data = await _download(f.url, rescue ?? f.via, previous: f);
@@ -438,7 +521,7 @@ extension SubscriptionManagement on NetworkBoot {
       automatic: automatic,
       confirmReset: confirmReset,
     );
-  });
+  }
 
   Set<String> _activeGroups(NetworkProfile current) {
     final feed = current.active!, policy = feed.policy;
@@ -735,6 +818,11 @@ extension SubscriptionManagement on NetworkBoot {
         _changed();
         await owner.stop();
       } else {
+        if (old.probeUrl != next.probeUrl || old.timeout != next.timeout) {
+          _invalidateDelays(old, next, {...delays.keys, ...measuring});
+        } else if (changes.isNotEmpty) {
+          _invalidateDelays(old, next, changes.keys);
+        }
         if (changes.isNotEmpty) {
           _liveGroups = Map.unmodifiable({..._liveGroups, ...changes});
           _changed();

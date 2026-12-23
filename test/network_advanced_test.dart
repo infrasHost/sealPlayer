@@ -171,26 +171,29 @@ rules: ['GEOIP,CN,DIRECT', 'GEOSITE,CN,DIRECT', 'MATCH,West']
     expect(currentCoreAuthority, boot.cores.last.authority);
   });
 
-  testWidgets('advanced blocks restarts and geo downloads during playback', (
-    tester,
-  ) async {
-    playing = true;
-    await mount(tester, 'zh');
-    await tap(tester, find.text('立即更新'));
-    expect(find.textContaining('停止播放后'), findsOneWidget);
-    await tap(tester, find.text('重启网络服务'));
-    expect(boot.launches, 1);
-    await tap(tester, find.byType(SettingsSwitch).first);
-    expect(boot.profile!.ipv6, isTrue);
-    playing = false;
-    await tap(tester, find.byType(SettingsSwitch).first);
-    expect(boot.profile!.ipv6, isFalse);
-    await tap(tester, find.byType(SettingsSwitch).last);
-    expect(boot.profile!.dns, isTrue);
-    await tap(tester, find.text('重启网络服务'));
-    expect(boot.launches, 4);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'advanced allows global Geo updates but blocks restarts during playback',
+    (tester) async {
+      playing = true;
+      await mount(tester, 'zh');
+      await tap(tester, find.text('立即更新'));
+      expect(boot.geo.published, 1);
+      expect(boot.launches, 1);
+      await tap(tester, find.text('重启网络服务'));
+      expect(find.textContaining('停止播放后'), findsOneWidget);
+      expect(boot.launches, 1);
+      await tap(tester, find.byType(SettingsSwitch).first);
+      expect(boot.profile!.ipv6, isTrue);
+      playing = false;
+      await tap(tester, find.byType(SettingsSwitch).first);
+      expect(boot.profile!.ipv6, isFalse);
+      await tap(tester, find.byType(SettingsSwitch).last);
+      expect(boot.profile!.dns, isTrue);
+      await tap(tester, find.text('重启网络服务'));
+      expect(boot.launches, 4);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('narrow settings share probe editing and save log preferences', (
     tester,

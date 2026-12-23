@@ -25,11 +25,11 @@ class NetworkMonitor extends ChangeNotifier {
   CoreProcess? _core;
   bool get online => _core != null;
   int _statsReaders = 0, _logReaders = 0;
-  Timer? _poller, _flush;
+  Timer? _poller, _flush, _logRetry;
   StreamSubscription<({String level, String message})>? _stream;
   int _statsEpoch = 0, _logEpoch = 0;
+  int _retrySeconds = 1;
   final _elapsed = Stopwatch();
-  bool _sampling = false;
   bool unavailable = false, disconnecting = false, disconnectFailed = false;
   NetworkRate? total;
   int memory = 0;
@@ -42,8 +42,6 @@ class NetworkMonitor extends ChangeNotifier {
     _stopStats();
     _stopLogs();
     _logs.clear();
-    logError = false;
-    paused = false;
     _core = core;
     if (_statsReaders > 0) _startStats();
     if (_logReaders > 0) _startLogs();
@@ -66,8 +64,9 @@ class NetworkMonitor extends ChangeNotifier {
   void _stopStats() {
     ++_statsEpoch;
     _poller?.cancel();
+    _poller = null;
     _elapsed.stop();
-    _sampling = unavailable = disconnecting = disconnectFailed = false;
+    unavailable = disconnecting = disconnectFailed = false;
     total = null;
     memory = 0;
     history = const [];
@@ -78,34 +77,40 @@ class NetworkMonitor extends ChangeNotifier {
   void _startStats() {
     final core = _core;
     if (core == null) return;
-    final epoch = _statsEpoch;
+    // A refresh after disconnect supersedes any in-flight snapshot.
+    _poller?.cancel();
+    final epoch = ++_statsEpoch;
+    var sampling = false;
     Future<void> poll() async {
-      if (_sampling || epoch != _statsEpoch) return;
-      _sampling = true;
+      if (sampling || disconnecting || epoch != _statsEpoch) return;
+      sampling = true;
       try {
         final sample = await core.connections();
-        if (epoch != _statsEpoch) return;
+        if (epoch != _statsEpoch || disconnecting) return;
         final ms = _elapsed.elapsedMilliseconds;
         _elapsed
           ..reset()
           ..start();
-        int speed(int bytes, int? before) =>
-            ms <= 0 || before == null ? 0 : max(0, bytes - before) * 1000 ~/ ms;
-        history = [
-          ...history.skip(history.length >= 60 ? 1 : 0),
-          (
-            up: speed(sample.up, total?.up),
-            down: speed(sample.down, total?.down),
-          ),
-        ];
+        int speed(int bytes, int before) =>
+            ms <= 0 ? 0 : max(0, bytes - before) * 1000 ~/ ms;
+        if (total case final previous?) {
+          history = [
+            ...history.skip(history.length >= 60 ? 1 : 0),
+            (
+              up: speed(sample.up, previous.up),
+              down: speed(sample.down, previous.down),
+            ),
+          ];
+        }
         total = (up: sample.up, down: sample.down);
         memory = sample.memory;
         rates = {
           for (final row in sample.rows)
-            row.id: (
-              up: speed(row.up, connections[row.id]?.up),
-              down: speed(row.down, connections[row.id]?.down),
-            ),
+            if (connections[row.id] case final previous?)
+              row.id: (
+                up: speed(row.up, previous.up),
+                down: speed(row.down, previous.down),
+              ),
         };
         connections = {
           for (final row in sample.rows)
@@ -122,10 +127,10 @@ class NetworkMonitor extends ChangeNotifier {
         };
         unavailable = false;
       } on Object {
-        if (epoch != _statsEpoch) return;
+        if (epoch != _statsEpoch || disconnecting) return;
         unavailable = true;
       }
-      _sampling = false;
+      sampling = false;
       notifyListeners();
     }
 
@@ -156,10 +161,16 @@ class NetworkMonitor extends ChangeNotifier {
       } on Object {
         if (epoch != _statsEpoch) return;
         disconnectFailed = true;
+        continue;
       }
+      if (epoch != _statsEpoch) return;
+      connections.remove(id);
+      rates.remove(id);
+      notifyListeners();
     }
     if (epoch != _statsEpoch) return;
     disconnecting = false;
+    if (_statsReaders > 0) _startStats();
     notifyListeners();
   }
 
@@ -203,6 +214,10 @@ class NetworkMonitor extends ChangeNotifier {
 
   void _stopLogs() {
     ++_logEpoch;
+    _logRetry?.cancel();
+    _logRetry = null;
+    _retrySeconds = 1;
+    logError = false;
     _flush?.cancel();
     _flush = null;
     unawaited(_stream?.cancel());
@@ -215,8 +230,14 @@ class NetworkMonitor extends ChangeNotifier {
     final epoch = _logEpoch;
     logError = false;
     void failed() {
-      if (epoch != _logEpoch) return;
+      if (epoch != _logEpoch || _logRetry != null) return;
       logError = true;
+      _logRetry = Timer(Duration(seconds: _retrySeconds), () {
+        _logRetry = null;
+        _startLogs();
+        notifyListeners();
+      });
+      _retrySeconds = min(30, _retrySeconds * 2);
       notifyListeners();
     }
 
@@ -225,6 +246,7 @@ class NetworkMonitor extends ChangeNotifier {
         .listen(
           (entry) {
             if (epoch != _logEpoch) return;
+            _retrySeconds = 1;
             final level = switch (entry.level.toLowerCase()) {
               'debug' => 'Debug',
               'warn' || 'warning' => 'Warning',

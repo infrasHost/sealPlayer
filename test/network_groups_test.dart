@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/net/core_process.dart';
@@ -9,6 +10,8 @@ import 'package:sealplayer2/core/net/network_boot.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/net/subscription_policy.dart';
+import 'package:sealplayer2/core/servers/servers.dart';
+import 'package:sealplayer2/core/storage/app_storage.dart';
 
 class _Core extends Fake implements CoreProcess {
   final exit = Completer<int>();
@@ -19,8 +22,16 @@ class _Core extends Fake implements CoreProcess {
   int reads = 0;
   bool failNextGlobal = false;
 
+  final measured = <String>[];
+  final probes = <String, Completer<int>>{};
   @override
-  String get authority => '127.0.0.1:11101';
+  Future<int> delay(String name, String url, int timeout) async {
+    measured.add(name);
+    return await probes[name]?.future ?? 32;
+  }
+
+  @override
+  String authority = '127.0.0.1:11101';
   @override
   bool get alive => !exit.isCompleted;
   @override
@@ -58,8 +69,18 @@ class _Boot extends NetworkBoot {
   _Boot(Box<Object?> box, Future<void> Function(String) save)
     : super(box, () async => null, save, Directory('.'));
   late _Core core;
+  WindowsProxy? windows = (server: '', bypass: '');
+  int launches = 0;
+  int? port;
   @override
-  Future<CoreProcess> launch(NetworkProfile p) async => core = _Core();
+  WindowsProxy? readSystem() => windows;
+  @override
+  Future<CoreProcess> launch(NetworkProfile p) async {
+    launches++;
+    core = _Core();
+    if (port != null) core.authority = 'seal:fixture@127.0.0.1:$port';
+    return core;
+  }
 }
 
 void main() {
@@ -77,6 +98,8 @@ proxies:
 proxy-groups:
   - {name: B, type: url-test, proxies: [West, East]}
   - {name: A, type: select, proxies: [B, West, East]}
+  - {name: Parent, type: select, proxies: [A, East]}
+  - {name: Root, type: select, proxies: [Parent, West]}
 rules: ['MATCH,A']
 ''', fetch: (_) async => throw StateError('unexpected download'));
     feed = NetworkFeed(
@@ -141,7 +164,9 @@ rules: ['MATCH,A']
       expect(writes, isNot(contains('West')));
       expect(core.reads, reads + 1);
       stop();
-      boot.measuring.add('East');
+      final pendingDelay = core.probes['East'] = Completer<int>();
+      final measurement = boot.measure(['East']);
+      expect(boot.measuring, ['East']);
       core.choices['B'] = 'West';
       await tester.pump(const Duration(seconds: 5));
       expect(boot.liveGroups['B'], 'West');
@@ -149,13 +174,122 @@ rules: ['MATCH,A']
       await tester.pump(const Duration(seconds: 5));
       alsoStop();
       await boot.edit();
+      await measurement;
+      expect(boot.measuring, isEmpty);
+      pendingDelay.complete(77);
       last.complete({'A': 'East'});
       await tester.pump(const Duration(seconds: 6));
       expect(core.reads, reads + 3);
       expect(boot.liveGroups, isEmpty);
+      expect(boot.delays, isEmpty);
       expect(writes.last, isNull);
     },
   );
+
+  test(
+    'overlapping batches coalesce and stale group probes cannot repopulate delays',
+    () async {
+      await boot.configure(profile.withSettings(parallelism: 1));
+      final core = boot.core;
+      final west = core.probes['West'] = Completer<int>();
+      final all = boot.measure(['West', 'East']);
+      final top = boot.measure(['West']);
+      final extra = boot.measure(['East', 'B']);
+      expect(core.measured, ['West']);
+      expect(boot.measuring, ['West', 'East', 'B']);
+      west.completeError(StateError('probe error'));
+      await Future.wait([all, top, extra]);
+      expect(core.measured, ['West', 'East', 'B']);
+      expect(boot.measuring, isEmpty);
+      expect(boot.delays, {'West': -1, 'East': 32, 'B': 32});
+      boot.delays.addAll({'A': 1, 'Root': 2, 'Parent': 3});
+      final old = core.probes['A'] = Completer<int>();
+      final inFlight = boot.measure(['A']);
+      await boot.selectGroup('A', 'East');
+      old.complete(99);
+      await inFlight;
+      await Future<void>.delayed(Duration.zero);
+      expect(boot.delays, {'East': 32, 'B': 32});
+      await boot.choose(feed, 'East', '');
+      expect(boot.delays, {'B': 32});
+    },
+  );
+
+  test(
+    'route identity uses selection values, split routes and the live leaf',
+    () async {
+      final chosen = feed.edit(selections: {'A': 'B', 'Parent': 'A'});
+      await boot.configure(
+        profile.withSettings(feeds: [chosen], selected: 'A'),
+      );
+      final first = boot.checkRoute;
+      await boot.configure(
+        profile.withSettings(
+          feeds: [
+            feed.edit(selections: {'Parent': 'A', 'A': 'B'}),
+          ],
+          selected: 'A',
+        ),
+      );
+      expect(boot.checkRoute, first);
+      await Future<void>.delayed(Duration.zero);
+      boot.core.choices['B'] = 'West';
+      final stop = boot.observeGroups();
+      await Future<void>.delayed(Duration.zero);
+      stop();
+      expect(boot.checkRoute, isNot(first));
+      final route = boot.checkRoute;
+      final previous = boot.profile!;
+      boot.profile = previous.withSettings(emby: NetworkRoute.direct);
+      expect(boot.checkRoute, isNot(route));
+      boot.profile = previous.withSettings(others: NetworkRoute.direct);
+      expect(boot.checkRoute, isNot(route));
+    },
+  );
+
+  test('concurrent server probes share one Windows proxy refresh', () async {
+    final proxy = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => proxy.close(force: true));
+    final requests = <HttpRequest>[];
+    proxy.listen((r) async {
+      requests.add(r);
+      r.response.headers.contentType = ContentType.json;
+      r.response.write('{}');
+      await r.response.close();
+    });
+    boot.port = proxy.port;
+    boot.windows = (server: 'proxy.test:8080', bypass: '');
+    final root = ProviderContainer(
+      overrides: [
+        networkBootProvider.overrideWithValue(boot),
+        stateBoxProvider.overrideWithValue(boot.box),
+        deviceIdProvider.overrideWithValue('fixture'),
+      ],
+    );
+    addTearDown(root.dispose);
+    const server = Server(
+      id: 'home',
+      name: 'Home',
+      username: 'alex',
+      userId: 'user',
+      routeOverride: NetworkRoute.system,
+      routes: [
+        ServerRoute(name: 'A', url: 'http://one.test'),
+        ServerRoute(name: 'B', url: 'http://two.test'),
+        ServerRoute(name: 'C', url: 'http://three.test'),
+      ],
+    );
+    final store = root.read(serversProvider.notifier);
+    final result = await Future.wait(
+      server.routes.map((route) => store.probeRoute(server, route)),
+    );
+    expect(result, everyElement(isNonNegative));
+    expect(requests, hasLength(3));
+    expect(boot.launches, 2);
+    expect(boot.appliedSystemProxy, boot.windows);
+    expect(boot.notice, isEmpty);
+    expect(boot.busy, isFalse);
+  });
 
   test(
     'a failed second selection restores both controller groups and disk',

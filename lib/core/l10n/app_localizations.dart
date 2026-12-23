@@ -4973,8 +4973,20 @@ abstract class AppLocalizations {
   /// No description provided for @netChecksHint.
   ///
   /// In zh, this message translates to:
-  /// **'按需检测默认出口。查询 IP 会访问 api.ipify.org。'**
+  /// **'检测使用第三方服务的网络出口。查询 IP 会访问 api.ipify.org。'**
   String get netChecksHint;
+
+  /// No description provided for @netServiceOffline.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络服务已停止。重新启动后即可更改连接设置。'**
+  String get netServiceOffline;
+
+  /// No description provided for @netRetryService.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试启动网络服务'**
+  String get netRetryService;
 
   /// No description provided for @netCore.
   ///

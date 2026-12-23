@@ -759,7 +759,7 @@ class _NetworkFeedsState extends State<NetworkFeeds> {
 Iterable<Widget> feedUsage(BuildContext context, NetworkFeed feed) sync* {
   final used = feed.usedBytes, total = feed.totalBytes, expires = feed.expires;
   final capped = total != null && total > 0;
-  final dated = expires != null && expires > 0 && expires <= 8640000000000000;
+  final dated = expires != null && expires > 0 && expires < 253402300800000;
   if (used == null && !capped && !dated) return;
   final expired = dated && expires <= DateTime.now().millisecondsSinceEpoch;
   yield Wrap(
@@ -954,7 +954,7 @@ class _FeedDialogState extends State<_FeedDialog> {
                   context,
                   interval,
                   saving ? null : (hours) => setState(() => interval = hours),
-                  inherited: widget.boot.profile!.hours,
+                  inherited: widget.boot.initial.hours,
                 ),
               ),
             ],

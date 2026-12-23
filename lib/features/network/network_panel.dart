@@ -141,12 +141,14 @@ class _NetworkControlsState extends ConsumerState<_NetworkControls>
       _error = null;
     });
     _observeGroups();
+    final owner = boot;
     try {
       await action();
     } on Object catch (error) {
-      if (mounted) {
-        _error = error is SubscriptionFailure ? error.code : 'failed';
-      }
+      final code = error is SubscriptionFailure ? error.code : 'failed';
+      // This action reports locally, even when the flyout closed mid-request.
+      if (owner.notice == code) owner.clearNotice();
+      if (mounted) _error = code;
     } finally {
       if (mounted) {
         setState(() {

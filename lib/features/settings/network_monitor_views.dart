@@ -73,7 +73,7 @@ class NetworkTraffic extends StatelessWidget {
       children: [
         if (!monitor.online || monitor.unavailable)
           Hint(AppLocalizations.of(context).netTrafficError)
-        else if (total == null || rate == null)
+        else if (total == null)
           const ProgressBar()
         else
           Column(
@@ -85,7 +85,7 @@ class NetworkTraffic extends StatelessWidget {
                 runSpacing: SealSpace.sm,
                 children: [
                   Text(
-                    '↓ ${formatRate(rate.down)}',
+                    '↓ ${rate == null ? '—' : formatRate(rate.down)}',
                     style: const TextStyle(
                       color: SealColors.success,
                       fontSize: 18,
@@ -93,7 +93,7 @@ class NetworkTraffic extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '↑ ${formatRate(rate.up)}',
+                    '↑ ${rate == null ? '—' : formatRate(rate.up)}',
                     style: const TextStyle(
                       color: SealColors.textPrimary,
                       fontSize: 18,
@@ -153,7 +153,9 @@ class _TrafficChart extends CustomPainter {
       for (final (index, rate) in history.indexed) {
         final left = size.width * (60 - history.length + index) / 59;
         final top = size.height * (1 - (download ? rate.down : rate.up) / peak);
-        if (index == 0) {
+        if (history.length == 1) {
+          canvas.drawCircle(Offset(left, top), 2, pen);
+        } else if (index == 0) {
           path.moveTo(left, top);
         } else {
           path.lineTo(left, top);
@@ -263,9 +265,9 @@ class _NetworkConnectionsState extends State<NetworkConnections> {
                         setState(() => _category = value ?? ''),
                   ),
                   Button(
-                    onPressed: enabled && monitor.connections.isNotEmpty
+                    onPressed: enabled && rows.isNotEmpty
                         ? () => monitor.disconnect(
-                            monitor.connections.keys,
+                            rows.map((row) => row.id),
                             confirm: _confirm,
                           )
                         : null,
@@ -285,7 +287,7 @@ class _NetworkConnectionsState extends State<NetworkConnections> {
             Hint(AppLocalizations.of(context).netConnectionsEmpty)
           else
             _rows(context, rows.length, (context, index) {
-              final row = rows[index], speed = rates[row.id]!;
+              final row = rows[index], speed = rates[row.id];
               final started = DateTime.tryParse(row.start);
               final age = started == null
                   ? '—'
@@ -303,7 +305,9 @@ class _NetworkConnectionsState extends State<NetworkConnections> {
                       .whereType<String>()
                       .where((value) => value.isNotEmpty)
                       .join(' · '),
-                  '↓ ${formatRate(speed.down)}  ·  ↑ ${formatRate(speed.up)}',
+                  speed == null
+                      ? '↓ —  ·  ↑ —'
+                      : '↓ ${formatRate(speed.down)}  ·  ↑ ${formatRate(speed.up)}',
                   '↓ ${formatBytes(row.down)}  ·  ↑ ${formatBytes(row.up)}  ·  $age',
                 ].join('\n'),
                 child: Button(
@@ -383,7 +387,7 @@ class _NetworkLogsState extends State<NetworkLogs> {
           )
           .toList();
       final rows = _newest ? filtered.reversed.toList() : filtered;
-      final paused = monitor.paused || monitor.logError;
+      final paused = monitor.paused;
       return SettingsSection(
         title: '${AppLocalizations.of(context).netLiveLogs} · ${rows.length}',
         children: [
@@ -412,15 +416,16 @@ class _NetworkLogsState extends State<NetworkLogs> {
                     onChanged: (value) => setState(() => _level = value ?? ''),
                   ),
                   Button(
-                    onPressed: monitor.online
+                    onPressed: monitor.online && monitor.logLevel != 'silent'
                         ? () => monitor.pauseLogs(!paused)
                         : null,
-                    child: Text(
-                      paused
-                          ? AppLocalizations.of(context).netResume
-                          : AppLocalizations.of(context).playerPause,
-                    ),
+                    child: Text(paused ? labels.netResume : labels.playerPause),
                   ),
+                  if (monitor.logError)
+                    Button(
+                      onPressed: () => monitor.pauseLogs(false),
+                      child: Text(labels.retry),
+                    ),
                   Button(
                     onPressed: () => setState(() => _newest = !_newest),
                     child: Text(

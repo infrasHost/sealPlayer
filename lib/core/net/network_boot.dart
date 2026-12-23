@@ -21,7 +21,7 @@ enum BootPhase { loading, setup, starting, ready, failed }
 
 final networkBootProvider = Provider<NetworkBoot?>((ref) => null);
 
-/// One owner outside the router. No business providers are mounted during setup or recovery.
+/// Owns the network service across setup, routing and in-app recovery.
 class NetworkBoot extends ChangeNotifier {
   NetworkBoot(
     this.box,
@@ -49,8 +49,16 @@ class NetworkBoot extends ChangeNotifier {
       NetworkGeo(Directory(path.join(directory.path, 'network')));
   Future<void> restartCore() =>
       _operation(() => _promote(profile!, force: true));
+  void clearNotice() {
+    if (notice.isEmpty) return;
+    notice = '';
+    _changed();
+  }
+
   Future<void> updateGeo() => _operation(() async {
-    if (isPlaying()) throw const SubscriptionFailure._('playing');
+    if (profile!.ruleMode && isPlaying()) {
+      throw const SubscriptionFailure._('playing');
+    }
     final epoch = _epoch;
     final http = _maintenance(_core!);
     try {
@@ -58,8 +66,8 @@ class NetworkBoot extends ChangeNotifier {
         http,
         validate: (hashes, publish) async {
           _check(epoch);
-          if (isPlaying()) throw const SubscriptionFailure._('playing');
           if (profile!.ruleMode) {
+            if (isPlaying()) throw const SubscriptionFailure._('playing');
             await _promote(
               profile!,
               force: true,
@@ -217,7 +225,11 @@ class NetworkBoot extends ChangeNotifier {
   }
 
   final delays = <String, int>{};
-  final measuring = <String>{};
+  final _measurements = <String, Completer<void>>{};
+  Iterable<String> get measuring => _measurements.keys;
+  final _measureQueue = <String>{};
+  int _workers = 0;
+  Future<void>? _systemRefresh;
   String notice = '';
   String announcement = '';
   void dismissAnnouncement() {
@@ -374,14 +386,16 @@ class NetworkBoot extends ChangeNotifier {
   }
 
   Future<void> _drop() async {
-    final hadGroups = _liveGroups.isNotEmpty;
+    final hadStatus =
+        _liveGroups.isNotEmpty || measuring.isNotEmpty || delays.isNotEmpty;
     _resetGroups();
+    _resetMeasurements();
     publishCore(null);
     monitor.attach(null);
     startedAt = null;
     final c = _core;
     _core = null;
-    if (hadGroups) _changed();
+    if (hadStatus) _changed();
     await c?.stop();
     // Do not start a second save (or a restored scope) while a previous write is in flight.
     final saving = _saving;
@@ -413,17 +427,26 @@ class NetworkBoot extends ChangeNotifier {
     }
   }
 
-  Record get checkRoute => (
-    this,
-    startedAt,
-    profile?.mode,
-    profile?.address,
-    profile?.selected,
-    profile?.ruleMode,
-    profile?.active?.selections,
-    profile?.probeUrl,
-    profile?.timeout,
-  );
+  Record get checkRoute {
+    final current = profile;
+    final selections = current?.active?.selections.entries.toList() ?? [];
+    selections.sort((a, b) => a.key.compareTo(b.key));
+    return (
+      this,
+      startedAt,
+      current?.mode,
+      current?.address,
+      current?.selected,
+      current?.ruleMode,
+      jsonEncode(Map.fromEntries(selections)),
+      current?.probeUrl,
+      current?.timeout,
+      current?.emby,
+      current?.others,
+      appliedSystemProxy,
+      effectiveLeafNode,
+    );
+  }
 
   Future<int> probeCurrentLatency() async {
     final current = profile;
@@ -464,17 +487,20 @@ class NetworkBoot extends ChangeNotifier {
         bytes.addAll(block);
       }
       return InternetAddress(ascii.decode(bytes).trim()).address;
-    });
+    }, thirdParty: true);
   }
 
   Future<T> _checkUrl<T>(
     String url,
     Duration timeout,
-    Future<T> Function(HttpClientResponse, int) read,
-  ) async {
+    Future<T> Function(HttpClientResponse, int) read, {
+    bool thirdParty = false,
+  }) async {
     final owner = _core;
     if (owner == null || !owner.alive) throw StateError('offline');
-    final http = _maintenance(owner);
+    final http = thirdParty
+        ? fixedProxyClient(owner.authority)
+        : _maintenance(owner);
     final watch = Stopwatch()..start();
     Future<T> test() async {
       final req = await http.getUrl(Uri.parse(url));
@@ -583,6 +609,7 @@ class NetworkBoot extends ChangeNotifier {
   Future<void> refreshSystem({bool forServer = false}) async {
     final owner = _core;
     if (owner == null || phase != BootPhase.ready || _closing != null) return;
+    if (_systemRefresh case final pending?) return pending;
     final latest = readSystem();
     if (_windows != latest) {
       _windows = latest;
@@ -591,15 +618,23 @@ class NetworkBoot extends ChangeNotifier {
     }
     if (_appliedSystem[owner] == latest || (!forServer && !_usesSystem)) return;
     if (!forServer && (busy || isPlaying())) return;
-    await _operation(() => _promote(profile!, force: true));
+    // Multiple route probes can discover the same Windows change in one turn.
+    // Publish the flight before the operation notifies listeners about busy.
+    final done = Completer<void>();
+    _systemRefresh = done.future;
+    done.complete(_operation(() => _promote(profile!, force: true)));
+    try {
+      await done.future;
+    } finally {
+      _systemRefresh = null;
+    }
   }
 
   void _watch(CoreProcess c) {
     _resetGroups();
+    _resetMeasurements();
     startedAt = DateTime.now();
     monitor.attach(c);
-    delays.clear();
-    measuring.clear();
     _windows = _appliedSystem[c];
     if (!systemUnavailable || !_usesSystem) _warningDismissed = false;
     _systemTimer ??= Timer.periodic(const Duration(seconds: 5), (_) async {

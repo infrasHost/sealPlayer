@@ -200,7 +200,9 @@ class _ControlsState extends State<_Controls> with NetworkChecks {
                       '${size(used)} / ${size(total)}'
                     else
                       l.netNoQuota,
-                    if (expires != null)
+                    if (expires != null &&
+                        expires > 0 &&
+                        expires < 253402300800000)
                       '${l.netExpires} ${DateTime.fromMillisecondsSinceEpoch(expires).toString().split(' ').first}',
                   ].join(' · '),
                 ),
@@ -285,7 +287,26 @@ class _ControlsState extends State<_Controls> with NetworkChecks {
   @override
   Widget build(BuildContext context) {
     final profile = b.profile;
-    if (profile == null) return Hint(l.netError);
+    if (b.phase != BootPhase.ready || profile == null) {
+      final failed = b.phase == BootPhase.failed;
+      return SettingsSection(
+        title: l.settingsNetwork,
+        children: [
+          if (failed)
+            InfoBar.warning(
+              title: Text(l.netServiceOffline),
+              action: Button(
+                onPressed: b.retry,
+                child: Text(l.netRetryService),
+              ),
+            )
+          else ...[
+            Hint(l.netStarting),
+            const ProgressBar(),
+          ],
+        ],
+      );
+    }
     final preview = profile.catalog
         .where((feed) => feed.url == previewUrl)
         .firstOrNull;
@@ -353,6 +374,7 @@ class _ControlsState extends State<_Controls> with NetworkChecks {
         if (b.notice.isNotEmpty)
           InfoBar(
             title: Text(networkNotice(l, b.notice)),
+            onClose: b.clearNotice,
             severity: ['deferred', 'replaced'].contains(b.notice)
                 ? InfoBarSeverity.info
                 : InfoBarSeverity.warning,
