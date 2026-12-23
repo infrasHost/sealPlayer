@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
@@ -9,6 +10,7 @@ import 'package:sealplayer2/core/storage/network_snapshot.dart';
 import 'package:sealplayer2/main.dart' show readStartupProfile;
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory dir;
   late NetworkSnapshot snapshot;
 
@@ -81,12 +83,19 @@ void main() {
       addTearDown(state.close);
       final legacy = const NetworkProfile(NetworkMode.direct).encode();
       final current = const NetworkProfile(NetworkMode.system).encode();
+      const storage = FlutterSecureStorage();
+      FlutterSecureStorage.setMockInitialValues({
+        profileStorageKey: legacy,
+        'other': 'keep',
+      });
       await expectLater(
         readStartupProfile(snapshot, state, 'invalid'),
         throwsFormatException,
       );
       expect(await snapshot.read(), isNull);
+      expect(await storage.read(key: profileStorageKey), legacy);
       expect(await readStartupProfile(snapshot, state, legacy), legacy);
+      expect(await storage.readAll(), {'other': 'keep'});
       expect(await snapshot.read(), legacy);
       await snapshot.write(current);
       expect(await readStartupProfile(snapshot, state, legacy), current);

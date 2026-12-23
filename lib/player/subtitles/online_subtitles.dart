@@ -81,7 +81,8 @@ List<({String name, Uint8List bytes})> subtitlesIn(String name, Uint8List bytes)
 
 class OnlineSubtitles {
   OnlineSubtitles({required this.openSubtitlesKey, required this.assrtToken, this.openSubtitlesApi = 'https://api.opensubtitles.com/api/v1', this.assrtApi = 'https://api.assrt.net/v1', Dio? dio})
-      : _dio = dio ??
+      : _ownsDio = dio == null,
+        _dio = dio ??
             businessDio(BaseOptions(
               connectTimeout: const Duration(seconds: 15),
               receiveTimeout: const Duration(seconds: 30),
@@ -91,6 +92,11 @@ class OnlineSubtitles {
   final String openSubtitlesKey;
   final String assrtToken;
   final Dio _dio;
+  final bool _ownsDio;
+
+  void close() {
+    if (_ownsDio) _dio.close(force: true);
+  }
 
   final String openSubtitlesApi, assrtApi;
 

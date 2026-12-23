@@ -5,23 +5,11 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../storage/pref.dart';
 import 'core_http.dart';
 import 'network_profile.dart';
 
 export 'tls_endpoint.dart' show matchesTlsEndpoint, sameHttpOrigin, serverHttpClient;
-
-/// 'direct', 'system' (the proxy set in Windows) or 'manual' ([prefProxyAddress]).
-final prefProxyMode = Pref<String>('proxy.mode', 'system');
-final prefProxyAddress = Pref<String>('proxy.address', '');
-
-/// Whether traffic to the user's Emby servers (API, images, video) uses the proxy.
-final prefProxyEmby = Pref<bool>('proxy.emby', true);
-
-/// Whether everything else (Trakt, subtitle sites, dandanplay, WebDAV) uses the proxy.
-final prefProxyOthers = Pref<bool>('proxy.others', true);
 
 typedef ProxyConfig = ({String mode, String address, bool emby, bool others});
 
@@ -31,19 +19,8 @@ final embyHosts = <String>{};
 
 bool isEmbyHost(String host) => embyHosts.contains(host.toLowerCase());
 
-/// The settings in force. Kept current by [networkSettingsProvider].
-ProxyConfig activeProxy = (mode: 'direct', address: '', emby: true, others: true);
-
-/// Copies the network settings to where the HTTP clients and mpv read them. The app's root
-/// widget watches this.
-final networkSettingsProvider = Provider<void>((ref) {
-  activeProxy = (
-    mode: ref.watch(prefProxyMode.provider),
-    address: ref.watch(prefProxyAddress.provider),
-    emby: ref.watch(prefProxyEmby.provider),
-    others: ref.watch(prefProxyOthers.provider),
-  );
-});
+/// Fallback used by standalone players before the managed network starts.
+const ProxyConfig activeProxy = (mode: 'direct', address: '', emby: true, others: true);
 
 /// `host:port`, with `user:password@` in front when given, from what the user typed.
 /// Null when it is not a usable HTTP proxy address.

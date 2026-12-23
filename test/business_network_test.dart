@@ -709,11 +709,16 @@ $sockets | ForEach-Object { $_.Dispose() }
     throwsA(isA<EmbyApiException>()),
   );
   expect(node, 2);
-  expect(
-    utf8.decode(await webdavDownload(a.resolve('/other'), '', '')),
-    contains('node'),
+  // The same private endpoint is only proxied for an opted-in Emby server.
+  await expectLater(
+    webdavDownload(
+      a.resolve('/other'),
+      '',
+      '',
+    ).timeout(const Duration(seconds: 12)),
+    throwsA(anyOf(isA<DioException>(), isA<WebdavException>())),
   );
-  expect(node, 3);
+  expect(node, 2);
   await core.stop();
   await expectLater(
     read(localUri, optIn: true),
@@ -722,7 +727,7 @@ $sockets | ForEach-Object { $_.Dispose() }
   expect(local, 1);
   await start(NetworkRoute.direct);
   printOnFailure(
-    'Private opt-in and same-host other service reached upstream; checking other-service DIRECT',
+    'Only opted-in Emby reached upstream. Checking explicit third-party DIRECT',
   );
   await expectLater(
     webdavDownload(
@@ -732,9 +737,9 @@ $sockets | ForEach-Object { $_.Dispose() }
     ).timeout(const Duration(seconds: 12)),
     throwsA(anyOf(isA<DioException>(), isA<WebdavException>())),
   );
-  expect(node, 3);
+  expect(node, 2);
   expect(await read(a, optIn: true), 'node');
-  expect((local, node), (1, 4));
+  expect((local, node), (1, 3));
 }
 
 bool listEquals(List<int> a, List<int> b) =>

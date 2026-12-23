@@ -397,9 +397,17 @@ extension PlaybackControls on PlaybackSession {
 
   /// Continues from the current position through another route of the same server.
   void switchClient(EmbyClient client) {
-    final changed = _client.serverUrl != client.serverUrl;
+    final previous = _client;
+    final changed =
+        previous.serverUrl != client.serverUrl ||
+        previous.routeOverride != client.routeOverride ||
+        previous.proxyPrivate != client.proxyPrivate ||
+        previous.ignoreCertificateErrors != client.ignoreCertificateErrors ||
+        previous.credentials.authorizationHeader !=
+            client.credentials.authorizationHeader;
     _discardNext();
     _online = client;
+    preview?.updateClient(client);
     _reporter?.switchClient(client);
     for (final reporter in _pendingStops.keys) {
       reporter.switchClient(client);

@@ -11,6 +11,7 @@ import '../../core/emby/emby_client.dart';
 import '../../core/emby/models/models.dart';
 import '../../core/log/app_log.dart';
 import '../../core/net/business_http.dart';
+import '../../core/net/network_profile.dart';
 import '../../core/net/proxy.dart';
 import 'offline_paths.dart';
 import 'offline_record.dart';
@@ -89,20 +90,22 @@ void _checkHeader(List<int> bytes, {bool videoStart = true}) {
 
 class OfflineDownloader {
   OfflineDownloader(
-    this.client,
+    this._readAccount,
     this.record, {
     required this.disk,
     required this.budget,
     required this.onChange,
-    this.strmDirect = false,
   });
-  final EmbyClient client;
+  final ({EmbyClient client, bool strmDirect}) Function() _readAccount;
   OfflineRecord record;
   final DiskProbe disk;
   final DownloadBudget budget;
   final void Function(OfflineRecord) onChange;
-  final bool strmDirect;
-  late final Dio _dio = businessDio(
+  // Keep URLs, credentials and transport settings together for one attempt.
+  late ({EmbyClient client, bool strmDirect}) _account;
+  EmbyClient get client => _account.client;
+  late Dio _dio;
+  Dio _openDio() => businessDio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 30),
@@ -116,6 +119,8 @@ class OfflineDownloader {
   );
   var _request = CancelToken();
   final _stopped = Completer<void>();
+  void reconnect() => _request.cancel();
+
   void cancel() {
     if (!_stopped.isCompleted) _stopped.complete();
     _request.cancel();
@@ -138,9 +143,7 @@ class OfflineDownloader {
   }
 
   Future<OfflineRecord> run() async {
-    final changes = coreChanges.listen((_) {
-      _request.cancel();
-    });
+    final changes = coreChanges.listen((_) => reconnect());
     try {
       if (record.item.type == 'TvChannel' || unsupportedSource(record.source)) {
         throw DownloadError.unsupported;
@@ -165,9 +168,17 @@ class OfflineDownloader {
             if (_stopped.isCompleted) break download;
           } while (!coreReady);
         }
+        _account = _readAccount();
         _request = CancelToken();
-        _update(record.copyWith(status: DownloadStatus.downloading));
+        _dio = _openDio();
+        final routes = routeChanges.listen((profile) {
+          if (profile.serverMode(client.routeOverride) ==
+              NetworkMode.subscription) {
+            reconnect();
+          }
+        });
         try {
+          _update(record.copyWith(status: DownloadStatus.downloading));
           await _attempt(retrying: attempts > 0);
           _check();
           await record.part.rename(record.movie.path);
@@ -187,6 +198,9 @@ class OfflineDownloader {
           }
           if (++attempts > 3) rethrow;
           _abortResponse();
+        } finally {
+          _dio.close(force: true);
+          await routes.cancel();
         }
       }
       return record.copyWith(
@@ -195,7 +209,6 @@ class OfflineDownloader {
       );
     } finally {
       await changes.cancel();
-      _dio.close(force: true);
     }
   }
 
@@ -245,7 +258,7 @@ class OfflineDownloader {
     _check();
     if (expected <= 0 || offset != expected) {
       final routes = [
-        if (strmDirect &&
+        if (_account.strmDirect &&
             source.isStrm &&
             (source.directStreamUrl?.isNotEmpty ?? false))
           false,

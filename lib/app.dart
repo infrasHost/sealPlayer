@@ -2,7 +2,6 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/l10n/app_localizations.dart';
-import 'core/net/proxy.dart';
 import 'core/router/router.dart';
 import 'core/storage/pref.dart';
 import 'core/theme/theme.dart';
@@ -17,7 +16,6 @@ class SealApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final locale = ref.watch(prefLocale.provider);
     final router = ref.watch(routerProvider);
-    ref.watch(networkSettingsProvider);
     ref.watch(beaconProvider);
     for (final service in historyServices) {
       ref.listen(service.provider, (_, _) {});

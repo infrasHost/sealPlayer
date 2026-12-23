@@ -78,6 +78,7 @@ class DandanplayClient {
     Dio? dio,
   }) : _signedBase = baseUrl,
        _sources = sources ?? [baseUrl],
+       _ownsDio = dio == null,
        _dio =
            dio ??
            businessDio(
@@ -90,6 +91,12 @@ class DandanplayClient {
   final String appId;
   final String appSecret;
   final Dio _dio;
+  final bool _ownsDio;
+
+  void close() {
+    if (_ownsDio) _dio.close(force: true);
+  }
+
   final List<String> _sources;
   final String _signedBase;
   final int chConvert;
@@ -231,7 +238,14 @@ class DanmakuLoader extends ChangeNotifier {
   /// Remembers which anime the user matched to a series.
   final Box<Object?> _state;
 
-  DandanplayClient? client;
+  DandanplayClient? _client;
+  DandanplayClient? get client => _client;
+  set client(DandanplayClient? value) {
+    if (identical(_client, value)) return;
+    _client?.close();
+    _client = value;
+  }
+
   DanmakuStatus status = DanmakuStatus.off;
   List<DanmakuComment> comments = const [];
 
@@ -249,6 +263,7 @@ class DanmakuLoader extends ChangeNotifier {
   void dispose() {
     _fingerprint?.cancel();
     _generation++;
+    client = null;
     super.dispose();
   }
 

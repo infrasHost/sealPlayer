@@ -652,7 +652,6 @@ Map<String, Object?> coreConfig(
     'DOMAIN,localhost,DIRECT',
     if (p.mode == NetworkMode.system || p.mode == NetworkMode.direct)
       via('maintenance', p.mode),
-    via('seal', p.resolve(p.others)),
     'IP-CIDR,127.0.0.0/8,DIRECT',
     'IP-CIDR6,::1/128,DIRECT',
     for (final route in NetworkRoute.values)
@@ -666,6 +665,7 @@ Map<String, Object?> coreConfig(
       'IP-CIDR,$cidr,DIRECT',
     'IP-CIDR6,fc00::/7,DIRECT',
     'IP-CIDR6,fe80::/10,DIRECT',
+    via('seal', p.resolve(p.others)),
     for (final route in NetworkRoute.values)
       via(embyUser(route, false), p.serverMode(route)),
     'MATCH,REJECT',

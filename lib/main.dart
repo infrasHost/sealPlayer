@@ -41,6 +41,11 @@ void main() {
   runApp(const Startup(initialize: _initialize));
 }
 
+bool isPlaying() {
+  final session = PlaybackSession.active;
+  return session != null && !session.finished && session.error == null;
+}
+
 Future<Widget> _initialize() async {
   final support = (await getApplicationSupportDirectory()).path;
   AppLog.init(support);
@@ -73,11 +78,14 @@ Future<Widget> _initialize() async {
     () => readStartupProfile(snapshot, storage.state, legacy),
     snapshot.write,
     Directory(support),
-    isPlaying: () => PlaybackSession.active?.finished == false,
+    isPlaying: isPlaying,
   );
   Future<void> restart() async {
-    await boot.shutdown();
-    runApp(Startup(key: UniqueKey(), initialize: _initialize));
+    try {
+      await boot.shutdown();
+    } finally {
+      runApp(Startup(key: UniqueKey(), initialize: _initialize));
+    }
   }
 
   unawaited(boot.load());
@@ -91,7 +99,10 @@ Future<Widget> _initialize() async {
       stateBoxProvider.overrideWithValue(storage.state),
       cacheBoxProvider.overrideWithValue(storage.cache),
       restartAppProvider.overrideWithValue(restart),
-      networkBootProvider.overrideWithValue(boot),
+      networkBootProvider.overrideWith((ref) {
+        ref.onDispose(boot.dispose);
+        return boot;
+      }),
     ],
     child: NetworkGate(boot: boot, child: const SealApp()),
   );
@@ -104,13 +115,21 @@ Future<String?> readStartupProfile(
 ) async {
   const migratedKey = 'mihomo.legacyMigrated';
   final saved = await snapshot.read();
-  if (legacy == null || state.get(migratedKey) == true) return saved;
-  if (saved == null) {
-    NetworkProfile.decode(legacy);
-    await snapshot.write(legacy);
+  if (legacy == null) return saved;
+  final migrated = state.get(migratedKey) == true;
+  final current = migrated ? saved : saved ?? legacy;
+  if (current != null) NetworkProfile.decode(current);
+  if (!migrated) {
+    if (saved == null) await snapshot.write(legacy);
+    await state.put(migratedKey, true);
   }
-  await state.put(migratedKey, true);
-  return saved ?? legacy;
+  try {
+    await const FlutterSecureStorage().delete(key: profileStorageKey);
+  } on Object catch (error) {
+    // The marker prevents replay. Retry cleanup on the next startup.
+    AppLog.error('Legacy network settings cleanup', error);
+  }
+  return current;
 }
 
 /// Debug builds only: `SEAL_DEBUG_SERVER=url|userId|token` signs in for this run, so manual

@@ -247,6 +247,46 @@ rules: ['MATCH,A']
     },
   );
 
+  test(
+    'saving an inherited route refreshes Windows and updates warnings for server overrides',
+    () async {
+      final root = ProviderContainer(
+        overrides: [
+          networkBootProvider.overrideWithValue(boot),
+          stateBoxProvider.overrideWithValue(boot.box),
+        ],
+      );
+      addTearDown(root.dispose);
+      const server = Server(
+        id: 'home',
+        name: 'Home',
+        username: 'alex',
+        userId: 'user',
+        routeOverride: NetworkRoute.direct,
+        routes: [ServerRoute(name: 'A', url: 'http://one.test')],
+      );
+      final store = root.read(serversProvider.notifier);
+      await store.put(server);
+      await boot.configure(profile.withSettings(emby: NetworkRoute.system));
+      boot.windows = (server: 'proxy.test:8080', bypass: '');
+      final inherited = server.copyWith(routeOverride: NetworkRoute.inherit);
+      await store.saveSettings(server, inherited);
+      expect(boot.appliedSystemProxy, boot.windows);
+      boot.windows = null;
+      await boot.configure(profile);
+      expect(boot.systemWarning, isFalse);
+      final warnings = <bool>[];
+      boot.addListener(() => warnings.add(boot.systemWarning));
+      final system = server.copyWith(routeOverride: NetworkRoute.system);
+      await store.saveSettings(inherited, system);
+      expect(warnings.last, isTrue);
+      boot.dismissSystemWarning();
+      await store.saveSettings(system, server);
+      await store.saveSettings(server, system);
+      expect(warnings.last, isTrue);
+    },
+  );
+
   test('concurrent server probes share one Windows proxy refresh', () async {
     final proxy = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => proxy.close(force: true));

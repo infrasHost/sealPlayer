@@ -82,6 +82,23 @@ void main() {
       },
     },
   });
+  test(
+    'a new preview client replaces the closed one and retries failed tiles',
+    () async {
+      final unavailable = _Images('unavailable');
+      final first = stubClient(unavailable);
+      final preview = SeekPreview(first, item, 'v1');
+      expect(await preview.frame(0), isNull);
+      first.close();
+      final tiles = _Images('tile');
+      final next = stubClient(tiles, token: 'updated');
+      addTearDown(next.close);
+      preview.updateClient(next);
+      expect((await preview.frame(0))!.bytes, [255, 216, 1, 2]);
+      expect(tiles.requests.single.headers['X-Emby-Token'], 'updated');
+    },
+  );
+
   test('BIF timestamps, sentinel and frame offsets are bounds checked', () {
     final index = BifIndex(bif());
     expect(index.range(4999), (start: 88, end: 91));

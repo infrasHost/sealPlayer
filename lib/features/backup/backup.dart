@@ -290,27 +290,36 @@ Future<void> webdavUpload(Uri file, String user, String password, Uint8List byte
         data: Stream.fromIterable([bytes]),
         options: Options(contentType: 'application/zip', headers: {Headers.contentLengthHeader: bytes.length}),
       );
-  var response = await put();
-  if (response.statusCode == 404 || response.statusCode == 409) {
-    // The folder is missing. Create it level by level; a level that exists answers 405.
-    final folders = file.pathSegments.sublist(0, file.pathSegments.length - 1);
-    for (var depth = 1; depth <= folders.length; depth++) {
-      await dio.requestUri<dynamic>(
-        file.replace(pathSegments: [...folders.take(depth), '']),
-        options: Options(method: 'MKCOL'),
-      );
+  try {
+    var response = await put();
+    if (response.statusCode == 404 || response.statusCode == 409) {
+      // The folder is missing. Create it level by level; a level that exists answers 405.
+      final folders = file.pathSegments.sublist(0, file.pathSegments.length - 1);
+      for (var depth = 1; depth <= folders.length; depth++) {
+        await dio.requestUri<dynamic>(
+          file.replace(pathSegments: [...folders.take(depth), '']),
+          options: Options(method: 'MKCOL'),
+        );
+      }
+      response = await put();
     }
-    response = await put();
+    if (!_ok(response)) throw WebdavException(response.statusCode);
+  } finally {
+    dio.close(force: true);
   }
-  if (!_ok(response)) throw WebdavException(response.statusCode);
 }
 
 Future<List<int>> webdavDownload(Uri file, String user, String password) async {
-  final response = await _webdav(user, password).getUri<List<int>>(
-    file,
-    options: Options(responseType: ResponseType.bytes),
-  );
-  final bytes = response.data;
-  if (!_ok(response) || bytes == null) throw WebdavException(response.statusCode, download: true);
-  return bytes;
+  final dio = _webdav(user, password);
+  try {
+    final response = await dio.getUri<List<int>>(
+      file,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final bytes = response.data;
+    if (!_ok(response) || bytes == null) throw WebdavException(response.statusCode, download: true);
+    return bytes;
+  } finally {
+    dio.close(force: true);
+  }
 }

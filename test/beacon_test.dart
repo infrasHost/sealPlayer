@@ -15,7 +15,9 @@ import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/features/home/home_page.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
-import 'package:sealplayer2/core/net/proxy.dart' show publishCore;
+import 'package:sealplayer2/core/net/network_profile.dart';
+import 'package:sealplayer2/core/net/proxy.dart'
+    show publishCore, publishRouteChange;
 import 'package:sealplayer2/core/router/panel_buttons.dart';
 import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
@@ -934,6 +936,55 @@ void main() {
       ],
       home: ScaffoldPage(content: SingleChildScrollView(child: BeaconPanel())),
     ),
+  );
+
+  testWidgets(
+    'room waits for a ready core and follows only proxied route changes',
+    (t) async {
+      publishCore('seal:fixture@127.0.0.1:9123');
+      addTearDown(() => publishCore(null));
+      final api = StubHttpAdapter((r) {
+        if (r.uri.path.endsWith('/time')) return {'t1': 1, 't2': 1};
+        if (r.uri.path.endsWith('/snapshot')) return entry['snapshot'];
+        return {'events': []};
+      });
+      final room = BeaconRoom(
+        Dio()..httpClientAdapter = api,
+        origin,
+        caps,
+        entry,
+      );
+      room.connect();
+      await t.pump(const Duration(milliseconds: 20));
+      expect(room.ready, isTrue);
+      publishCore(null);
+      await t.pump(const Duration(seconds: 16));
+      expect(room.recovering, isTrue);
+      expect(room.diagnostics['reconnects'], 0);
+      publishCore('seal:fixture@127.0.0.1:9124');
+      await t.pump(const Duration(milliseconds: 20));
+      expect(room.diagnostics['reconnects'], 1);
+      expect(room.ready, isTrue);
+      publishRouteChange(
+        const NetworkProfile(
+          NetworkMode.subscription,
+          others: NetworkRoute.direct,
+        ),
+      );
+      await t.pump(const Duration(milliseconds: 20));
+      expect(room.diagnostics['reconnects'], 1);
+      publishRouteChange(
+        const NetworkProfile(
+          NetworkMode.direct,
+          others: NetworkRoute.subscription,
+        ),
+      );
+      await t.pump(const Duration(milliseconds: 20));
+      expect(room.diagnostics['reconnects'], 2);
+      expect(room.ready, isTrue);
+      room.dispose();
+      await t.pump(const Duration(seconds: 1));
+    },
   );
 
   testWidgets('idle checks debounce panel opens and follow network changes', (

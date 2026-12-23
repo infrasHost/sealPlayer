@@ -196,32 +196,32 @@ class _BackupSettingsState extends ConsumerState<BackupSettings> {
     final snapshot = data['settings'] is Map
         ? NetworkSnapshot(Directory('${ref.read(supportDirProvider)}/network'))
         : null;
-    final previousProfile = await snapshot?.read();
-    var bootStopped = false;
+    final state = ref.read(stateBoxProvider);
+    final storage = ref.read(secureStorageProvider);
+    var restartNeeded = snapshot != null;
     try {
-      if (snapshot != null) {
-        bootStopped = true;
-        await boot?.shutdown();
-      }
+      if (snapshot != null) await boot?.shutdown();
       await restoreBackup(
         data,
-        ref.read(stateBoxProvider),
-        ref.read(secureStorageProvider),
-        commit: snapshot?.clear,
+        state,
+        storage,
+        commit: snapshot == null
+            ? null
+            : () async {
+                // Read after shutdown so the last in-flight save has settled.
+                final previous = await snapshot.read();
+                try {
+                  await snapshot.clear();
+                } on Object {
+                  if (previous != null) await snapshot.write(previous);
+                  rethrow;
+                }
+              },
       );
-    } on Object {
-      if (snapshot != null) {
-        if (previousProfile != null) {
-          await snapshot.write(previousProfile);
-        } else {
-          await snapshot.clear();
-        }
-      }
-      if (bootStopped) await restart();
-      rethrow;
+      restartNeeded = true;
+    } finally {
+      if (restartNeeded) await restart();
     }
-    // Everything on screen was read before the restore: start over. This page goes with it.
-    await restart();
     return null;
   }
 

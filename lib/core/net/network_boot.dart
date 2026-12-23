@@ -110,6 +110,12 @@ class NetworkBoot extends ChangeNotifier {
       systemUnavailable &&
       _usesSystem;
 
+  void serverRoutesChanged() {
+    if (_closing != null) return;
+    _warningDismissed = false;
+    _changed();
+  }
+
   void dismissSystemWarning() {
     _warningDismissed = true;
     _changed();

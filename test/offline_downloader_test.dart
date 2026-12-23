@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/emby/models/media_source_info.dart';
 import 'package:sealplayer2/core/emby/models/media_stream.dart';
+import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/features/offline/offline_downloader.dart';
 import 'package:sealplayer2/features/offline/offline_paths.dart';
@@ -54,12 +55,11 @@ void main() {
     space = const DiskSpace(1 << 40);
     probe = (_) async => space;
     transfer = OfflineDownloader(
-      client,
+      () => (client: client, strmDirect: true),
       row,
       disk: (path) => probe(path),
       budget: DownloadBudget(() => 0),
       onChange: (r) => states.add(r.status),
-      strmDirect: true,
     );
     respond = (req, res) => res.write(bytes);
     proxy.listen((r) async {
@@ -229,27 +229,30 @@ void main() {
     expect(resolves, 2);
     expect(await row.movie.readAsString(), bytes);
   });
-  test('refresh without Size preserves the original size for short 200s', () async {
-    transfer.record = row.copyWith(
-      source: MediaSourceInfo(id: 's', container: 'mp4', size: bytes.length),
-      expectedBytes: bytes.length,
-    );
-    respond = (r, res) {
-      if (resolves == 1) {
-        res.contentLength = 3;
-        res.write('012');
-        return;
-      }
-      expect(r.headers.value('Range'), 'bytes=3-');
-      res.statusCode = 206;
-      res.headers.set('Content-Range', 'bytes 3-35/36');
-      res.write(bytes.substring(3));
-    };
-    final saved = await transfer.run();
-    expect(resolves, 2);
-    expect(saved.expectedBytes, bytes.length);
-    expect(await row.movie.readAsString(), bytes);
-  });
+  test(
+    'refresh without Size preserves the original size for short 200s',
+    () async {
+      transfer.record = row.copyWith(
+        source: MediaSourceInfo(id: 's', container: 'mp4', size: bytes.length),
+        expectedBytes: bytes.length,
+      );
+      respond = (r, res) {
+        if (resolves == 1) {
+          res.contentLength = 3;
+          res.write('012');
+          return;
+        }
+        expect(r.headers.value('Range'), 'bytes=3-');
+        res.statusCode = 206;
+        res.headers.set('Content-Range', 'bytes 3-35/36');
+        res.write(bytes.substring(3));
+      };
+      final saved = await transfer.run();
+      expect(resolves, 2);
+      expect(saved.expectedBytes, bytes.length);
+      expect(await row.movie.readAsString(), bytes);
+    },
+  );
   test('a disguised 206 body cannot corrupt the saved prefix', () async {
     await row.part.writeAsString('012');
     respond = (r, res) {
@@ -313,32 +316,75 @@ void main() {
       expect(await row.manifest.readAsString(), isNot(contains('cdn.test')));
     },
   );
-  test(
-    'core replacement closes a stream and resumes its on-disk prefix',
-    () async {
-      respond = (r, res) async {
-        if (resolves == 1) {
-          res.bufferOutput = false;
-          res.add([48, 49, 50]);
-          await res.flush();
-          for (var i = 0; i < 100; i++) {
-            if (await row.part.exists() && await row.part.length() == 3) break;
-            await Future<void>.delayed(const Duration(milliseconds: 10));
+  for (final hot in [false, true]) {
+    test(
+      '${hot ? 'proxy selection' : 'core replacement'} resumes the on-disk prefix',
+      () async {
+        respond = (r, res) async {
+          if (resolves == 1) {
+            res.bufferOutput = false;
+            res.add([48, 49, 50]);
+            await res.flush();
+            for (var i = 0; i < 100; i++) {
+              if (await row.part.exists() && await row.part.length() == 3) {
+                break;
+              }
+              await Future<void>.delayed(const Duration(milliseconds: 10));
+            }
+            if (hot) {
+              publishRouteChange(
+                const NetworkProfile(
+                  NetworkMode.direct,
+                  emby: NetworkRoute.subscription,
+                ),
+              );
+            } else {
+              publishCore('seal:changed@127.0.0.1:${proxy.port}');
+            }
+          } else {
+            final offset = r.headers.value('Range');
+            res.statusCode = 206;
+            res.headers.set('Content-Range', 'bytes 3-35/36');
+            res.write(bytes.substring(3));
+            expect(offset, 'bytes=3-');
           }
-          publishCore('seal:changed@127.0.0.1:${proxy.port}');
-        } else {
-          final offset = r.headers.value('Range');
-          res.statusCode = 206;
-          res.headers.set('Content-Range', 'bytes 3-35/36');
-          res.write(bytes.substring(3));
-          expect(offset, 'bytes=3-');
-        }
-      };
-      await transfer.run();
-      expect(states, contains(DownloadStatus.reconnecting));
-      expect(await row.movie.readAsString(), bytes);
-    },
-  );
+        };
+        await transfer.run();
+        expect(states, contains(DownloadStatus.reconnecting));
+        expect(resolves, 2);
+        expect(await row.movie.readAsString(), bytes);
+      },
+    );
+  }
+  test('a proxy change leaves direct Emby downloads connected', () async {
+    respond = (r, res) {
+      if (resolves == 1) {
+        publishRouteChange(
+          const NetworkProfile(
+            NetworkMode.subscription,
+            emby: NetworkRoute.direct,
+          ),
+        );
+      }
+      res.write(bytes);
+    };
+    await transfer.run();
+    expect(resolves, 1);
+    expect(states, isNot(contains(DownloadStatus.reconnecting)));
+    expect(await row.movie.readAsString(), bytes);
+  });
+  test('pause wins over a pending reconnect', () async {
+    await row.part.writeAsString('012');
+    respond = (r, res) {
+      publishRouteChange(const NetworkProfile(NetworkMode.subscription));
+      transfer.cancel();
+    };
+    final saved = await transfer.run();
+    expect(saved.status, DownloadStatus.paused);
+    expect(saved.bytes, 3);
+    expect(await row.part.readAsString(), '012');
+    expect(resolves, 1);
+  });
   for (final body in [
     '<!DOCTYPE html>',
     ' <html>',

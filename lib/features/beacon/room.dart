@@ -98,6 +98,8 @@ class BeaconRoom extends ChangeNotifier {
   bool _calibrated = false;
   Timer? _heartbeat, _retry;
   StreamSubscription<void>? _network;
+  StreamSubscription<NetworkProfile>? _routes;
+  bool _waitingForCore = false;
   WebSocket? _socket;
   HttpClient? _connecting;
   final _pending = <String, Completer<Json?>>{};
@@ -287,7 +289,17 @@ class BeaconRoom extends ChangeNotifier {
   }
 
   void connect() {
-    _network = coreChanges.listen((_) => reconnect());
+    if (closed || _network != null) return;
+    _network = coreChanges.listen((_) {
+      _waitingForCore = !coreReady;
+      reconnect();
+    });
+    _routes = routeChanges.listen((profile) {
+      if (!_waitingForCore &&
+          profile.resolve(profile.others) == NetworkMode.subscription) {
+        reconnect();
+      }
+    });
     final interval = (caps['heartbeatMs'] as int).clamp(1000, 30000);
     _heartbeat = Timer.periodic(
       Duration(milliseconds: interval),
@@ -301,6 +313,13 @@ class BeaconRoom extends ChangeNotifier {
     httpOnly = onlyHttp ?? httpOnly;
     _upgradeFailed = false;
     _disconnect();
+    if (_waitingForCore) {
+      recovering = true;
+      transport = '';
+      request = null;
+      notifyListeners();
+      return;
+    }
     _start(true);
   }
 
@@ -348,6 +367,7 @@ class BeaconRoom extends ChangeNotifier {
   }
 
   Future<void> _beat() async {
+    if (_waitingForCore) return;
     unawaited(_calibrate());
     try {
       if (_socket case final WebSocket socket) {
@@ -614,6 +634,7 @@ class BeaconRoom extends ChangeNotifier {
     _heartbeat?.cancel();
     _requestExpiry?.cancel();
     unawaited(_network?.cancel());
+    unawaited(_routes?.cancel());
     notifyListeners();
     super.dispose();
   }

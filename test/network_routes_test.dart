@@ -124,6 +124,27 @@ rules:
       {'name': 'One', 'type': 'http', 'server': '127.0.0.1', 'port': port},
     ],
   );
+  test(
+    'LAN WebDAV goes direct before third-party routing, after Emby LAN opt-in',
+    () {
+      final rules =
+          coreConfig(
+                sample(8888),
+                dataPort: 1,
+                controlPort: 2,
+                password: 'test',
+                secret: 'test',
+                windows: null,
+              )['rules']
+              as List;
+      final lan = rules.indexOf('IP-CIDR,192.168.0.0/16,DIRECT');
+      final optIn = rules.indexOf('IN-USER,emby-up,Seal proxy');
+      expect(optIn, isNonNegative);
+      expect(lan, greaterThan(optIn));
+      expect(rules.indexOf('IN-USER,seal,Seal proxy'), greaterThan(lan));
+      expect(rules.indexOf('IN-USER,emby,Seal proxy'), greaterThan(lan));
+    },
+  );
   test('48 route combinations keep the independent subscription on disk', () {
     for (final mode in [
       NetworkMode.direct,

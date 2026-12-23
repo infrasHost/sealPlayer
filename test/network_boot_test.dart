@@ -9,6 +9,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/app.dart';
+import 'package:sealplayer2/main.dart' show isPlaying;
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/emby/models/media_source_info.dart';
 import 'package:sealplayer2/core/net/core_process.dart';
@@ -39,6 +40,10 @@ import 'package:sealplayer2/player/playback_session.dart';
 class _LocalPlayback extends Fake implements PlaybackSession {
   @override
   bool get offline => true;
+  @override
+  bool finished = false;
+  @override
+  Object? error;
 }
 
 class _Core extends Fake implements CoreProcess {
@@ -150,6 +155,26 @@ void main() {
     await boot.shutdown();
     await state.close();
   });
+
+  test(
+    'playback errors unlock network changes while the player stays open',
+    () async {
+      boot = _Boot(state, () async => null, (_) async {}, isPlaying: isPlaying);
+      await boot.apply(const NetworkProfile(NetworkMode.direct));
+      final session = _LocalPlayback();
+      PlaybackSession.active = session;
+      addTearDown(() => PlaybackSession.active = null);
+      expect(boot.isPlaying(), isTrue);
+      await expectLater(
+        boot.configure(const NetworkProfile(NetworkMode.system)),
+        throwsA(isA<SubscriptionFailure>()),
+      );
+      session.error = const SocketException('offline');
+      expect(boot.isPlaying(), isFalse);
+      await boot.configure(const NetworkProfile(NetworkMode.system));
+      expect(boot.profile!.mode, NetworkMode.system);
+    },
+  );
 
   test(
     'latency uses the maintenance route and honors timeout and offline state',

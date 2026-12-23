@@ -20,6 +20,7 @@ import '../servers/servers.dart';
 import '../servers/account_scope.dart';
 import '../storage/library_prefs.dart';
 import '../theme/tokens.dart';
+import 'cached_artwork.dart';
 import 'image_cache.dart';
 import 'section_rail.dart';
 import 'skeleton.dart';
@@ -39,6 +40,7 @@ class EmbyImage extends ConsumerWidget {
     this.fallback,
     this.placeholder,
     this.onError,
+    this.onRetry,
   });
 
   final String? itemId;
@@ -60,6 +62,9 @@ class EmbyImage extends ConsumerWidget {
   /// Called when the image fails, so a caller can swap to its own fallback.
   final VoidCallback? onError;
 
+  /// Called when the failed image starts loading again.
+  final VoidCallback? onRetry;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final client = ref.watch(embyProvider);
@@ -77,33 +82,31 @@ class EmbyImage extends ConsumerWidget {
     }
     final quality = ref.watch(prefImageQuality.provider);
     final provider = _provider(
+      ref,
       client,
       ref.watch(currentServerProvider)?.id,
       quality,
     );
-    return CachedNetworkImage(
+    return CachedArtwork(
       imageUrl: provider.url,
-      httpHeaders: provider.headers,
-      cacheManager: provider.cacheManager,
-      cacheKey: provider.cacheKey,
+      httpHeaders: provider.headers!,
+      cacheKey: provider.cacheKey!,
       fit: fit,
       alignment: alignment,
       memCacheWidth: _imageSize(quality).width ?? width,
       fadeInDuration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 180),
-      fadeOutDuration: Duration.zero,
-      placeholder: (context, url) =>
+      placeholder:
           placeholder ??
           const SkeletonBox(
             width: double.infinity,
             height: double.infinity,
             borderRadius: 0,
           ),
-      errorWidget: (context, url, error) {
-        onError?.call();
-        return fallbackWidget;
-      },
+      fallback: fallbackWidget,
+      onError: onError,
+      onRetry: onRetry,
     );
   }
 
@@ -115,6 +118,7 @@ class EmbyImage extends ConsumerWidget {
   };
 
   CachedNetworkImageProvider _provider(
+    WidgetRef ref,
     EmbyClient client,
     String? serverId,
     String preset,
@@ -137,7 +141,7 @@ class EmbyImage extends ConsumerWidget {
         if (client.ignoreCertificateErrors) imageAllowBadCert: '1',
         if (client.proxyPrivate) imageProxyPrivate: '1',
       },
-      cacheManager: imageCacheManager,
+      cacheManager: ref.read(imageCacheManagerProvider),
       cacheKey: preset == 'high' ? key : '$key/$preset',
     );
   }
@@ -226,7 +230,7 @@ void warmEmbyImages(
           isCurrent?.call() == false) {
         return;
       }
-      final provider = image._provider(client, serverId, preset);
+      final provider = image._provider(ref, client, serverId, preset);
       if (decode) {
         unawaited(
           precacheImage(
@@ -240,10 +244,10 @@ void warmEmbyImages(
         );
       } else {
         try {
-          await imageCacheManager.getSingleFile(
+          await provider.cacheManager!.getSingleFile(
             provider.url,
-            key: provider.cacheKey,
-            headers: provider.headers,
+            key: provider.cacheKey!,
+            headers: provider.headers!,
           );
         } on Object {
           continue;

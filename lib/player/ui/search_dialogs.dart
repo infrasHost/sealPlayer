@@ -72,6 +72,7 @@ class _OnlineSubtitleDialogState extends ConsumerState<OnlineSubtitleDialog> {
 
   @override
   void dispose() {
+    _api.close();
     _keyword.dispose();
     super.dispose();
   }

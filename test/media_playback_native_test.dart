@@ -268,6 +268,8 @@ void main() {
       final delayedStart = Completer<Object?>();
       var playNumber = 0;
       final heldPreload = Completer<Object?>();
+      final firstOpen = Completer<Object?>();
+      var initialRequests = 0;
       final api = StubHttpAdapter((r) {
         if (r.path == '/Sessions/Playing' &&
             r.data['PlaySessionId'] == 'play-1') {
@@ -317,6 +319,9 @@ void main() {
           };
         }
         if (r.path.contains('/Items/')) {
+          if (r.path.endsWith('/recovering') && ++initialRequests == 1) {
+            return firstOpen.future;
+          }
           return {
             'Id': r.path.split('/').last,
             'Name': 'fixture',
@@ -335,8 +340,14 @@ void main() {
         return <String, dynamic>{};
       });
       // Exercise real session + FFI, only the window and Emby control plane are test doubles.
-      EmbyClient clientAt(String url) => EmbyClient(
+      EmbyClient clientAt(
+        String url, {
+        NetworkRoute route = NetworkRoute.inherit,
+        bool proxyPrivate = false,
+      }) => EmbyClient(
         serverUrl: url,
+        routeOverride: route,
+        proxyPrivate: proxyPrivate,
         credentials: auth,
         ignoreCertificateErrors: true,
         dio: Dio()..httpClientAdapter = api,
@@ -503,10 +514,74 @@ void main() {
       expect(positions[('next', 'play-3')], 40000000);
       expect(signed, greaterThanOrEqualTo(2));
 
+      await box.put(prefFullscreen.key, false);
+      final initial = clientAt(origin);
+      final recovering = PlaybackSession(
+        initial,
+        box,
+        options: {'vo': 'null', 'ao': 'null', 'hwdec': 'no'},
+      );
+      addTearDown(recovering.close);
+      final opening = recovering.open('recovering');
+      await until(
+        () => initialRequests == 1,
+        'request before startup interruption',
+      );
+      publishCore(null);
+      firstOpen.completeError(const SocketException('interrupted'));
+      await opening;
+      expect(recovering.error, isNull);
+      publishCore(core.authority);
+      await until(
+        () => !recovering.loading && recovering.position > .3,
+        'recovered initial open',
+      );
+      expect(initialRequests, 2);
+      recovering.togglePause();
+      await until(() => recovering.paused, 'pause before route change');
+      final resumeAt = recovering.position;
+      final firstRoute = recovering.playbackHandle!;
+      publishRouteChange(const NetworkProfile(NetworkMode.direct));
+      expect(recovering.playbackHandle, firstRoute);
+      var current = initial;
+      for (final private in [false, true]) {
+        final handle = recovering.playbackHandle!;
+        final preview = recovering.preview!;
+        final updated = clientAt(
+          origin,
+          route: NetworkRoute.subscription,
+          proxyPrivate: private,
+        );
+        current.close();
+        recovering.switchClient(updated);
+        current = updated;
+        expect(preview.client, same(updated));
+        await until(
+          () => !recovering.loading && recovering.playbackHandle != null,
+          'updated server route',
+        );
+        expect(recovering.error, isNull);
+        expect(recovering.preview!.client, same(updated));
+        expect(recovering.playbackHandle, isNot(handle));
+        expect(await usable(handle), isFalse);
+        expect(recovering.paused, isTrue);
+        expect(recovering.position, closeTo(resumeAt, .2));
+      }
+      final beforeHotSwitch = recovering.playbackHandle;
+      publishRouteChange(const NetworkProfile(NetworkMode.direct));
+      await until(
+        () => !recovering.loading && recovering.playbackHandle != null,
+        'hot proxy switch',
+      );
+      expect(recovering.playbackHandle, isNot(beforeHotSwitch));
+      expect(recovering.position, closeTo(resumeAt, .2));
+      expect(recovering.paused, isTrue);
+      await recovering.close();
+      current.close();
+
       // A marked file jumps over the intro once, then stops at credits when
       // autoplay is off. Rewinding deliberately allows the intro to play.
       await box.putAll({
-        prefFullscreen.key: false,
         prefAutoplay.key: false,
         prefIntro.key: 'auto',
         prefCredits.key: 'auto',

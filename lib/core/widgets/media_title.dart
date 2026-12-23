@@ -111,7 +111,7 @@ class _MediaTitleState extends State<MediaTitle> {
 
   @override
   Widget build(BuildContext context) {
-    final logo = _logoFailed || !widget.useLogo ? null : widget.item.logo;
+    final logo = widget.useLogo ? widget.item.logo : null;
     final itemId = widget.item.id;
     final tagline = widget.tagline?.trim() ?? '';
     return Column(
@@ -122,31 +122,43 @@ class _MediaTitleState extends State<MediaTitle> {
         if (logo == null)
           _text(widget.style)
         else
-          Semantics(
-            image: true,
-            label: widget.item.name,
-            excludeSemantics: true,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: widget.maxWidth,
-                minHeight: widget.fillWidth ? 0 : widget.height,
-                maxHeight: widget.fillWidth ? widget.maxWidth : widget.height,
-              ),
-              child: SizedBox(
-                width: widget.maxWidth,
-                child: EmbyImage(
-                  itemId: logo.itemId,
-                  tag: logo.tag,
-                  type: 'Logo',
-                  width: (widget.maxWidth * 2).round(),
-                  fit: BoxFit.contain,
-                  alignment: Alignment.centerLeft,
-                  placeholder: SizedBox(height: widget.height),
-                  fallback: const SizedBox.shrink(),
-                  onError: () => _logoFailedLater(itemId, logo),
+          Stack(
+            children: [
+              // Keep the failed image mounted to retry when its route recovers.
+              Offstage(
+                offstage: _logoFailed,
+                child: Semantics(
+                  image: true,
+                  label: widget.item.name,
+                  excludeSemantics: true,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: widget.maxWidth,
+                      minHeight: widget.fillWidth ? 0 : widget.height,
+                      maxHeight: widget.fillWidth
+                          ? widget.maxWidth
+                          : widget.height,
+                    ),
+                    child: SizedBox(
+                      width: widget.maxWidth,
+                      child: EmbyImage(
+                        itemId: logo.itemId,
+                        tag: logo.tag,
+                        type: 'Logo',
+                        width: (widget.maxWidth * 2).round(),
+                        fit: BoxFit.contain,
+                        alignment: Alignment.centerLeft,
+                        placeholder: SizedBox(height: widget.height),
+                        fallback: const SizedBox.shrink(),
+                        onError: () => _logoFailedLater(itemId, logo),
+                        onRetry: () => setState(() => _logoFailed = false),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
+              if (_logoFailed) _text(widget.style),
+            ],
           ),
         if (widget.fillWidth)
           ExcludeSemantics(
@@ -163,7 +175,8 @@ class _MediaTitleState extends State<MediaTitle> {
         if (widget.meta case final fields?)
           ?mediaMetadata(
             beforeRating: [
-              if (logo != null && !widget.fillWidth) widget.item.name,
+              if (logo != null && !_logoFailed && !widget.fillWidth)
+                widget.item.name,
             ],
             rating: widget.item.communityRating,
             afterRating: fields,

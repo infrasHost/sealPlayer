@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +5,7 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/net/tls_endpoint.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/cached_artwork.dart';
 import '../../core/widgets/image_cache.dart';
 import '../../core/widgets/media.dart' show MediaCard, SectionTitle;
 import '../../core/widgets/section_rail.dart';
@@ -108,18 +108,15 @@ class SeerrImage extends ConsumerWidget {
       ),
     );
     if (source == null) return fallback;
-    return CachedNetworkImage(
+    return CachedArtwork(
       imageUrl: source.url,
-      cacheManager: imageCacheManager,
       cacheKey: 'seerr/${server!.id}/${source.url}',
       httpHeaders: source.headers,
       fit: fit,
       fadeInDuration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : SealMotion.short,
-      fadeOutDuration: Duration.zero,
-      placeholder: (_, _) => fallback,
-      errorWidget: (_, _, _) => fallback,
+      fallback: fallback,
     );
   }
 }

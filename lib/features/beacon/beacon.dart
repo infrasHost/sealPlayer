@@ -14,6 +14,7 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/l10n/app_localizations_zh.dart';
 import '../../core/net/business_http.dart';
 import '../../core/net/core_process.dart';
+import '../../core/net/network_profile.dart';
 import '../../core/net/proxy.dart';
 import '../../core/net/oauth_callback.dart';
 import '../../core/servers/servers.dart' show randomDeviceId;

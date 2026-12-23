@@ -228,18 +228,18 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
   Future<void> _run(OfflineRecord row) async {
     final lease = ref.container.listen(
       accountClientProvider(row.serverId),
-      (_, _) {},
+      (_, _) => _active[row.id]?.reconnect(),
     );
     try {
-      final client = lease.read();
-      if (client == null) throw DownloadError.source;
       final task = OfflineDownloader(
-        client,
+        () => (
+          client: lease.read() ?? (throw DownloadError.source),
+          strmDirect:
+              ref.read(savedAccountProvider(row.serverId))?.strmDirect ?? false,
+        ),
         row,
         disk: (dir) => _spaceFor(row.id, dir),
         budget: _budget,
-        strmDirect:
-            ref.read(savedAccountProvider(row.serverId))?.strmDirect ?? false,
         onChange: (next) {
           if (!ref.mounted) return;
           if (next.status != state[next.id]?.status) {

@@ -1,10 +1,10 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/cached_artwork.dart';
 import '../../core/widgets/image_cache.dart';
 
 class ServerAvatar extends ConsumerWidget {
@@ -42,8 +42,7 @@ class ServerAvatar extends ConsumerWidget {
       child: ClipOval(
         child: client == null
             ? fallback
-            : CachedNetworkImage(
-                key: ValueKey(server.id),
+            : CachedArtwork(
                 imageUrl: client.userImageUrl(tag: tag),
                 httpHeaders: {
                   ...client.imageHeaders,
@@ -52,15 +51,14 @@ class ServerAvatar extends ConsumerWidget {
                   if (client.ignoreCertificateErrors) imageAllowBadCert: '1',
                   if (client.proxyPrivate) imageProxyPrivate: '1',
                 },
-                cacheManager: imageCacheManager,
                 cacheKey: '${server.id}/avatar/${tag ?? ''}',
                 memCacheWidth: 96,
                 fit: BoxFit.cover,
                 fadeInDuration: MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero
                     : const Duration(milliseconds: 150),
-                placeholder: (_, _) => fallback,
-                errorWidget: (_, _, _) => fallback,
+                fadeOutDuration: const Duration(seconds: 1),
+                fallback: fallback,
               ),
       ),
     );

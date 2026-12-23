@@ -8,6 +8,7 @@ import 'package:hive_ce/hive.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/emby/models/media_source_info.dart';
 import 'package:sealplayer2/core/emby/models/media_stream.dart';
+import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
@@ -97,6 +98,151 @@ void main() {
       expect(saved.source.subtitleStreams.single.language, 'en');
       await manager.remove(row.id, confirmed: restored);
       expect(await row.movie.exists(), isFalse);
+    },
+  );
+
+  test(
+    'editing a note and then the server exit resumes with the latest client',
+    () async {
+      final root = await Directory.systemTemp.createTemp();
+      final box = await Hive.openBox<Object?>('offline', path: root.path);
+      final proxy = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      publishCore('seal:test@127.0.0.1:${proxy.port}');
+      final container = ProviderContainer(
+        overrides: [
+          stateBoxProvider.overrideWithValue(box),
+          deviceIdProvider.overrideWithValue('fixture'),
+          initialTokensProvider.overrideWithValue({'a': 'fixture-token'}),
+          diskProbeProvider.overrideWithValue(
+            (_) async => const DiskSpace(1 << 40),
+          ),
+        ],
+      );
+      final manager = container.read(offlineProvider.notifier);
+      addTearDown(() async {
+        await manager.pauseAll();
+        container.dispose();
+        publishCore(null);
+        await proxy.close(force: true);
+        await box.close();
+        await root.delete(recursive: true);
+      });
+      const server = Server(
+        id: 'a',
+        name: 'A',
+        username: 'user',
+        userId: 'user',
+        routes: [ServerRoute(name: '', url: 'http://library.test')],
+        routeOverride: NetworkRoute.direct,
+      );
+      final servers = container.read(serversProvider.notifier);
+      await servers.put(server);
+      final source = MediaSourceInfo(
+        id: 's',
+        container: 'strm',
+        directStreamUrl: '/direct.mp4',
+      );
+      final row = OfflineRecord.create(
+        root: root.path,
+        serverId: server.id,
+        serverName: server.name,
+        item: BaseItem(id: 'film', name: 'Film'),
+        source: source,
+        withArtwork: false,
+      );
+      final finished = Completer<OfflineRecord>();
+      container.listen(offlineProvider, (_, rows) {
+        final current = rows[row.id];
+        if (!finished.isCompleted &&
+            current != null &&
+            (current.done || current.status == DownloadStatus.failed)) {
+          finished.complete(current);
+        }
+      });
+      const bytes = '0123456789abcdefghijklmnopqrstuvwxyz';
+      final requests = <HttpRequest>[];
+      proxy.listen((request) async {
+        requests.add(request);
+        final res = request.response;
+        await request.drain<void>();
+        if (request.method == 'POST') {
+          res.headers.contentType = ContentType.json;
+          res.write(
+            jsonEncode({
+              'MediaSources': [source.toJson()],
+            }),
+          );
+        } else {
+          final offset = switch (request.headers.value('Range')) {
+            null => 0,
+            'bytes=3-' => 3,
+            'bytes=6-' => 6,
+            _ => throw StateError('unexpected resume offset'),
+          };
+          res.headers.set('ETag', '"same"');
+          if (offset > 0) {
+            res.statusCode = 206;
+            res.headers.set('Content-Range', 'bytes $offset-35/36');
+          }
+          if (offset < 6) {
+            // Leave the body open until the account changes.
+            res.bufferOutput = false;
+            res.add(bytes.codeUnits.sublist(offset, offset + 3));
+            await res.flush();
+            return;
+          }
+          res.write(bytes.substring(offset));
+        }
+        await res.close();
+      });
+      Future<void> waitForPrefix(int length) async {
+        for (var i = 0; i < 500 && !finished.isCompleted; i++) {
+          if (await row.part.exists() &&
+              (await row.part.readAsBytes()).length == length) {
+            return;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        final status = container.read(offlineProvider)[row.id]?.status;
+        fail(
+          'Expected $length bytes before editing, got $status after '
+          '${requests.map((r) => r.method)}',
+        );
+      }
+
+      await manager.enqueue(row);
+      await waitForPrefix(3);
+      final edited = server.copyWith(note: 'Updated');
+      await servers.put(edited);
+      await waitForPrefix(6);
+      await servers.put(
+        edited.copyWith(
+          routeOverride: NetworkRoute.subscription,
+          proxyPrivate: true,
+          strmDirect: true,
+        ),
+      );
+      final saved = await finished.future.timeout(const Duration(seconds: 5));
+      expect(saved.status, DownloadStatus.completed);
+      expect(await row.movie.readAsString(), bytes);
+      expect(requests.map((r) => r.method), [
+        'POST',
+        'GET',
+        'POST',
+        'GET',
+        'POST',
+        'GET',
+      ]);
+      for (final (i, request) in requests.indexed) {
+        final user = i < 4 ? 'emby-direct' : 'emby-up-subscription';
+        expect(
+          request.headers.value('proxy-authorization'),
+          'Basic ${base64Encode(utf8.encode('$user:test'))}',
+        );
+      }
+      expect(requests.last.uri.path, '/direct.mp4');
+      expect(requests.last.headers.value('Range'), 'bytes=6-');
+      expect(requests.last.headers.value('If-Range'), '"same"');
     },
   );
 

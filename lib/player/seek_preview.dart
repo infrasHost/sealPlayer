@@ -128,7 +128,7 @@ TilePosition? trickplayPosition(
 /// One index and one decoded tile's source bytes per playback. Only read on demand.
 class SeekPreview {
   SeekPreview(this.client, this.item, this.source);
-  final EmbyClient client;
+  EmbyClient client;
   final BaseItem item;
   final String source;
   String get _id => Uri.encodeComponent(item.id);
@@ -138,6 +138,17 @@ class SeekPreview {
   int? _tileIndex, _offset;
   bool _skipTiles = false, _skipBif = false;
   List<dynamic>? _thumbnails;
+
+  void updateClient(EmbyClient value) {
+    if (identical(client, value)) return;
+    cancel();
+    client = value;
+    _index = null;
+    _full = _tile = _image = null;
+    _tileIndex = _offset = null;
+    _skipTiles = _skipBif = false;
+    _thumbnails = null;
+  }
 
   void cancel() => _pending?.cancel();
 

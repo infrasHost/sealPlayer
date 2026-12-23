@@ -435,11 +435,6 @@ class _LoginPageState extends ConsumerState<ServerLoginForm>
       }
     }
     if (old != null && keepLogin) {
-      if (_routeOverride == NetworkRoute.system &&
-          old.routeOverride != _routeOverride) {
-        await ref.read(networkBootProvider)?.refreshSystem(forServer: true);
-        if (!mounted) return false;
-      }
       if (!identical(ref.read(savedAccountProvider(old.id)), old)) {
         throw const ServerEditConflict();
       }

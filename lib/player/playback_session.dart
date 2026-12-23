@@ -18,6 +18,7 @@ import '../core/emby/models/media_stream.dart';
 import '../core/emby/models/playback_info.dart';
 import '../core/emby/ticks.dart';
 import '../core/log/app_log.dart';
+import '../core/net/network_profile.dart';
 import '../core/net/proxy.dart';
 import '../core/storage/watch_history.dart';
 import '../features/beacon/beacon.dart';
@@ -64,13 +65,31 @@ class PlaybackSession extends ChangeNotifier {
   }) {
     softwareDecoding = (userOptions['hwdec'] ?? options['hwdec']) == 'no';
     active = this;
-    _network = coreChanges.listen((_) {
-      if (offline) return;
-      _discardNext();
-      if (_disposed || _url == null || finished || error != null) return;
-      _retryTimer?.cancel();
-      unawaited(_load());
+    _network = coreChanges.listen((_) => _networkChanged());
+    _routes = routeChanges.listen((profile) {
+      final client = _online;
+      if (client != null &&
+          profile.serverMode(client.routeOverride) ==
+              NetworkMode.subscription) {
+        _networkChanged();
+      }
     });
+  }
+
+  void _networkChanged() {
+    if (_disposed || offline || finished) return;
+    _discardNext();
+    _retryTimer?.cancel();
+    if (_url == null && _pendingOpen != null) {
+      // Ignore the interrupted metadata request, even if it fails before recovery.
+      if (coreReady) {
+        retry();
+      } else {
+        _generation++;
+      }
+    } else if (error == null && _url != null) {
+      unawaited(_load());
+    }
   }
 
   /// The session on screen, so that quitting the app can stop it and save the position first.
@@ -226,6 +245,7 @@ class PlaybackSession extends ChangeNotifier {
   final _addedSids = <Object, Future<String>>{};
   int _trackChange = 0;
   late final StreamSubscription<void> _network;
+  late final StreamSubscription<NetworkProfile> _routes;
   MediaRelay? _relay;
   int _loadId = 0;
   void _revoke() {
@@ -1165,6 +1185,7 @@ class PlaybackSession extends ChangeNotifier {
     _discardNext();
     _revoke();
     unawaited(_network.cancel());
+    unawaited(_routes.cancel());
     _generation++;
     _cancelTimers();
     // Sent first and awaited last, so the report travels while the player is torn down.

@@ -304,6 +304,9 @@ class ServersNotifier extends Notifier<List<Server>> {
   Future<void> _save(List<Server> servers) async {
     final current = ref.container.read(currentServerProvider)?.id;
     final box = ref.read(stateBoxProvider);
+    bool usesSystem(Server server) =>
+        server.routeOverride == NetworkRoute.system;
+    final systemChanged = state.any(usesSystem) != servers.any(usesSystem);
     final pending = box.put('servers', jsonEncode(servers));
     state = servers;
     try {
@@ -312,7 +315,9 @@ class ServersNotifier extends Notifier<List<Server>> {
       if (ref.mounted && identical(state, servers)) ref.invalidateSelf();
       rethrow;
     }
-    if (!ref.mounted || !identical(state, servers)) return;
+    if (!ref.mounted) return;
+    if (systemChanged) ref.read(networkBootProvider)?.serverRoutesChanged();
+    if (!identical(state, servers)) return;
     final selected = ref.container.read(currentServerProvider)?.id;
     if (current != null && current != selected) {
       ref.read(prefCurrentServer.provider.notifier).set(selected ?? '');
@@ -634,6 +639,10 @@ class ServersNotifier extends Notifier<List<Server>> {
     if (updated.id != original.id ||
         !original.matchesCurrentLogin(updated.url, updated.username)) {
       throw const ServerEditConflict();
+    }
+    if (updated.routeOverride != original.routeOverride) {
+      await _refreshSystemRoute(updated.routeOverride);
+      _checkAccount(original, token);
     }
     if (updated.ignoreCertificateErrors && !original.ignoreCertificateErrors) {
       await _verifyRoute(

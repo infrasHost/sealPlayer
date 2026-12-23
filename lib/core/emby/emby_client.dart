@@ -93,7 +93,7 @@ class EmbyClient {
   final NetworkRoute routeOverride;
   bool allowsUntrustedCertificate(String url) => ignoreCertificateErrors &&
       matchesTlsEndpoint(Uri.parse(serverUrl), Uri.parse(url));
-  void close() => _dio.close();
+  void close() => _dio.close(force: true);
   EmbyCredentials _credentials;
 
   EmbyCredentials get credentials => _credentials;
