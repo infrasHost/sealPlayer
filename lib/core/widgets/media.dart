@@ -487,12 +487,24 @@ class MediaCard extends ConsumerWidget {
                               horizontal: 6,
                               vertical: 2,
                             ),
-                            child: Text(
-                              '★ ${rating.toStringAsFixed(1)}',
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  const TextSpan(
+                                    text: '★',
+                                    style: TextStyle(
+                                      color: SealColors.ratingStar,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: ' ${rating.toStringAsFixed(1)}',
+                                  ),
+                                ],
+                              ),
                               textScaler: TextScaler.noScaling,
                               style: const TextStyle(
                                 fontSize: 12,
-                                color: SealColors.ratingStar,
+                                color: SealColors.textPrimary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -599,26 +611,37 @@ class _Badge extends StatelessWidget {
 const pageInset = SealSpace.xl;
 
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.text, {super.key, this.onSeeAll, this.onOpen});
+  const SectionTitle(
+    this.text, {
+    super.key,
+    this.onSeeAll,
+    this.onOpen,
+    this.horizontalPadding,
+  });
   final String text;
   final VoidCallback? onSeeAll, onOpen;
+  final double? horizontalPadding;
 
-  static const _padding = EdgeInsets.fromLTRB(
-    pageInset,
-    SealSpace.xxl,
-    pageInset,
-    SealSpace.md,
+  static const _vertical = EdgeInsets.only(
+    top: SealSpace.xxl,
+    bottom: SealSpace.md,
   );
 
   static double singleLineHeight(BuildContext context) {
     final style = FluentTheme.of(context).typography.subtitle!;
-    return _padding.vertical +
+    return _vertical.vertical +
         MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
   }
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: _padding,
+    padding:
+        _vertical +
+        EdgeInsets.symmetric(
+          horizontal:
+              horizontalPadding ??
+              SealSpace.browseInset(MediaQuery.sizeOf(context).width),
+        ),
     child: Row(
       children: [
         Expanded(

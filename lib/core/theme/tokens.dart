@@ -43,6 +43,9 @@ abstract final class SealSpace {
   static const double lg = 16;
   static const double xl = 24;
   static const double xxl = 32;
+
+  static const double stackedWidth = 500;
+  static double browseInset(double width) => width < stackedWidth ? lg : xl;
 }
 
 abstract final class SealRadius {

@@ -470,6 +470,12 @@ void main() {
       of: find.byKey(const ValueKey('rail-episode-e3')),
       matching: find.text('★ 8.2'),
     );
+    final score = tester.widget<Text>(rating);
+    final spans = (score.textSpan! as TextSpan).children!.cast<TextSpan>();
+    expect(spans.first.text, '★');
+    expect(spans.first.style?.color, SealColors.ratingStar);
+    expect(spans.last.text, ' 8.2');
+    expect(spans.last.style?.color ?? score.style?.color, SealColors.textPrimary);
     final info = find.byKey(const ValueKey('episode-details-e3'));
     expect(tester.getRect(rating).overlaps(tester.getRect(info)), isFalse);
     await tester.tap(find.byKey(const ValueKey('rail-episode-e1')));

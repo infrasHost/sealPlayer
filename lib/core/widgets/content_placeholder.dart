@@ -22,7 +22,9 @@ class SkeletonRail extends StatelessWidget {
         builder: (context, box) => SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           physics: const NeverScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: SealSpace.xl),
+          padding: EdgeInsets.symmetric(
+            horizontal: SealSpace.browseInset(MediaQuery.sizeOf(context).width),
+          ),
           child: Row(
             spacing: SealSpace.lg,
             children: [

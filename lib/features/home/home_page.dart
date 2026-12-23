@@ -151,6 +151,7 @@ class HomePage extends ConsumerWidget {
             )
           : ListView(
               padding: EdgeInsets.only(
+                top: hideHero ? MediaQuery.paddingOf(context).top : 0,
                 bottom: MediaQuery.paddingOf(context).bottom,
               ),
               children: [
@@ -201,7 +202,11 @@ class HomePage extends ConsumerWidget {
             else
               SectionTitle(title, onOpen: open),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: pageInset),
+              padding: EdgeInsets.symmetric(
+                horizontal: SealSpace.browseInset(
+                  MediaQuery.sizeOf(context).width,
+                ),
+              ),
               child: InfoBar(
                 title: Text(
                   items.isEmpty
@@ -387,14 +392,18 @@ double _heroMinHeight(BuildContext context) {
 class _HeroPlaceholder extends StatelessWidget {
   const _HeroPlaceholder();
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(pageInset, 70, pageInset, 16),
-    child: SkeletonBox(
-      width: double.infinity,
-      height: _heroMinHeight(context) - 86,
-      borderRadius: 14,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final inset = SealSpace.browseInset(MediaQuery.sizeOf(context).width);
+    final top = MediaQuery.paddingOf(context).top + SealSpace.xs;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(inset, top, inset, SealSpace.lg),
+      child: SkeletonBox(
+        width: double.infinity,
+        height: _heroMinHeight(context) - top - SealSpace.lg,
+        borderRadius: 14,
+      ),
+    );
+  }
 }
 
 EmbyImage _backdrop(BaseItem item) => EmbyImage(
@@ -493,6 +502,7 @@ class _HeroState extends State<_Hero> {
       ...item.genres.take(3),
     ];
     final top = MediaQuery.paddingOf(context).top;
+    final inset = SealSpace.browseInset(MediaQuery.sizeOf(context).width);
     final narrow = MediaQuery.sizeOf(context).width < 600;
     final multiple = widget.items.length > 1;
     final arrowsShown = multiple && (_hovered || _focused);
@@ -557,9 +567,9 @@ class _HeroState extends State<_Hero> {
                   order: const NumericFocusOrder(1),
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
-                      pageInset + (multiple ? 48 : 0),
+                      inset + (multiple ? 48 : 0),
                       top,
-                      pageInset + (multiple ? 48 : 0),
+                      inset + (multiple ? 48 : 0),
                       SealSpace.xxl,
                     ),
                     child: Align(
@@ -619,7 +629,7 @@ class _HeroState extends State<_Hero> {
                 ),
                 if (multiple) ...[
                   Positioned(
-                    left: SealSpace.xl,
+                    left: inset,
                     child: FocusTraversalOrder(
                       order: const NumericFocusOrder(0),
                       child: IgnorePointer(
@@ -640,7 +650,7 @@ class _HeroState extends State<_Hero> {
                     ),
                   ),
                   Positioned(
-                    right: SealSpace.xl,
+                    right: inset,
                     child: FocusTraversalOrder(
                       order: const NumericFocusOrder(2),
                       child: IgnorePointer(

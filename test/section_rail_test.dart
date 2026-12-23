@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
+import 'package:sealplayer2/core/router/window_chrome.dart' show WindowGlass;
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/widgets/media.dart';
 import 'package:sealplayer2/core/widgets/section_rail.dart';
@@ -67,6 +68,12 @@ void main() {
     final button = find.ancestor(of: arrow, matching: find.byType(IconButton));
     expect(tester.getSize(button), const Size.square(48));
     expect(tester.getSize(arrow), const Size.square(24));
+    final glass = find.ancestor(of: arrow, matching: find.byType(WindowGlass));
+    expect(tester.getRect(glass), tester.getRect(button));
+    expect(tester.widget<WindowGlass>(glass).radius, 24);
+    final focus = FocusTheme.of(tester.element(button));
+    expect(focus.borderRadius, BorderRadius.circular(24));
+    expect(focus.renderOutside, isFalse);
 
     await tester.tapAt(tester.getCenter(button) + const Offset(21, 0));
     await tester.pumpAndSettle();

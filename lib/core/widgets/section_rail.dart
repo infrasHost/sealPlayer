@@ -30,7 +30,7 @@ class SectionRail extends StatefulWidget {
     required this.itemCount,
     required this.itemBuilder,
     this.itemWidth,
-    this.padding = const EdgeInsets.fromLTRB(SealSpace.xl, 0, SealSpace.xl, SealSpace.lg),
+    this.padding,
     this.separator = SealSpace.lg,
     this.arrows = RailArrows.always,
     this.scrollController,
@@ -41,7 +41,7 @@ class SectionRail extends StatefulWidget {
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
   final double? itemWidth;
-  final EdgeInsets padding;
+  final EdgeInsets? padding;
   final double separator;
   final RailArrows arrows;
 
@@ -115,6 +115,8 @@ class _SectionRailState extends State<SectionRail> {
     });
     final width = widget.itemWidth;
     final gap = widget.separator;
+    final inset = SealSpace.browseInset(MediaQuery.sizeOf(context).width);
+    final padding = widget.padding ?? EdgeInsets.fromLTRB(inset, 0, inset, SealSpace.lg);
     // A mouse wheel only scrolls vertically, so let the row be dragged too.
     final list = ScrollConfiguration(
       behavior: ScrollConfiguration.of(
@@ -125,8 +127,8 @@ class _SectionRailState extends State<SectionRail> {
         scrollDirection: Axis.horizontal,
         scrollCacheExtent: const ScrollCacheExtent.viewport(1),
         itemExtent: width == null ? null : width + gap,
-        padding: width == null ? widget.padding : widget.padding.copyWith(
-          right: (widget.padding.right - gap).clamp(0, double.infinity),
+        padding: width == null ? padding : padding.copyWith(
+          right: (padding.right - gap).clamp(0, double.infinity),
         ),
         itemCount: widget.itemCount,
         itemBuilder: (context, index) => Padding(
@@ -160,8 +162,8 @@ class _SectionRailState extends State<SectionRail> {
                       children: [
                         Positioned(
                           left: SealSpace.sm,
-                          top: 0,
-                          bottom: SealSpace.lg,
+                          top: padding.top,
+                          bottom: padding.bottom,
                           child: FocusTraversalOrder(
                             order: const NumericFocusOrder(0),
                             child: _arrow(back: true, show: shown, enabled: edges.back),
@@ -169,8 +171,8 @@ class _SectionRailState extends State<SectionRail> {
                         ),
                         Positioned(
                           right: SealSpace.sm,
-                          top: 0,
-                          bottom: SealSpace.lg,
+                          top: padding.top,
+                          bottom: padding.bottom,
                           child: FocusTraversalOrder(
                             order: const NumericFocusOrder(2),
                             child: _arrow(back: false, show: shown, enabled: edges.forward),
@@ -223,22 +225,26 @@ class RailArrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: WindowGlass(
-      child: FocusTheme.merge(
-        data: const FocusThemeData(
-          borderRadius: BorderRadius.all(Radius.circular(24)),
-          renderOutside: false,
-        ),
-        child: Tooltip(
-          message: tooltip,
-          child: IconButton(
-            icon: Icon(back ? FluentIcons.chevron_left : FluentIcons.chevron_right, size: 24),
-            style: const ButtonStyle(
-              padding: WidgetStatePropertyAll(EdgeInsets.all(12)),
-              shape: WidgetStatePropertyAll(CircleBorder()),
+    child: SizedBox.square(
+      dimension: 48,
+      child: WindowGlass(
+        radius: 24,
+        child: FocusTheme.merge(
+          data: const FocusThemeData(
+            borderRadius: BorderRadius.all(Radius.circular(24)),
+            renderOutside: false,
+          ),
+          child: Tooltip(
+            message: tooltip,
+            child: IconButton(
+              icon: Icon(back ? FluentIcons.chevron_left : FluentIcons.chevron_right, size: 24),
+              style: const ButtonStyle(
+                padding: WidgetStatePropertyAll(EdgeInsets.all(12)),
+                shape: WidgetStatePropertyAll(CircleBorder()),
+              ),
+              onPressed: onPressed,
+              focusable: focusable,
             ),
-            onPressed: onPressed,
-            focusable: focusable,
           ),
         ),
       ),
