@@ -1,6 +1,10 @@
 import 'dart:convert';
+import 'dart:ui' as ui;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,9 +13,15 @@ import 'package:sealplayer2/app.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/router/router.dart';
+import 'package:sealplayer2/core/router/window_chrome.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/theme/tokens.dart';
+import 'package:sealplayer2/core/widgets/content_motion.dart';
 import 'package:sealplayer2/core/widgets/image_cache.dart';
+import 'package:sealplayer2/core/widgets/media.dart' show SectionTitle;
+import 'package:sealplayer2/core/widgets/section_rail.dart';
+import 'package:sealplayer2/features/library/library_menu.dart';
 import 'package:sealplayer2/features/offline/offline_paths.dart';
 import 'package:sealplayer2/features/seerr/seerr_auth.dart';
 import 'package:sealplayer2/features/seerr/seerr_client.dart';
@@ -42,11 +52,16 @@ typedef _Json = Map<String, dynamic>;
 class _Client extends Fake implements SeerrClient {
   final calls = <(String, _Json)>[];
   bool verify = false;
+  int count = 1;
+  String? poster;
+  String? failure;
   int logins = 0;
 
   @override
   Future<void> login(String password) async {
     logins++;
+    if (password == 'tls') throw const SeerrException(badCertificate: true);
+    if (password == 'connection') throw const SeerrException();
     if (password != 'valid') throw const SeerrPasswordRequired();
     verify = false;
   }
@@ -54,6 +69,7 @@ class _Client extends Fake implements SeerrClient {
   @override
   Future<Object?> get(String path, {_Json? query}) async {
     calls.add((path, query ?? {}));
+    if (path == failure) throw const SeerrException();
     switch (path) {
       case '/settings/public':
         return {'movie4kEnabled': true, 'series4kEnabled': true};
@@ -103,15 +119,17 @@ class _Client extends Fake implements SeerrClient {
           'page': query?['page'] ?? 1,
           'totalPages': 2,
           'results': [
-            {
-              'id': tv ? 2 : 1,
-              'mediaType': tv ? 'tv' : 'movie',
-              'title': 'Clayface',
-              'name': 'Severance',
-              'voteAverage': 7.8,
-              'releaseDate': '2026-01-01',
-              'mediaInfo': {'status': 4, 'status4k': 5},
-            },
+            for (var i = 0; i < count; i++)
+              {
+                'id': tv ? 2 + i : 1 + i,
+                'mediaType': tv ? 'tv' : 'movie',
+                'title': 'Clayface',
+                'name': 'Severance',
+                'voteAverage': 7.8,
+                if (i == 0) 'posterPath': poster,
+                'releaseDate': '2026-01-01',
+                'mediaInfo': {'status': 4, 'status4k': 5},
+              },
           ],
         };
     }
@@ -302,7 +320,8 @@ void main() {
         t.widget<ServerLoginForm>(find.byType(ServerLoginForm)).editing?.id,
         _server.id,
       );
-      expect(find.textContaining(l.seerrConfigTitle), findsOneWidget);
+      await _tap(t, find.textContaining(l.serverDetailsStep));
+      expect(find.byKey(const Key('serverSeerrUrl')), findsOneWidget);
     },
   );
 
@@ -316,14 +335,25 @@ void main() {
       expect(find.text(_server.seerrUrl), findsOneWidget);
       final input = find.byKey(const Key('seerrPassword'));
       expect(t.widget<TextBox>(input).obscureText, isTrue);
-      for (final value in ['wrong', 'valid']) {
+      for (final (value, expected) in [
+        ('wrong', l.seerrVerifyRejected),
+        ('tls', l.seerrConfigCertificate),
+        ('connection', l.seerrConfigUnavailable),
+        ('valid', null),
+      ]) {
         await t.enterText(input, value);
         await _tap(t, find.text(l.seerrVerifyAction));
-        if (value == 'wrong') {
-          expect(find.text(l.seerrVerifyRejected), findsOneWidget);
+        if (expected != null) {
+          expect(
+            find.descendant(
+              of: find.byType(InfoBar),
+              matching: find.text(expected),
+            ),
+            findsOneWidget,
+          );
         }
       }
-      expect(client.logins, 2);
+      expect(client.logins, 4);
       expect(find.text(l.seerrTrending), findsOneWidget);
       expect(t.takeException(), isNull);
     },
@@ -337,6 +367,8 @@ void main() {
       expect(find.text(l.seerrSearchHint), findsOneWidget);
       expect(find.byKey(const Key('searchScope')), findsNothing);
       expect(find.text('16'), findsOneWidget);
+      expect(find.text(l.seerrModerator), findsOneWidget);
+      expect(find.text(l.discoverSearchScope), findsWidgets);
       final search = find.byKey(const Key('browseSearch'));
       await _tap(t, search);
       expect(find.text('Emby term'), findsNothing);
@@ -346,6 +378,7 @@ void main() {
       await t.testTextInput.receiveAction(TextInputAction.search);
       await t.pumpAndSettle();
       expect(find.text(l.searchEmpty('none')), findsOneWidget);
+      expect(find.byKey(const Key('seerrIndicator')), findsNothing);
       await _tap(t, find.byKey(const Key('refreshRotation')));
       expect(client.calls.where((c) => c.$1 == '/search'), hasLength(2));
       expect(Hive.box<Object?>('state').get('search.history.seerr.s1:user-1'), [
@@ -358,6 +391,200 @@ void main() {
       await _tap(t, search);
       expect(find.text('Emby term'), findsOneWidget);
       expect(find.text('none'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Discover uses full viewport, shared titles and a sliding indicator',
+    (t) async {
+      final l = await _open(t, _Client());
+      final scroll = find.byKey(const Key('seerrScroll'));
+      expect(t.getRect(scroll), const Rect.fromLTWH(0, 0, 1220, 800));
+      expect(
+        t.widget<SingleChildScrollView>(scroll).padding,
+        const EdgeInsets.fromLTRB(24, 74, 24, 96),
+      );
+      final title = find.text(l.seerrTrending);
+      expect(
+        find.ancestor(of: title, matching: find.byType(SectionTitle)),
+        findsOneWidget,
+      );
+      expect(t.getTopLeft(title).dx, 24);
+      final rail = t.widget<SectionRail>(find.byType(SectionRail).first);
+      expect(rail.itemWidth, 148);
+      expect(rail.separator, 16);
+      final tab = find.byKey(const ValueKey('seerrTab:movies'));
+      final indicator = find.byKey(const Key('seerrIndicator'));
+      final motion = find.descendant(
+        of: scroll,
+        matching: find.byType(ContentMotion),
+      );
+      final state = t.state(motion);
+      final start = t.getRect(indicator);
+      await t.tap(tab);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 80));
+      final end = t.getRect(tab).deflate(4);
+      expect(t.getRect(indicator).left, inExclusiveRange(start.left, end.left));
+      expect(t.state(motion), same(state));
+      await t.pumpAndSettle();
+      expect(t.getRect(indicator), end);
+      expect(t.getSize(tab).height, 40);
+      expect(t.widget<DecoratedBox>(indicator).decoration, navigationIndicator);
+      expect(find.byType(LibraryMenu<String>), findsOneWidget);
+      expect(t.getSize(find.byKey(const Key('seerrSort'))).height, 40);
+      final year = find.text('2026');
+      expect(t.widget<Text>(year).style!.color, SealColors.textSecondary);
+      expect(
+        t.widget<Text>(find.text('7.8')).style!.color,
+        SealColors.textPrimary,
+      );
+      expect(
+        t.widget<Icon>(find.byIcon(FluentIcons.favorite_star_fill)).color,
+        SealColors.ratingStar,
+      );
+      final image = find.byType(SeerrImage);
+      final cover = t.getSize(image);
+      expect(cover.width, inInclusiveRange(148, 184));
+      expect(cover.height, closeTo(cover.width * 1.5, .01));
+      final clip = find
+          .ancestor(of: image, matching: find.byType(ClipRRect))
+          .first;
+      expect(t.widget<ClipRRect>(clip).borderRadius, BorderRadius.circular(8));
+      expect(t.getRect(clip), t.getRect(image));
+      expect(t.getTopLeft(year).dy, greaterThan(t.getBottomLeft(clip).dy));
+      final manager = FocusManager.instance;
+      final previous = manager.highlightStrategy;
+      addTearDown(() => manager.highlightStrategy = previous);
+      manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer();
+      await mouse.moveTo(t.getCenter(image));
+      await t.pumpAndSettle();
+      expect(
+        t
+            .widget<AnimatedScale>(
+              find.ancestor(of: image, matching: find.byType(AnimatedScale)),
+            )
+            .scale,
+        1.04,
+      );
+      await mouse.removePointer();
+      await t.pumpAndSettle();
+      Focus.of(t.element(year)).requestFocus();
+      await t.pumpAndSettle();
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pumpAndSettle();
+      expect(
+        Focus.of(t.element(find.text(l.seerrWatch))).hasPrimaryFocus,
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets('bright and missing posters clip cleanly at fractional DPI', (
+    t,
+  ) async {
+    const path = '/bright.jpg';
+    final source = seerrArtwork(_server, path, cacheImages: false)!;
+    final key = CachedNetworkImageProvider(
+      source.url,
+      cacheKey: 'seerr/${_server.id}/${source.url}',
+    );
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(const Color(0xFFFFEE55), ui.BlendMode.src);
+    final picture = recorder.endRecording();
+    final bright = (await t.runAsync(() => picture.toImage(16, 24)))!;
+    picture.dispose();
+    t.binding.imageCache.putIfAbsent(
+      key,
+      () =>
+          OneFrameImageStreamCompleter(Future.value(ImageInfo(image: bright))),
+    );
+    final client = _Client()
+      ..count = 2
+      ..poster = path;
+    final l = await _open(t, client);
+    final covers = find.descendant(
+      of: find.widgetWithText(SeerrRail, l.seerrTrending),
+      matching: find.byType(SeerrImage),
+    );
+    for (final scale in [1.25, 1.5]) {
+      t.view.devicePixelRatio = scale;
+      t.view.physicalSize = Size(1220 * scale, 800 * scale);
+      await t.pumpAndSettle();
+      await Scrollable.ensureVisible(t.element(covers.first), alignment: .5);
+      await t.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        final cover = covers.at(i);
+        final layer = t.renderObject<RenderRepaintBoundary>(
+          find
+              .ancestor(of: cover, matching: find.byType(RepaintBoundary))
+              .first,
+        );
+        final size = t.getSize(cover) * scale;
+        final image = (await t.runAsync(
+          () => layer.toImage(pixelRatio: scale),
+        ))!;
+        final data = (await t.runAsync(
+          () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+        ))!;
+        int pixel(int x, int y) => data.getUint32((image.width * y + x) * 4);
+        final right = size.width.floor() - 1;
+        final bottom = size.height.floor() - 1;
+        for (final x in [0, right]) {
+          for (final y in [0, bottom]) {
+            expect(pixel(x, y), 0, reason: 'corner $x,$y at $scale');
+          }
+          expect(pixel(x, bottom ~/ 2), i == 0 ? 0xFFEE55FF : 0x252525FF);
+        }
+        expect(pixel(right ~/ 2, 0), i == 0 ? 0xFFEE55FF : 0x252525FF);
+        image.dispose();
+      }
+    }
+  });
+
+  testWidgets(
+    '360px paging clears the floating toolbar and preserves content on refresh failure',
+    (t) async {
+      final client = _Client()..count = 8;
+      final l = await _open(t, client, width: 360);
+      t.view.devicePixelRatio = 1.25;
+      t.view.physicalSize = const Size(450, 1000);
+      await t.pumpAndSettle();
+      final tab = find.byKey(const ValueKey('seerrTab:movies'));
+      await _tap(t, tab);
+      final posters = find.byType(SeerrImage);
+      expect(t.getTopLeft(posters.first).dx, 16);
+      expect(t.getSize(posters.first), const Size(156, 234));
+      expect(
+        t.getTopLeft(posters.at(1)).dx - t.getTopRight(posters.first).dx,
+        16,
+      );
+      final next = find.byKey(const ValueKey('seerrPage:1')).last;
+      final glass = find
+          .ancestor(of: next, matching: find.byType(WindowGlass))
+          .first;
+      expect(t.getSize(next), const Size.square(36));
+      expect(t.getSize(glass), const Size.square(36));
+      expect(t.widget<WindowGlass>(glass).radius, 18);
+      expect(
+        FocusTheme.of(t.element(next)).borderRadius,
+        BorderRadius.circular(18),
+      );
+      await Scrollable.ensureVisible(t.element(next), alignment: .5);
+      await t.pumpAndSettle();
+      await _tap(t, next);
+      expect(t.getTopLeft(tab).dy, 122);
+      expect(find.text('2 / 2'), findsNWidgets(2));
+      client.failure = '/discover/movies';
+      await _tap(t, find.byKey(const Key('refreshRotation')));
+      expect(find.text(l.seerrLoadFailed), findsOneWidget);
+      expect(posters, findsNWidgets(8));
+      client.failure = null;
+      await _tap(t, find.text(l.retry));
+      expect(find.text(l.seerrLoadFailed), findsNothing);
+      expect(posters, findsNWidgets(8));
     },
   );
 
@@ -391,6 +618,11 @@ void main() {
         expect(page['page'], 2);
         expect(page['genre'], 9);
         expect(page['sortBy'], 'vote_average.desc');
+        await Scrollable.ensureVisible(
+          t.element(tab('requests')),
+          alignment: 1,
+        );
+        await t.pumpAndSettle();
         await _tap(t, tab('requests'));
         expect(find.text(l.seerrReqEmpty), findsOneWidget);
         await _tap(t, tab('tv'));

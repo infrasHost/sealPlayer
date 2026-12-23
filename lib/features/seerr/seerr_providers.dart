@@ -20,7 +20,10 @@ final seerrApiProvider = Provider.autoDispose<SeerrApi>((ref) {
 }, dependencies: [seerrClientProvider]);
 
 class SeerrSession {
-  const SeerrSession({required this.user, required this.settings});
+  const SeerrSession({required this.user, required this.settings, this.api});
+  // Riverpod can retain data after a failed reload. Never display a session
+  // retained from a previous account or service.
+  final SeerrApi? api;
   final SeerrUser user;
   final SeerrSettings settings;
 }
@@ -30,7 +33,7 @@ final seerrSessionProvider = FutureProvider.autoDispose<SeerrSession>(
     final api = ref.watch(seerrApiProvider);
     final settings = await api.settings();
     if (!ref.mounted) throw StateError('Session changed');
-    return SeerrSession(user: await api.me(), settings: settings);
+    return SeerrSession(api: api, user: await api.me(), settings: settings);
   },
   dependencies: [seerrApiProvider],
   retry: (_, _) => null,
@@ -42,7 +45,11 @@ final seerrRefreshProvider = StateProvider<int>((ref) => 0);
 void refreshSeerr(WidgetRef ref) =>
     ref.read(seerrRefreshProvider.notifier).state++;
 
-final seerrPendingProvider = FutureProvider.autoDispose<int>((ref) {
-  ref.watch(seerrRefreshProvider);
-  return ref.watch(seerrApiProvider).pendingCount();
-}, dependencies: [seerrApiProvider]);
+final seerrPendingProvider = FutureProvider.autoDispose<int>(
+  (ref) {
+    ref.watch(seerrRefreshProvider);
+    return ref.watch(seerrApiProvider).pendingCount();
+  },
+  dependencies: [seerrApiProvider],
+  retry: (_, _) => null,
+);

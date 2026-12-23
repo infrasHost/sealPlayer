@@ -6,7 +6,7 @@ import '../../core/l10n/app_localizations.dart';
 import '../../core/net/network_format.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/glass_menu.dart';
-import '../offline/offline_controls.dart';
+import '../servers/server_dialog.dart';
 import 'seerr_models.dart';
 import 'seerr_providers.dart';
 import 'seerr_widgets.dart';
@@ -120,7 +120,7 @@ Future<void> _showRequest(
   }
   final container = ProviderScope.containerOf(context, listen: false);
   final api = ref.read(seerrApiProvider);
-  final outcome = await showOfflineDialog<_Outcome>(
+  final outcome = await showDialog<_Outcome>(
     context: context,
     builder: (dialog) => UncontrolledProviderScope(
       container: container,
@@ -139,7 +139,7 @@ Future<void> _showRequest(
               !identical(api, ref.watch(seerrApiProvider)) ||
               request == null && !session.canRequestVersion(detail, is4k)) {
             void close() => Navigator.pop(dialog);
-            return OfflineDialog(
+            return ServerDialog(
               title: title,
               onClose: close,
               content: result.hasError
@@ -163,6 +163,7 @@ Future<void> _showRequest(
             media: detail,
             request: request,
             is4k: is4k,
+            retry: result.hasError ? () => ref.invalidate(provider) : null,
           );
         },
       ),
@@ -184,12 +185,14 @@ class _RequestDialog extends ConsumerStatefulWidget {
     required this.media,
     required this.request,
     required this.is4k,
+    required this.retry,
   });
   final String title;
   final SeerrSession session;
   final SeerrMedia media;
   final SeerrRequest? request;
   final bool is4k;
+  final VoidCallback? retry;
 
   @override
   ConsumerState<_RequestDialog> createState() => _RequestDialogState();
@@ -293,8 +296,17 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     final permissions = widget.session.user.permissions;
     final advanced = permissions.advanced ? _advanced(l) : null;
     final disabled =
-        _saving || advanced?.ready == false || _series && _selected.isEmpty;
+        _saving ||
+        widget.retry != null ||
+        advanced?.ready == false ||
+        _series && _selected.isEmpty;
     final name = seerrTitle(l, widget.media);
+    final switchable =
+        !editing && widget.session.canRequestVersion(widget.media, !_is4k);
+    final version = [
+      if (widget.media.year.isNotEmpty) widget.media.year,
+      if (!switchable) _is4k ? '4K' : l.seerrReqStandard,
+    ].join(' · ');
     void close() => Navigator.pop(context);
     // Fluent handles Escape with Navigator.pop, bypassing PopScope.canPop.
     return FocusScope(
@@ -305,8 +317,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
           : KeyEventResult.ignored,
       child: PopScope(
         canPop: !_saving,
-        child: OfflineDialog(
-          title: '${widget.title} · $name',
+        child: ServerDialog(
+          title: widget.title,
           onClose: _saving ? null : close,
           content: AbsorbPointer(
             absorbing: _saving,
@@ -314,37 +326,41 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 12,
               children: [
-                _group([
-                  if (!editing &&
-                      widget.session.canRequestVersion(widget.media, !_is4k))
-                    _field(
-                      l.seerrReqResolution,
-                      _is4k,
-                      {false: l.seerrReqStandard, true: '4K'},
-                      (value) {
-                        _is4k = value;
-                        _changeServer(null);
-                        _selected = _initialSelection();
-                      },
-                    )
-                  else
-                    Text(
-                      [
-                        name,
-                        if (widget.media.year.isNotEmpty) widget.media.year,
-                        _is4k ? '4K' : l.seerrReqStandard,
-                      ].join(' · '),
+                if (widget.retry != null) SeerrRetry(widget.retry!),
+                Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (version.isNotEmpty)
+                  Text(
+                    version,
+                    style: const TextStyle(color: SealColors.textSecondary),
+                  ),
+                if (switchable)
+                  _field(
+                    l.seerrReqResolution,
+                    _is4k,
+                    {false: l.seerrReqStandard, true: '4K'},
+                    (value) {
+                      _is4k = value;
+                      _changeServer(null);
+                      _selected = _initialSelection();
+                    },
+                  ),
+                if (_series) ..._seasonPicker(l),
+                if (advanced != null) ...[
+                  Text(
+                    l.seerrReqAdvanced,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
                     ),
-                  if (_series) ..._seasonPicker(l),
-                ]),
-                if (advanced != null)
-                  _group([
-                    Text(
-                      l.seerrReqAdvanced,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    advanced.body,
-                  ]),
+                  ),
+                  advanced.body,
+                ],
               ],
             ),
           ),
@@ -358,7 +374,6 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
             SeerrButton(
               label: editing ? l.seerrReqSave : l.seerrReqSubmit,
               primary: !editing,
-              color: editing ? SeerrColors.purple : null,
               onPressed: disabled ? null : () => _submit(advanced?.options),
             ),
             if (editing)
@@ -374,20 +389,6 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
       ),
     );
   }
-
-  Widget _group(List<Widget> children) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: const Color(0xB30C1117),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: SeerrColors.hairline),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
-      children: children,
-    ),
-  );
 
   List<Widget> _seasonPicker(AppLocalizations l) {
     final eligible = _eligible;
@@ -458,11 +459,11 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
               color: states.isFocused
                   ? SealColors.accent
                   : selected
-                  ? SeerrColors.purpleBorder
-                  : SeerrColors.hairline,
+                  ? SealColors.glassBorder
+                  : SealColors.divider,
             ),
             color: selected
-                ? SeerrColors.purpleSoft
+                ? SealColors.glassSelected
                 : hot && !states.isDisabled
                 ? SealColors.glassHover
                 : const Color(0x0DFFFFFF),
@@ -510,10 +511,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         title,
         style: const TextStyle(color: SealColors.textSecondary, fontSize: 12),
       ),
-      ButtonTheme(
-        data: ButtonThemeData(
-          defaultButtonStyle: offlineButtonStyle(vertical: 8),
-        ),
+      Tooltip(
+        message: values[value] ?? '—',
         child: GlassCombo<T>(
           isExpanded: true,
           value: value,
@@ -535,11 +534,7 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     AppLocalizations l,
   ) {
     Widget waiting(bool error, VoidCallback retry) => error
-        ? InfoBar.error(
-            isLong: true,
-            title: Text(l.seerrReqServicesFailed),
-            action: SeerrButton(label: l.retry, onPressed: retry),
-          )
+        ? SeerrRetry(retry, message: l.seerrReqServicesFailed)
         : const ProgressBar();
     final type = widget.media.type;
     final provider = _servers(type);
@@ -553,7 +548,13 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
     }
     final servers = services.requireValue.where((s) => s.is4k == _is4k);
     if (servers.isEmpty) {
-      return (ready: true, options: null, body: Text(l.seerrReqNoServices));
+      return (
+        ready: !services.hasError,
+        options: null,
+        body: services.hasError
+            ? waiting(true, () => ref.invalidate(provider))
+            : Text(l.seerrReqNoServices),
+      );
     }
     final previous = widget.request?.options;
     final id = _serverId ?? previous?.serverId;
@@ -575,6 +576,8 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
           spacing: 8,
           children: [
             choice,
+            if (services.hasError)
+              waiting(true, () => ref.invalidate(provider)),
             waiting(config.hasError, () => ref.invalidate(detailsProvider)),
           ],
         ),
@@ -621,8 +624,13 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
+        if (services.hasError) waiting(true, () => ref.invalidate(provider)),
+        if (config.hasError)
+          waiting(true, () => ref.invalidate(detailsProvider)),
         LayoutBuilder(
-          builder: (context, bounds) => bounds.maxWidth >= 360
+          builder: (context, bounds) =>
+              bounds.maxWidth >=
+                  360 * MediaQuery.textScalerOf(context).scale(14) / 14
               ? Row(
                   spacing: 10,
                   children: [
@@ -672,6 +680,10 @@ class _RequestDialogState extends ConsumerState<_RequestDialog> {
         ],
       ],
     );
-    return (ready: true, options: options, body: body);
+    return (
+      ready: !services.hasError && !config.hasError,
+      options: options,
+      body: body,
+    );
   }
 }

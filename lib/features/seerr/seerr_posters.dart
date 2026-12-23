@@ -7,6 +7,7 @@ import '../../core/net/tls_endpoint.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/image_cache.dart';
+import '../../core/widgets/media.dart' show MediaCard, SectionTitle;
 import '../../core/widgets/section_rail.dart';
 import '../../core/widgets/skeleton.dart';
 import 'seerr_dialogs.dart';
@@ -94,20 +95,14 @@ class SeerrImage extends ConsumerWidget {
             backdrop: backdrop,
             cacheImages: cache,
           );
-    final fallback = DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF30374A), SeerrColors.card2],
-        ),
-      ),
+    final fallback = ColoredBox(
+      color: SealColors.surface,
       child: Center(
         child: backdrop
             ? null
             : Icon(
                 avatar ? FluentIcons.contact : FluentIcons.my_movies_t_v,
-                color: SeerrColors.faint,
+                color: SealColors.textFaint,
                 size: avatar ? 12 : 26,
               ),
       ),
@@ -130,49 +125,48 @@ class SeerrImage extends ConsumerWidget {
 }
 
 class SeerrRail extends StatelessWidget {
-  const SeerrRail({super.key, required this.title, required this.items});
+  const SeerrRail({
+    super.key,
+    required this.title,
+    required this.items,
+    this.onRetry,
+  });
   final String title;
-  final List<SeerrMedia> items;
+  final List<SeerrMedia>? items;
+  final VoidCallback? onRetry;
+  static const _width = 148.0;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 6,
-    children: [
-      Text(
-        title,
-        style: const TextStyle(
-          color: SealColors.textPrimary,
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      LayoutBuilder(
-        builder: (context, box) {
-          final width = _posterWidth(box.maxWidth);
-          return SectionRail(
-            height: width * 1.5 + _captionHeight(context) + 4,
-            itemWidth: width,
-            separator: 12,
-            padding: const EdgeInsets.only(top: 4),
-            arrows: RailArrows.onHover,
-            itemCount: items.length,
-            itemBuilder: (context, index) =>
-                SizedBox(width: width, child: _Poster(items[index])),
-          );
-        },
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final rail = SectionRail(
+      height: MediaCard.heightFor(context, _width) + SealSpace.lg,
+      itemWidth: _width,
+      padding: const EdgeInsets.only(bottom: SealSpace.lg),
+      arrows: items == null ? RailArrows.none : RailArrows.onHover,
+      itemCount:
+          items?.length ??
+          (MediaQuery.sizeOf(context).width / (_width + SealSpace.lg)).ceil(),
+      itemBuilder: (context, index) =>
+          items == null ? const _PosterSkeleton() : _Poster(items![index]),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle(title, horizontalPadding: 0),
+        if (onRetry != null) SeerrRetry(onRetry!),
+        if (items?.isNotEmpty == true)
+          rail
+        else if (onRetry == null && items == null)
+          SkeletonGroup(child: rail)
+        else if (onRetry == null)
+          Text(
+            AppLocalizations.of(context).seerrNoTitles,
+            style: const TextStyle(color: SealColors.textSecondary),
+          ),
+      ],
+    );
+  }
 }
-
-double _posterWidth(double available) {
-  final columns = ((available + 12) / 164).round().clamp(1, 12);
-  return ((available + 12) / columns - 12).clamp(0, 196);
-}
-
-double _captionHeight(BuildContext context) =>
-    23 + MediaQuery.textScalerOf(context).scale(25) * 1.4;
 
 class SeerrPosterGrid extends StatelessWidget {
   const SeerrPosterGrid(this.items, {super.key, this.loadingRows = 2});
@@ -182,29 +176,64 @@ class SeerrPosterGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final width = _posterWidth(box.maxWidth);
-      final count = ((box.maxWidth + 12) / (width + 12)).round();
-      final loading = items == null;
+      const gap = SealSpace.lg;
+      final columns = ((box.maxWidth + gap) / (148 + gap)).floor().clamp(2, 12);
+      final width = ((box.maxWidth + gap) / columns - gap).clamp(0.0, 184.0);
+      final height = MediaCard.heightFor(context, width, wall: true);
       final grid = Wrap(
-        runSpacing: 14,
-        spacing: 12,
+        runSpacing: gap,
+        spacing: gap,
         children: [
-          for (var i = 0; i < (items?.length ?? count * loadingRows); i++)
+          for (var i = 0; i < (items?.length ?? columns * loadingRows); i++)
             SizedBox(
               width: width,
-              height: width * 1.5 + _captionHeight(context),
-              child: loading ? SkeletonCard(width: width) : _Poster(items![i]),
+              height: height,
+              child: items == null
+                  ? const _PosterSkeleton(wall: true)
+                  : _Poster(items![i], wall: true),
             ),
         ],
       );
-      return loading ? SkeletonGroup(child: grid) : grid;
+      return items == null ? SkeletonGroup(child: grid) : grid;
     },
   );
 }
 
+class _PosterSkeleton extends StatelessWidget {
+  const _PosterSkeleton({this.wall = false});
+  final bool wall;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Expanded(
+        child: SkeletonBox(
+          width: double.infinity,
+          height: double.infinity,
+          borderRadius: SealRadius.md,
+        ),
+      ),
+      SizedBox(
+        height: MediaCard.textHeight(context, wall: wall),
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: SealSpace.sm,
+          children: [
+            SizedBox.shrink(),
+            SkeletonBox(width: 104, height: 12),
+            SkeletonBox(width: 68, height: 8),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
 class _Poster extends ConsumerWidget {
-  const _Poster(this.media);
+  const _Poster(this.media, {this.wall = false});
   final SeerrMedia media;
+  final bool wall;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -242,136 +271,128 @@ class _Poster extends ConsumerWidget {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : SealMotion.short;
-    return HoverButton(
-      onPressed: open,
-      builder: (context, states) {
-        final active = states.isHovered || states.isFocused;
-        return AnimatedContainer(
-          duration: duration,
-          curve: Curves.easeOut,
-          transform: Matrix4.translationValues(0, active ? -2 : 0, 0),
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: SeerrColors.card2,
-            border: Border.all(
-              color: states.isFocused
-                  ? SealColors.accent
-                  : active
-                  ? const Color(0x47FFFFFF)
-                  : SeerrColors.hairline,
-            ),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    SeerrImage(media.posterPath),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color(0x54000000),
-                            Colors.transparent,
-                            Colors.transparent,
-                            Color(0xA6080B11),
-                          ],
-                          stops: [0, .26, .62, 1],
+    return FocusTraversalGroup(
+      policy: WidgetOrderTraversalPolicy(),
+      child: HoverButton(
+        onPressed: open,
+        builder: (context, states) {
+          final active = states.isHovered || states.isFocused;
+          return FocusBorder(
+            focused: states.isFocused,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(SealRadius.md),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        AnimatedScale(
+                          scale: states.isHovered ? 1.04 : 1,
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : SealMotion.emphasis,
+                          curve: Curves.easeOutCubic,
+                          child: SeerrImage(media.posterPath),
                         ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 7,
-                      right: 7,
-                      top: 7,
-                      child: _PosterBadges(media),
-                    ),
-                    Positioned(
-                      left: 7,
-                      right: 7,
-                      bottom: 7,
-                      child: IgnorePointer(
-                        ignoring: !active,
-                        child: AnimatedOpacity(
-                          opacity: active ? 1 : 0,
-                          duration: duration,
-                          child: ExcludeFocus(
-                            excluding: !active,
-                            child: SeerrButton(label: label, onPressed: act),
+                        Positioned(
+                          left: SealSpace.sm,
+                          right: SealSpace.sm,
+                          top: SealSpace.sm,
+                          child: _PosterBadges(media),
+                        ),
+                        Positioned(
+                          left: SealSpace.sm,
+                          right: SealSpace.sm,
+                          bottom: SealSpace.sm,
+                          child: IgnorePointer(
+                            ignoring: !active,
+                            child: AnimatedOpacity(
+                              opacity: active ? 1 : 0,
+                              duration: duration,
+                              child: ExcludeFocus(
+                                excluding: !active,
+                                child: SeerrButton(
+                                  label: label,
+                                  onPressed: act,
+                                  primary: true,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              SizedBox(
-                height: _captionHeight(context) - 2,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 7,
                   ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 2,
-                    children: [
-                      Tooltip(
-                        message: title,
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            height: 1.4,
-                            fontWeight: FontWeight.w600,
-                            color: SealColors.textPrimary,
+                ),
+                SizedBox(
+                  height: MediaCard.textHeight(context, wall: wall),
+                  child: Padding(
+                    padding: const EdgeInsets.only(
+                      top: SealSpace.sm,
+                      left: 2,
+                      right: 2,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Tooltip(
+                          message: title,
+                          child: Text(
+                            title,
+                            maxLines: wall ? 2 : 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: wall ? 15 : 13,
+                              height: 1.4,
+                              fontWeight: FontWeight.w500,
+                              color: SealColors.textPrimary,
+                            ),
                           ),
                         ),
-                      ),
-                      DefaultTextStyle(
-                        style: DefaultTextStyle.of(context).style.copyWith(
-                          fontSize: 12,
-                          height: 1.4,
-                          color: SeerrColors.faint,
-                        ),
-                        child: Row(
+                        Row(
                           children: [
                             Expanded(
                               child: Text(
                                 media.year,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  height: 1.4,
+                                  color: SealColors.textSecondary,
+                                ),
                               ),
                             ),
-                            if (media.rating case final double rating
+                            if (media.rating case final rating?
                                 when rating > 0) ...[
                               const Icon(
                                 FluentIcons.favorite_star_fill,
                                 size: 11,
                                 color: SealColors.ratingStar,
                               ),
-                              const SizedBox(width: 4),
-                              Text(rating.toStringAsFixed(1)),
+                              const SizedBox(width: SealSpace.xs),
+                              Text(
+                                rating.toStringAsFixed(1),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  height: 1.4,
+                                  color: SealColors.textPrimary,
+                                ),
+                              ),
                             ],
                           ],
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        );
-      },
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -406,23 +427,17 @@ class _PosterBadges extends StatelessWidget {
             alignment: Alignment.topLeft,
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xD9111827),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: (movie ? SeerrColors.info : SeerrColors.purple)
-                      .withValues(alpha: .48),
-                ),
+                color: SealColors.glassTint,
+                borderRadius: BorderRadius.circular(SealRadius.sm),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               child: Text(
                 movie ? l.seerrMovie : l.seerrTv,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: movie
-                      ? const Color(0xFFBFD9FF)
-                      : const Color(0xFFD9CCFF),
-                  fontSize: 10,
+                style: const TextStyle(
+                  color: SealColors.textPrimary,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -436,14 +451,14 @@ class _PosterBadges extends StatelessWidget {
               Tooltip(
                 message: status.label(l),
                 child: Container(
-                  width: 21,
-                  height: 21,
+                  width: SealSpace.xl,
+                  height: SealSpace.xl,
                   decoration: BoxDecoration(
                     color: status.color,
                     shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xCCFFFFFF)),
+                    border: Border.all(color: SealColors.glassBorder),
                   ),
-                  child: Icon(icon, size: 11, color: SeerrColors.card2),
+                  child: Icon(icon, size: 12, color: SealColors.backgroundDeep),
                 ),
               ),
             if (has4k)
@@ -451,9 +466,8 @@ class _PosterBadges extends StatelessWidget {
                 message: '4K · ${media.status4k.label(l)}',
                 child: Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xDC111827),
+                    color: SealColors.glassTint,
                     borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: SeerrColors.warn),
                   ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 4,
@@ -463,7 +477,7 @@ class _PosterBadges extends StatelessWidget {
                     '4K',
                     style: TextStyle(
                       fontSize: 10,
-                      color: Color(0xFFFFD57A),
+                      color: SealColors.textPrimary,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

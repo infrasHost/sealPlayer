@@ -1,24 +1,17 @@
 import 'package:fluent_ui/fluent_ui.dart';
 
 import '../../core/l10n/app_localizations.dart';
+import '../../core/router/window_chrome.dart';
 import '../../core/theme/tokens.dart';
-import '../offline/offline_controls.dart';
+import '../../core/widgets/media.dart' show EmptyView;
 import 'seerr_models.dart';
 
 export 'seerr_posters.dart' show SeerrImage, SeerrRail;
 
 abstract final class SeerrColors {
-  static const card = Color(0xFF1D222B);
-  static const card2 = Color(0xFF151A21);
-  static const surface = Color(0xFF252B36);
-  static const hairline = Color(0x1CFFFFFF);
-  static const faint = Color(0xFF8D94A2);
   static const info = Color(0xFF6CA9FF);
   static const warn = Color(0xFFF0B84D);
   static const danger = Color(0xFFEF6B6B);
-  static const purple = Color(0xFF9B7BFF);
-  static const purpleSoft = Color(0x2E9B7BFF);
-  static const purpleBorder = Color(0x6B9B7BFF);
 }
 
 class SeerrTag extends StatelessWidget {
@@ -63,7 +56,7 @@ extension SeerrStatusDisplay on SeerrStatus {
   };
 
   Color get color => switch (this) {
-    SeerrStatus.unknown => SeerrColors.faint,
+    SeerrStatus.unknown => SealColors.textFaint,
     SeerrStatus.pending || SeerrStatus.partial => SeerrColors.warn,
     SeerrStatus.processing => SeerrColors.info,
     SeerrStatus.available => SealColors.success,
@@ -97,48 +90,43 @@ class SeerrButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tint = color;
-    final style = offlineButtonStyle(
-      primary: primary,
-      horizontal: primary ? 14 : 11,
-      vertical: primary ? 8 : 6,
+    final child = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        if (icon case final symbol?) Icon(symbol, size: 14),
+        Flexible(child: Text(label, textAlign: TextAlign.center)),
+      ],
     );
+    if (primary) return FilledButton(onPressed: onPressed, child: child);
     return Button(
-      style: tint == null || primary
-          ? style
-          : style.copyWith(
+      style: color == null
+          ? null
+          : ButtonStyle(
+              foregroundColor: WidgetStatePropertyAll(color),
               shape: WidgetStatePropertyAll(
-                RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: BorderSide(color: tint.withValues(alpha: .42)),
-                ),
-              ),
-              backgroundColor: WidgetStateProperty.resolveWith(
-                (s) => tint.withValues(
-                  alpha: s.isDisabled
-                      ? .05
-                      : s.isPressed
-                      ? .34
-                      : s.isHovered
-                      ? .28
-                      : .18,
-                ),
-              ),
-              foregroundColor: WidgetStatePropertyAll(
-                onPressed == null
-                    ? SeerrColors.faint
-                    : Color.lerp(tint, SealColors.accent, .62),
+                StadiumBorder(side: BorderSide(color: color!)),
               ),
             ),
       onPressed: onPressed,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 6,
-        children: [
-          if (icon case final symbol?) Icon(symbol, size: 13),
-          Flexible(child: Text(label, textAlign: TextAlign.center)),
-        ],
-      ),
+      child: child,
+    );
+  }
+}
+
+/// Reveal the tabs and filters together. The scroll view owns the clearance
+/// for the floating toolbar, so aligning an individual filter would hide it.
+void seerrScrollToStart(BuildContext context) {
+  final position = Scrollable.of(context, axis: Axis.vertical).position;
+  final top = position.minScrollExtent;
+  if (position.pixels == top) return;
+  if (MediaQuery.disableAnimationsOf(context)) {
+    position.jumpTo(top);
+  } else {
+    position.animateTo(
+      top,
+      duration: SealMotion.normal,
+      curve: Curves.easeOutCubic,
     );
   }
 }
@@ -159,11 +147,26 @@ class SeerrPager extends StatelessWidget {
     final l = AppLocalizations.of(context);
     Widget step(int delta, String hint, IconData icon, bool enabled) => Tooltip(
       message: hint,
-      child: Button(
-        key: ValueKey('seerrPage:$delta'),
-        style: offlineButtonStyle(horizontal: 12, vertical: 9, radius: 22),
-        onPressed: enabled ? () => onPage(page + delta) : null,
-        child: Icon(icon, semanticLabel: hint, size: 13),
+      child: SizedBox.square(
+        dimension: 36,
+        child: WindowGlass(
+          radius: 18,
+          child: FocusTheme.merge(
+            data: const FocusThemeData(
+              borderRadius: BorderRadius.all(Radius.circular(18)),
+              renderOutside: false,
+            ),
+            child: IconButton(
+              key: ValueKey('seerrPage:$delta'),
+              style: const ButtonStyle(
+                padding: WidgetStatePropertyAll(EdgeInsets.zero),
+                shape: WidgetStatePropertyAll(CircleBorder()),
+              ),
+              onPressed: enabled ? () => onPage(page + delta) : null,
+              icon: Icon(icon, semanticLabel: hint, size: 13),
+            ),
+          ),
+        ),
       ),
     );
     return Wrap(
@@ -199,65 +202,59 @@ class SeerrMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: Container(
-      constraints: const BoxConstraints(maxWidth: 440),
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-      decoration: BoxDecoration(
-        color: const Color(0xC7191D23),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0x38FFFFFF)),
-      ),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        spacing: 12,
+        spacing: SealSpace.md,
         children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: SeerrColors.purpleSoft,
-              border: Border.all(color: SeerrColors.purpleBorder),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(
-              icon ??
-                  (onRetry == null
-                      ? FluentIcons.compass_n_w
-                      : FluentIcons.warning),
-              size: 25,
-              color: const Color(0xFFD9CCFF),
-            ),
-          ),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: SealColors.textPrimary,
-            ),
+          EmptyView(
+            message: title,
+            icon:
+                icon ??
+                (onRetry == null
+                    ? FluentIcons.compass_n_w
+                    : FluentIcons.plug_disconnected),
           ),
           if (description != null)
             Text(
               description!,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 13,
-                height: 1.6,
-                color: SealColors.textSecondary,
-              ),
+              style: const TextStyle(color: SealColors.textSecondary),
             ),
-          ?action,
           if (onRetry != null)
-            SeerrButton(
-              label: AppLocalizations.of(context).retry,
-              icon: FluentIcons.refresh,
-              primary: true,
-              onPressed: onRetry,
-            ),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: SealSpace.sm,
+              runSpacing: SealSpace.sm,
+              children: [
+                ?action,
+                FilledButton(
+                  onPressed: onRetry,
+                  child: Text(AppLocalizations.of(context).retry),
+                ),
+              ],
+            )
+          else
+            ?action,
         ],
       ),
     ),
   );
+}
+
+class SeerrRetry extends StatelessWidget {
+  const SeerrRetry(this.onRetry, {super.key, this.message});
+  final VoidCallback onRetry;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return InfoBar.warning(
+      title: Text(message ?? l.seerrLoadFailed),
+      isLong: true,
+      action: Button(onPressed: onRetry, child: Text(l.retry)),
+    );
+  }
 }

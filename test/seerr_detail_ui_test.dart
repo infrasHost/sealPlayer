@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/theme/theme.dart';
-import 'package:sealplayer2/features/offline/offline_controls.dart';
+import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/features/seerr/seerr_api.dart';
 import 'package:sealplayer2/features/seerr/seerr_client.dart';
 import 'package:sealplayer2/features/seerr/seerr_detail_page.dart';
@@ -15,6 +15,7 @@ import 'package:sealplayer2/features/seerr/seerr_models.dart';
 import 'package:sealplayer2/features/seerr/seerr_providers.dart';
 import 'package:sealplayer2/features/seerr/seerr_requests_view.dart';
 import 'package:sealplayer2/features/seerr/seerr_widgets.dart';
+import 'package:sealplayer2/features/servers/server_dialog.dart';
 
 typedef _Json = Map<String, dynamic>;
 
@@ -27,6 +28,7 @@ class _Client extends Fake implements SeerrClient {
   bool partial = true;
   String? failure;
   Completer<void>? saving;
+  Completer<void>? approving;
   final rows = <_Json>[];
 
   void request(int id, {int owner = 8, int status = 1, bool movie = false}) {
@@ -173,7 +175,12 @@ class _Client extends Fake implements SeerrClient {
   }
 
   @override
-  Future<Object?> post(String path, {_Json? data}) async => _write(path, data);
+  Future<Object?> post(String path, {_Json? data}) async {
+    final result = _write(path, data);
+    await approving?.future;
+    return result;
+  }
+
   @override
   Future<Object?> put(String path, {_Json? data}) async {
     final result = _write('PUT $path', data);
@@ -230,7 +237,7 @@ Future<AppLocalizations> _show(
 }
 
 Finder _dialog(String text) =>
-    find.descendant(of: find.byType(OfflineDialog), matching: find.text(text));
+    find.descendant(of: find.byType(ServerDialog), matching: find.text(text));
 
 Future<void> _tap(WidgetTester tester, Finder target) async {
   await Scrollable.ensureVisible(tester.element(target), alignment: .5);
@@ -258,10 +265,6 @@ void main() {
       for (final text in [
         '人生切割术',
         'Severance',
-        '8.7',
-        'Science Fiction',
-        '2022–2026',
-        l.durationM(42),
         l.seerrDetailRecommended,
         l.sectionSimilar,
         l.seerrWatch,
@@ -269,11 +272,42 @@ void main() {
       ]) {
         expect(find.text(text), findsOneWidget);
       }
+      final cover = find.byType(SeerrImage).at(1);
+      expect(tester.getSize(cover), const Size(100, 150));
+      final clip = find
+          .ancestor(of: cover, matching: find.byType(ClipRRect))
+          .first;
+      expect(
+        tester.widget<ClipRRect>(clip).borderRadius,
+        BorderRadius.circular(8),
+      );
+      final meta = tester.widget<Text>(find.textContaining('2022–2026'));
+      final spans = (meta.textSpan! as TextSpan).children!.cast<TextSpan>();
+      expect(meta.style!.color, SealColors.textPrimary);
+      expect(
+        spans.singleWhere((s) => s.text == '★').style!.color,
+        SealColors.ratingStar,
+      );
+      for (final text in ['Science Fiction', '8.7', l.durationM(42)]) {
+        expect(meta.textSpan!.toPlainText(), contains(text));
+      }
       expect(find.text(l.seerrRequest4k), findsNothing);
       await _tap(tester, find.text(l.seerrDetailSeason(1)));
       expect(find.textContaining('Good News About Hell'), findsOneWidget);
       await _tap(tester, find.text(l.seerrDetailRemaining));
       expect(_dialog(l.seerrReqAdvanced), findsNothing);
+      expect(
+        tester.getSize(find.byType(PanelCloseButton)),
+        const Size.square(30),
+      );
+      expect(_dialog('人生切割术'), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: _dialog(l.seerrReqSubmit),
+          matching: find.byType(FilledButton),
+        ),
+        findsOneWidget,
+      );
       expect(_dialog(l.seerrDetailSpecials), findsNothing);
       for (final n in [1, 2, 3, 6]) {
         final button = find
@@ -378,6 +412,75 @@ void main() {
     await _dismissNotice(tester);
   });
 
+  testWidgets(
+    'Failed detail, episode and related refreshes retain the visible content',
+    (tester) async {
+      final client = _Client();
+      final l = await _show(tester, client, _series);
+      await _tap(tester, find.text(l.seerrDetailSeason(1)));
+      final scope = ProviderScope.containerOf(
+        tester.element(find.byType(SeerrDetailPage)),
+        listen: false,
+      );
+      for (final path in ['/tv/42', '/tv/42/season/1', '/tv/42/similar']) {
+        client.failure = path;
+        scope.read(seerrRefreshProvider.notifier).state++;
+        await tester.pumpAndSettle();
+        expect(find.text(l.seerrLoadFailed), findsOneWidget);
+        expect(find.text('Severance'), findsOneWidget);
+        expect(find.textContaining('Good News About Hell'), findsOneWidget);
+        expect(find.text('Related'), findsNWidgets(2));
+        client.failure = null;
+        await _tap(tester, find.text(l.retry));
+        expect(find.text(l.seerrLoadFailed), findsNothing);
+      }
+    },
+  );
+
+  testWidgets(
+    'A pending request keeps its height while approving and keeps its thumbnail on a failed refresh',
+    (tester) async {
+      final client = _Client()
+        ..permissions = 16
+        ..request(15, owner: 1)
+        ..approving = Completer<void>();
+      final l = await _show(tester, client, _requests);
+      final grid = find.byType(SeerrRequestGrid);
+      final image = find
+          .descendant(of: grid, matching: find.byType(SeerrImage))
+          .first;
+      expect(tester.getSize(image), const Size(66, 99));
+      final actions = tester.widgetList<SeerrButton>(
+        find.descendant(of: grid, matching: find.byType(SeerrButton)),
+      );
+      expect(
+        actions.singleWhere((action) => action.primary).label,
+        l.seerrReqApprove,
+      );
+      expect(actions.every((action) => action.color == null), isTrue);
+      final height = tester.getSize(grid).height;
+      final approve = find.text(l.seerrReqApprove);
+      await tester.ensureVisible(approve);
+      await tester.tap(approve);
+      await tester.pump();
+      expect(
+        find.descendant(of: grid, matching: find.byType(ProgressBar)),
+        findsOneWidget,
+      );
+      expect(tester.getSize(grid).height, height);
+      client.failure = '/request';
+      client.approving!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(l.seerrLoadFailed), findsOneWidget);
+      expect(find.text('Title 15'), findsOneWidget);
+      expect(tester.getSize(image), const Size(66, 99));
+      client.failure = null;
+      await _tap(tester, find.text(l.retry));
+      await _dismissNotice(tester);
+      expect(find.text(l.seerrLoadFailed), findsNothing);
+    },
+  );
+
   testWidgets('management controls and retry depend on request status', (
     tester,
   ) async {
@@ -457,10 +560,10 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byType(OfflineDialog), findsOneWidget);
+      expect(find.byType(ServerDialog), findsOneWidget);
       client.saving!.complete();
       await tester.pumpAndSettle();
-      expect(find.byType(OfflineDialog), findsNothing);
+      expect(find.byType(ServerDialog), findsNothing);
       expect(client.writes, ['PUT /request/7']);
       final body = client.bodies.single;
       expect(body['serverId'], 0);
@@ -482,7 +585,7 @@ void main() {
       await _tap(tester, find.text(l.seerrReqEdit));
       final buttons = tester.widgetList<SeerrButton>(
         find.descendant(
-          of: find.byType(OfflineDialog),
+          of: find.byType(ServerDialog),
           matching: find.byType(SeerrButton),
         ),
       );
@@ -492,7 +595,7 @@ void main() {
       );
       expect(
         buttons.singleWhere((button) => button.label == l.seerrReqSave).color,
-        SeerrColors.purple,
+        isNull,
       );
       expect(_dialog('WEB'), findsOneWidget);
       expect(_dialog('/shows'), findsOneWidget);

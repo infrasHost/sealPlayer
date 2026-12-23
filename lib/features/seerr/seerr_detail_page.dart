@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/router/window_chrome.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/content_motion.dart';
 import '../../core/widgets/content_placeholder.dart';
 import '../../core/widgets/media.dart' show BackButton;
+import '../../core/widgets/media_title.dart';
 import '../../core/widgets/skeleton.dart';
 import 'seerr_dialogs.dart';
 import 'seerr_models.dart';
@@ -36,6 +38,9 @@ final _season = FutureProvider.autoDispose.family<SeerrSeason, (int, int)>(
   retry: (_, _) => null,
 );
 
+double _inset(BuildContext context) =>
+    SealSpace.browseInset(MediaQuery.sizeOf(context).width);
+
 class SeerrDetailPage extends ConsumerWidget {
   const SeerrDetailPage({super.key, required this.type, required this.tmdbId});
   final SeerrType type;
@@ -59,35 +64,49 @@ class SeerrDetailPage extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (details.hasError)
+                  if (media == null)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 88, 24, 12),
-                      child: SeerrMessage(
-                        title: l.seerrLoadFailed,
-                        onRetry: () => ref.invalidate(provider),
+                      padding: EdgeInsets.fromLTRB(
+                        _inset(context),
+                        88,
+                        _inset(context),
+                        SealSpace.xl,
                       ),
-                    )
-                  else if (media == null)
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(24, 88, 24, 24),
-                      child: SkeletonGroup(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 14,
-                          children: [
-                            SkeletonBox(
-                              width: 156,
-                              height: 234,
-                              borderRadius: 10,
+                      child: details.hasError
+                          ? SeerrMessage(
+                              title: l.seerrLoadFailed,
+                              onRetry: () => ref.invalidate(provider),
+                            )
+                          : LayoutBuilder(
+                              builder: (context, box) {
+                                final width = box.maxWidth < 720
+                                    ? 100.0
+                                    : 156.0;
+                                return SkeletonGroup(
+                                  child: Row(
+                                    spacing: SealSpace.lg,
+                                    children: [
+                                      SkeletonBox(
+                                        width: width,
+                                        height: width * 1.5,
+                                        borderRadius: SealRadius.md,
+                                      ),
+                                      const Expanded(child: SkeletonLines()),
+                                    ],
+                                  ),
+                                );
+                              },
                             ),
-                            SkeletonBox(width: 238, height: 34),
-                            SkeletonLines(),
-                          ],
-                        ),
-                      ),
                     )
                   else ...[
                     _Hero(media: media, session: session),
+                    if (details.hasError)
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: _inset(context),
+                        ),
+                        child: SeerrRetry(() => ref.invalidate(provider)),
+                      ),
                     if (type == SeerrType.tv)
                       _Seasons(
                         key: ValueKey(tmdbId),
@@ -135,22 +154,16 @@ class SeerrDetailPage extends ConsumerWidget {
     final provider = _related((type: type, id: tmdbId, similar: similar));
     final state = ref.watch(provider);
     final items = state.value;
-    if (items != null && items.isEmpty) return const SizedBox.shrink();
+    if (!state.hasError && items != null && items.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 32, 24, 0),
-      child: state.hasError
-          ? InfoBar.warning(
-              title: Text(title),
-              content: Text(AppLocalizations.of(ref.context).seerrLoadFailed),
-              isLong: true,
-              action: SeerrButton(
-                label: AppLocalizations.of(ref.context).retry,
-                onPressed: () => ref.invalidate(provider),
-              ),
-            )
-          : items == null
-          ? const SkeletonRail()
-          : SeerrRail(title: title, items: items),
+      padding: EdgeInsets.symmetric(horizontal: _inset(ref.context)),
+      child: SeerrRail(
+        title: title,
+        items: items,
+        onRetry: state.hasError ? () => ref.invalidate(provider) : null,
+      ),
     );
   }
 }
@@ -220,20 +233,23 @@ class _Hero extends ConsumerWidget {
             );
           },
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 88, 24, 24),
+            padding: EdgeInsets.fromLTRB(
+              _inset(context),
+              88,
+              _inset(context),
+              SealSpace.xl,
+            ),
             child: LayoutBuilder(
               builder: (context, box) {
-                final compact = box.maxWidth < 540;
-                final poster = Container(
+                final compact = box.maxWidth < 720;
+                final poster = SizedBox(
                   width: compact ? 100 : 156,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: SealColors.glassBorder),
-                  ),
                   child: AspectRatio(
                     aspectRatio: 2 / 3,
-                    child: SeerrImage(media.posterPath),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(SealRadius.md),
+                      child: SeerrImage(media.posterPath),
+                    ),
                   ),
                 );
                 final identity = Column(
@@ -243,7 +259,7 @@ class _Hero extends ConsumerWidget {
                     Text(
                       title,
                       style: TextStyle(
-                        fontSize: compact ? 25 : 40,
+                        fontSize: box.maxWidth < 540 ? 25 : 40,
                         fontWeight: FontWeight.w600,
                         height: 1.3,
                         color: SealColors.textPrimary,
@@ -309,7 +325,6 @@ class _Hero extends ConsumerWidget {
                         SeerrButton(
                           label: l.seerrRequest4k,
                           icon: FluentIcons.add,
-                          color: SeerrColors.purple,
                           primary: !canRequest && !media.canWatch,
                           onPressed: () =>
                               showSeerrRequest(context, ref, media, is4k: true),
@@ -364,48 +379,20 @@ class _Hero extends ConsumerWidget {
       media.year,
       media.endYear,
     }.where((y) => y.isNotEmpty).join('–');
-    Widget pill(String label, {bool rating = false}) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: SealColors.glassTint,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: SealColors.glassBorder),
+    return mediaMetadata(
+      rating: media.rating,
+      style: const TextStyle(
+        fontWeight: FontWeight.w600,
+        color: SealColors.textPrimary,
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 5,
-        children: [
-          if (rating)
-            const Icon(
-              FluentIcons.favorite_star_fill,
-              size: 13,
-              color: SealColors.ratingStar,
-            ),
-          Flexible(
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 12,
-                color: SealColors.textPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        pill(media.type == SeerrType.tv ? l.seerrTv : l.seerrMovie),
-        if (years.isNotEmpty) pill(years),
-        if (count > 0) pill(l.seerrDetailSeasonCount(count)),
-        if (media.runtime case final minutes?) pill(l.durationM(minutes)),
-        for (final genre in media.genres) pill(genre.name),
-        if (media.rating case final rating? when rating > 0)
-          pill(rating.toStringAsFixed(1), rating: true),
+      beforeRating: [
+        media.type == SeerrType.tv ? l.seerrTv : l.seerrMovie,
+        years,
+        if (count > 0) l.seerrDetailSeasonCount(count),
+        if (media.runtime case final minutes?) l.durationM(minutes),
+        for (final genre in media.genres) genre.name,
       ],
-    );
+    )!;
   }
 }
 
@@ -440,7 +427,12 @@ class _SeasonsState extends ConsumerState<_Seasons> {
     );
     final episodes = selectedIndex >= 0 ? _episodes(l, _selected!) : null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+      padding: EdgeInsets.fromLTRB(
+        _inset(context),
+        SealSpace.sm,
+        _inset(context),
+        0,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
@@ -485,7 +477,14 @@ class _SeasonsState extends ConsumerState<_Seasons> {
                       if (episodes != null &&
                           i ~/ columns == selectedIndex ~/ columns &&
                           ((i + 1) % columns == 0 || i == seasons.length - 1))
-                        SizedBox(width: box.maxWidth, child: episodes),
+                        SizedBox(
+                          width: box.maxWidth,
+                          child: ContentMotion(
+                            index: selectedIndex,
+                            duration: SealMotion.normal,
+                            child: episodes,
+                          ),
+                        ),
                     ],
                   ],
                 );
@@ -508,17 +507,17 @@ class _SeasonsState extends ConsumerState<_Seasons> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             color: selected
-                ? SeerrColors.surface
+                ? SealColors.glassSelected
                 : states.isHovered
-                ? SeerrColors.card
-                : SeerrColors.card2,
+                ? SealColors.glassHover
+                : SealColors.glassTint,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: states.isFocused
                   ? SealColors.accent
                   : selected
                   ? SealColors.glassBorder
-                  : SeerrColors.hairline,
+                  : Colors.transparent,
             ),
           ),
           child: Row(
@@ -572,29 +571,22 @@ class _SeasonsState extends ConsumerState<_Seasons> {
   Widget _episodes(AppLocalizations l, int number) {
     final provider = _season((widget.tmdbId, number));
     final season = ref.watch(provider);
-    if (season.hasError) {
-      return InfoBar.warning(
-        title: Text(l.seerrLoadFailed),
-        isLong: true,
-        action: SeerrButton(
-          label: l.retry,
-          onPressed: () => ref.invalidate(provider),
-        ),
-      );
+    final retry = SeerrRetry(() => ref.invalidate(provider));
+    if (!season.hasValue) {
+      return season.hasError ? retry : const SkeletonLines();
     }
-    if (!season.hasValue) return const SkeletonLines();
     final data = season.requireValue;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: SeerrColors.card2,
+        color: SealColors.glassTint,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: SeerrColors.hairline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
+          if (season.hasError) retry,
           if (data.name.isNotEmpty && data.name != seerrSeasonName(l, number))
             Text(
               data.name,

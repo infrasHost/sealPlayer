@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_localizations.dart';
 import '../../core/theme/tokens.dart';
-import '../../core/widgets/glass_menu.dart';
+import '../library/library_menu.dart';
 import 'seerr_models.dart';
 import 'seerr_posters.dart';
 import 'seerr_providers.dart';
@@ -18,27 +18,32 @@ typedef _Query = ({
 });
 
 final _results = FutureProvider.autoDispose
-    .family<SeerrPageResult<SeerrMedia>, _Query>((ref, query) {
-      ref.watch(seerrRefreshProvider);
-      final api = ref.watch(seerrApiProvider);
-      if (query.term.isNotEmpty) {
-        return api.search(query.term, page: query.page);
-      }
-      return api.browse(
-        query.type!,
-        page: query.page,
-        sortBy: query.sortBy,
-        genre: query.genre,
-      );
-    }, dependencies: [seerrApiProvider]);
+    .family<SeerrPageResult<SeerrMedia>, _Query>(
+      (ref, query) {
+        ref.watch(seerrRefreshProvider);
+        final api = ref.watch(seerrApiProvider);
+        if (query.term.isNotEmpty) {
+          return api.search(query.term, page: query.page);
+        }
+        return api.browse(
+          query.type!,
+          page: query.page,
+          sortBy: query.sortBy,
+          genre: query.genre,
+        );
+      },
+      dependencies: [seerrApiProvider],
+      retry: (_, _) => null,
+    );
 
-final _genres = FutureProvider.autoDispose.family<List<SeerrGenre>, SeerrType>((
-  ref,
-  type,
-) {
-  ref.watch(seerrRefreshProvider);
-  return ref.watch(seerrApiProvider).genres(type);
-}, dependencies: [seerrApiProvider]);
+final _genres = FutureProvider.autoDispose.family<List<SeerrGenre>, SeerrType>(
+  (ref, type) {
+    ref.watch(seerrRefreshProvider);
+    return ref.watch(seerrApiProvider).genres(type);
+  },
+  dependencies: [seerrApiProvider],
+  retry: (_, _) => null,
+);
 
 class SeerrBrowseView extends ConsumerStatefulWidget {
   const SeerrBrowseView({super.key, this.type, this.term = ''})
@@ -54,16 +59,14 @@ class _SeerrBrowseViewState extends ConsumerState<SeerrBrowseView> {
   int _page = 1;
   String _sort = 'popularity.desc';
   int? _genre;
+  int _lastPage = 1;
 
-  void _go(int page) {
-    setState(() => _page = page);
-    Scrollable.ensureVisible(
-      context,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : SealMotion.normal,
-      curve: Curves.easeOut,
-    );
+  void _go(int page, int totalPages) {
+    setState(() {
+      _page = page;
+      _lastPage = totalPages;
+    });
+    seerrScrollToStart(context);
   }
 
   @override
@@ -81,7 +84,7 @@ class _SeerrBrowseViewState extends ConsumerState<SeerrBrowseView> {
       genre: _genre,
     ));
     final result = ref.watch(query);
-    final pages = result.value?.totalPages ?? _page;
+    final pages = result.value?.totalPages ?? _lastPage;
     final genres = type == null ? null : ref.watch(_genres(type));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -96,98 +99,77 @@ class _SeerrBrowseViewState extends ConsumerState<SeerrBrowseView> {
             if (type == null)
               Text(
                 l.seerrSearchTitle(widget.term),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: FluentTheme.of(context).typography.subtitle,
               )
             else
               Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: SealSpace.sm,
+                runSpacing: SealSpace.sm,
                 children: [
-                  SizedBox(
-                    width: 177,
-                    child: GlassCombo<String>(
-                      key: const Key('seerrSort'),
-                      value: _sort,
-                      isExpanded: true,
-                      items: [
-                        ComboBoxItem(
-                          value: 'popularity.desc',
-                          child: Text(l.seerrSortPopularity),
-                        ),
-                        ComboBoxItem(
-                          value: 'vote_average.desc',
-                          child: Text(l.seerrSortRating),
-                        ),
-                        ComboBoxItem(
-                          value: '$date.desc',
-                          child: Text(l.seerrSortNew),
-                        ),
-                        ComboBoxItem(
-                          value: '$date.asc',
-                          child: Text(l.seerrSortOld),
-                        ),
-                      ],
-                      onChanged: (sort) => setState(() {
-                        _sort = sort!;
-                        _page = 1;
-                      }),
-                    ),
+                  LibraryMenu<String>(
+                    key: const Key('seerrSort'),
+                    value: _sort,
+                    label: l.sortMenu,
+                    options: {
+                      'popularity.desc': l.seerrSortPopularity,
+                      'vote_average.desc': l.seerrSortRating,
+                      '$date.desc': l.seerrSortNew,
+                      '$date.asc': l.seerrSortOld,
+                    },
+                    onSelected: (sort) => setState(() {
+                      _sort = sort;
+                      _page = _lastPage = 1;
+                    }),
                   ),
-                  if (genres!.hasError)
-                    SeerrButton(
-                      label: l.retry,
-                      icon: FluentIcons.refresh,
-                      onPressed: () => ref.invalidate(_genres(type)),
-                    )
-                  else
-                    SizedBox(
-                      width: 177,
-                      child: GlassCombo<int>(
+                  ExcludeFocus(
+                    excluding: !genres!.hasValue,
+                    child: IgnorePointer(
+                      ignoring: !genres.hasValue,
+                      child: LibraryMenu<int?>(
                         key: const Key('seerrGenre'),
                         value: _genre,
-                        isExpanded: true,
-                        items: [
-                          ComboBoxItem(child: Text(l.filterAllGenres)),
+                        label: l.filterAllGenres,
+                        options: {
+                          null: l.filterAllGenres,
                           for (final genre
                               in genres.value ?? const <SeerrGenre>[])
-                            ComboBoxItem(
-                              value: genre.id,
-                              child: Text(genre.name),
-                            ),
-                        ],
-                        onChanged: !genres.hasValue
-                            ? null
-                            : (genre) => setState(() {
-                                _genre = genre;
-                                _page = 1;
-                              }),
+                            genre.id: genre.name,
+                        },
+                        onSelected: (genre) => setState(() {
+                          _genre = genre;
+                          _page = _lastPage = 1;
+                        }),
                       ),
                     ),
+                  ),
                 ],
               ),
             if (pages > 1)
-              SeerrPager(page: _page, totalPages: pages, onPage: _go),
+              SeerrPager(
+                page: _page,
+                totalPages: pages,
+                onPage: (page) => _go(page, pages),
+              ),
           ],
         ),
-        if (result.hasError)
-          SeerrMessage(
-            title: l.seerrLoadFailed,
-            onRetry: () => ref.invalidate(query),
-          )
-        else if (result.value?.results.isEmpty == true)
+        if (type != null && genres!.hasError)
+          SeerrRetry(() => ref.invalidate(_genres(type))),
+        if (result.hasError) SeerrRetry(() => ref.invalidate(query)),
+        if (result.value?.results.isEmpty == true)
           SeerrMessage(
             title: type == null ? l.searchEmpty(widget.term) : l.seerrNoTitles,
             description: type == null ? l.seerrTryQuery : l.seerrTryFilters,
             icon: FluentIcons.search,
           )
-        else
+        else if (result.hasValue || !result.hasError)
           SeerrPosterGrid(result.value?.results),
         if (pages > 1 && (result.value?.results.length ?? 0) > 5)
           Center(
-            child: SeerrPager(page: _page, totalPages: pages, onPage: _go),
+            child: SeerrPager(
+              page: _page,
+              totalPages: pages,
+              onPage: (page) => _go(page, pages),
+            ),
           ),
       ],
     );

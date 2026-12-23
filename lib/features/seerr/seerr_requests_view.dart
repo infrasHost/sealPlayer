@@ -3,8 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/app_localizations.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/widgets/content_placeholder.dart';
 import '../../core/widgets/skeleton.dart';
-import '../offline/offline_controls.dart';
+import '../servers/server_dialog.dart';
 import 'seerr_dialogs.dart';
 import 'seerr_models.dart';
 import 'seerr_providers.dart';
@@ -38,13 +39,7 @@ class _SeerrRequestsViewState extends ConsumerState<SeerrRequestsView> {
 
   void _go(int page) {
     setState(() => _page = page);
-    Scrollable.ensureVisible(
-      context,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : SealMotion.normal,
-      curve: Curves.easeOut,
-    );
+    seerrScrollToStart(context);
   }
 
   Widget _chips<T>(Map<T, String> labels, T current, ValueChanged<T> select) =>
@@ -69,7 +64,7 @@ class _SeerrRequestsViewState extends ConsumerState<SeerrRequestsView> {
                     ),
                     decoration: BoxDecoration(
                       color: selected
-                          ? SealColors.textPrimary
+                          ? SealColors.glassSelected
                           : states.isHovered || states.isPressed
                           ? SealColors.glassHover
                           : const Color(0x0DFFFFFF),
@@ -77,7 +72,9 @@ class _SeerrRequestsViewState extends ConsumerState<SeerrRequestsView> {
                       border: Border.all(
                         color: states.isFocused
                             ? SealColors.accent
-                            : SeerrColors.hairline,
+                            : selected
+                            ? SealColors.glassBorder
+                            : SealColors.divider,
                       ),
                     ),
                     child: Text(
@@ -85,7 +82,7 @@ class _SeerrRequestsViewState extends ConsumerState<SeerrRequestsView> {
                       style: TextStyle(
                         fontSize: 12,
                         color: selected
-                            ? SealColors.backgroundDeep
+                            ? SealColors.textPrimary
                             : SealColors.textSecondary,
                         fontWeight: selected
                             ? FontWeight.w600
@@ -112,7 +109,7 @@ class _SeerrRequestsViewState extends ConsumerState<SeerrRequestsView> {
     final result = ref.watch(provider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
+      spacing: SealSpace.lg,
       children: [
         Wrap(
           alignment: WrapAlignment.spaceBetween,
@@ -142,48 +139,24 @@ class _SeerrRequestsViewState extends ConsumerState<SeerrRequestsView> {
             ),
           ],
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OfflineBadge(
-            user.permissions.manageRequests
-                ? l.seerrReqScopeManage
-                : user.permissions.viewRequests
-                ? l.seerrReqScopeView
-                : l.seerrReqScopeMine,
-          ),
+        Text(
+          user.permissions.manageRequests
+              ? l.seerrReqScopeManage
+              : user.permissions.viewRequests
+              ? l.seerrReqScopeView
+              : l.seerrReqScopeMine,
+          style: const TextStyle(color: SealColors.textSecondary),
         ),
-        if (result.hasError)
-          SeerrMessage(
-            title: l.seerrLoadFailed,
-            onRetry: () => ref.invalidate(provider),
-          )
-        else if (!result.hasValue)
-          const SkeletonGroup(
-            child: Column(
-              spacing: 10,
-              children: [
-                SkeletonBox(
-                  width: double.infinity,
-                  height: 146,
-                  borderRadius: 12,
-                ),
-                SkeletonBox(
-                  width: double.infinity,
-                  height: 146,
-                  borderRadius: 12,
-                ),
-              ],
-            ),
-          )
-        else ...[
-          if (result.requireValue.results.isEmpty)
+        if (result.hasError) SeerrRetry(() => ref.invalidate(provider)),
+        if (result.hasValue || !result.hasError) ...[
+          if (result.value?.results.isEmpty == true)
             SeerrMessage(
               title: l.seerrReqEmpty,
               description: l.seerrRequestEmptyHint,
             )
           else
-            SeerrRequestGrid(requests: result.requireValue.results),
-          if (result.requireValue.totalPages > 1)
+            SeerrRequestGrid(requests: result.value?.results),
+          if ((result.value?.totalPages ?? 0) > 1)
             SeerrPager(
               page: _page,
               totalPages: result.requireValue.totalPages,
@@ -198,30 +171,60 @@ class _SeerrRequestsViewState extends ConsumerState<SeerrRequestsView> {
 /// Both Discover and Requests use the same visibility and mutation rules.
 class SeerrRequestGrid extends ConsumerWidget {
   const SeerrRequestGrid({super.key, required this.requests});
-  final List<SeerrRequest> requests;
+  final List<SeerrRequest>? requests;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(seerrSessionProvider).requireValue.user;
     return LayoutBuilder(
       builder: (context, box) {
+        const gap = SealSpace.md;
         final width = box.maxWidth >= 720
-            ? (box.maxWidth - 10) / 2
+            ? (box.maxWidth - gap) / 2
             : box.maxWidth;
-        return Wrap(
-          spacing: 10,
-          runSpacing: 10,
+        final rows = requests;
+        final grid = Wrap(
+          spacing: gap,
+          runSpacing: gap,
           children: [
-            for (final request in requests)
-              if (user.permissions.viewRequests ||
-                  request.requestedBy.id == user.id)
+            if (rows == null)
+              for (var i = 0; i < 2; i++)
                 SizedBox(
-                  key: ValueKey(request.id),
                   width: width,
-                  child: _RequestCard(request: request, user: user),
-                ),
+                  child: const Padding(
+                    padding: EdgeInsets.all(SealSpace.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: SealSpace.md,
+                      children: [
+                        Row(
+                          spacing: SealSpace.md,
+                          children: [
+                            SkeletonBox(
+                              width: 66,
+                              height: 99,
+                              borderRadius: SealRadius.md,
+                            ),
+                            Expanded(child: SkeletonLines()),
+                          ],
+                        ),
+                        SkeletonBox(width: 128, height: 36, borderRadius: 18),
+                      ],
+                    ),
+                  ),
+                )
+            else
+              for (final request in rows)
+                if (user.permissions.viewRequests ||
+                    request.requestedBy.id == user.id)
+                  SizedBox(
+                    key: ValueKey(request.id),
+                    width: width,
+                    child: _RequestCard(request: request, user: user),
+                  ),
           ],
         );
+        return rows == null ? SkeletonGroup(child: grid) : grid;
       },
     );
   }
@@ -264,9 +267,9 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
     final l = AppLocalizations.of(context);
     final action = _manage ? l.seerrReqDelete : l.seerrReqCancel;
     final api = ref.read(seerrApiProvider);
-    final confirmed = await showOfflineDialog<bool>(
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialog) => OfflineDialog(
+      builder: (dialog) => ServerDialog(
         title: action,
         onClose: () => Navigator.pop(dialog),
         content: Column(
@@ -304,39 +307,39 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
     final request = widget.request;
     final pending = request.status == SeerrStatus.pending;
     final api = ref.read(seerrApiProvider);
-    if (_busy) return const ProgressBar();
+    final approve = _manage && pending;
+    final retry = _manage && request.status == SeerrStatus.failed;
     final actions = [
       if (request.media.statusFor(request.is4k).canWatch)
         SeerrButton(
           label: l.seerrWatch,
-          primary: true,
+          primary: !approve && !retry,
           icon: FluentIcons.play_solid,
           onPressed: () =>
               watchInSeal(context, ref, request.media, is4k: request.is4k),
         ),
-      if (_manage && pending) ...[
+      if (approve) ...[
         SeerrButton(
           label: l.seerrReqApprove,
-          color: SealColors.success,
+          primary: true,
           icon: FluentIcons.check_mark,
           onPressed: () => _run(api.approve, l.seerrReqApproved),
         ),
         SeerrButton(
           label: l.seerrReqDecline,
-          color: SeerrColors.danger,
           icon: FluentIcons.chrome_close,
           onPressed: () => _run(api.decline, l.seerrReqDeclined),
         ),
         SeerrButton(
           label: l.seerrReqEdit,
-          color: SeerrColors.purple,
           icon: FluentIcons.edit,
           onPressed: () => editSeerrRequest(context, ref, request),
         ),
       ],
-      if (_manage && request.status == SeerrStatus.failed)
+      if (retry)
         SeerrButton(
           label: l.retry,
+          primary: true,
           icon: FluentIcons.refresh,
           onPressed: () => _run(api.retry, l.seerrReqRetried),
         ),
@@ -347,13 +350,28 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
     ];
     return actions.isEmpty
         ? Text(l.seerrReqNoActions, style: _caption)
-        : Wrap(spacing: 6, runSpacing: 6, children: actions);
+        : Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              Visibility(
+                visible: !_busy,
+                maintainSize: true,
+                maintainState: true,
+                maintainAnimation: true,
+                child: Wrap(
+                  spacing: SealSpace.sm,
+                  runSpacing: SealSpace.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: actions,
+                ),
+              ),
+              if (_busy)
+                const Positioned.fill(child: Center(child: ProgressBar())),
+            ],
+          );
   }
 
-  static const _caption = TextStyle(
-    fontSize: 11.5,
-    color: SealColors.textFaint,
-  );
+  static const _caption = TextStyle(fontSize: 12, color: SealColors.textFaint);
 
   @override
   Widget build(BuildContext context) {
@@ -370,119 +388,105 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
     ].join(' · ');
     void open() => openSeerrDetail(context, media);
     return Container(
-      padding: const EdgeInsets.all(11),
+      padding: const EdgeInsets.all(SealSpace.md),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xEB1F2631), Color(0xF5151A21)],
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: SeerrColors.hairline),
+        color: SealColors.glassTint,
+        borderRadius: BorderRadius.circular(SealRadius.lg),
+        border: Border.all(color: SealColors.divider),
       ),
-      child: Stack(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: SealSpace.md,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 78),
-            child: Column(
-              spacing: 8,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Tooltip(
-                  message: title,
-                  child: HoverButton(
-                    onPressed: open,
-                    builder: (_, states) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          subtitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: _caption,
+          Tooltip(
+            message: title,
+            child: HoverButton(
+              onPressed: open,
+              builder: (_, states) => FocusBorder(
+                focused: states.isFocused,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: SealSpace.md,
+                  children: [
+                    SizedBox(
+                      width: 66,
+                      child: AspectRatio(
+                        aspectRatio: 2 / 3,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(SealRadius.md),
+                          child: SeerrImage(media.posterPath),
                         ),
-                        Row(
-                          spacing: 6,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: SealColors.textPrimary,
-                                  decoration:
-                                      states.isHovered || states.isFocused
-                                      ? TextDecoration.underline
-                                      : null,
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 6,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: SealColors.textPrimary,
+                              decoration: states.isHovered
+                                  ? TextDecoration.underline
+                                  : null,
+                            ),
+                          ),
+                          Text(
+                            subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: _caption,
+                          ),
+                          Row(
+                            spacing: 6,
+                            children: [
+                              ClipOval(
+                                child: SizedBox.square(
+                                  dimension: 18,
+                                  child: SeerrImage(user.avatar, avatar: true),
                                 ),
                               ),
-                            ),
-                            if (request.is4k)
-                              const OfflineBadge('4K', color: SeerrColors.warn),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Row(
-                  spacing: 6,
-                  children: [
-                    ClipOval(
-                      child: SizedBox.square(
-                        dimension: 18,
-                        child: SeerrImage(user.avatar, avatar: true),
-                      ),
-                    ),
-                    Flexible(
-                      child: Text(
-                        [
-                          if (user.displayName.isNotEmpty) user.displayName,
-                          if (_mine) l.seerrReqMine,
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: SealColors.textSecondary,
-                        ),
+                              Expanded(
+                                child: Text(
+                                  [
+                                    if (user.displayName.isNotEmpty)
+                                      user.displayName,
+                                    if (_mine) l.seerrReqMine,
+                                  ].join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: SealColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(l.seerrReqStatus, style: _caption),
+                              SeerrStatusBadge(request.status),
+                              if (request.is4k) const SeerrTag('4K'),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(l.seerrReqStatus, style: _caption),
-                    SeerrStatusBadge(request.status),
-                  ],
-                ),
-                _actions(l),
-              ],
-            ),
-          ),
-          Positioned(
-            right: 0,
-            top: 0,
-            bottom: 0,
-            width: 66,
-            child: GestureDetector(
-              onTap: open,
-              child: Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: SealColors.glassBorder),
-                ),
-                child: SeerrImage(media.posterPath),
               ),
             ),
           ),
+          _actions(l),
         ],
       ),
     );
