@@ -303,6 +303,25 @@ class _HomeSurface extends ConsumerStatefulWidget {
 }
 
 class _HomeSurfaceState extends ConsumerState<_HomeSurface> {
+  final _scroll = ValueNotifier((y: 0.0, max: 0.0));
+
+  bool _trackScroll(ScrollMetrics metrics, int depth) {
+    // Horizontal rails have their own viewports, independent of Home.
+    if (depth == 0 && metrics.axis == Axis.vertical) {
+      _scroll.value = (
+        y: metrics.pixels.clamp(0.0, double.infinity),
+        max: metrics.maxScrollExtent,
+      );
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -365,22 +384,117 @@ class _HomeSurfaceState extends ConsumerState<_HomeSurface> {
     final items = widget.hero;
     final current = items.isEmpty ? 0 : widget.index % items.length;
     final item = items.isEmpty ? null : items[current];
-    return ListView(
-      padding: EdgeInsets.only(
-        top: item == null && !widget.heroLoading ? insets.top : 0,
-        bottom: insets.bottom + SealSpace.md,
-      ),
+    final heroHeight = _heroMinHeight(context);
+    final inset = SealSpace.browseInset(MediaQuery.sizeOf(context).width);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Stack(
+      fit: StackFit.expand,
       children: [
-        if (widget.heroLoading) const _HeroPlaceholder(),
         if (item != null)
-          ContentReveal(
-            child: _Hero(items: items, index: current, onShow: widget.onShow),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: heroHeight,
+            child: IgnorePointer(
+              child: ValueListenableBuilder(
+                valueListenable: _scroll,
+                child: _HeroArtwork(item),
+                builder: (context, scroll, child) => Transform.translate(
+                  offset: Offset(0, reduceMotion ? 0 : -scroll.y * .45),
+                  child: Opacity(
+                    opacity: 1 - _fade(scroll.y / (heroHeight * .92)),
+                    child: child,
+                  ),
+                ),
+              ),
+            ),
           ),
-        ...widget.shelves,
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (n) => _trackScroll(n.metrics, n.depth),
+          child: NotificationListener<ScrollUpdateNotification>(
+            onNotification: (n) => _trackScroll(n.metrics, n.depth),
+            child: ListView(
+              padding: EdgeInsets.only(
+                top: item == null && !widget.heroLoading ? insets.top : 0,
+                bottom: insets.bottom + SealSpace.md,
+              ),
+              children: [
+                if (widget.heroLoading) const _HeroPlaceholder(),
+                if (item != null)
+                  ValueListenableBuilder(
+                    valueListenable: _scroll,
+                    child: ContentReveal(
+                      child: _Hero(
+                        items: items,
+                        index: current,
+                        onShow: widget.onShow,
+                      ),
+                    ),
+                    builder: (context, scroll, child) => TickerMode(
+                      enabled: scroll.y < heroHeight,
+                      child: Opacity(
+                        key: const Key('homeHeroForeground'),
+                        opacity:
+                            1 -
+                            .75 * _fade((scroll.y / heroHeight - .55) / .45),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                ...widget.shelves,
+              ],
+            ),
+          ),
+        ),
+        IgnorePointer(
+          child: ValueListenableBuilder(
+            valueListenable: _scroll,
+            builder: (context, scroll, _) {
+              final sides = item == null
+                  ? _fade(scroll.y / 48)
+                  : _fade((scroll.y / heroHeight - .58) / .42);
+              final bottom = scroll.max > 0
+                  ? _fade(1 - (scroll.max - scroll.y) / 130)
+                  : 0.0;
+              Widget edge(String key, Alignment side, double opacity) => Align(
+                alignment: side,
+                child: SizedBox(
+                  width: side.x == 0 ? double.infinity : inset,
+                  height: side.y == 0 ? double.infinity : inset,
+                  child: Opacity(
+                    key: Key(key),
+                    opacity: opacity,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: side,
+                          end: -side,
+                          colors: const [Color(0xB3080A0E), Color(0x00080A0E)],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+              return Stack(
+                children: [
+                  edge('homeEdgeLeft', Alignment.centerLeft, sides),
+                  edge('homeEdgeRight', Alignment.centerRight, sides),
+                  edge('homeEdgeTop', Alignment.topCenter, sides),
+                  edge('homeEdgeBottom', Alignment.bottomCenter, bottom),
+                ],
+              );
+            },
+          ),
+        ),
       ],
     );
   }
 }
+
+double _fade(double progress) =>
+    Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
 
 double _heroMinHeight(BuildContext context) {
   final height = MediaQuery.sizeOf(context).height;
@@ -452,6 +566,59 @@ class HomeBackdrop extends ConsumerWidget {
   }
 }
 
+class _HeroArtwork extends StatelessWidget {
+  const _HeroArtwork(this.item);
+  final BaseItem item;
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    key: const Key('homeHeroArtwork'),
+    // Extend the mask past the clip to cover the last fractional device pixel.
+    child: Stack(
+      children: [
+        Positioned.fill(
+          bottom: -2,
+          child: ShaderMask(
+            shaderCallback: (rect) => const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+              stops: [0, .6, .97],
+            ).createShader(rect),
+            blendMode: BlendMode.dstIn,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 450),
+                  child: SizedBox.expand(
+                    key: ValueKey(item.id),
+                    child: _backdrop(item),
+                  ),
+                ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Color(0xA80A0D12),
+                        Color(0x520A0D12),
+                        Color(0x000A0D12),
+                      ],
+                      stops: [0, .40, .85],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _Hero extends StatefulWidget {
   const _Hero({required this.items, required this.index, required this.onShow});
   final int index;
@@ -469,15 +636,17 @@ class _HeroState extends State<_Hero> {
   var _focused = false;
 
   @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 8), (_) {
-      // Not while the pointer is over it: the user may be about to click.
-      if (!MediaQuery.disableAnimationsOf(context) &&
-          TickerMode.valuesOf(context).enabled &&
-          !_hovered &&
-          !_focused &&
-          widget.items.length > 1) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!TickerMode.valuesOf(context).enabled ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    _timer ??= Timer.periodic(const Duration(seconds: 8), (_) {
+      // The user may be about to click a focused or hovered control.
+      if (!_hovered && !_focused && widget.items.length > 1) {
         _show(_index + 1);
       }
     });
@@ -521,48 +690,6 @@ class _HeroState extends State<_Hero> {
               alignment: Alignment.center,
               fit: StackFit.passthrough,
               children: [
-                Positioned.fill(
-                  bottom: -2,
-                  child: ShaderMask(
-                    shaderCallback: (rect) => const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0xFFFFFFFF),
-                        Color(0xFFFFFFFF),
-                        Color(0x00FFFFFF),
-                      ],
-                      stops: [0, .6, .97],
-                    ).createShader(rect),
-                    blendMode: BlendMode.dstIn,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        AnimatedSwitcher(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 450),
-                          child: SizedBox.expand(
-                            key: ValueKey(item.id),
-                            child: _backdrop(item),
-                          ),
-                        ),
-                        const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                Color(0xA80A0D12),
-                                Color(0x520A0D12),
-                                Color(0x000A0D12),
-                              ],
-                              stops: [0, .40, .85],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
                 FocusTraversalOrder(
                   order: const NumericFocusOrder(1),
                   child: Padding(

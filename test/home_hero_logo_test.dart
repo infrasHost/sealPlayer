@@ -47,10 +47,19 @@ Map<String, Object?> _movieN(int n) => {
   'BackdropImageTags': ['backdrop$n'],
 };
 
+final _artwork = find.byKey(const Key('homeHeroArtwork'));
+final _hero = find.byKey(const Key('homeHero'));
+
+double _artOpacity(WidgetTester tester) =>
+    tester.element(_artwork).findAncestorWidgetOfExactType<Opacity>()!.opacity;
+
+double _opacity(WidgetTester tester, String key) =>
+    tester.widget<Opacity>(find.byKey(Key(key))).opacity;
+
 String _backdropId(WidgetTester tester) => tester
     .widget<EmbyImage>(
       find.descendant(
-        of: find.byKey(const Key('homeHero')),
+        of: _artwork,
         matching: find.byWidgetPredicate(
           (widget) => widget is EmbyImage && widget.type == 'Backdrop',
         ),
@@ -528,6 +537,109 @@ void main() {
     }
   });
 
+  Future<ScrollPosition> pumpScrollableHero(WidgetTester t) async {
+    await pumpHome(
+      t,
+      [_movieN(1), _movieN(2)],
+      size: const Size(1280, 480),
+      resume: [_movieN(3)],
+    );
+    await _advance(t);
+    return Scrollable.of(t.element(_hero)).position;
+  }
+
+  testWidgets('wheel and taps pass through the fading home layers', (t) async {
+    final page = await pumpScrollableHero(t);
+    final height = t.getSize(_hero).height;
+    final half = Curves.easeOutCubic.transform(.5);
+    final foreground = find.byKey(
+      const Key('homeHeroForeground'),
+      skipOffstage: false,
+    );
+    final top = t.getTopLeft(foreground).dy;
+    final ignore = t
+        .element(_artwork)
+        .findAncestorWidgetOfExactType<IgnorePointer>();
+    expect(ignore!.ignoring, isTrue);
+    expect(_artOpacity(t), 1);
+    await t.sendEventToBinding(
+      PointerScrollEvent(
+        position: t.getCenter(find.byKey(const Key('homeEdgeLeft'))),
+        scrollDelta: Offset(0, height * .46),
+      ),
+    );
+    await _advance(t);
+    expect(page.pixels, closeTo(height * .46, .01));
+    expect(t.getTopLeft(_artwork).dy, closeTo(-page.pixels * .45, .01));
+    expect(t.getTopLeft(foreground).dy, closeTo(top - page.pixels, .01));
+    expect(_artOpacity(t), closeTo(1 - half, .001));
+
+    Future<void> scrollTo(double y) async {
+      page.jumpTo(y);
+      await t.pump();
+    }
+
+    await scrollTo(height * .55);
+    expect(t.widget<Opacity>(foreground).opacity, 1);
+    await scrollTo(height * .775);
+    expect(
+      t.widget<Opacity>(foreground).opacity,
+      closeTo(1 - .75 * half, .001),
+    );
+    await scrollTo(height * .92);
+    expect(_artOpacity(t), 0);
+
+    // Place the second pagination dot under the top gradient.
+    final next = find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.label == 'Hero Movie 2',
+    );
+    await scrollTo(page.pixels + t.getCenter(next).dy - 8);
+    final edge = t.getRect(find.byKey(const Key('homeEdgeTop')));
+    expect(edge.contains(t.getCenter(next)), isTrue);
+    await t.tap(next);
+    await _advance(t);
+    expect(_backdropId(t), 'm2');
+
+    for (final (fraction, opacity) in [(.58, 0.0), (.79, half), (1.0, 1.0)]) {
+      await scrollTo(height * fraction);
+      for (final side in ['Left', 'Top', 'Right']) {
+        expect(_opacity(t, 'homeEdge$side'), closeTo(opacity, .001));
+      }
+    }
+    expect(t.widget<Opacity>(foreground).opacity, closeTo(.25, .001));
+    for (final (distance, opacity) in [(130, 0.0), (65, half), (0, 1.0)]) {
+      await scrollTo(page.maxScrollExtent - distance);
+      expect(_opacity(t, 'homeEdgeBottom'), closeTo(opacity, .001));
+    }
+  });
+
+  testWidgets('home edge insets and fades work without a hero', (t) async {
+    await pumpHome(t, [], size: const Size(1280, 480), resume: [_movieN(3)]);
+    await _advance(t);
+    expect(_hero, findsNothing);
+    expect(_artwork, findsNothing);
+    for (final (width, inset) in [(1280.0, 24.0), (480.0, 16.0)]) {
+      t.view.physicalSize = Size(width, 480);
+      await _advance(t);
+      for (final side in ['Left', 'Top', 'Right', 'Bottom']) {
+        final edge = find.byKey(Key('homeEdge$side'));
+        final size = t.getSize(edge);
+        final horizontal = side == 'Top' || side == 'Bottom';
+        expect(horizontal ? size.height : size.width, inset);
+        final ignore = t
+            .element(edge)
+            .findAncestorWidgetOfExactType<IgnorePointer>();
+        expect(ignore!.ignoring, isTrue);
+      }
+    }
+    final card = t.element(find.byType(MediaCard).first);
+    final page = Scrollable.of(card, axis: Axis.vertical).position;
+    expect(_opacity(t, 'homeEdgeTop'), 0);
+    page.jumpTo(48);
+    await t.pump();
+    expect(_opacity(t, 'homeEdgeTop'), 1);
+  });
+
   for (final scale in [1.25, 1.5]) {
     testWidgets(
       'the home hero fades to transparent before the edge at $scale x',
@@ -536,11 +648,8 @@ void main() {
         tester.view.devicePixelRatio = scale;
         tester.view.physicalSize = const Size(1400, 907);
         await _advance(tester);
-        final hero = find.byKey(const Key('homeHero'));
-        final layer = tester.renderObject<RenderRepaintBoundary>(
-          find.ancestor(of: hero, matching: find.byType(RepaintBoundary)).first,
-        );
-        expect(layer.size, tester.getSize(hero));
+        final layer = tester.renderObject<RenderRepaintBoundary>(_artwork);
+        expect(layer.size, tester.getSize(_hero));
         final image = (await tester.runAsync(
           () => layer.toImage(pixelRatio: scale),
         ))!;
@@ -697,26 +806,39 @@ void main() {
     expect(find.byKey(const Key('heroNext')), findsNothing);
   });
 
-  testWidgets('reduced motion stops rotation but leaves manual paging', (
+  testWidgets('reduced motion keeps manual paging and fades without parallax', (
     tester,
   ) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    await pumpHome(tester, [_movieN(1), _movieN(2)]);
+    final page = await pumpScrollableHero(tester);
     await tester.pump(const Duration(seconds: 9));
     expect(_backdropId(tester), 'm1');
     await _hoverHero(tester);
     await tester.tap(find.byKey(const Key('heroNext')));
     await _advance(tester);
     expect(_backdropId(tester), 'm2');
+    page.jumpTo(tester.getSize(_hero).height * .46);
+    await tester.pump();
+    expect(tester.getTopLeft(_artwork).dy, 0);
+    final half = Curves.easeOutCubic.transform(.5);
+    expect(_artOpacity(tester), closeTo(1 - half, .001));
   });
 
-  testWidgets('the hero still advances on its own', (tester) async {
-    await pumpHome(tester, [_movieN(1), _movieN(2)]);
-    expect(_backdropId(tester), 'm1');
+  testWidgets('hero rotation restarts 8s after reentry', (tester) async {
+    final page = await pumpScrollableHero(tester);
+    await tester.pump(const Duration(seconds: 4));
+    page.jumpTo(tester.getSize(_hero).height);
+    await tester.pump();
     await tester.pump(const Duration(seconds: 8));
     await _advance(tester);
-    expect(_backdropId(tester), 'm2');
+    expect(_backdropId(tester), 'm1');
+    page.jumpTo(0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 7999));
+    expect(_backdropId(tester), 'm1');
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(tester.widget<MediaTitle>(find.byType(MediaTitle)).item.id, 'm2');
   });
 }
