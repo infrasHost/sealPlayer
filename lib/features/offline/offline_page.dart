@@ -408,9 +408,11 @@ class _Header extends ConsumerWidget {
     );
     return WindowChromeDragArea(
       child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: stacked ? 12 : 20,
-          vertical: 14,
+        padding: EdgeInsets.fromLTRB(
+          stacked ? 12 : 20,
+          SealSpace.md,
+          SealSpace.browseInset(width),
+          SealSpace.lg,
         ),
         decoration: const BoxDecoration(
           border: Border(bottom: BorderSide(color: offlineLine)),

@@ -210,15 +210,20 @@ class StandaloneWindow extends StatelessWidget {
               child: child,
             ),
           ),
-        const Positioned(
+        Positioned(
           top: 0,
           left: 0,
           right: 0,
           height: standaloneChromeHeight,
           child: WindowChromeDragArea(
             child: Padding(
-              padding: EdgeInsets.all(SealSpace.md),
-              child: Align(
+              padding: EdgeInsets.symmetric(
+                horizontal: SealSpace.browseInset(
+                  MediaQuery.sizeOf(context).width,
+                ),
+                vertical: SealSpace.md,
+              ),
+              child: const Align(
                 alignment: Alignment.topRight,
                 child: ChromeControl(child: WindowChromeCapsule()),
               ),
@@ -376,7 +381,9 @@ class WindowChromeBar extends StatelessWidget {
             left: overVideo && MediaQuery.sizeOf(context).width < 380
                 ? SealSpace.sm
                 : SealSpace.xl,
-            right: SealSpace.md,
+            right: overVideo
+                ? SealSpace.md
+                : SealSpace.browseInset(MediaQuery.sizeOf(context).width),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -458,6 +465,91 @@ class WindowChromeCapsule extends StatelessWidget {
   Widget build(BuildContext context) =>
       WindowGlass(blur: !overVideo, child: const WindowChromeButtons());
 }
+
+/// One focusable button per target. Clear any previously focused trigger
+/// before a pointer opens another route, including after an Esc dismissal.
+class ToolbarFlyoutTarget extends StatelessWidget {
+  const ToolbarFlyoutTarget({
+    super.key,
+    required this.controller,
+    required this.child,
+  });
+  final FlyoutController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+    child: Focus(
+      canRequestFocus: false,
+      child: FlyoutTarget(controller: controller, child: child),
+    ),
+  );
+}
+
+extension ToolbarFlyout on FlyoutController {
+  Future<VoidCallback?> showToolbarFlyout({
+    required FlyoutPlacementMode placementMode,
+    required Widget Function(BuildContext context, VoidCallback close) builder,
+  }) {
+    final context = attachState.context;
+    final target = Focus.of(context, createDependency: false);
+    var keyboard = target.hasFocus;
+    // Prevent the route itself from restoring a white focus ring on pop.
+    target.unfocus();
+    void restore() {
+      if (context.mounted && isAttached) {
+        target.traversalDescendants.firstOrNull?.requestFocus();
+      }
+    }
+
+    return showFlyout<VoidCallback>(
+      placementMode: placementMode,
+      margin: SealSpace.md,
+      transitionDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : SealMotion.short,
+      transitionCurve: Curves.easeOutCubic,
+      dismissWithEsc: false,
+      builder: (flyout) => FocusScope(
+        autofocus: true,
+        onKeyEvent: (_, event) {
+          if (event is! KeyDownEvent ||
+              event.logicalKey != LogicalKeyboardKey.escape) {
+            return KeyEventResult.ignored;
+          }
+          Navigator.pop(flyout, restore);
+          return KeyEventResult.handled;
+        },
+        child: Listener(
+          onPointerDown: (_) => keyboard = false,
+          child: builder(
+            flyout,
+            () => Navigator.pop(flyout, keyboard ? restore : null),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Button panelNavigationButton({
+  Key? key,
+  IconData icon = FluentIcons.settings,
+  required String label,
+  required VoidCallback? onPressed,
+}) => Button(
+  key: key,
+  onPressed: onPressed,
+  child: Row(
+    spacing: SealSpace.sm,
+    children: [
+      Icon(icon, size: 14),
+      Expanded(child: Text(label, textAlign: TextAlign.start)),
+      const Icon(FluentIcons.chevron_right, size: 12),
+    ],
+  ),
+);
 
 /// One material for the bar, its text field, window actions and dock. Native
 /// video lives in another HWND; there only the tint can be composited.

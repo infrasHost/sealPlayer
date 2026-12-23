@@ -37,8 +37,6 @@ import 'panel_buttons.dart';
 import 'router.dart';
 import 'window_chrome.dart';
 
-const browseStackedWidth = 500.0;
-
 const _tabs = [
   AppDestination.home,
   AppDestination.library,
@@ -47,9 +45,8 @@ const _tabs = [
 ];
 
 class BrowsePane extends StatelessWidget {
-  const BrowsePane({super.key, required this.home, required this.child});
+  const BrowsePane({super.key, required this.child});
 
-  final bool home;
   final Widget child;
 
   @override
@@ -58,11 +55,11 @@ class BrowsePane extends StatelessWidget {
     return MediaQuery(
       data: media.copyWith(
         padding: EdgeInsets.only(
-          top: media.size.width < browseStackedWidth ? 114 : 66,
+          top: media.size.width < SealSpace.stackedWidth ? 114 : 66,
           bottom: 76,
         ),
       ),
-      child: SafeArea(top: !home, bottom: false, child: child),
+      child: child,
     );
   }
 }
@@ -78,6 +75,7 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
+  static const _searchWithActions = 176.0;
   final _serverFlyout = FlyoutController();
   final _networkFlyout = FlyoutController();
   final _beaconFlyout = FlyoutController();
@@ -127,140 +125,91 @@ class _AppShellState extends ConsumerState<AppShell> {
     final network = controller == _networkFlyout;
     final offline = controller == _offlineFlyout;
     if (offline) unawaited(ref.read(offlineProvider.notifier).checkFiles());
-    final action = await controller.showFlyout<VoidCallback>(
+    final action = await controller.showToolbarFlyout(
       placementMode: network
           ? FlyoutPlacementMode.bottomLeft
           : FlyoutPlacementMode.bottomRight,
-      margin: 12,
-      transitionDuration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : SealMotion.short,
-      transitionCurve: Curves.easeOutCubic,
-      builder: (flyout) {
+      builder: (flyout, close) {
         final labels = AppLocalizations.of(flyout);
         final size = MediaQuery.sizeOf(flyout);
         final height =
-            (size.height - (size.width < browseStackedWidth ? 124 : 76)).clamp(
-              0.0,
-              network ? 580.0 : 560.0,
-            );
+            (size.height - (size.width < SealSpace.stackedWidth ? 124 : 76))
+                .clamp(0.0, network ? 580.0 : 560.0);
         void leave(VoidCallback action) => Navigator.pop(flyout, action);
         void settings(String path) => leave(() => context.push(path));
         final title = FluentTheme.of(flyout).typography.bodyStrong;
-        if (offline) {
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x8C000000),
-                  offset: Offset(0, 18),
-                  blurRadius: 44,
-                ),
-              ],
-            ),
-            child: WindowGlass(
-              radius: 18,
-              tint: const Color(0xE6151A21),
-              borderColor: const Color(0x3DFFFFFF),
-              sigma: 22,
-              child: Container(
-                key: const Key('offlineFlyout'),
-                width: (size.width - 24).clamp(0.0, 380.0),
-                constraints: BoxConstraints(maxHeight: height),
-                padding: const EdgeInsets.all(14),
-                child: OfflinePanel(
-                  onNavigate: leave,
-                  openCenter: () => settings(offlinePath),
-                ),
-              ),
-            ),
-          );
-        }
         return WindowGlass(
           radius: 18,
           child: Container(
-            key: network
+            key: offline
+                ? const Key('offlineFlyout')
+                : network
                 ? const Key('networkFlyout')
                 : const Key('beaconFlyout'),
-            width: (size.width - 24).clamp(0.0, network ? 380.0 : 384.0),
+            width: (size.width - 24).clamp(
+              0.0,
+              network || offline ? 380.0 : 384.0,
+            ),
             constraints: BoxConstraints(maxHeight: height),
             padding: const EdgeInsets.all(SealSpace.md),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: SealSpace.sm,
-              children: [
-                Row(
-                  spacing: SealSpace.sm,
-                  children: [
-                    Expanded(
-                      child: network
-                          ? Text(labels.netSwitchTitle, style: title)
-                          : BeaconStatus(
-                              builder: (label, color, _) => Tooltip(
-                                message: label,
-                                child: Text(
-                                  label,
-                                  style: title?.copyWith(color: color),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ),
-                    ),
-                    PanelCloseButton(onPressed: () => Navigator.pop(flyout)),
-                  ],
-                ),
-                Flexible(
-                  child: network
-                      ? NetworkPanel(
-                          onManageFeeds: () =>
-                              settings('/settings?tab=network&section=2'),
-                        )
-                      : SingleChildScrollView(
-                          primary: false,
-                          child: BeaconPanel(
-                            compact: true,
-                            dialogContext: context,
-                            onNavigate: leave,
+            child: offline
+                ? OfflinePanel(
+                    onClose: close,
+                    onNavigate: leave,
+                    openCenter: () => settings(offlinePath),
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: SealSpace.sm,
+                    children: [
+                      Row(
+                        spacing: SealSpace.sm,
+                        children: [
+                          Expanded(
+                            child: network
+                                ? Text(labels.netSwitchTitle, style: title)
+                                : BeaconStatus(
+                                    builder: (label, color, _, _) => Tooltip(
+                                      message: label,
+                                      child: Text(
+                                        label,
+                                        style: title?.copyWith(color: color),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ),
                           ),
+                          PanelCloseButton(onPressed: close),
+                        ],
+                      ),
+                      Flexible(
+                        child: network
+                            ? NetworkPanel(
+                                onManageFeeds: () =>
+                                    settings('/settings?tab=network&section=2'),
+                              )
+                            : BeaconPanel(
+                                compact: true,
+                                dialogContext: context,
+                                onNavigate: leave,
+                              ),
+                      ),
+                      if (network) ...[
+                        const Divider(),
+                        panelNavigationButton(
+                          onPressed: () => settings('/settings?tab=network'),
+                          label: labels.netOpenFull,
                         ),
-                ),
-                if (network) ...[
-                  const Divider(),
-                  Button(
-                    onPressed: () => settings('/settings?tab=network'),
-                    child: Row(
-                      spacing: SealSpace.sm,
-                      children: [
-                        const Icon(FluentIcons.settings, size: 14),
-                        Expanded(child: Text(labels.netOpenFull)),
-                        const Icon(FluentIcons.chevron_right, size: 12),
                       ],
-                    ),
+                    ],
                   ),
-                ],
-              ],
-            ),
           ),
         );
       },
     );
-    if (!mounted) return;
-    if (action != null) {
-      action();
-      return;
-    }
-    if (controller.isAttached &&
-        !_networkFlyout.isOpen &&
-        !_offlineFlyout.isOpen &&
-        !_beaconFlyout.isOpen &&
-        !_serverFlyout.isOpen) {
-      final focus = Focus.maybeOf(controller.attachState.context);
-      focus?.requestFocus();
-      focus?.nextFocus();
-    }
+    if (mounted) action?.call();
   }
 
   int _searchVisit = 0;
@@ -524,6 +473,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   Widget _servers(AppLocalizations l, double width) {
     final current = ref.watch(currentServerProvider);
+    final iconOnly = width < 68 + 2 * _Press.padding;
     return ChromeControl(
       child: WindowGlass(
         child: ServerPicker(
@@ -536,17 +486,21 @@ class _AppShellState extends ConsumerState<AppShell> {
                 ? l.navServers
                 : '${l.navServers}: ${current.displayName}',
             onPressed: open,
+            horizontalPadding: iconOnly ? 0 : _Press.padding,
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: width),
+              constraints: iconOnly
+                  ? const BoxConstraints.tightFor(width: browseChromeHeight)
+                  : BoxConstraints(maxWidth: width - 2 * _Press.padding),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
                 spacing: 9,
                 children: [
                   if (current == null)
                     const Icon(FluentIcons.server, size: 16)
                   else
                     ServerAvatar(server: current, size: 22),
-                  if (width >= 68) ...[
+                  if (!iconOnly) ...[
                     Flexible(
                       child: Text(
                         current?.displayName ?? l.navServers,
@@ -631,129 +585,154 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
-  Widget _search(AppLocalizations l, {bool slim = false}) => ChromeControl(
-    child: CompositedTransformTarget(
-      link: _anchor,
-      child: TextFieldTapRegion(
-        child: Focus(
-          canRequestFocus: false,
-          onKeyEvent: _historyKey,
-          child: WindowGlass(
-            child: SizedBox(
-              height: 40,
-              // Keep the actions outside the input semantics.
-              child: Stack(
-                alignment: AlignmentDirectional.centerEnd,
-                children: [
-                  Positioned.fill(
-                    child: TextBox(
-                      key: const Key('browseSearch'),
-                      controller: _input,
-                      focusNode: _focus,
-                      placeholder: _seerr
-                          ? l.seerrSearchHint
-                          : ref.watch(searchAllProvider)
-                          ? l.searchAllServers
-                          : l.searchCurrent,
-                      textInputAction: TextInputAction.search,
-                      onEditingComplete: () {},
-                      onSubmitted: (_) => _submit(),
-                      onTap: _showHistory,
-                      onTapOutside: (_) => _focus.unfocus(),
-                      suffix: ValueListenableBuilder(
-                        valueListenable: _input,
-                        builder: (context, value, _) => SizedBox(
-                          width: slim
-                              ? (_seerr ? 0 : 36)
-                              : value.text.isEmpty
-                              ? 58
-                              : 90,
+  Widget _search(AppLocalizations l, double width) {
+    final slim = width < _searchWithActions;
+    final showPrefix = !slim && (!_seerr || width >= 240);
+    const clearWidth = 32.0;
+    // Leave space for input, field padding, and the clear action at any text scale.
+    final tagWidth = width - 40 - 20 - clearWidth - 4 - (showPrefix ? 31 : 0);
+    return ChromeControl(
+      child: CompositedTransformTarget(
+        link: _anchor,
+        child: TextFieldTapRegion(
+          child: Focus(
+            canRequestFocus: false,
+            onKeyEvent: _historyKey,
+            child: WindowGlass(
+              child: SizedBox(
+                height: 40,
+                // Keep interactive actions outside the TextBox's merged semantics.
+                child: Stack(
+                  alignment: AlignmentDirectional.centerEnd,
+                  children: [
+                    Positioned.fill(
+                      child: TextBox(
+                        key: const Key('browseSearch'),
+                        controller: _input,
+                        focusNode: _focus,
+                        placeholder: _seerr
+                            ? l.seerrSearchHint
+                            : ref.watch(searchAllProvider)
+                            ? l.searchAllServers
+                            : l.searchCurrent,
+                        textInputAction: TextInputAction.search,
+                        onEditingComplete: () {},
+                        onSubmitted: (_) => _submit(),
+                        onTap: _showHistory,
+                        onTapOutside: (_) => _focus.unfocus(),
+                        suffix: ValueListenableBuilder(
+                          valueListenable: _input,
+                          builder: (context, value, _) {
+                            final clear = !slim && value.text.isNotEmpty;
+                            return Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_seerr && !slim)
+                                  Padding(
+                                    padding: EdgeInsets.only(
+                                      right: clear ? 4 : 9,
+                                    ),
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: tagWidth,
+                                      ),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: SeerrTag(l.discoverSearchScope),
+                                      ),
+                                    ),
+                                  ),
+                                if (clear) const SizedBox(width: clearWidth),
+                                if (!_seerr) SizedBox(width: slim ? 36 : 58),
+                              ],
+                            );
+                          },
                         ),
-                      ),
-                      // Fluent draws a separate foreground underline even with a custom border.
-                      highlightColor: Colors.transparent,
-                      unfocusedColor: Colors.transparent,
-                      prefix: slim
-                          ? null
-                          : const Padding(
-                              padding: EdgeInsetsDirectional.only(start: 15),
-                              child: Icon(FluentIcons.search, size: 16),
+                        // Fluent draws a separate foreground underline even with a custom border.
+                        highlightColor: Colors.transparent,
+                        unfocusedColor: Colors.transparent,
+                        prefix: !showPrefix
+                            ? null
+                            : const Padding(
+                                padding: EdgeInsetsDirectional.only(start: 15),
+                                child: Icon(FluentIcons.search, size: 16),
+                              ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: WidgetStateProperty.resolveWith(
+                          (states) => BoxDecoration(
+                            color: Colors
+                                .transparent, // Paint only the shared glass below.
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: states.isFocused
+                                  ? SealColors.accent
+                                  : Colors.transparent,
                             ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      decoration: WidgetStateProperty.resolveWith(
-                        (states) => BoxDecoration(
-                          color: Colors
-                              .transparent, // Paint only the shared glass below.
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: states.isFocused
-                                ? SealColors.accent
-                                : Colors.transparent,
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  ValueListenableBuilder(
-                    valueListenable: _input,
-                    builder: (context, value, _) => Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (!slim && value.text.isNotEmpty)
-                          Tooltip(
-                            message: l.clearSearch,
-                            child: IconButton(
-                              key: const Key('clearSearch'),
-                              icon: const Icon(FluentIcons.clear, size: 13),
-                              onPressed: () {
-                                _input.clear();
-                                _submit();
-                                _focus.requestFocus();
-                                _showHistory();
-                              },
-                            ),
-                          ),
-                        if (!slim && !_seerr)
-                          SizedBox(
-                            width: 22,
-                            child: Center(
-                              child: Consumer(
-                                builder: (_, ref, _) =>
-                                    _searching &&
-                                        ref.watch(searchLoadingProvider)
-                                    ? Semantics(
-                                        label: l.searchInProgress,
-                                        child: const SizedBox.square(
-                                          key: Key('searchLoading'),
-                                          dimension: 14,
-                                          child: ProgressRing(strokeWidth: 1.6),
-                                        ),
-                                      )
-                                    : const SizedBox.shrink(),
+                    ValueListenableBuilder(
+                      valueListenable: _input,
+                      builder: (context, value, _) => Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!slim && value.text.isNotEmpty)
+                            SizedBox(
+                              width: clearWidth,
+                              child: Tooltip(
+                                message: l.clearSearch,
+                                child: IconButton(
+                                  key: const Key('clearSearch'),
+                                  icon: const Icon(FluentIcons.clear, size: 13),
+                                  onPressed: () {
+                                    _input.clear();
+                                    _submit();
+                                    _focus.requestFocus();
+                                    _showHistory();
+                                  },
+                                ),
                               ),
                             ),
-                          ),
-                        if (!_seerr)
-                          _scopeToggle(l, ref.watch(searchAllProvider))
-                        else if (!slim)
-                          const Padding(
-                            padding: EdgeInsets.only(right: 9),
-                            child: SeerrTag('Seerr'),
-                          ),
-                      ],
+                          if (!slim && !_seerr)
+                            SizedBox(
+                              width: 22,
+                              child: Center(
+                                child: Consumer(
+                                  builder: (_, ref, _) =>
+                                      _searching &&
+                                          ref.watch(searchLoadingProvider)
+                                      ? Semantics(
+                                          label: l.searchInProgress,
+                                          child: const SizedBox.square(
+                                            key: Key('searchLoading'),
+                                            dimension: 14,
+                                            child: ProgressRing(
+                                              strokeWidth: 1.6,
+                                            ),
+                                          ),
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ),
+                            ),
+                          if (!_seerr)
+                            _scopeToggle(l, ref.watch(searchAllProvider)),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -795,14 +774,16 @@ class _AppShellState extends ConsumerState<AppShell> {
     return WindowChromeHost(
       child: LayoutBuilder(
         builder: (context, box) {
-          const inset = 12.0, gap = 8.0;
+          final inset = SealSpace.browseInset(box.maxWidth);
           const trailing =
-              browseChromeButtonsWidth + 4 * browseChromeHeight + 5 * gap;
+              browseChromeButtonsWidth +
+              4 * browseChromeHeight +
+              5 * SealSpace.sm;
           final inputWidth = math.min(
             450.0,
             box.maxWidth - 2 * (inset + trailing),
           );
-          final compact = inputWidth < 100;
+          final compact = inputWidth < (_seerr ? _searchWithActions : 100);
           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
           final pill = !compact && box.maxWidth >= 1020 * scale;
           final editing = compact && (_compactInput || _searching);
@@ -816,8 +797,24 @@ class _AppShellState extends ConsumerState<AppShell> {
             }
           }
 
-          final stacked = box.maxWidth < browseStackedWidth;
-          final captionSpace = stacked ? 0.0 : browseChromeButtonsWidth + gap;
+          final stacked = box.maxWidth < SealSpace.stackedWidth;
+          final captionSpace = stacked
+              ? 0.0
+              : browseChromeButtonsWidth + SealSpace.sm;
+          final available = box.maxWidth - 2 * inset - captionSpace;
+          // Seven targets share the row when search folds into a button.
+          final gap = available < 7 * browseChromeHeight + 6 * SealSpace.sm
+              ? SealSpace.xs
+              : SealSpace.sm;
+          final searchWidth = editing
+              ? available - browseChromeHeight - gap
+              : inputWidth;
+          final pickerWidth = compact
+              ? available - 6 * (browseChromeHeight + gap)
+              : (box.maxWidth - inputWidth) / 2 -
+                    inset -
+                    2 * gap -
+                    (pill ? 108 : browseChromeHeight);
           final tools = Row(
             mainAxisSize: MainAxisSize.min,
             spacing: gap,
@@ -855,24 +852,20 @@ class _AppShellState extends ConsumerState<AppShell> {
                 ),
               ),
               ChromeControl(
-                child: Focus(
-                  child: FlyoutTarget(
-                    controller: _offlineFlyout,
-                    child: OfflineButton(
-                      key: const Key('offlineButton'),
-                      onPressed: () => _openPanel(_offlineFlyout),
-                    ),
+                child: ToolbarFlyoutTarget(
+                  controller: _offlineFlyout,
+                  child: OfflineButton(
+                    key: const Key('offlineButton'),
+                    onPressed: () => _openPanel(_offlineFlyout),
                   ),
                 ),
               ),
               ChromeControl(
-                child: Focus(
-                  child: FlyoutTarget(
-                    controller: _beaconFlyout,
-                    child: BeaconButton(
-                      key: const Key('beaconButton'),
-                      onPressed: () => _openPanel(_beaconFlyout),
-                    ),
+                child: ToolbarFlyoutTarget(
+                  controller: _beaconFlyout,
+                  child: BeaconButton(
+                    key: const Key('beaconButton'),
+                    onPressed: () => _openPanel(_beaconFlyout),
                   ),
                 ),
               ),
@@ -890,29 +883,14 @@ class _AppShellState extends ConsumerState<AppShell> {
                     mainAxisSize: MainAxisSize.min,
                     spacing: gap,
                     children: [
-                      _servers(
-                        l,
-                        compact
-                            ? (box.maxWidth - captionSpace - 340).clamp(
-                                48.0,
-                                155.0,
-                              )
-                            : ((box.maxWidth - inputWidth) / 2 -
-                                      inset -
-                                      26 -
-                                      2 * gap -
-                                      (pill ? 108 : 40))
-                                  .clamp(48.0, 155.0),
-                      ),
+                      _servers(l, pickerWidth.clamp(browseChromeHeight, 181.0)),
                       ChromeControl(
-                        child: Focus(
-                          child: FlyoutTarget(
-                            controller: _networkFlyout,
-                            child: NetworkButton(
-                              key: const Key('networkButton'),
-                              pill: pill ? _networkFlyout : null,
-                              onPressed: () => _openPanel(_networkFlyout),
-                            ),
+                        child: ToolbarFlyoutTarget(
+                          controller: _networkFlyout,
+                          child: NetworkButton(
+                            key: const Key('networkButton'),
+                            pill: pill ? _networkFlyout : null,
+                            onPressed: () => _openPanel(_networkFlyout),
                           ),
                         ),
                       ),
@@ -926,7 +904,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     spacing: gap,
                     children: [
                       leading,
-                      Expanded(child: _search(l)),
+                      Expanded(child: _search(l, searchWidth)),
                     ],
                   ),
                 )
@@ -936,8 +914,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                     Align(alignment: Alignment.centerLeft, child: leading),
                     if (!compact)
                       SizedBox(
-                        width: inputWidth,
-                        child: _search(l, slim: inputWidth < 176),
+                        width: searchWidth,
+                        child: _search(l, searchWidth),
                       ),
                     Align(
                       alignment: Alignment.centerRight,
@@ -948,13 +926,29 @@ class _AppShellState extends ConsumerState<AppShell> {
                     ),
                   ],
                 );
+          // Equal-width dock items need room for the longest translation.
+          const iconSize = 15.0, labelGap = 7.0, dockPadding = 4.0;
+          final labelWidth =
+              (box.maxWidth - 2 * (inset + dockPadding)) / _tabs.length -
+              2 * _Press.padding -
+              iconSize -
+              labelGap;
+          final style = DefaultTextStyle.of(context).style;
           final showLabels =
-              box.maxWidth >=
-              500 * MediaQuery.textScalerOf(context).scale(14) / 14;
+              !stacked &&
+              _tabs.every(
+                (tab) =>
+                    TextPainter.computeWidth(
+                      text: TextSpan(text: tab.label(l), style: style),
+                      textDirection: Directionality.of(context),
+                      textScaler: MediaQuery.textScalerOf(context),
+                    ).ceilToDouble() <=
+                    labelWidth,
+              );
           final idx = _tabs.indexOf(_selected);
           final dock = WindowGlass(
             child: Padding(
-              padding: const EdgeInsets.all(4),
+              padding: const EdgeInsets.all(dockPadding),
               child: Stack(
                 children: [
                   Positioned.fill(
@@ -990,11 +984,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                               onPressed: () => _tab(tab),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
-                                spacing: 7,
+                                spacing: labelGap,
                                 children: [
                                   Icon(
                                     tab.icon,
-                                    size: 15,
+                                    size: iconSize,
                                     color: tab == _selected
                                         ? SealColors.textPrimary
                                         : showLabels
@@ -1056,10 +1050,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                                   height: browseChromeHeight,
                                   child: header,
                                 ),
-                                const Positioned(
+                                Positioned(
                                   top: 0,
                                   right: inset,
-                                  child: ChromeControl(
+                                  child: const ChromeControl(
                                     child: SizedBox(
                                       width: browseChromeButtonsWidth,
                                       height: browseChromeHeight,
@@ -1098,13 +1092,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       targetAnchor: Alignment.bottomLeft,
                       offset: const Offset(0, 6),
                       child: SizedBox(
-                        width: editing
-                            ? box.maxWidth -
-                                  2 * inset -
-                                  captionSpace -
-                                  browseChromeHeight -
-                                  gap
-                            : inputWidth,
+                        width: searchWidth,
                         child: ConstrainedBox(
                           constraints: BoxConstraints(
                             maxHeight: math.max(
@@ -1120,10 +1108,10 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                     ),
                   ),
-                const Positioned(
-                  top: inset,
+                Positioned(
+                  top: SealSpace.md,
                   right: inset,
-                  child: WindowChromeCapsule(),
+                  child: const WindowChromeCapsule(),
                 ),
               ],
             ),
@@ -1156,6 +1144,7 @@ class _NetworkNotices extends ConsumerWidget {
       builder: (context, _) => SingleChildScrollView(
         primary: false,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (owner.systemWarning)
               InfoBar.warning(
@@ -1186,6 +1175,7 @@ Duration _feedbackDuration(BuildContext context) =>
     MediaQuery.disableAnimationsOf(context) ? Duration.zero : SealMotion.fast;
 
 class _Press extends StatelessWidget {
+  static const padding = 13.0;
   const _Press({
     super.key,
     required this.label,
@@ -1193,11 +1183,13 @@ class _Press extends StatelessWidget {
     required this.child,
     this.selected,
     this.semanticLabel,
+    this.horizontalPadding = padding,
   });
   final String label;
   final String? semanticLabel;
   final VoidCallback? onPressed;
   final bool? selected;
+  final double horizontalPadding;
   final Widget child;
   @override
   Widget build(BuildContext context) => Tooltip(
@@ -1216,7 +1208,6 @@ class _Press extends StatelessWidget {
             duration: _feedbackDuration(context),
             curve: Curves.easeOut,
             height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 13),
             decoration: BoxDecoration(
               color: states.isPressed
                   ? SealColors.glassSelected
@@ -1235,7 +1226,12 @@ class _Press extends StatelessWidget {
                   style: TextStyle(color: ink),
                   child: IconTheme.merge(
                     data: IconThemeData(color: ink),
-                    child: Center(widthFactor: 1, child: child),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: horizontalPadding,
+                      ),
+                      child: Center(widthFactor: 1, child: child),
+                    ),
                   ),
                 );
               },

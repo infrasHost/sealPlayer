@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +35,9 @@ import 'package:sealplayer2/features/detail/detail_page.dart';
 import 'package:sealplayer2/features/home/home_page.dart';
 import 'package:sealplayer2/features/library/library_page.dart';
 import 'package:sealplayer2/features/search/search_page.dart';
+import 'package:sealplayer2/features/seerr/seerr_providers.dart';
+import 'package:sealplayer2/features/seerr/seerr_widgets.dart';
+import 'package:sealplayer2/features/servers/server_dialog.dart';
 import 'package:sealplayer2/features/servers/login_page.dart';
 import 'package:sealplayer2/features/settings/network_settings.dart';
 
@@ -201,7 +205,13 @@ void main() {
   });
 
   group('browsing', () {
-    Future<void> pumpApp(WidgetTester tester, {bool signedIn = true, StubResponse? respond, NetworkBoot? boot}) async {
+    Future<void> pumpApp(WidgetTester tester, {
+      bool signedIn = true,
+      StubResponse? respond,
+      NetworkBoot? boot,
+      bool discover = false,
+      String locale = 'zh',
+    }) async {
       tester.view.physicalSize = const Size(1400, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -209,14 +219,18 @@ void main() {
         tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
         addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
       }
-      state.put('locale', 'zh');
-      if (signedIn) state.put('servers', '[${_serverJson()}]');
+      state.put('locale', locale);
+      if (signedIn) {
+        final server = discover ? _server.copyWith(seerrUrl: 'https://requests.test') : _server;
+        state.put('servers', jsonEncode([server.toJson()]));
+      }
       await tester.pumpWidget(ProviderScope(
         retry: (count, error) => null,
         overrides: [
           stateBoxProvider.overrideWithValue(state),
           cacheBoxProvider.overrideWithValue(cache),
           if (boot != null) networkBootProvider.overrideWithValue(boot),
+          if (discover) seerrSessionProvider.overrideWith((ref) async => throw StateError('Offline')),
           diskProbeProvider.overrideWithValue((_) async => const DiskSpace(8 << 30)),
           deviceIdProvider.overrideWithValue('test-device'),
           accountClientProvider.overrideWith((ref, id) => stubClient(StubHttpAdapter(respond ?? (r) => _fakeServer(r.path)))),
@@ -262,6 +276,8 @@ void main() {
         expect(warning, findsOneWidget);
         final caption = tester.getRect(find.byType(WindowChromeButtons));
         expect(caption.top, 12);
+        expect(tester.getRect(warning).left, 24);
+        expect(tester.getRect(warning).right, caption.right);
         expect(tester.getTopLeft(warning).dy, greaterThan(caption.bottom));
         expect(find.textContaining('Windows 代理设置'), findsOneWidget);
         final control = openSettings ? find.byType(Button) : find.byType(IconButton);
@@ -316,13 +332,19 @@ void main() {
       await tester.tap(proxy);
       await tester.pumpAndSettle();
       expect(tester.widget<Checkbox>(proxy).checked, isTrue);
-      await tester.ensureVisible(find.text('登录'));
+      final submit = find.byKey(const Key('serverSubmit'));
+      final routes = await tester.runAsync(serveLogin);
+      await tester.ensureVisible(submit);
+      final verify = tester.widget<FilledButton>(submit).onPressed!;
+      await tester.runAsync(verify as Future<void> Function());
+      await tester.pumpAndSettle();
+      expect(scope.read(serversProvider), isEmpty);
+      expect(find.text('保存配置'), findsOneWidget);
       await tester.runAsync(() async {
-        final routes = await serveLogin();
         final saved = Completer<void>();
         final listener = scope.listen(serversProvider, (_, servers) => saved.complete());
         addTearDown(listener.close);
-        await tester.tap(find.text('登录'));
+        await tester.tap(submit);
         await saved.future.timeout(const Duration(seconds: 5));
         listener.close();
         final client = container().read(embyProvider)!;
@@ -330,7 +352,7 @@ void main() {
         expect(client.routeOverride, NetworkRoute.subscription);
         await client.getPublicSystemInfo();
         final expected = 'Basic ${base64Encode(utf8.encode('emby-up-subscription:fixture'))}';
-        expect(routes, [expected, expected, expected]);
+        expect(routes, List.filled(5, expected));
       });
       await tester.pumpAndSettle();
       expect(find.byType(LoginPage), findsNothing);
@@ -427,7 +449,7 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await pumpApp(t);
-      for (final width in [1400.0, 1280.0, 1020.0, 1019.0, 900.0, 800.0, 600.0, 520.0, 500.0, 480.0, 380.0, 360.0]) {
+      for (final width in [1400.0, 1280.0, 1020.0, 1019.0, 900.0, 824.0, 823.0, 600.0, 520.0, 500.0, 499.0, 380.0, 360.0]) {
         t.view.physicalSize = Size(width, 800);
         await t.pumpAndSettle();
         final band = rects.first;
@@ -435,21 +457,33 @@ void main() {
         final buttonRow = t.getRect(find.byKey(const Key('serverPicker')));
         final network = t.getRect(find.byKey(const Key('networkButton')));
         final together = t.getRect(find.byKey(const Key('beaconButton')));
-        expect(network.left - buttonRow.right, closeTo(8, .01));
+        final gap = width >= 500 && width < 522 ? 4.0 : 8.0;
+        final inset = width < 500 ? 16.0 : 24.0;
+        final caption = t.getRect(find.byType(WindowChromeButtons));
+        expect(buttonRow.left, inset);
+        expect(caption.right, width - inset);
+        expect(caption.top, 12);
+        expect(controls, contains(caption));
+        expect(network.left - buttonRow.right, closeTo(gap, .01));
         expect(network.height, 40);
         expect(together.size, const Size.square(40));
         final offline = t.getRect(find.byKey(const Key('offlineButton')));
         final refresh = t.getCenter(find.byKey(const Key('refreshRotation')));
         expect(offline.size, const Size.square(40));
-        expect(together.center.dx - offline.center.dx, closeTo(48, .01));
-        expect(offline.center.dx - refresh.dx, closeTo(48, .01));
+        expect(together.center.dx - offline.center.dx, closeTo(40 + gap, .01));
+        expect(offline.center.dx - refresh.dx, closeTo(40 + gap, .01));
         expect(network.right, lessThan(refresh.dx - 20));
         final input = find.byKey(const Key('browseSearch'));
         if (input.evaluate().isNotEmpty) {
           expect(t.getCenter(input).dx, closeTo(width / 2, .01));
+          expect(t.getSize(input).width, (width - 724).clamp(100, 450));
           expect(t.getRect(input).right, lessThan(refresh.dx - 20));
+        } else {
+          expect(t.getCenter(find.byIcon(FluentIcons.search).first).dx - 20, greaterThan(network.right));
         }
-        expect(t.getCenter(find.byIcon(FluentIcons.settings).first).dx - together.center.dx, closeTo(48, .01));
+        final settings = t.getCenter(find.byIcon(FluentIcons.settings).first);
+        expect(settings.dx - together.center.dx, closeTo(40 + gap, .01));
+        expect(settings.dx + 20, width < 500 ? width - inset : caption.left - 8);
         expect(network.width, width >= 1020 ? greaterThan(40) : equals(40));
         expect(buttonRow.top, width < 500 ? 60 : 12);
         expect(band.bottom, buttonRow.bottom);
@@ -460,9 +494,9 @@ void main() {
           if (widget.evaluate().isEmpty) continue;
           expect(controls.any((rect) => rect.contains(t.getCenter(widget.first))), isTrue);
         }
-        final gap = Offset(buttonRow.right+2, buttonRow.center.dy);
-        expect(band.contains(gap), isTrue);
-        expect(controls.any((rect) => rect.contains(gap)), isFalse);
+        final dragPoint = Offset(buttonRow.right+2, buttonRow.center.dy);
+        expect(band.contains(dragPoint), isTrue);
+        expect(controls.any((rect) => rect.contains(dragPoint)), isFalse, reason: 'width $width, drag point $dragPoint, exclusions $controls');
       }
     });
 
@@ -498,6 +532,87 @@ void main() {
       expect(find.byType(BeaconPanel), findsNothing);
       expect(find.byType(LibraryPage), findsOneWidget);
     });
+
+    for (final (name, width, footer) in [
+      ('network', 1400.0, '打开完整网络设置'),
+      ('network', 500.0, '打开完整网络设置'),
+      ('offline', 360.0, '打开离线中心（管理全部已下载）'),
+      ('beacon', 499.0, '更改服务器'),
+    ]) {
+      testWidgets('$name at $width restores keyboard focus only for keyboard dismissal', (t) async {
+        final manager = FocusManager.instance;
+        final previous = manager.highlightStrategy;
+        addTearDown(() => manager.highlightStrategy = previous);
+        manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+        await pumpApp(t);
+        t.view.physicalSize = Size(width, 520);
+        await t.pumpAndSettle();
+        final button = find.byKey(Key('${name}Button'));
+        final panel = find.byKey(Key('${name}Flyout'));
+        final close = find.descendant(of: panel, matching: find.byType(PanelCloseButton));
+        final detector = find.descendant(of: button, matching: find.byType(FocusableActionDetector));
+        final focus = t.widget<FocusableActionDetector>(detector).focusNode!;
+        final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer();
+        addTearDown(mouse.removePointer);
+        const outside = Offset(6, 450);
+        Future<void> click(Offset position) async {
+          await mouse.moveTo(position);
+          await mouse.down(position);
+          await mouse.up();
+          await mouse.moveTo(outside);
+          await t.pumpAndSettle();
+        }
+        void checkClosed({required bool focused}) {
+          expect(panel, findsNothing);
+          expect(focus.hasPrimaryFocus, focused);
+          final pill = find.byKey(const Key('networkPill'));
+          if (name == 'network' && pill.evaluate().isNotEmpty) {
+            final decoration = t.widget<AnimatedContainer>(pill).decoration! as BoxDecoration;
+            expect(decoration.border!.top.color, focused ? SealColors.accent : Colors.transparent);
+            expect(decoration.color, Colors.transparent);
+          } else {
+            final surface = find.descendant(of: button, matching: find.byType(WindowGlass));
+            expect(t.widget<WindowGlass>(surface).borderColor, focused ? SealColors.accent : SealColors.glassBorder);
+            final fill = find.descendant(of: surface, matching: find.byType(AnimatedContainer));
+            expect((t.widget<AnimatedContainer>(fill).decoration! as BoxDecoration).color, Colors.transparent);
+          }
+        }
+
+        final trigger = t.getCenter(button);
+        await click(trigger);
+        final glass = t.widget<WindowGlass>(find.ancestor(of: panel, matching: find.byType(WindowGlass)).first);
+        expect((glass.radius, glass.sigma, glass.tint, glass.borderColor), (18, 12, SealColors.glassTint, SealColors.glassBorder));
+        expect(t.widget<Container>(panel).padding, const EdgeInsets.all(12));
+        expect(t.getSize(close), const Size.square(30));
+        final action = find.widgetWithText(Button, footer);
+        expect(t.getSize(action).width, t.getSize(panel).width - 24);
+        expect(t.widget<Button>(action).style, isNull);
+        expect(find.ancestor(of: action, matching: find.byType(SingleChildScrollView)), findsNothing);
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await t.pumpAndSettle();
+        checkClosed(focused: true);
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await t.pumpAndSettle();
+        await click(t.getCenter(close));
+        checkClosed(focused: false);
+        for (final position in [outside, trigger]) {
+          await click(trigger);
+          expect(panel, findsOneWidget);
+          await click(position);
+          checkClosed(focused: false);
+        }
+        focus.requestFocus();
+        await t.pumpAndSettle();
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await t.pumpAndSettle();
+        await t.sendKeyEvent(LogicalKeyboardKey.tab);
+        await t.pumpAndSettle();
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await t.pumpAndSettle();
+        checkClosed(focused: true);
+      });
+    }
 
     testWidgets('watch together flyout opens the service and sync settings tab', (t) async {
       await pumpApp(t);
@@ -577,7 +692,7 @@ void main() {
       expect(areas['chromeDrag']!.length, greaterThan(5));
       tester.view.physicalSize = const Size(520, 400);
       await tester.pumpAndSettle();
-      expect(areas['chromeBounds']![3], 508);
+      expect(areas['chromeBounds']![3], 496);
       expect(areas['chromeDrag']![3], 520);
       Navigator.pop(tester.element(find.text('Dialog')));
       await tester.pumpAndSettle();
@@ -656,7 +771,8 @@ void main() {
       expect(find.byType(LibraryPage).hitTestable(), findsNothing);
       await tester.pump(const Duration(milliseconds: 48));
       expect(tester.getRect(find.byType(HomePage)), original);
-      expect(tester.getTopLeft(find.byType(LibraryPage)).dy, 66);
+      expect(tester.getRect(find.byType(LibraryPage)), original);
+      expect(MediaQuery.paddingOf(tester.element(find.byType(LibraryPage))), const EdgeInsets.only(top: 66, bottom: 76));
       for (final page in [HomePage, LibraryPage]) {
         final layer = find.ancestor(of: find.byType(page), matching: find.byType(Opacity)).first;
         expect(tester.widget<Opacity>(layer).opacity, inExclusiveRange(0, 1));
@@ -887,7 +1003,7 @@ void main() {
       await pumpApp(tester);
       final search = find.byKey(const Key('browseSearch'));
       final wide = tester.getSize(search).width;
-      tester.view.physicalSize = const Size(800, 800);
+      tester.view.physicalSize = const Size(824, 800);
       await tester.pumpAndSettle();
       expect(tester.getSize(search).width, lessThan(wide));
       for (final states in [<WidgetState>{}, {WidgetState.hovered}, {WidgetState.focused}]) {
@@ -916,6 +1032,38 @@ void main() {
       expect(tester.getCenter(home).dy, dockY);
       expect(tester.takeException(), isNull);
     });
+
+    for (final (locale, scope) in [('zh', '探索库'), ('en', 'Discover')]) {
+      testWidgets('Discover scope leaves space for the query and clear button in $locale', (t) async {
+        t.platformDispatcher.textScaleFactorTestValue = 1.25;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpApp(t, discover: true, locale: locale);
+        await t.tap(find.byKey(const ValueKey(AppDestination.discover)));
+        await t.pumpAndSettle();
+        final field = find.byKey(const Key('browseSearch'));
+        final input = find.descendant(of: field, matching: find.byType(EditableText));
+        final tag = find.descendant(of: field, matching: find.byType(SeerrTag));
+        final clear = find.byKey(const Key('clearSearch'));
+        for (final width in [1400.0, 900.0, 899.0, 500.0, 499.0, 360.0]) {
+          t.view.physicalSize = Size(width, 720);
+          await t.pumpAndSettle();
+          if (field.evaluate().isEmpty) {
+            await t.tap(find.byIcon(FluentIcons.search).first);
+            await t.pumpAndSettle();
+          }
+          await t.enterText(field, 'A long search query');
+          await t.pumpAndSettle();
+          expect(t.widget<SeerrTag>(tag).label, scope);
+          expect(t.widget<SeerrTag>(tag).color, isNull);
+          expect(t.getSize(input).width, greaterThan(20));
+          expect(t.getRect(input).right, lessThanOrEqualTo(t.getRect(tag).left));
+          expect(t.getTopRight(tag).dx, lessThanOrEqualTo(t.getRect(clear).left));
+          await t.tap(clear);
+          await t.pumpAndSettle();
+          expect(t.widget<TextBox>(field).controller!.text, isEmpty);
+        }
+      });
+    }
 
     testWidgets('search scope and row menus are separate accessible actions', (tester) async {
       await pumpApp(tester);
@@ -960,7 +1108,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
       expect(find.text('1080p · HDR'), findsOneWidget);
-      expect(find.text('★ 8.5'), findsOneWidget);
+      expect(find.text('★ 8.5', findRichText: true), findsOneWidget);
       expect(find.text('42'), findsNothing);
       expect(state.get('search.history.s1:user-1'), ['rabbit', 'previous']);
       await tester.tap(clear);
@@ -1048,7 +1196,10 @@ void main() {
         await t.pumpAndSettle();
         final menu = find.byKey(const Key('searchHistory'));
         expect(t.getRect(menu).bottom, lessThanOrEqualTo(560));
-        expect(t.getRect(menu).right, lessThanOrEqualTo(400));
+        final field = t.getRect(find.byKey(const Key('browseSearch')));
+        expect(t.getRect(menu).right, 384);
+        expect(t.getRect(menu).left, field.left);
+        expect(t.getRect(menu).width, field.width);
         final container = ProviderScope.containerOf(
           t.element(menu),
           listen: false,

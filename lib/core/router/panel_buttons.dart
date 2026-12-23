@@ -1,4 +1,5 @@
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/beacon/beacon.dart';
@@ -113,10 +114,44 @@ class BeaconButton extends StatelessWidget {
   final PlaybackSession? player;
   @override
   Widget build(BuildContext context) => BeaconStatus(
-    builder: (label, color, pulse) => WindowRoundButton(
-      label: label,
-      onPressed: onPressed,
-      child: _StatusIcon(icon: FluentIcons.people, color: color, pulse: pulse),
+    builder: (label, color, pulse, ready) => Stack(
+      clipBehavior: Clip.none,
+      children: [
+        WindowRoundButton(
+          label: label,
+          onPressed: onPressed,
+          child: _StatusIcon(
+            icon: FluentIcons.people,
+            color: player == null && color == SealColors.success ? null : color,
+            pulse: pulse,
+          ),
+        ),
+        if (player == null)
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: IgnorePointer(
+              child: Container(
+                width: 16,
+                height: 16,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFF191D23),
+                  border: Border.all(
+                    color: const Color(0xFF191D23),
+                    width: 1.5,
+                  ),
+                ),
+                child: Icon(
+                  ready ? Icons.link : Icons.link_off,
+                  size: 12,
+                  color: ready ? SealColors.success : SealColors.star,
+                ),
+              ),
+            ),
+          ),
+      ],
     ),
     player: player,
   );
@@ -124,7 +159,8 @@ class BeaconButton extends StatelessWidget {
 
 class BeaconStatus extends ConsumerWidget {
   const BeaconStatus({super.key, required this.builder, this.player});
-  final Widget Function(String label, Color? color, bool pulse) builder;
+  final Widget Function(String label, Color? color, bool pulse, bool ready)
+  builder;
   final PlaybackSession? player;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -152,6 +188,7 @@ class BeaconStatus extends ConsumerWidget {
                 ? null
                 : SealColors.ratingStar,
             beacon.busy,
+            false,
           );
         }
         return ListenableBuilder(
@@ -174,6 +211,7 @@ class BeaconStatus extends ConsumerWidget {
                   ? SealColors.success
                   : SealColors.ratingStar,
               !room.ready,
+              room.ready,
             );
           },
         );
@@ -212,9 +250,10 @@ class _StatusIcon extends StatelessWidget {
             right: -4,
             child: pulse && !MediaQuery.disableAnimationsOf(context)
                 ? RepeatingAnimationBuilder<double>(
-                    animatable: Tween<double>(begin: .45, end: 1).chain(
-                      CurveTween(curve: Curves.easeInOut),
-                    ),
+                    animatable: Tween<double>(
+                      begin: .45,
+                      end: 1,
+                    ).chain(CurveTween(curve: Curves.easeInOut)),
                     duration: SealMotion.pulse,
                     repeatMode: RepeatMode.reverse,
                     builder: (context, value, child) =>

@@ -83,9 +83,11 @@ class _GroupedRows extends StatelessWidget {
     required this.empty,
     this.scrollable = true,
     this.showSpecs = false,
+    this.notice,
   });
   final List<BaseItem> items;
   final String empty;
+  final Widget? notice;
 
   /// False when an outer list already scrolls, as on the all-servers page.
   final bool scrollable;
@@ -95,15 +97,18 @@ class _GroupedRows extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     if (items.isEmpty) {
+      final inset = SealSpace.browseInset(MediaQuery.sizeOf(context).width);
       return scrollable
-          ? EmptyView(message: empty)
-          : Padding(
-              padding: const EdgeInsets.fromLTRB(
-                pageInset,
-                0,
-                pageInset,
-                SealSpace.md,
+          ? SafeArea(
+              child: Column(
+                children: [
+                  ?notice,
+                  Expanded(child: EmptyView(message: empty)),
+                ],
               ),
+            )
+          : Padding(
+              padding: EdgeInsets.fromLTRB(inset, 0, inset, SealSpace.md),
               child: Text(
                 empty,
                 style: const TextStyle(color: SealColors.textSecondary),
@@ -115,6 +120,7 @@ class _GroupedRows extends StatelessWidget {
         if (types.contains(item.type)) item,
     ];
     final rows = [
+      ?notice,
       MediaRow(
         showSpecs: showSpecs,
         title: l10n.kindMovies,
@@ -138,6 +144,7 @@ class _GroupedRows extends StatelessWidget {
         ? ListView(
             key: const PageStorageKey('searchResults'),
             padding: EdgeInsets.only(
+              top: MediaQuery.paddingOf(context).top,
               bottom: MediaQuery.paddingOf(context).bottom + SealSpace.xxl,
             ),
             children: rows,
@@ -260,13 +267,18 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final l10n = AppLocalizations.of(context);
     final specs = ref.watch(prefSearchSpecs.provider);
     if (term.isEmpty) {
-      return EmptyView(message: l10n.searchPrompt, icon: FluentIcons.search);
+      return SafeArea(
+        child: EmptyView(message: l10n.searchPrompt, icon: FluentIcons.search),
+      );
     }
     if (!allServers) {
       final id = account;
-      if (id == null) return EmptyView(message: l10n.accountUnavailable);
-      return AsyncItems(
-        value: ref.watch(_searchProvider((account: id, term: term))),
+      if (id == null) {
+        return SafeArea(child: EmptyView(message: l10n.accountUnavailable));
+      }
+      final result = ref.watch(_searchProvider((account: id, term: term)));
+      final content = AsyncItems(
+        value: result,
         onRetry: () => refreshSearch(ref),
         builder: (items) => _GroupedRows(
           items: items,
@@ -274,17 +286,21 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           showSpecs: specs,
         ),
       );
+      return result.hasValue ? content : SafeArea(child: content);
     }
     final servers = ref.watch(visibleServersProvider);
     if (servers.isEmpty) {
-      return EmptyView(
-        message: l10n.searchEmpty(term),
-        icon: FluentIcons.search,
+      return SafeArea(
+        child: EmptyView(
+          message: l10n.searchEmpty(term),
+          icon: FluentIcons.search,
+        ),
       );
     }
     return SingleChildScrollView(
       key: PageStorageKey('searchAll:$term'),
       padding: EdgeInsets.only(
+        top: MediaQuery.paddingOf(context).top,
         bottom: MediaQuery.paddingOf(context).bottom + SealSpace.xxl,
       ),
       child: Column(
@@ -310,27 +326,24 @@ class FavoritesPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final server = ref.watch(currentServerProvider);
     if (server == null && ref.watch(serversProvider).isNotEmpty) {
-      return const RevealPrivateServers();
+      return const SafeArea(child: RevealPrivateServers());
     }
     final favorites = ref.watch(_favoritesProvider(server?.id));
     final content = AsyncItems(
       value: favorites,
       onRetry: () => ref.invalidate(_favoritesProvider),
-      builder: (items) =>
-          _GroupedRows(items: items, empty: l10n.favoritesEmpty),
+      builder: (items) => _GroupedRows(
+        items: items,
+        empty: l10n.favoritesEmpty,
+        notice: server != null && needsSignIn(favorites.error)
+            ? AccountSignInNotice(
+                server: server,
+                error: favorites.error!,
+                cachedLabel: l10n.cachedHomeItems,
+              )
+            : null,
+      ),
     );
-    if (server != null && favorites.hasValue && needsSignIn(favorites.error)) {
-      return Column(
-        children: [
-          AccountSignInNotice(
-            server: server,
-            error: favorites.error!,
-            cachedLabel: l10n.cachedHomeItems,
-          ),
-          Expanded(child: content),
-        ],
-      );
-    }
-    return content;
+    return favorites.hasValue ? content : SafeArea(child: content);
   }
 }

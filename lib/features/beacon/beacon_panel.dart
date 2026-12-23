@@ -14,6 +14,7 @@ import '../../core/emby/models/base_item.dart';
 import '../../core/emby/models/media_source_info.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../core/router/router.dart';
+import '../../core/router/window_chrome.dart';
 import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/glass_menu.dart';
@@ -354,54 +355,71 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
               (beacon.notice == null
                   ? null
                   : beaconMessage(context, beacon.notice!));
+          final content = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            spacing: SealSpace.md,
+            children: [
+              if (issue != null) InfoBar.warning(title: Text(issue)),
+              if (busy)
+                Wrap(
+                  spacing: SealSpace.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (MediaQuery.disableAnimationsOf(context))
+                      const Icon(FluentIcons.clock, size: 16)
+                    else
+                      const SizedBox.square(
+                        dimension: 18,
+                        child: ProgressRing(),
+                      ),
+                    if (beacon.approvalNumber case final number?)
+                      Text(labels.roomWaitApproval(number))
+                    else if (beacon.signingIn)
+                      Text(labels.roomAuthorizing)
+                    else if (room == null)
+                      Text(labels.roomConnecting),
+                    if (beacon.busy)
+                      Button(
+                        onPressed: beacon.cancel,
+                        child: Text(labels.cancel),
+                      ),
+                  ],
+                ),
+              if (room != null)
+                ..._room(room, busy)
+              else if (beacon.signedIn)
+                ..._lobby(busy)
+              else
+                ..._login(busy),
+            ],
+          );
           return ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 510),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
-              spacing: SealSpace.md,
+              spacing: SealSpace.sm,
               children: [
-                if (issue != null) InfoBar.warning(title: Text(issue)),
-                if (busy)
-                  Wrap(
-                    spacing: SealSpace.sm,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (MediaQuery.disableAnimationsOf(context))
-                        const Icon(FluentIcons.clock, size: 16)
-                      else
-                        const SizedBox.square(
-                          dimension: 18,
-                          child: ProgressRing(),
-                        ),
-                      if (beacon.approvalNumber case final number?)
-                        Text(labels.roomWaitApproval(number))
-                      else if (beacon.signingIn)
-                        Text(labels.roomAuthorizing)
-                      else if (room == null)
-                        Text(labels.roomConnecting),
-                      if (beacon.busy)
-                        Button(
-                          onPressed: beacon.cancel,
-                          child: Text(labels.cancel),
-                        ),
-                    ],
-                  ),
-                if (room != null)
-                  ..._room(room, busy)
-                else if (beacon.signedIn)
-                  ..._lobby(busy)
-                else
-                  ..._login(busy),
-                if (GoRouter.maybeOf(widget.dialogContext ?? context) != null)
-                  HyperlinkButton(
-                    onPressed: busy ? null : _settings,
-                    child: Text(
-                      room != null || beacon.signedIn
-                          ? labels.roomSyncSettings
-                          : labels.roomChangeServer,
+                if (widget.compact)
+                  Flexible(
+                    child: SingleChildScrollView(
+                      primary: false,
+                      child: content,
                     ),
+                  )
+                else
+                  content,
+                if (GoRouter.maybeOf(widget.dialogContext ?? context) !=
+                    null) ...[
+                  const Divider(),
+                  panelNavigationButton(
+                    onPressed: busy ? null : _settings,
+                    label: room != null || beacon.signedIn
+                        ? labels.roomSyncSettings
+                        : labels.roomChangeServer,
                   ),
+                ],
               ],
             ),
           );

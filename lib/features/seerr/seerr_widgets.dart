@@ -22,16 +22,18 @@ abstract final class SeerrColors {
 }
 
 class SeerrTag extends StatelessWidget {
-  const SeerrTag(this.label, {super.key, this.color = SeerrColors.purple});
+  const SeerrTag(this.label, {super.key, this.color});
   final String label;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Container(
     decoration: BoxDecoration(
-      color: color.withValues(alpha: .18),
+      color: color?.withValues(alpha: .18) ?? SealColors.glassHover,
       borderRadius: BorderRadius.circular(30),
-      border: Border.all(color: color.withValues(alpha: .42)),
+      border: Border.all(
+        color: color?.withValues(alpha: .42) ?? SealColors.glassBorder,
+      ),
     ),
     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
     child: Text(
@@ -41,7 +43,9 @@ class SeerrTag extends StatelessWidget {
         fontSize: 11,
         height: 1.35,
         fontWeight: FontWeight.w600,
-        color: Color.lerp(color, SealColors.accent, .56),
+        color: color == null
+            ? SealColors.textPrimary
+            : Color.lerp(color, SealColors.accent, .56),
       ),
     ),
   );

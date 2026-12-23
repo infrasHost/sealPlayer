@@ -274,14 +274,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 return _MotionPage(
                   context,
                   state,
-                  settings
-                      ? content
-                      : BrowsePane(
-                          home:
-                              destination == AppDestination.home ||
-                              destination == AppDestination.discover,
-                          child: content,
-                        ),
+                  settings ? content : BrowsePane(child: content),
                   motion: switch (destination) {
                     AppDestination.search => _Motion.search,
                     AppDestination.settings => _Motion.settings,

@@ -51,12 +51,10 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
   FlyoutController? _owned;
   FlyoutController get _flyout =>
       widget.controller ?? (_owned ??= FlyoutController());
-  final _focus = FocusNode(debugLabel: 'serverPicker');
 
   @override
   void dispose() {
     _owned?.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
@@ -66,20 +64,11 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
       return;
     }
     widget.onBeforeOpen?.call();
-    final action = await _flyout.showFlyout<VoidCallback>(
-      transitionDuration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : SealMotion.short,
-      transitionCurve: Curves.easeOutCubic,
+    final action = await _flyout.showToolbarFlyout(
       placementMode: FlyoutPlacementMode.bottomRight,
-      margin: 12,
-      builder: (context) => _content(context),
+      builder: (context, _) => _content(context),
     );
-    // Esc, the barrier and every action come back here; the bar keeps focus.
     if (!mounted) return;
-    // The wrapper takes focus first; the step moves it onto the bar button.
-    _focus.requestFocus();
-    FocusScope.of(context).nextFocus();
     action?.call();
   }
 
@@ -396,12 +385,9 @@ class _ServerPickerState extends ConsumerState<ServerPicker> {
   }
 
   @override
-  Widget build(BuildContext context) => FlyoutTarget(
+  Widget build(BuildContext context) => ToolbarFlyoutTarget(
     controller: _flyout,
-    child: Focus(
-      focusNode: _focus,
-      child: widget.buttonBuilder(context, _open, _flyout),
-    ),
+    child: widget.buttonBuilder(context, _open, _flyout),
   );
 }
 

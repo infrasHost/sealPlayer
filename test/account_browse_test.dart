@@ -16,6 +16,8 @@ import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/core/servers/account_scope.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/core/widgets/media.dart'
+    show SectionTitle, MediaCard;
 import 'package:sealplayer2/features/detail/detail_page.dart';
 import 'package:sealplayer2/features/detail/detail_playback.dart';
 import 'package:sealplayer2/features/search/search_page.dart';
@@ -134,6 +136,62 @@ void main() {
     );
     await t.pumpAndSettle();
   }
+
+  testWidgets('library and favorites scroll behind both floating bars', (
+    tester,
+  ) async {
+    adapters['a'] = StubHttpAdapter((request) {
+      if (request.path.endsWith('/Latest')) return [];
+      if (request.path.endsWith('/Items')) {
+        return page([
+          for (final kind in ['Movie', 'Series', 'BoxSet'])
+            {'Id': kind, 'Type': kind, 'Name': 'Pinned $kind'},
+        ]);
+      }
+      return emptyItems();
+    });
+    await pump(tester);
+    final router = root.read(routerProvider);
+    for (final width in [360.0, 500.0, 1200.0]) {
+      tester.view.physicalSize = Size(width, 540);
+      final top = width < 500 ? 114.0 : 66.0;
+      final inset = width < 500 ? 16.0 : 24.0;
+      for (final path in ['/library', '/favorites']) {
+        router.go(path);
+        await tester.pumpAndSettle();
+        final list = find.byKey(
+          PageStorageKey(
+            path == '/library' ? 'libraryAccounts' : 'searchResults',
+          ),
+        );
+        expect(tester.getRect(list), Rect.fromLTWH(0, 0, width, 540));
+        expect(
+          tester.widget<ListView>(list).padding,
+          EdgeInsets.only(top: top, bottom: 108),
+        );
+        final title = find
+            .descendant(of: list, matching: find.byType(SectionTitle))
+            .first;
+        expect(tester.getTopLeft(title).dy, top);
+        final text = find
+            .descendant(of: title, matching: find.byType(Text))
+            .first;
+        expect(tester.getTopLeft(text).dx, inset);
+        if (path == '/favorites') {
+          expect(tester.getTopLeft(find.byType(MediaCard).first).dx, inset);
+          final scroll = tester.state<ScrollableState>(
+            find.descendant(of: list, matching: find.byType(Scrollable)).first,
+          );
+          scroll.position.jumpTo(70);
+          await tester.pump();
+          expect(tester.getTopLeft(text).dy, lessThan(top));
+          scroll.position.jumpTo(0);
+          await tester.pump();
+        }
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
 
   testWidgets('switching accounts drops old favorites on the first frame', (
     tester,

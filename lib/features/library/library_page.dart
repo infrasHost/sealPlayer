@@ -47,13 +47,16 @@ class LibraryPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final servers = ref.watch(visibleServersProvider);
     if (servers.isEmpty && ref.watch(serversProvider).isNotEmpty) {
-      return const RevealPrivateServers();
+      return const SafeArea(child: RevealPrivateServers());
     }
     return servers.isEmpty
-        ? EmptyView(message: l10n.emptyList, icon: FluentIcons.server)
+        ? SafeArea(
+            child: EmptyView(message: l10n.emptyList, icon: FluentIcons.server),
+          )
         : ListView(
             key: const PageStorageKey('libraryAccounts'),
             padding: EdgeInsets.only(
+              top: MediaQuery.paddingOf(context).top,
               bottom: MediaQuery.paddingOf(context).bottom + SealSpace.xxl,
             ),
             children: [
@@ -107,7 +110,11 @@ class _ServerLibraries extends ConsumerWidget {
           )
         else if (rows.hasError && rows.hasValue)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: pageInset),
+            padding: EdgeInsets.symmetric(
+              horizontal: SealSpace.browseInset(
+                MediaQuery.sizeOf(context).width,
+              ),
+            ),
             child: InfoBar(
               title: Text(l10n.cachedLibraries),
               content: Text(describeError(l10n, rows.error!)),

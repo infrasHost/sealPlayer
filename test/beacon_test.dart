@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -14,6 +15,8 @@ import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
 import 'package:sealplayer2/features/home/home_page.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
+import 'package:sealplayer2/core/router/panel_buttons.dart';
+import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/widgets/windows_ime.dart';
 import 'package:sealplayer2/features/backup/backup.dart';
@@ -796,6 +799,79 @@ void main() {
     },
   );
 
+  testWidgets('browse link badge follows room readiness and preserves alerts', (
+    t,
+  ) async {
+    final http = Dio();
+    final beacon = Beacon(storage, saved(), dio: http);
+    addTearDown(beacon.dispose);
+    var taps = 0;
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [beaconProvider.overrideWithValue(beacon)],
+        child: FluentApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            FluentLocalizations.delegate,
+          ],
+          home: Center(child: BeaconButton(onPressed: () => taps++)),
+        ),
+      ),
+    );
+    final button = find.byType(BeaconButton);
+    void checkLink(bool ready) {
+      final link = find.byIcon(ready ? Icons.link : Icons.link_off);
+      final icon = t.widget<Icon>(link);
+      expect(icon.size, 12);
+      expect(icon.color, ready ? SealColors.success : SealColors.star);
+      final badge = find
+          .ancestor(of: link, matching: find.byType(IgnorePointer))
+          .first;
+      expect(t.getSize(badge), const Size.square(16));
+      expect(
+        t.getBottomRight(badge),
+        t.getBottomRight(button) + const Offset(2, 2),
+      );
+    }
+
+    expect(beacon.signedIn, isTrue);
+    checkLink(false);
+    await t.tapAt(t.getCenter(find.byIcon(Icons.link_off)));
+    await t.pumpAndSettle();
+    expect(taps, 1);
+    final room = BeaconRoom(http, origin, caps, entry);
+    beacon.room = room;
+    beacon.reportFailure('network');
+    await t.pump();
+    checkLink(true);
+    final dots = find.descendant(
+      of: button,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Container &&
+            widget.constraints ==
+                const BoxConstraints.tightFor(width: 9, height: 9),
+      ),
+    );
+    expect(dots, findsNothing);
+    room.error = 'network';
+    room.dismissRequest();
+    await t.pump();
+    checkLink(true);
+    expect(
+      (t.widget<Container>(dots).decoration! as BoxDecoration).color,
+      SealColors.ratingStar,
+    );
+    room.recovering = true;
+    room.dismissRequest();
+    await t.pump();
+    checkLink(false);
+    expect(find.byType(RepeatingAnimationBuilder<double>), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   Widget panel(Beacon beacon) => ProviderScope(
     overrides: [beaconProvider.overrideWithValue(beacon)],
     child: const FluentApp(
@@ -1080,9 +1156,12 @@ void main() {
     addTearDown(beacon.dispose);
     await tester.pumpWidget(panel(beacon));
     await tester.pumpAndSettle();
+    final join = find.widgetWithText(FilledButton, 'Join room');
+    expect(tester.widget<FilledButton>(join).onPressed, isNull);
     await tester.enterText(find.byType(EditableText).last, 'K7M3-X9PA');
     await tester.pump();
-    await tester.tap(find.text('Join room'));
+    expect(tester.widget<FilledButton>(join).onPressed, isNotNull);
+    await tester.tap(join);
     await tester.pump();
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 5));

@@ -10,6 +10,7 @@ import '../../core/router/router.dart';
 import '../../core/router/window_chrome.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/media.dart' show videoStreamBadge;
+import '../servers/server_dialog.dart';
 import 'offline_controls.dart';
 import 'offline_manager.dart';
 import 'offline_paths.dart';
@@ -671,9 +672,11 @@ class OfflineEmpty extends StatelessWidget {
 class OfflinePanel extends ConsumerWidget {
   const OfflinePanel({
     super.key,
+    required this.onClose,
     required this.onNavigate,
     required this.openCenter,
   });
+  final VoidCallback onClose;
   final ValueChanged<VoidCallback> onNavigate;
   final VoidCallback openCenter;
 
@@ -701,18 +704,14 @@ class OfflinePanel extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
+      spacing: SealSpace.sm,
       children: [
         Row(
-          spacing: 8,
+          spacing: SealSpace.sm,
           children: [
             Text(
               l.offlineDownloads,
-              style: const TextStyle(
-                fontSize: 14,
-                color: SealColors.textPrimary,
-                fontWeight: FontWeight.w600,
-              ),
+              style: FluentTheme.of(context).typography.bodyStrong,
             ),
             Expanded(
               child: Align(
@@ -727,11 +726,7 @@ class OfflinePanel extends ConsumerWidget {
                     : null,
               ),
             ),
-            OfflineIconButton(
-              icon: FluentIcons.chrome_close,
-              label: l.close,
-              onPressed: () => Navigator.pop(context),
-            ),
+            PanelCloseButton(onPressed: onClose),
           ],
         ),
         Flexible(
@@ -739,7 +734,7 @@ class OfflinePanel extends ConsumerWidget {
             primary: false,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
+              spacing: SealSpace.sm,
               children: [
                 if (missing)
                   InfoBar.warning(title: Text(l.offlineMissing))
@@ -781,25 +776,13 @@ class OfflinePanel extends ConsumerWidget {
             ),
           ),
         ),
-        const SizedBox(height: 1, child: ColoredBox(color: offlineLine)),
+        const Divider(),
         const DiskSummary(),
-        Button(
+        panelNavigationButton(
           key: const Key('openOffline'),
           onPressed: openCenter,
-          style: offlineButtonStyle(
-            fontSize: 13,
-            vertical: 8,
-            horizontal: 14,
-            radius: 10,
-          ),
-          child: Row(
-            spacing: 6,
-            children: [
-              const Icon(FluentIcons.library, size: 13),
-              Expanded(child: Text(l.offlineOpen, textAlign: TextAlign.start)),
-              const Icon(FluentIcons.chevron_right, size: 11),
-            ],
-          ),
+          icon: FluentIcons.library,
+          label: l.offlineOpen,
         ),
       ],
     );
