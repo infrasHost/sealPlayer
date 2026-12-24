@@ -2,6 +2,11 @@
 param([string]$Dist = "$PSScriptRoot\..\build\dist\2.8.1-candidate")
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..").Path
+$gitHash = $null
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    $gitHash = git -C $root rev-parse --short=7 HEAD 2>$null
+    if ($LASTEXITCODE) { $gitHash = $null }
+}
 # Prefer installed 7 even when an older ISCC is on PATH.
 $iscc = @(
     "$env:ProgramFiles\Inno Setup 7\ISCC.exe"
@@ -33,6 +38,7 @@ try {
         if ($LASTEXITCODE) { throw 'Locked dependency resolution failed' }
         # Only public desktop IDs. Omit empty values to retain built-in defaults.
         $buildArgs = @('build', 'windows', '--release', '--no-pub')
+        if ($gitHash) { $buildArgs += "--dart-define=SEAL_GIT_HASH=$gitHash" }
         foreach ($key in 'TRAKT_CLIENT_ID','SIMKL_CLIENT_ID','WETRAKR_CLIENT_ID') {
             $value = [Environment]::GetEnvironmentVariable($key)
             if ($value) { $buildArgs += "--dart-define=$key=$value" }

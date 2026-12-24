@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as path;
 
 import '../../core/l10n/app_localizations.dart';
 import '../../core/storage/app_storage.dart';
@@ -199,13 +200,12 @@ class PlaybackSettings extends ConsumerWidget {
 class LogsButton extends ConsumerWidget {
   const LogsButton({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Button(
-    onPressed: () async {
-      final directory = Directory('${ref.read(supportDirProvider)}/logs');
-      await directory.create(recursive: true);
-      await Process.run('explorer.exe', [directory.uri.toFilePath()]);
-    },
-    child: Text(AppLocalizations.of(context).settingsOpenLogs),
+  Widget build(BuildContext context, WidgetRef ref) => OpenFolderButton(
+    path.join(ref.watch(supportDirProvider), 'logs'),
+    builder: (open) => Button(
+      onPressed: open,
+      child: Text(AppLocalizations.of(context).settingsOpenLogs),
+    ),
   );
 }
 

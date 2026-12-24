@@ -1320,13 +1320,65 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String aboutVersion(String version) {
-    return '版本 $version';
+    return '主程序版本：$version';
   }
 
   @override
   String aboutPlayer(String version) {
-    return '播放核心：$version';
+    return '播放器核心 MPV 版本：$version';
   }
+
+  @override
+  String aboutRevision(String revision) {
+    return '（$revision）';
+  }
+
+  @override
+  String get aboutProject => '在 GitHub 上查看 Seal Player';
+
+  @override
+  String get aboutUpdates => '版本更新';
+
+  @override
+  String get aboutCheck => '检查更新';
+
+  @override
+  String get aboutCheckingButton => '正在检查…';
+
+  @override
+  String get aboutChecking => '正在检查更新…';
+
+  @override
+  String get aboutLatest => '当前已是最新版本';
+
+  @override
+  String aboutAvailable(String version, String page) {
+    return '检测到新版本 $version（$page）';
+  }
+
+  @override
+  String get aboutReleasePage => '发布页面';
+
+  @override
+  String get aboutCheckUnknown => '暂时无法确认是否有新版本';
+
+  @override
+  String get aboutCheckFailed => '检查更新失败，请检查网络后重试。';
+
+  @override
+  String get aboutChanges => '更新日志';
+
+  @override
+  String get aboutChangesLoading => '正在加载更新说明…';
+
+  @override
+  String get aboutChangesEmpty => '这个版本没有发布更新说明。';
+
+  @override
+  String get aboutChangesFailed => '暂时无法加载更新说明，请稍后重试。';
+
+  @override
+  String get aboutVisitReleases => '前往更新发布页面';
 
   @override
   String get settingsLogs => '日志';
@@ -3053,6 +3105,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsWatchSync => '观影记录同步';
+
+  @override
+  String get settingsNavOperations => '操作与截图';
+
+  @override
+  String get settingsNavWatchSync => '观影记录同步';
+
+  @override
+  String get settingsNavBackup => '备份与还原';
+
+  @override
+  String get settingsNavPlayback => '播放配置';
+
+  @override
+  String get settingsNavPlayCache => '播放缓存';
+
+  @override
+  String get settingsNavAbout => '关于 Seal Player';
 
   @override
   String get settingsSeek => '快进与快退';

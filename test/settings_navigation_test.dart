@@ -1,7 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart'
+    show FontLoader, LogicalKeyboardKey, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,11 +21,14 @@ import 'package:sealplayer2/core/widgets/glass_menu.dart';
 import 'package:sealplayer2/player/player_prefs.dart';
 import 'package:sealplayer2/features/settings/network_settings.dart';
 import 'package:sealplayer2/core/theme/theme.dart';
+import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/widgets/seal_slider.dart';
 import 'package:sealplayer2/core/widgets/windows_ime.dart';
 import 'package:sealplayer2/features/backup/backup_settings.dart';
 import 'package:sealplayer2/features/beacon/beacon.dart';
 import 'package:sealplayer2/features/beacon/beacon_panel.dart';
+import 'package:sealplayer2/features/settings/about_releases.dart';
+import 'package:sealplayer2/features/settings/about_settings.dart';
 import 'package:sealplayer2/features/settings/settings_page.dart';
 import 'package:sealplayer2/features/settings/settings_widgets.dart';
 import 'package:sealplayer2/features/trakt/trakt.dart';
@@ -194,6 +202,8 @@ void main() {
           embyProvider.overrideWithValue(null),
           audioDevicesProvider.overrideWith((_) async => []),
           mpvVersionProvider.overrideWith((_) async => 'test'),
+          availableUpdateProvider.overrideWith((_) async => null),
+          currentReleaseProvider.overrideWith((_) async => null),
         ],
       );
       addTearDown(container.dispose);
@@ -242,11 +252,16 @@ void main() {
       for (final entry in labels.entries) {
         router.go('/settings?tab=${entry.key}');
         await t.pumpAndSettle();
-        expect(
-          find.text(entry.value),
-          findsAtLeastNWidgets(2),
-          reason: entry.key,
-        );
+        if (entry.key == 'about') {
+          expect(find.text(entry.value), findsOneWidget);
+          expect(find.byType(AboutSettings), findsOneWidget);
+        } else {
+          expect(
+            find.text(entry.value),
+            findsAtLeastNWidgets(2),
+            reason: entry.key,
+          );
+        }
         expect(t.takeException(), isNull, reason: entry.key);
       }
       await t.tap(find.text('关于 Seal Player').first);
@@ -305,6 +320,8 @@ void main() {
           supportDirProvider.overrideWithValue('build'),
           audioDevicesProvider.overrideWith((_) async => []),
           mpvVersionProvider.overrideWith((_) async => 'test'),
+          availableUpdateProvider.overrideWith((_) async => null),
+          currentReleaseProvider.overrideWith((_) async => null),
         ],
         child: FluentApp.router(
           routerConfig: router,
@@ -514,16 +531,21 @@ void main() {
 
   for (final locale in [const Locale('zh'), const Locale('en')]) {
     testWidgets(
-      'settings navigation labels are distinct: ${locale.languageCode}',
+      'settings navigation has distinct labels and single-line icon rows: ${locale.languageCode}',
       (tester) async {
         tester.view.devicePixelRatio = 1;
-        tester.view.physicalSize = const Size(1200, 900);
+        tester.view.physicalSize = const Size(1200, 1080);
         addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await (FontLoader(
+          'MiSans',
+        )..addFont(rootBundle.load('assets/fonts/MiSans-Regular.ttf'))).load();
         final router = GoRouter(
           routes: [
             GoRoute(
               path: '/',
-              builder: (context, state) => const SettingsPage(),
+              builder: (context, state) =>
+                  const SettingsPage(initialCategory: 'about'),
             ),
           ],
         );
@@ -534,6 +556,9 @@ void main() {
               stateBoxProvider.overrideWithValue(state),
               cacheBoxProvider.overrideWithValue(cache),
               supportDirProvider.overrideWithValue('build'),
+              mpvVersionProvider.overrideWith((_) async => 'mpv v0.42.0'),
+              availableUpdateProvider.overrideWith((_) async => null),
+              currentReleaseProvider.overrideWith((_) async => null),
             ],
             child: FluentApp.router(
               theme: sealTheme,
@@ -560,6 +585,113 @@ void main() {
           find.text(locale.languageCode == 'zh' ? '关于' : 'About'),
           findsOneWidget,
         );
+        final nav = find.byType(ListView);
+        final items = find.descendant(
+          of: nav,
+          matching: find.byType(HoverButton),
+        );
+        final labels = AppLocalizations.of(tester.element(nav));
+        final arb =
+            jsonDecode(
+                  File(
+                    'lib/core/l10n/app_${locale.languageCode}.arb',
+                  ).readAsStringSync(),
+                )
+                as Map<String, dynamic>;
+        final captions = {
+          labels.settingsOperations: arb['settingsNavOperations'],
+          labels.settingsWatchSync: arb['settingsNavWatchSync'],
+          labels.settingsBackup: arb['settingsNavBackup'],
+          labels.settingsPlayback: arb['settingsNavPlayback'],
+          labels.settingsPlayCache: arb['settingsNavPlayCache'],
+          labels.settingsAboutPlayer: arb['settingsNavAbout'],
+        };
+        for (final scale in [1.0, 1.25, 1.5]) {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          await tester.pumpAndSettle();
+          expect(tester.getSize(nav).width, 240);
+          expect(items, findsNWidgets(13));
+          for (var i = 0; i < 13; i++) {
+            final item = items.at(i);
+            final caption = find.descendant(
+              of: item,
+              matching: find.byType(Text),
+            );
+            final glyph = find.descendant(
+              of: item,
+              matching: find.byType(Icon),
+            );
+            final text = tester.widget<Text>(caption);
+            final icon = tester.widget<Icon>(glyph);
+            final hint = tester.widget<Tooltip>(
+              find.ancestor(of: item, matching: find.byType(Tooltip)),
+            );
+            final name = hint.message!;
+            final selected = i == 12;
+            if (selected) expect(name, labels.settingsAboutPlayer);
+            expect(text.semanticsLabel, name);
+            expect(text.data, captions[name] ?? name);
+            expect(icon.size, 14);
+            expect(
+              icon.color,
+              selected ? Colors.white : SealColors.textSecondary,
+            );
+            expect(
+              tester.getTopLeft(caption).dx - tester.getTopRight(glyph).dx,
+              SealSpace.sm,
+            );
+            expect(text.maxLines, 1);
+            expect(text.overflow, TextOverflow.ellipsis);
+            final paragraph = tester.renderObject<RenderParagraph>(
+              find.descendant(of: caption, matching: find.byType(RichText)),
+            );
+            expect(paragraph.size.height, lessThanOrEqualTo(21 * scale));
+            if (scale <= 1.25) {
+              expect(paragraph.didExceedMaxLines, isFalse, reason: text.data);
+            }
+          }
+        }
+        final manager = FocusManager.instance;
+        final strategy = manager.highlightStrategy;
+        manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(() => manager.highlightStrategy = strategy);
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(items.first));
+        await tester.pump(SealMotion.emphasis);
+        await tester.pumpAndSettle();
+        Finder tooltip(String name) => find.byWidgetPredicate(
+          (widget) => widget is Text && widget.textSpan?.toPlainText() == name,
+        );
+        expect(tooltip(labels.settingsGeneral), findsOneWidget);
+        final first = find.descendant(
+          of: items.first,
+          matching: find.byType(Icon),
+        );
+        expect(tester.widget<Icon>(first).color, Colors.white);
+        await mouse.moveTo(tester.getCenter(items.at(7)));
+        await tester.pump(SealMotion.emphasis);
+        await tester.pumpAndSettle();
+        expect(tooltip(labels.settingsOperations), findsOneWidget);
+        await mouse.removePointer();
+        await tester.pumpAndSettle();
+        expect(tooltip(labels.settingsOperations), findsNothing);
+        final focus = tester.widget<FocusableActionDetector>(
+          find.descendant(
+            of: items.at(7),
+            matching: find.byType(FocusableActionDetector),
+          ),
+        );
+        focus.focusNode!.requestFocus();
+        await tester.pumpAndSettle();
+        expect(tooltip(labels.settingsOperations), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        expect(tooltip(labels.settingsOperations), findsNothing);
+        expect(tooltip(labels.settingsPlayback), findsOneWidget);
+        await tester.tap(items.at(8));
+        await tester.pumpAndSettle();
+        expect(find.byType(AboutSettings), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );

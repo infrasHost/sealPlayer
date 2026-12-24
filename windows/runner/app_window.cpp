@@ -59,7 +59,10 @@ AppWindow::AppWindow(HWND window, flutter::BinaryMessenger* messenger)
       &flutter::StandardMethodCodec::GetInstance());
   channel_->SetMethodCallHandler([this](const auto& call, auto result) {
     const std::string& method = call.method_name();
-    if (method == "setCloseHandled") {
+    if (method == "buildNumber") {
+      result->Success(flutter::EncodableValue(FLUTTER_VERSION_BUILD));
+      return;
+    } else if (method == "setCloseHandled") {
       close_handled_ = std::get<bool>(*call.arguments());
     } else if (method == "setTray") {
       const auto& arguments = std::get<flutter::EncodableList>(*call.arguments());

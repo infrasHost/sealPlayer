@@ -31,13 +31,18 @@ const _switchKnobOn = Color(0xFF1A1F26);
 
 /// The sections of one settings category.
 class SettingsColumn extends StatelessWidget {
-  const SettingsColumn({super.key, required this.children});
+  const SettingsColumn({
+    super.key,
+    required this.children,
+    this.spacing = SealSpace.xxl,
+  });
   final List<Widget> children;
+  final double spacing;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: SealSpace.xxl,
+    spacing: spacing,
     children: children,
   );
 }

@@ -3,13 +3,10 @@
 import 'package:file_selector/file_selector.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/l10n/app_localizations.dart';
 import '../../core/net/network_format.dart';
 import '../../core/storage/app_storage.dart';
-import '../../core/router/router.dart';
-import '../../core/servers/servers.dart';
 import '../../core/storage/library_prefs.dart';
 import '../../core/storage/pref.dart';
 import '../../core/theme/tokens.dart';
@@ -25,6 +22,7 @@ import '../beacon/beacon_panel.dart';
 import '../offline/offline_paths.dart';
 import '../trakt/trakt_settings.dart';
 import '../tray/window_controller.dart';
+import 'about_settings.dart';
 import 'danmaku_settings.dart';
 import 'desktop_shortcut.dart';
 import 'library_settings.dart';
@@ -71,6 +69,16 @@ enum _Category {
     about => l10n.settingsAboutPlayer,
   };
 
+  String navLabel(AppLocalizations l10n) => switch (this) {
+    operations => l10n.settingsNavOperations,
+    trakt => l10n.settingsNavWatchSync,
+    backup => l10n.settingsNavBackup,
+    playback => l10n.settingsNavPlayback,
+    cache => l10n.settingsNavPlayCache,
+    about => l10n.settingsNavAbout,
+    _ => label(l10n),
+  };
+
   Widget _content(int networkTab) => switch (this) {
     general => const _GeneralSettings(),
     library => const LibrarySettings(),
@@ -84,7 +92,7 @@ enum _Category {
     beacon => const BeaconSettings(),
     trakt => const TraktSettings(),
     backup => const BackupSettings(),
-    about => const _About(),
+    about => const AboutSettings(),
   };
 }
 
@@ -188,48 +196,91 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
-          for (final category in group.categories)
-            HoverButton(
-              onPressed: () => _select(category),
-              builder: (context, states) => Semantics(
-                button: true,
-                selected: category == _category,
-                child: Container(
-                  margin: const EdgeInsets.symmetric(vertical: 2),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 17,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(22),
-                    color: category == _category
-                        ? const Color(0xFF343940)
-                        : states.isHovered
-                        ? SealColors.glassHover
-                        : Colors.transparent,
-                    border: Border.all(
-                      color: states.isFocused
-                          ? SealColors.accent
-                          : category == _category
-                          ? const Color(0x40FFFFFF)
-                          : Colors.transparent,
-                    ),
-                  ),
-                  child: Text(
-                    category.label(l10n),
-                    style: TextStyle(
-                      color: category == _category || states.isHovered
-                          ? Colors.white
-                          : SealColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          for (final category in group.categories) _navItem(category, l10n),
         ],
       ],
     ),
   );
+
+  Widget _navItem(_Category category, AppLocalizations l10n) {
+    final selected = category == _category;
+    final name = category.label(l10n);
+    return Tooltip(
+      message: name,
+      excludeFromSemantics: true,
+      useMousePosition: false,
+      style: const TooltipThemeData(waitDuration: SealMotion.emphasis),
+      child: Builder(
+        builder: (context) => HoverButton(
+          onPressed: () => _select(category),
+          onFocusChange: (focused) {
+            if (!focused) {
+              Tooltip.dismissAllToolTips();
+              return;
+            }
+            // Let the previous row dismiss its tooltip before opening this one.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (context.mounted) {
+                context
+                    .findAncestorStateOfType<TooltipState>()
+                    ?.ensureTooltipVisible();
+              }
+            });
+          },
+          builder: (context, states) {
+            final active = selected || states.isHovered;
+            return Semantics(
+              button: true,
+              selected: selected,
+              child: Container(
+                margin: const EdgeInsets.symmetric(vertical: 2),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 17,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  color: selected
+                      ? const Color(0xFF343940)
+                      : states.isHovered
+                      ? SealColors.glassHover
+                      : Colors.transparent,
+                  border: Border.all(
+                    color: states.isFocused
+                        ? SealColors.accent
+                        : selected
+                        ? const Color(0x40FFFFFF)
+                        : Colors.transparent,
+                  ),
+                ),
+                child: Row(
+                  spacing: SealSpace.sm,
+                  children: [
+                    Icon(
+                      category.icon,
+                      size: 14,
+                      color: active ? Colors.white : SealColors.textSecondary,
+                    ),
+                    Expanded(
+                      child: Text(
+                        category.navLabel(l10n),
+                        semanticsLabel: name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: active ? Colors.white : SealColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 
   Widget _narrow(AppLocalizations l10n) => Column(
     children: [
@@ -291,11 +342,13 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            _category.label(l10n),
-            style: FluentTheme.of(context).typography.title,
-          ),
-          const SizedBox(height: SealSpace.lg),
+          if (_category != _Category.about) ...[
+            Text(
+              _category.label(l10n),
+              style: FluentTheme.of(context).typography.title,
+            ),
+            const SizedBox(height: SealSpace.lg),
+          ],
           Align(
             alignment: Alignment.topLeft,
             child: _category._content(widget.initialNetworkTab),
@@ -641,52 +694,6 @@ class _DiskUsageState extends ConsumerState<_DiskUsage> {
           ),
         );
       },
-    );
-  }
-}
-
-class _About extends ConsumerWidget {
-  const _About();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final mpv = ref.watch(mpvVersionProvider).value ?? '';
-    return SettingsColumn(
-      children: [
-        SettingsSection(
-          title: l10n.appTitle,
-          children: [
-            Text(l10n.aboutVersion(appVersion)),
-            if (mpv.isNotEmpty)
-              Text(
-                l10n.aboutPlayer(mpv),
-                style: const TextStyle(color: SealColors.textSecondary),
-              ),
-          ],
-        ),
-        SettingsSection(
-          children: [
-            SettingsRow(
-              label: l10n.settingsLogs,
-              hint: l10n.settingsLogsHint,
-              icon: FluentIcons.folder_open,
-              controlWidth: 160,
-              child: const LogsButton(),
-            ),
-            SettingsRow(
-              label: l10n.settingsLicenses,
-              hint: l10n.settingsLicensesHint,
-              icon: FluentIcons.document,
-              controlWidth: 220,
-              child: Button(
-                onPressed: () => context.push(licensesPath),
-                child: Text(l10n.settingsViewLicenses),
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }

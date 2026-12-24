@@ -2585,14 +2585,110 @@ abstract class AppLocalizations {
   /// No description provided for @aboutVersion.
   ///
   /// In zh, this message translates to:
-  /// **'版本 {version}'**
+  /// **'主程序版本：{version}'**
   String aboutVersion(String version);
 
   /// No description provided for @aboutPlayer.
   ///
   /// In zh, this message translates to:
-  /// **'播放核心：{version}'**
+  /// **'播放器核心 MPV 版本：{version}'**
   String aboutPlayer(String version);
+
+  /// No description provided for @aboutRevision.
+  ///
+  /// In zh, this message translates to:
+  /// **'（{revision}）'**
+  String aboutRevision(String revision);
+
+  /// No description provided for @aboutProject.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 GitHub 上查看 Seal Player'**
+  String get aboutProject;
+
+  /// No description provided for @aboutUpdates.
+  ///
+  /// In zh, this message translates to:
+  /// **'版本更新'**
+  String get aboutUpdates;
+
+  /// No description provided for @aboutCheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查更新'**
+  String get aboutCheck;
+
+  /// No description provided for @aboutCheckingButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在检查…'**
+  String get aboutCheckingButton;
+
+  /// No description provided for @aboutChecking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在检查更新…'**
+  String get aboutChecking;
+
+  /// No description provided for @aboutLatest.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前已是最新版本'**
+  String get aboutLatest;
+
+  /// No description provided for @aboutAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'检测到新版本 {version}（{page}）'**
+  String aboutAvailable(String version, String page);
+
+  /// No description provided for @aboutReleasePage.
+  ///
+  /// In zh, this message translates to:
+  /// **'发布页面'**
+  String get aboutReleasePage;
+
+  /// No description provided for @aboutCheckUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法确认是否有新版本'**
+  String get aboutCheckUnknown;
+
+  /// No description provided for @aboutCheckFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查更新失败，请检查网络后重试。'**
+  String get aboutCheckFailed;
+
+  /// No description provided for @aboutChanges.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新日志'**
+  String get aboutChanges;
+
+  /// No description provided for @aboutChangesLoading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在加载更新说明…'**
+  String get aboutChangesLoading;
+
+  /// No description provided for @aboutChangesEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个版本没有发布更新说明。'**
+  String get aboutChangesEmpty;
+
+  /// No description provided for @aboutChangesFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法加载更新说明，请稍后重试。'**
+  String get aboutChangesFailed;
+
+  /// No description provided for @aboutVisitReleases.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往更新发布页面'**
+  String get aboutVisitReleases;
 
   /// No description provided for @settingsLogs.
   ///
@@ -5833,6 +5929,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'观影记录同步'**
   String get settingsWatchSync;
+
+  /// No description provided for @settingsNavOperations.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作与截图'**
+  String get settingsNavOperations;
+
+  /// No description provided for @settingsNavWatchSync.
+  ///
+  /// In zh, this message translates to:
+  /// **'观影记录同步'**
+  String get settingsNavWatchSync;
+
+  /// No description provided for @settingsNavBackup.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份与还原'**
+  String get settingsNavBackup;
+
+  /// No description provided for @settingsNavPlayback.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放配置'**
+  String get settingsNavPlayback;
+
+  /// No description provided for @settingsNavPlayCache.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放缓存'**
+  String get settingsNavPlayCache;
+
+  /// No description provided for @settingsNavAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于 Seal Player'**
+  String get settingsNavAbout;
 
   /// No description provided for @settingsSeek.
   ///

@@ -1438,13 +1438,69 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String aboutVersion(String version) {
-    return 'Version $version';
+    return 'App version: $version';
   }
 
   @override
   String aboutPlayer(String version) {
-    return 'Playback engine: $version';
+    return 'MPV player version: $version';
   }
+
+  @override
+  String aboutRevision(String revision) {
+    return ' ($revision)';
+  }
+
+  @override
+  String get aboutProject => 'View Seal Player on GitHub';
+
+  @override
+  String get aboutUpdates => 'Updates';
+
+  @override
+  String get aboutCheck => 'Check for updates';
+
+  @override
+  String get aboutCheckingButton => 'Checking…';
+
+  @override
+  String get aboutChecking => 'Checking for updates…';
+
+  @override
+  String get aboutLatest => 'You\'re up to date';
+
+  @override
+  String aboutAvailable(String version, String page) {
+    return 'Version $version is available ($page)';
+  }
+
+  @override
+  String get aboutReleasePage => 'Release page';
+
+  @override
+  String get aboutCheckUnknown =>
+      'Can\'t confirm whether an update is available';
+
+  @override
+  String get aboutCheckFailed =>
+      'Couldn\'t check for updates. Check your connection and try again.';
+
+  @override
+  String get aboutChanges => 'Release notes';
+
+  @override
+  String get aboutChangesLoading => 'Loading release notes…';
+
+  @override
+  String get aboutChangesEmpty =>
+      'There are no release notes for this version.';
+
+  @override
+  String get aboutChangesFailed =>
+      'Couldn\'t load the release notes. Please try again later.';
+
+  @override
+  String get aboutVisitReleases => 'View release on GitHub';
 
   @override
   String get settingsLogs => 'Logs';
@@ -3332,6 +3388,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsWatchSync => 'Watch history sync';
+
+  @override
+  String get settingsNavOperations => 'Controls & shots';
+
+  @override
+  String get settingsNavWatchSync => 'History sync';
+
+  @override
+  String get settingsNavBackup => 'Backup';
+
+  @override
+  String get settingsNavPlayback => 'Playback';
+
+  @override
+  String get settingsNavPlayCache => 'Cache';
+
+  @override
+  String get settingsNavAbout => 'Seal Player';
 
   @override
   String get settingsSeek => 'Seeking';

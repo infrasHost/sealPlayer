@@ -596,7 +596,7 @@
     }
   },
   "webdavErrorUnreachable": "连不上 WebDAV 服务器。请检查地址和网络。",
-  "aboutVersion": "版本 {version}",
+  "aboutVersion": "主程序版本：{version}",
   "@aboutVersion": {
     "placeholders": {
       "version": {
@@ -604,7 +604,7 @@
       }
     }
   },
-  "aboutPlayer": "播放核心：{version}",
+  "aboutPlayer": "播放器核心 MPV 版本：{version}",
   "@aboutPlayer": {
     "placeholders": {
       "version": {
@@ -612,6 +612,24 @@
       }
     }
   },
+  "aboutRevision": "（{revision}）",
+  "@aboutRevision": {"placeholders":{"revision":{"type":"String"}}},
+  "aboutProject": "在 GitHub 上查看 Seal Player",
+  "aboutUpdates": "版本更新",
+  "aboutCheck": "检查更新",
+  "aboutCheckingButton": "正在检查…",
+  "aboutChecking": "正在检查更新…",
+  "aboutLatest": "当前已是最新版本",
+  "aboutAvailable": "检测到新版本 {version}（{page}）",
+  "@aboutAvailable": {"placeholders":{"version":{"type":"String"},"page":{"type":"String"}}},
+  "aboutReleasePage": "发布页面",
+  "aboutCheckUnknown": "暂时无法确认是否有新版本",
+  "aboutCheckFailed": "检查更新失败，请检查网络后重试。",
+  "aboutChanges": "更新日志",
+  "aboutChangesLoading": "正在加载更新说明…",
+  "aboutChangesEmpty": "这个版本没有发布更新说明。",
+  "aboutChangesFailed": "暂时无法加载更新说明，请稍后重试。",
+  "aboutVisitReleases": "前往更新发布页面",
   "settingsLogs": "日志",
   "settingsLogsHint": "日志已隐藏登录信息和密码。反馈问题时请附上最新的日志文件。",
   "settingsCache": "缓存",
@@ -1206,6 +1224,12 @@
   "settingsOperations": "操作与截图",
   "settingsPlayCache": "播放缓存",
   "settingsWatchSync": "观影记录同步",
+  "settingsNavOperations": "操作与截图",
+  "settingsNavWatchSync": "观影记录同步",
+  "settingsNavBackup": "备份与还原",
+  "settingsNavPlayback": "播放配置",
+  "settingsNavPlayCache": "播放缓存",
+  "settingsNavAbout": "关于 Seal Player",
   "settingsSeek": "快进与快退",
   "settingsForward": "快进时间",
   "settingsRewind": "快退时间",
