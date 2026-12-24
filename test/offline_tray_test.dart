@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
@@ -12,11 +13,30 @@ import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/router/router.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/theme/theme.dart';
+import 'package:sealplayer2/features/beacon/beacon.dart';
 import 'package:sealplayer2/features/offline/offline_controls.dart';
 import 'package:sealplayer2/features/offline/offline_manager.dart';
 import 'package:sealplayer2/features/offline/offline_paths.dart';
 import 'package:sealplayer2/features/offline/offline_record.dart';
 import 'package:sealplayer2/features/tray/window_controller.dart';
+import 'package:sealplayer2/player/playback_session.dart';
+
+class _Player extends Fake implements PlaybackSession {
+  @override
+  Future<void> close() async => PlaybackSession.active = null;
+}
+
+class _Room extends Fake implements BeaconRoom {}
+
+class _Party extends Fake implements Beacon {
+  @override
+  bool busy = false;
+  @override
+  BeaconRoom? room = _Room();
+
+  @override
+  Future<void> leave({bool close = false}) async => room = null;
+}
 
 class _Settings extends Fake implements Box<Object?> {
   final prefs = <String, Object?>{};
@@ -84,6 +104,7 @@ void main() {
 
   Future<void> launch(
     WidgetTester tester, {
+    _Party? party,
     String ordinary = 'exit',
     String active = 'ask',
     String locale = 'zh',
@@ -108,6 +129,7 @@ void main() {
         overrides: [
           stateBoxProvider.overrideWithValue(settings),
           offlineProvider.overrideWith(() => downloads),
+          if (party != null) beaconProvider.overrideWithValue(party),
           routerProvider.overrideWithValue(router),
         ],
         child: FluentApp.router(
@@ -125,6 +147,43 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'an update waits for tasks and quits only after a successful launch',
+    (tester) async {
+      final party = _Party();
+      await launch(tester, party: party);
+      downloads.update('A', DownloadStatus.downloading);
+      final context = tester.element(find.byType(Navigator).first);
+      final scope = ProviderScope.containerOf(context, listen: false);
+      scope.read(beaconProvider);
+      PlaybackSession.active = _Player();
+      addTearDown(() => PlaybackSession.active = null);
+      await expectLater(
+        WindowController.quitForUpdate(context, () async {
+          expect(downloads.pauses, 1);
+          expect(PlaybackSession.active, isNull);
+          expect(party.room, isNull);
+          expect(settings.flushes, 1);
+          expect(messages('quit'), isEmpty);
+          throw const ProcessException('setup.exe', []);
+        }),
+        throwsA(isA<ProcessException>()),
+      );
+      expect(messages('quit'), isEmpty);
+      final started = Completer<void>();
+      final retry = WindowController.quitForUpdate(
+        context,
+        () => started.future,
+      );
+      await tester.pump();
+      expect(messages('quit'), isEmpty);
+      started.complete();
+      await tester.pump();
+      await retry;
+      expect(messages('quit'), hasLength(1));
+    },
+  );
 
   testWidgets(
     'queued downloads ask each time without changing either setting',

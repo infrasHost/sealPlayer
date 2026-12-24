@@ -156,6 +156,23 @@ void main() {
     await state.close();
   });
 
+  test('failed installer launch restores the existing network profile', () async {
+    await boot.apply(const NetworkProfile(NetworkMode.direct));
+    final previous = stored;
+    await expectLater(
+      boot.launchUpdate(() async {
+        expect(coreReady, isFalse);
+        expect(boot.launches.single.alive, isFalse);
+        throw const ProcessException('setup.exe', []);
+      }),
+      throwsA(isA<ProcessException>()),
+    );
+    expect(boot.phase, BootPhase.ready);
+    expect(coreReady, isTrue);
+    expect(boot.launches.last.alive, isTrue);
+    expect(stored, previous);
+  });
+
   test(
     'playback errors unlock network changes while the player stays open',
     () async {

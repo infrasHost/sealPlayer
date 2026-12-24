@@ -1,4 +1,7 @@
 SealPlayer.exe
+SealPlayerUpdater.exe
+install-mode.txt
+release-files.txt
 dartjni.dll
 file_selector_windows_plugin.dll
 flutter_secure_storage_windows_plugin.dll

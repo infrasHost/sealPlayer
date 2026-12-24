@@ -1360,6 +1360,108 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutReleasePage => '发布页面';
 
   @override
+  String get updateNow => '立即更新';
+
+  @override
+  String get updateLater => '暂不更新';
+
+  @override
+  String get updateAvailableHint => '更新后会保留你的服务器、设置和观看记录。';
+
+  @override
+  String get updateUnknownInstall => '无法确认安装方式，请前往发布页面手动更新。';
+
+  @override
+  String get updateNoAsset => '未找到可验证的更新文件，请前往发布页面手动更新。';
+
+  @override
+  String updateDownload(String version) {
+    return '正在下载 $version';
+  }
+
+  @override
+  String updateDownloaded(String version) {
+    return '$version 已下载';
+  }
+
+  @override
+  String get updateSaved => '随时可以继续更新，下次启动时也会保留。';
+
+  @override
+  String get updateProxy => '下载跟随播放器的网络与代理设置。';
+
+  @override
+  String get updateVerifying => '正在校验更新文件…';
+
+  @override
+  String get updateInstalling => '正在准备更新…';
+
+  @override
+  String get updateFailed => '下载未完成，请检查网络后重试。';
+
+  @override
+  String get updateCancelled => '已取消下载。';
+
+  @override
+  String get updateStorage => '无法保存更新文件，请检查磁盘空间和写入权限后重试。';
+
+  @override
+  String get updateNetworkChanged => '网络或代理设置已更改，请重新下载。';
+
+  @override
+  String get updateInvalid => '更新文件校验失败，请重新下载。';
+
+  @override
+  String get updateLaunchFailed => '未能打开安装程序，请重试或前往发布页面手动更新。';
+
+  @override
+  String get updateBlocked => '无法安全替换程序文件，请检查目录权限、文件占用和磁盘空间，或前往发布页面手动更新。';
+
+  @override
+  String get updateReady => '新版本已下载';
+
+  @override
+  String get updateInstalled => '安装版';
+
+  @override
+  String get updatePortable => '便携版';
+
+  @override
+  String updateSetupPrompt(String version) {
+    return 'Seal Player $version 已准备好。现在关闭播放器并打开安装程序吗？';
+  }
+
+  @override
+  String get updateSetupDetail => '安装程序会保留你的服务器、设置和观看记录。安装完成后，你可以从安装程序重新打开播放器。';
+
+  @override
+  String updatePortablePrompt(String version) {
+    return 'Seal Player $version 已准备好。现在关闭播放器并替换程序文件吗？';
+  }
+
+  @override
+  String get updatePortableDetail =>
+      '更新助手会替换程序文件并重新打开播放器。你的服务器、设置和观看记录都会保留在原处。';
+
+  @override
+  String get updatePortableWarning => '替换失败时会保留旧版本。更新期间请不要关闭电脑。';
+
+  @override
+  String get updateActivePlayback => '更新会停止当前播放并保存进度。';
+
+  @override
+  String get updateActiveDownloads => '更新会暂停离线下载，之后可手动继续。';
+
+  @override
+  String get updateActiveRoom => '更新会退出当前的一起看房间。';
+
+  @override
+  String get updateBusy => '还有任务正在处理，请稍后重试。';
+
+  @override
+  String get updateEstimating => '正在估算剩余时间…';
+
+  @override
   String get aboutCheckUnknown => '暂时无法确认是否有新版本';
 
   @override

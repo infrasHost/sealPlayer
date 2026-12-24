@@ -17,9 +17,12 @@ try {
     [IO.Compression.ZipFile]::ExtractToDirectory("$distPath\$name.zip", $expected)
     $setup = Start-Process -Wait -PassThru "$distPath\$name-setup.exe" -ArgumentList "/CURRENTUSER /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR=`"$install`" /LOG=`"$work\install.log`""
     if ($setup.ExitCode) { throw "Installer exit $($setup.ExitCode)" }
+    if ((Get-Content "$expected\install-mode.txt" -Raw).Trim() -cne 'portable' -or (Get-Content "$install\install-mode.txt" -Raw).Trim() -cne 'installed') { throw 'Incorrect installation markers' }
+    if ((Get-ItemPropertyValue -LiteralPath "HKCU:\$key" -Name InstallLocation).TrimEnd('\') -ne $install) { throw 'Incorrect uninstall registration' }
     $files = @(Get-ChildItem $expected -Recurse -File)
     foreach ($file in $files) {
         $rel = $file.FullName.Substring($expected.Length+1)
+        if ($rel -eq 'install-mode.txt') { continue }
         if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath "$install\$rel").Hash) { throw "Installed payload differs: $rel" }
     }
     $uninstall = Start-Process -Wait -PassThru "$install\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'

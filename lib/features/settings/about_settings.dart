@@ -5,17 +5,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/l10n/app_localizations.dart';
+import '../../core/net/network_boot.dart';
+import '../../core/net/network_format.dart';
 import '../../core/router/router.dart' show licensesPath;
 import '../../core/servers/servers.dart' show appVersion;
 import '../../core/theme/theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/smooth_scroll.dart';
+import '../../player/playback_session.dart';
 import '../../player/player_prefs.dart';
+import '../beacon/beacon.dart';
 import '../detail/detail_sections.dart' show isSafeExternalUrl, openExternalUrl;
+import '../offline/offline_manager.dart';
+import '../offline/offline_record.dart';
+import '../tray/window_controller.dart';
 import 'about_identity.dart';
 import 'about_releases.dart';
 import 'playback_settings.dart';
 import 'settings_widgets.dart';
+import 'update_download.dart';
+import 'update_windows.dart';
+
+part 'about_update.dart';
 
 const _warning = Color(0xFFF0B84D);
 const _mono = 'Consolas';
@@ -150,6 +161,15 @@ class _UpdateCheck extends ConsumerWidget {
     final result = ref.watch(availableUpdateProvider);
     final checking = result.isLoading;
     final failed = result.hasError && !checking;
+    void check() {
+      ref.invalidate(installModeProvider);
+      ref.invalidate(availableUpdateProvider);
+      final notes = ref.read(currentReleaseProvider);
+      if (!notes.isLoading && (notes.value?.body.trim().isEmpty ?? true)) {
+        ref.invalidate(currentReleaseProvider);
+      }
+    }
+
     final Widget icon, message;
     if (checking) {
       icon = const SizedBox.square(
@@ -165,33 +185,7 @@ class _UpdateCheck extends ConsumerWidget {
       );
       message = Text(l10n.aboutCheckUnknown);
     } else if (result.value case final update?) {
-      icon = const DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.fromBorderSide(BorderSide(color: _warning)),
-        ),
-        child: Icon(
-          FluentIcons.status_circle_exclamation,
-          size: 16,
-          color: _warning,
-        ),
-      );
-      final parts = l10n
-          .aboutAvailable(update.version, '\uFFFC')
-          .split('\uFFFC');
-      message = Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(text: parts.first),
-            WidgetSpan(
-              alignment: PlaceholderAlignment.baseline,
-              baseline: TextBaseline.alphabetic,
-              child: _link(l10n.aboutReleasePage, () => onOpen(update.url)),
-            ),
-            TextSpan(text: parts.last),
-          ],
-        ),
-      );
+      return _UpdateRow(update, check, () => onOpen(update.url));
     } else {
       icon = const Icon(
         FluentIcons.check_mark,
@@ -199,14 +193,6 @@ class _UpdateCheck extends ConsumerWidget {
         color: SealColors.success,
       );
       message = Text(l10n.aboutLatest);
-    }
-
-    void check() {
-      ref.invalidate(availableUpdateProvider);
-      final notes = ref.read(currentReleaseProvider);
-      if (!notes.isLoading && (notes.value?.body.trim().isEmpty ?? true)) {
-        ref.invalidate(currentReleaseProvider);
-      }
     }
 
     return Column(

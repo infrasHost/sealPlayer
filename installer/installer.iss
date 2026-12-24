@@ -20,6 +20,10 @@
   #error SourceDir has no SealPlayer.exe. Build the release payload first.
 #endif
 
+#if !FileExists(AddBackslash(SourceDir) + "SealPlayerUpdater.exe") || !FileExists(AddBackslash(SourceDir) + "release-files.txt")
+  #error Missing Windows update components.
+#endif
+
 #if !FileExists(AddBackslash(SourceDir) + "mihomo\GeoIP.dat") || !FileExists(AddBackslash(SourceDir) + "mihomo\GeoSite.dat")
   #error Missing built-in rule data. Run tool/fetch_deps.ps1 and rebuild.
 #endif
@@ -81,7 +85,8 @@ Type: files; Name: "{app}\data\flutter_assets\licenses\Ubuntu-UFL.txt"
 
 [Files]
 ; The whole release payload, minus symbols. The licenses folder travels with it.
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.pdb,install-mode.txt"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "install-mode.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -96,11 +101,18 @@ en.AskDeleteData=Also delete this data?%n%n%1%n%nThat removes this Windows user'
 zh.AskDeleteData=同时删除这些数据吗？%n%n%1%n%n这会删除当前 Windows 用户保存的服务器和设置。选择“否”则保留，日后再安装时还能用。
 en.DeleteFailed=Some of the data could not be deleted:%n%n%1
 zh.DeleteFailed=部分数据无法删除：%n%n%1
+en.UpgradeBackupFailed=Setup could not back up the previous version. Check free space and folder permissions, close the player and try again.
+zh.UpgradeBackupFailed=无法备份旧版本。请检查磁盘空间和目录权限，关闭播放器后重试。
+en.UpgradeRestoreFailed=Some files could not be restored. Close the player and run Setup again. The previous files are in %1.
+zh.UpgradeRestoreFailed=部分文件未能恢复。请关闭播放器后重新运行安装程序。旧文件保留在 %1。
 
 [Code]
 var
   DeleteData: Boolean;
   ShownPaths: TStringList;
+  Originals: TStringList;
+  BackupDir: String;
+  RestoreOnExit: Boolean;
 
 function DataDir: String;
 begin
@@ -138,6 +150,97 @@ begin
     until Done or not FindNext(FindRec);
   finally
     FindClose(FindRec);
+  end;
+end;
+
+// Inno rolls back new files but does not restore files overwritten during an
+// upgrade. Take a snapshot of the paths compiled from the reviewed payload.
+function MoveOriginal(Source, Dest: String; Flags: Cardinal): Boolean;
+  external 'MoveFileExW@kernel32.dll stdcall setuponly';
+
+function SavedFile(Index: Integer): String;
+begin
+  Result := AddBackslash(BackupDir) + IntToStr(Index) + '-' + ExtractFileName(Originals[Index]);
+end;
+
+procedure SaveOriginal(Relative: String);
+var
+  Target, Folder, Root: String;
+  Index: Integer;
+begin
+  StringChangeEx(Relative, '/', '\', True);
+  Root := ExpandConstant('{app}');
+  Target := AddBackslash(Root) + Relative;
+  Folder := Target;
+  while Length(Folder) > Length(Root) do
+  begin
+    if IsReparse(Folder) then RaiseException('Reparse point in upgrade path');
+    Folder := ExtractFileDir(Folder);
+  end;
+  if not FileExists(Target) then Exit;
+  Index := Originals.Add(Target);
+  if not CopyFile(Target, SavedFile(Index), True) then RaiseException('Backup failed');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then RestoreOnExit := False;
+  if (CurStep <> ssInstall) or not FileExists(ExpandConstant('{app}\{#AppExe}')) then Exit;
+  try
+    if IsReparse(ExpandConstant('{app}')) then RaiseException('Invalid upgrade directory');
+    BackupDir := GenerateUniqueName(ExpandConstant('{app}'), '.rollback');
+    if not CreateDir(BackupDir) then RaiseException('Backup directory unavailable');
+    Originals := TStringList.Create;
+#define Manifest FileOpen(AddBackslash(SourceDir) + "release-files.txt")
+#if !Manifest
+  #error Cannot read the release manifest.
+#endif
+#sub BackupEntry
+  #define Entry FileRead(Manifest)
+  #if Entry != ""
+    SaveOriginal('{#Entry}');
+  #endif
+#endsub
+#for {""; !FileEof(Manifest); ""} BackupEntry
+#call FileClose(Manifest)
+    RestoreOnExit := True;
+    Log('Previous Seal Player files saved: ' + IntToStr(Originals.Count));
+  except
+    Log(GetExceptionMessage);
+    SuppressibleMsgBox(CustomMessage('UpgradeBackupFailed'), mbError, MB_OK, IDOK);
+    Abort;
+  end;
+end;
+
+procedure DeinitializeSetup;
+var
+  I: Integer;
+  Saved, Target: String;
+  Failed: Boolean;
+begin
+  if Originals = nil then Exit;
+  Failed := False;
+  for I := Originals.Count - 1 downto 0 do
+  begin
+    Saved := SavedFile(I);
+    Target := Originals[I];
+    if not RestoreOnExit then DeleteFile(Saved)
+    else try
+      // Restore the executable last. Keep locked originals already in place.
+      if FileExists(Target) and (GetSHA256OfFile(Saved) = GetSHA256OfFile(Target)) then
+        DeleteFile(Saved)
+      // MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH on the same volume.
+      else if not MoveOriginal(Saved, Target, 9) then Failed := True;
+    except
+      Failed := True;
+    end;
+  end;
+  Originals.Free;
+  if Failed then
+    SuppressibleMsgBox(FmtMessage(CustomMessage('UpgradeRestoreFailed'), [BackupDir]), mbError, MB_OK, IDOK)
+  else begin
+    RemoveDir(BackupDir);
+    if RestoreOnExit then Log('Restored previous Seal Player files');
   end;
 end;
 

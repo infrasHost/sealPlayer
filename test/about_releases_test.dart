@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sealplayer2/core/servers/servers.dart' show appVersion;
 import 'package:sealplayer2/features/settings/about_releases.dart';
+import 'package:sealplayer2/features/settings/update_windows.dart';
 
 import 'support/fake_emby.dart';
 
@@ -42,6 +43,50 @@ void main() {
     container.read(releaseDioProvider).httpClientAdapter = adapter;
   });
 
+  for (final mode in InstallMode.values) {
+    test('selects one verified GitHub asset for $mode', () async {
+      final scope = ProviderContainer.test(
+        overrides: [installModeProvider.overrideWithValue(mode)],
+      );
+      scope.read(releaseDioProvider).httpClientAdapter = adapter;
+      Map<String, Object> asset(String suffix) {
+        final name = 'SealPlayer-99.0.0-windows-x64$suffix';
+        return {
+          'name': name,
+          'browser_download_url': '$releasesUrl/download/v99.0.0/$name',
+          'size': 10,
+          'digest': 'sha256:${'a' * 64}',
+        };
+      }
+
+      final setup = asset('-setup.exe'), zip = asset('.zip');
+      final selected = mode == InstallMode.portable ? zip : setup;
+      Future<UpdateAsset?> check(List<Map<String, Object>> assets) async {
+        respond = (_) => {..._release('v99.0.0'), 'assets': assets};
+        return (await scope.refresh(availableUpdateProvider.future))!.asset;
+      }
+
+      final update = await check([setup, zip]);
+      expect(update?.mode, mode);
+      expect(update?.url, selected['browser_download_url']);
+      expect(update?.hash, 'a' * 64);
+      expect(await check([selected, selected]), isNull);
+      for (final change in [
+        {'name': 'unexpected.exe'},
+        {'browser_download_url': 'https://example.org/update'},
+        {'size': 0},
+        {'digest': 'sha256:abc'},
+      ]) {
+        expect(
+          await check([
+            {...selected, ...change},
+          ]),
+          isNull,
+        );
+      }
+    });
+  }
+
   test('makes anonymous requests on demand and caches independently', () async {
     const notes = '## 更新内容\n\n- Fix';
     respond = (request) => request.path == 'latest'
@@ -49,7 +94,11 @@ void main() {
         : {..._release(_tag), 'body': notes};
     expect(adapter.requests, isEmpty);
     final update = await container.read(availableUpdateProvider.future);
-    expect(update, (version: '99.0.0+1', url: '$releasesUrl/tag/v99.0.0+1'));
+    expect(update, (
+      version: '99.0.0+1',
+      url: '$releasesUrl/tag/v99.0.0+1',
+      asset: null,
+    ));
     expect(await container.read(availableUpdateProvider.future), update);
     expect(adapter.requests.single.uri.toString(), '$_api/latest');
     final current = await container.read(currentReleaseProvider.future);

@@ -1,0 +1,28 @@
+#include <winres.h>
+
+101 RCDATA "release-files.txt"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,0,0,0
+ PRODUCTVERSION 1,0,0,0
+ FILEOS VOS__WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904e4"
+        BEGIN
+            VALUE "CompanyName", "infrasHost\0"
+            VALUE "FileDescription", "Seal Player Updater\0"
+            VALUE "FileVersion", "1.0.0.0\0"
+            VALUE "InternalName", "SealPlayerUpdater\0"
+            VALUE "OriginalFilename", "SealPlayerUpdater.exe\0"
+            VALUE "ProductName", "Seal Player Updater\0"
+            VALUE "ProductVersion", "1.0.0.0\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1252
+    END
+END

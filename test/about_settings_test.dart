@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -19,12 +19,34 @@ import 'package:sealplayer2/core/widgets/smooth_scroll.dart';
 import 'package:sealplayer2/features/settings/about_releases.dart';
 import 'package:sealplayer2/features/settings/about_settings.dart';
 import 'package:sealplayer2/features/settings/settings_widgets.dart';
+import 'package:sealplayer2/features/settings/update_download.dart';
+import 'package:sealplayer2/features/settings/update_windows.dart';
 import 'package:sealplayer2/player/player_prefs.dart';
 import 'package:yaml/yaml.dart';
 
 import 'support/fake_emby.dart';
 
 const _current = '$releasesUrl/tag/v$appVersion';
+
+class _Update extends UpdateDownloader {
+  int requests = 0;
+  final received = Completer<void>();
+
+  @override
+  UpdateDownload build() => const UpdateDownload(UpdatePhase.available);
+
+  @override
+  Future<void> download() async {
+    requests++;
+    state = const UpdateDownload(
+      UpdatePhase.downloading,
+      received: 48 << 20,
+      speed: 2 << 20,
+    );
+    await received.future;
+    state = const UpdateDownload(UpdatePhase.ready, received: 112 << 20);
+  }
+}
 
 Map<String, Object?> _release({
   String version = appVersion,
@@ -61,6 +83,8 @@ void main() {
 
   Future<void> show(
     WidgetTester t, {
+    _Update? update,
+    InstallMode mode = InstallMode.currentUser,
     String mpv = 'mpv v0.42.0-5-g55d3feb45',
     String support = 'build',
     Future<void> Function(String)? openFolder,
@@ -70,6 +94,23 @@ void main() {
     addTearDown(t.view.reset);
     final container = ProviderContainer.test(
       overrides: [
+        if (update != null) ...[
+          updateDownloadProvider.overrideWith(() => update),
+          installModeProvider.overrideWithValue(mode),
+          availableUpdateProvider.overrideWith(
+            (_) async => (
+              version: '2.9.0',
+              url: '$releasesUrl/tag/v2.9.0',
+              asset: (
+                version: '2.9.0',
+                url: releasesUrl,
+                size: 112 << 20,
+                hash: 'a' * 64,
+                mode: mode,
+              ),
+            ),
+          ),
+        ],
         mpvVersionProvider.overrideWith((_) async => mpv),
         supportDirProvider.overrideWithValue(support),
         if (openFolder != null)
@@ -186,6 +227,8 @@ void main() {
       await t.tap(find.text('检查更新'));
       await t.pumpAndSettle();
       expect(find.textContaining('检测到新版本 99.0.0'), findsOneWidget);
+      expect(find.text('无法确认安装方式，请前往发布页面手动更新。'), findsOneWidget);
+      expect(find.text('立即更新'), findsNothing);
       expect(
         t
             .widget<Icon>(find.byIcon(FluentIcons.status_circle_exclamation))
@@ -208,6 +251,73 @@ void main() {
       expect(adapter.requests, hasLength(4));
     },
   );
+
+  for (final mode in [InstallMode.currentUser, InstallMode.portable]) {
+    testWidgets(
+      '$mode update shows progress and reopens the cached confirmation',
+      (t) async {
+        final update = _Update();
+        await show(t, update: update, mode: mode);
+        await t.pumpAndSettle();
+        final start = find.text('立即更新');
+        expect(
+          t.getCenter(start).dx,
+          lessThan(t.getCenter(find.text('检查更新')).dx),
+        );
+        await t.tap(start);
+        await t.pumpAndSettle();
+        expect(find.text('正在下载 2.9.0'), findsOneWidget);
+        expect(
+          find.textContaining('2.0 MB/s · 48.0 MB / 112.0 MB'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('42% · 剩余约 32'), findsOneWidget);
+        expect(find.text('取消下载'), findsOneWidget);
+        final progress = find.byType(ProgressBar);
+        expect(t.getSize(progress).height, 6);
+        const hint = '下载跟随播放器的网络与代理设置。';
+        final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(t.getCenter(progress));
+        await t.pump(const Duration(seconds: 1));
+        await t.pumpAndSettle();
+        expect(find.text(hint), findsOneWidget);
+        await mouse.moveTo(Offset.zero);
+        await t.pump(const Duration(seconds: 1));
+        await t.pumpAndSettle();
+        expect(find.text(hint), findsNothing);
+        Focus.of(t.element(progress)).requestFocus();
+        await t.pumpAndSettle();
+        expect(find.text(hint), findsOneWidget);
+        await t.sendKeyEvent(LogicalKeyboardKey.tab);
+        await t.pumpAndSettle();
+        expect(find.text(hint), findsNothing);
+        update.received.complete();
+        await t.pumpAndSettle();
+        expect(find.text('新版本已下载'), findsOneWidget);
+        expect(
+          find.text(mode == InstallMode.portable ? '便携版' : '安装版'),
+          findsOneWidget,
+        );
+        await t.tap(find.text('暂不更新'));
+        await t.pumpAndSettle();
+        expect(find.textContaining('2.9.0 已下载'), findsOneWidget);
+        t.view.physicalSize = const Size(520, 410);
+        await t.pumpAndSettle();
+        await t.ensureVisible(start);
+        await t.pumpAndSettle();
+        await t.tap(start);
+        await t.pumpAndSettle();
+        expect(find.text('新版本已下载'), findsOneWidget);
+        expect(update.requests, 1);
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await t.pumpAndSettle();
+        expect(find.text('新版本已下载'), findsNothing);
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets(
     'reader keeps its size through loading, failure, missing tag and empty release',

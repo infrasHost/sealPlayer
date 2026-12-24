@@ -12,6 +12,9 @@ PARTICULAR PURPOSE. See the GNU General Public License for more details.
 The full license text is in GPL-3.0.txt in this folder and in the LICENSE file
 at the top of the package.
 
+SealPlayerUpdater.exe is part of Seal Player, distributed under the same
+GPL-3.0-only terms. Its source and build rules are in windows/updater/.
+
 Corresponding source code
 -------------------------
 The project page is https://github.com/infrasHost/sealPlayer
@@ -49,4 +52,5 @@ Each keeps its own license; nothing here narrows those terms.
   generates from their license headers at build time.
 
 The Microsoft Visual C++ runtime DLLs in this package are redistributable
-runtime files published by Microsoft.
+runtime files published by Microsoft. SealPlayerUpdater.exe uses the
+statically linked Microsoft Visual C++ runtime and Windows system APIs.

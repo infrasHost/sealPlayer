@@ -1478,6 +1478,124 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutReleasePage => 'Release page';
 
   @override
+  String get updateNow => 'Update now';
+
+  @override
+  String get updateLater => 'Later';
+
+  @override
+  String get updateAvailableHint =>
+      'Your servers, settings and watch history will be kept.';
+
+  @override
+  String get updateUnknownInstall =>
+      'Couldn’t identify this installation. Update manually from the release page.';
+
+  @override
+  String get updateNoAsset =>
+      'No verified package is available. Update manually from the release page.';
+
+  @override
+  String updateDownload(String version) {
+    return 'Downloading $version';
+  }
+
+  @override
+  String updateDownloaded(String version) {
+    return '$version downloaded';
+  }
+
+  @override
+  String get updateSaved =>
+      'You can install this update now or after restarting.';
+
+  @override
+  String get updateProxy =>
+      'Downloads use the player’s network and proxy settings.';
+
+  @override
+  String get updateVerifying => 'Verifying the download…';
+
+  @override
+  String get updateInstalling => 'Preparing the update…';
+
+  @override
+  String get updateFailed =>
+      'Download interrupted. Check your connection and try again.';
+
+  @override
+  String get updateCancelled => 'Download cancelled.';
+
+  @override
+  String get updateStorage =>
+      'Couldn’t save the update. Check free space and write access, then try again.';
+
+  @override
+  String get updateNetworkChanged =>
+      'Network or proxy settings changed. Start the download again.';
+
+  @override
+  String get updateInvalid =>
+      'The update failed verification. Download it again.';
+
+  @override
+  String get updateLaunchFailed =>
+      'Couldn’t open the installer. Try again or update manually from the release page.';
+
+  @override
+  String get updateBlocked =>
+      'Can’t safely replace the player files. Check folder permissions, open files and free space, or update manually from the release page.';
+
+  @override
+  String get updateReady => 'Update downloaded';
+
+  @override
+  String get updateInstalled => 'Installed';
+
+  @override
+  String get updatePortable => 'Portable';
+
+  @override
+  String updateSetupPrompt(String version) {
+    return 'Seal Player $version is ready. Close the player and open the installer now?';
+  }
+
+  @override
+  String get updateSetupDetail =>
+      'The installer will keep your servers, settings and watch history. You can reopen the player from the installer when it finishes.';
+
+  @override
+  String updatePortablePrompt(String version) {
+    return 'Seal Player $version is ready. Close the player and replace its files now?';
+  }
+
+  @override
+  String get updatePortableDetail =>
+      'The updater will replace the player files and reopen Seal Player. Your servers, settings and watch history will stay where they are.';
+
+  @override
+  String get updatePortableWarning =>
+      'If the update fails, the previous version will be kept. Keep your computer on during the update.';
+
+  @override
+  String get updateActivePlayback =>
+      'Playback will stop and your position will be saved.';
+
+  @override
+  String get updateActiveDownloads =>
+      'Offline downloads will pause. You can resume them afterwards.';
+
+  @override
+  String get updateActiveRoom => 'You’ll leave the current watch party.';
+
+  @override
+  String get updateBusy =>
+      'Another task is in progress. Try again in a moment.';
+
+  @override
+  String get updateEstimating => 'Estimating time left…';
+
+  @override
   String get aboutCheckUnknown =>
       'Can\'t confirm whether an update is available';
 

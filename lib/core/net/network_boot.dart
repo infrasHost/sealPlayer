@@ -416,6 +416,29 @@ class NetworkBoot extends ChangeNotifier {
 
   Future<void> shutdown() => _closing ??= _shutdown();
 
+  /// Stop the running core before opening setup. Keep this scope usable if
+  /// CreateProcess fails, including its monitor and startup cancellation signal.
+  Future<void> launchUpdate(Future<void> Function() launch) async {
+    if (_closing != null ||
+        busy ||
+        _starting.isNotEmpty ||
+        _trials.isNotEmpty ||
+        phase == BootPhase.starting) {
+      throw StateError('Network busy');
+    }
+    final previous = profile;
+    if (_core == null || previous == null) return launch();
+    ++_epoch;
+    _state(BootPhase.starting);
+    try {
+      await _drop();
+      await launch();
+    } catch (_) {
+      await apply(previous, save: false);
+      rethrow;
+    }
+  }
+
   Future<void> _shutdown() async {
     ++_epoch;
     _timer?.cancel();

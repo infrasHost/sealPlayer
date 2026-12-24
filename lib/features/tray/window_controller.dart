@@ -12,11 +12,13 @@ import '../../core/router/router.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/storage/pref.dart';
 import '../../player/playback_session.dart';
+import '../beacon/beacon.dart';
 import '../offline/offline_controls.dart';
 import '../offline/offline_manager.dart';
 import '../offline/offline_paths.dart';
 import '../offline/offline_record.dart';
 import '../servers/server_dialog.dart';
+import '../settings/update_download.dart';
 
 const _channel = MethodChannel('sealplayer/window');
 
@@ -40,6 +42,17 @@ class WindowController extends ConsumerStatefulWidget {
   const WindowController({super.key, required this.child});
   final Widget child;
 
+  static Future<void> quitForUpdate(
+    BuildContext context,
+    Future<void> Function() launch,
+  ) {
+    final window = context.findAncestorStateOfType<_WindowControllerState>();
+    if (window == null || window._quitting || window._closing) {
+      throw StateError('Window unavailable');
+    }
+    return window._quit(launch: launch);
+  }
+
   @override
   ConsumerState<WindowController> createState() => _WindowControllerState();
 }
@@ -56,6 +69,10 @@ class _WindowControllerState extends ConsumerState<WindowController> {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'shown') _background = null;
       if (!mounted || _quitting) return;
+      if (ref.read(updateDownloadProvider.exists) &&
+          ref.read(updateDownloadProvider).phase == UpdatePhase.installing) {
+        return;
+      }
       try {
         if (call.method == 'quit') await _quit();
         if (call.method == 'close' && !_closing) {
@@ -138,22 +155,48 @@ class _WindowControllerState extends ConsumerState<WindowController> {
     );
   }
 
-  Future<void> _quit() async {
+  Future<void> _quit({Future<void> Function()? launch}) async {
     _quitting = true;
+    try {
+      if (launch == null && ref.read(updateDownloadProvider.exists)) {
+        ref.read(updateDownloadProvider.notifier).cancel();
+      }
+      await _prepareExit(updating: launch != null);
+      final boot = ref.read(networkBootProvider);
+      if (launch != null) {
+        if (boot == null) {
+          await launch();
+        } else {
+          await boot.launchUpdate(launch);
+        }
+      }
+      try {
+        await boot?.shutdown();
+      } on Object catch (error, stack) {
+        AppLog.error('network shutdown failed', error, stack);
+      }
+      await _native('quit');
+    } catch (_) {
+      _quitting = false;
+      rethrow;
+    }
+  }
+
+  Future<void> _prepareExit({required bool updating}) async {
     await ref.read(offlineProvider.notifier).pauseAll();
     try {
       await PlaybackSession.active?.close();
     } on Object catch (error, stack) {
       AppLog.error('stopping playback failed', error, stack);
+      if (updating) rethrow;
+    }
+    if (updating && ref.read(beaconProvider.exists)) {
+      final beacon = ref.read(beaconProvider);
+      if (beacon.busy) throw StateError('Room busy');
+      if (beacon.room != null) await beacon.leave();
     }
     // Settings are written in the background; make sure the last ones reach the disk.
     await ref.read(stateBoxProvider).flush();
-    try {
-      await ref.read(networkBootProvider)?.shutdown();
-    } on Object catch (error, stack) {
-      AppLog.error('network shutdown failed', error, stack);
-    }
-    await _native('quit');
   }
 
   @override

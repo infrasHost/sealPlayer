@@ -19,6 +19,8 @@ CMakeLists.txt text eol=lf
 
 # Preserve the signed upstream Git object, including its blank signature lines.
 tool/mihomo-build.commit binary
+# The updater compares the embedded and installed manifests byte for byte.
+tool/release-files.txt text eol=lf
 *.ico binary
 *.png binary
 *.dll binary

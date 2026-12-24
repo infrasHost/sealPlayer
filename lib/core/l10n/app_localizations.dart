@@ -2648,6 +2648,192 @@ abstract class AppLocalizations {
   /// **'发布页面'**
   String get aboutReleasePage;
 
+  /// No description provided for @updateNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即更新'**
+  String get updateNow;
+
+  /// No description provided for @updateLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂不更新'**
+  String get updateLater;
+
+  /// No description provided for @updateAvailableHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新后会保留你的服务器、设置和观看记录。'**
+  String get updateAvailableHint;
+
+  /// No description provided for @updateUnknownInstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法确认安装方式，请前往发布页面手动更新。'**
+  String get updateUnknownInstall;
+
+  /// No description provided for @updateNoAsset.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到可验证的更新文件，请前往发布页面手动更新。'**
+  String get updateNoAsset;
+
+  /// No description provided for @updateDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在下载 {version}'**
+  String updateDownload(String version);
+
+  /// No description provided for @updateDownloaded.
+  ///
+  /// In zh, this message translates to:
+  /// **'{version} 已下载'**
+  String updateDownloaded(String version);
+
+  /// No description provided for @updateSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'随时可以继续更新，下次启动时也会保留。'**
+  String get updateSaved;
+
+  /// No description provided for @updateProxy.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载跟随播放器的网络与代理设置。'**
+  String get updateProxy;
+
+  /// No description provided for @updateVerifying.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在校验更新文件…'**
+  String get updateVerifying;
+
+  /// No description provided for @updateInstalling.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在准备更新…'**
+  String get updateInstalling;
+
+  /// No description provided for @updateFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载未完成，请检查网络后重试。'**
+  String get updateFailed;
+
+  /// No description provided for @updateCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消下载。'**
+  String get updateCancelled;
+
+  /// No description provided for @updateStorage.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法保存更新文件，请检查磁盘空间和写入权限后重试。'**
+  String get updateStorage;
+
+  /// No description provided for @updateNetworkChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络或代理设置已更改，请重新下载。'**
+  String get updateNetworkChanged;
+
+  /// No description provided for @updateInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新文件校验失败，请重新下载。'**
+  String get updateInvalid;
+
+  /// No description provided for @updateLaunchFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能打开安装程序，请重试或前往发布页面手动更新。'**
+  String get updateLaunchFailed;
+
+  /// No description provided for @updateBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法安全替换程序文件，请检查目录权限、文件占用和磁盘空间，或前往发布页面手动更新。'**
+  String get updateBlocked;
+
+  /// No description provided for @updateReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'新版本已下载'**
+  String get updateReady;
+
+  /// No description provided for @updateInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装版'**
+  String get updateInstalled;
+
+  /// No description provided for @updatePortable.
+  ///
+  /// In zh, this message translates to:
+  /// **'便携版'**
+  String get updatePortable;
+
+  /// No description provided for @updateSetupPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'Seal Player {version} 已准备好。现在关闭播放器并打开安装程序吗？'**
+  String updateSetupPrompt(String version);
+
+  /// No description provided for @updateSetupDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装程序会保留你的服务器、设置和观看记录。安装完成后，你可以从安装程序重新打开播放器。'**
+  String get updateSetupDetail;
+
+  /// No description provided for @updatePortablePrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'Seal Player {version} 已准备好。现在关闭播放器并替换程序文件吗？'**
+  String updatePortablePrompt(String version);
+
+  /// No description provided for @updatePortableDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新助手会替换程序文件并重新打开播放器。你的服务器、设置和观看记录都会保留在原处。'**
+  String get updatePortableDetail;
+
+  /// No description provided for @updatePortableWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'替换失败时会保留旧版本。更新期间请不要关闭电脑。'**
+  String get updatePortableWarning;
+
+  /// No description provided for @updateActivePlayback.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新会停止当前播放并保存进度。'**
+  String get updateActivePlayback;
+
+  /// No description provided for @updateActiveDownloads.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新会暂停离线下载，之后可手动继续。'**
+  String get updateActiveDownloads;
+
+  /// No description provided for @updateActiveRoom.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新会退出当前的一起看房间。'**
+  String get updateActiveRoom;
+
+  /// No description provided for @updateBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'还有任务正在处理，请稍后重试。'**
+  String get updateBusy;
+
+  /// No description provided for @updateEstimating.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在估算剩余时间…'**
+  String get updateEstimating;
+
   /// No description provided for @aboutCheckUnknown.
   ///
   /// In zh, this message translates to:

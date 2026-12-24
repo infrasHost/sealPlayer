@@ -26,6 +26,8 @@ try {
     }
     & robocopy.exe "$root\windows" "$src\windows" /E /XD ephemeral /NFL /NDL /NJH /NJS /NP
     if ($LASTEXITCODE -ge 8) { throw 'Cannot copy Windows project' }
+    New-Item -ItemType Directory -Path "$src\tool" | Out-Null
+    Copy-Item "$PSScriptRoot\release-files.txt" "$src\tool"
     New-Item -ItemType Directory -Path "$src\third_party\mpv" -Force | Out-Null
     Copy-Item "$root\third_party\mpv\libmpv-2.dll" "$src\third_party\mpv"
     New-Item -ItemType Directory -Path "$src\third_party\mihomo" -Force | Out-Null
@@ -47,7 +49,7 @@ try {
         if ($LASTEXITCODE) { throw 'Release build failed' }
     } finally { Pop-Location }
     $payload = "$src\build\windows\x64\runner\Release"
-    foreach ($file in 'SealPlayer.exe','libmpv-2.dll','mihomo\mihomo.exe','mihomo\GeoIP.dat','mihomo\GeoSite.dat','data\app.so','data\icudtl.dat','data\flutter_assets\NOTICES.Z') {
+    foreach ($file in 'SealPlayer.exe','SealPlayerUpdater.exe','libmpv-2.dll','mihomo\mihomo.exe','mihomo\GeoIP.dat','mihomo\GeoSite.dat','data\app.so','data\icudtl.dat','data\flutter_assets\NOTICES.Z') {
         if (!(Test-Path -LiteralPath "$payload\$file" -PathType Leaf)) { throw "Missing release file: $file" }
     }
     $debugFiles = Get-ChildItem $payload -File -Recurse | Where-Object { $_.Name -match '^(kernel_blob.bin|vm_snapshot_data|isolate_snapshot_data)$|\.(pdb|dill|log|hive|ps1)$' }
@@ -60,6 +62,8 @@ try {
     foreach ($dll in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') { Copy-Item "$($redist.FullName)\x64\Microsoft.VC*.CRT\$dll" $payload -ErrorAction Stop }
     Copy-Item "$root\third_party\vulkan\vulkan-1.dll" $payload
     foreach ($item in 'README.md','LICENSE','licenses') { Copy-Item "$root\$item" $payload -Recurse }
+    Copy-Item "$PSScriptRoot\release-files.txt" $payload
+    Set-Content -LiteralPath "$payload\install-mode.txt" -Encoding ascii -Value portable
     Copy-Item "$root\third_party\vulkan\VulkanRT-License.txt" "$payload\licenses\VulkanRT-License.txt" -Force
     $toolsVersion = (Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -Raw).Trim()
     & "$PSScriptRoot\check_payload.ps1" $payload "$vs\VC\Tools\MSVC\$toolsVersion\bin\Hostx64\x64\dumpbin.exe"

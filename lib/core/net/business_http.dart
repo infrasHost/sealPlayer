@@ -19,12 +19,14 @@ Dio businessDio(
   bool proxyPrivate = false,
   NetworkRoute routeOverride = NetworkRoute.inherit,
   bool allowBadCert = false,
+  bool Function(Uri)? allowRedirect,
 }) => Dio(options)
   ..httpClientAdapter = _BusinessAdapter(
     server,
     proxyPrivate,
     routeOverride,
     allowBadCert,
+    allowRedirect,
   );
 
 class _BusinessAdapter implements HttpClientAdapter {
@@ -33,10 +35,12 @@ class _BusinessAdapter implements HttpClientAdapter {
     this.proxyPrivate,
     this.routeOverride,
     this.allowBadCert,
+    this.allowRedirect,
   );
   final Uri? server;
   final NetworkRoute routeOverride;
   final bool proxyPrivate, allowBadCert;
+  final bool Function(Uri)? allowRedirect;
   bool _closed = false;
   final _active = <HttpClient>{};
 
@@ -126,6 +130,9 @@ class _BusinessAdapter implements HttpClientAdapter {
           final location = response.headers[HttpHeaders.locationHeader]?.single;
           if (location == null) throw const HttpException('missing redirect');
           final next = uri.resolve(location);
+          if (allowRedirect?.call(next) == false) {
+            throw const HttpException('unexpected redirect destination');
+          }
           if (!sameHttpOrigin(uri, next)) {
             headers = {
               for (final e in headers.entries)

@@ -16,6 +16,7 @@ import 'core/net/proxy.dart';
 import 'core/net/network_boot.dart';
 import 'core/net/network_profile.dart';
 import 'features/settings/network_setup.dart';
+import 'features/settings/update_windows.dart';
 import 'features/startup/startup.dart';
 import 'core/servers/servers.dart';
 import 'core/storage/app_storage.dart';
@@ -89,6 +90,9 @@ Future<Widget> _initialize() async {
   }
 
   unawaited(boot.load());
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    confirmPortableStartup().ignore();
+  });
   return ProviderScope(
     retry: (retryCount, error) => null,
     overrides: [

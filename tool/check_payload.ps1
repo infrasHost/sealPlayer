@@ -5,8 +5,12 @@ foreach ($file in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll','vulkan
     if (!(Test-Path -LiteralPath "$Payload\$file" -PathType Leaf)) { throw "Missing app-local dependency: $file" }
 }
 $version = (Get-Item -LiteralPath "$Payload\SealPlayer.exe").VersionInfo
+$helper = (Get-Item -LiteralPath "$Payload\SealPlayerUpdater.exe").VersionInfo
+if ($helper.ProductName -ne 'Seal Player Updater' -or $helper.ProductVersion -ne '1.0.0.0') { throw 'Incompatible updater protocol' }
 if ($version.ProductName -ne 'Seal Player' -or $version.CompanyName -ne 'infrasHost' -or $version.ProductMajorPart -ne 2 -or $version.ProductMinorPart -ne 8 -or $version.ProductBuildPart -ne 1 -or $version.ProductPrivatePart -ne 15) { throw 'Wrong executable version resource' }
 $base = (Resolve-Path -LiteralPath $Payload).Path.TrimEnd('\')
+if ((Get-Content -Raw -LiteralPath "$base\install-mode.txt").Trim() -cne 'portable') { throw 'Incorrect portable marker' }
+if ((Get-FileHash "$base\release-files.txt").Hash -ne (Get-FileHash "$PSScriptRoot\release-files.txt").Hash) { throw 'Unexpected embedded release manifest' }
 $all = @(Get-ChildItem -LiteralPath $base -Recurse -File)
 $names = @($all | ForEach-Object { $_.FullName.Substring($base.Length+1).Replace('\','/') })
 $difference = @(Compare-Object (Get-Content "$PSScriptRoot\release-files.txt") $names)
@@ -44,6 +48,9 @@ foreach ($image in $images) {
     foreach ($line in $imports) {
         if ($line -notmatch '^\s+([\w.-]+\.dll)\s*$') { continue }
         $dll = $Matches[1]
+        if ($image.Name -eq 'SealPlayerUpdater.exe' -and $dll -notin 'ktmw32.dll','version.dll','shell32.dll','ole32.dll','kernel32.dll','advapi32.dll') {
+            throw "Updater must be standalone: $dll"
+        }
         if ($dll -match '^(api|ext)-ms-' -or (Test-Path -LiteralPath "$Payload\$dll")) { continue }
         if ($image.Name -eq 'dartjni.dll' -and $dll -eq 'jvm.dll') {
             # Optional JNI native asset, not a runner/plugin dependency. Verify launch without JVM separately.
