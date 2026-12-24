@@ -4091,6 +4091,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offlineClearFilters => 'Clear filters';
 
   @override
+  String get offlineShowHidden => 'Show hidden media (offline downloads only)';
+
+  @override
+  String get offlineHideHidden => 'Hide private media (offline downloads only)';
+
+  @override
   String offlineQueueHint(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

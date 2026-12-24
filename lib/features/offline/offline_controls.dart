@@ -11,14 +11,13 @@ const offlineLine = Color(0xFF30353D);
 const offlineDanger = Color(0xFFF06D6D);
 const offlinePending = Color(0xFFF2B857);
 
-// Keep the app's button states, with tighter sizing and straight alignment
-// edges for the download cards and dialogs.
+// Align offline buttons with DESIGN.md pill commands while keeping compact card actions.
 ButtonStyle offlineButtonStyle({
   bool primary = false,
-  double fontSize = 12,
-  double horizontal = 11,
-  double vertical = 6,
-  double radius = 8,
+  double fontSize = 13.5,
+  double horizontal = 14,
+  double vertical = 7,
+  double radius = 20,
 }) {
   final base = primary
       ? sealButtons.filledButtonStyle!
@@ -29,7 +28,7 @@ ButtonStyle offlineButtonStyle({
         borderRadius: BorderRadius.circular(radius),
         side: primary
             ? BorderSide.none
-            : const BorderSide(color: Color(0x38FFFFFF)),
+            : const BorderSide(color: SealColors.glassBorder),
       ),
     ),
     foregroundColor:
@@ -79,8 +78,8 @@ class OfflineIconButton extends StatelessWidget {
           enabled: onPressed != null,
           excludeSemantics: true,
           child: Container(
-            width: 28,
-            height: 28,
+            width: 32,
+            height: 32,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: !hot
@@ -88,7 +87,7 @@ class OfflineIconButton extends StatelessWidget {
                   : danger
                   ? const Color(0x2EF06D6D)
                   : SealColors.glassHover,
-              borderRadius: BorderRadius.circular(7),
+              shape: BoxShape.circle,
               border: states.isFocused
                   ? Border.all(color: SealColors.accent)
                   : null,

@@ -209,7 +209,7 @@ class _SettingsPageState extends State<SettingsPage> {
       message: name,
       excludeFromSemantics: true,
       useMousePosition: false,
-      style: const TooltipThemeData(waitDuration: SealMotion.emphasis),
+      style: const TooltipThemeData(waitDuration: Duration(milliseconds: 1200)),
       child: Builder(
         builder: (context) => HoverButton(
           onPressed: () => _select(category),

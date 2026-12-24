@@ -198,7 +198,7 @@ void main() {
         expect(find.text('还有影片正在下载'), findsOneWidget);
         expect(
           tester.getSize(find.byType(OfflineIconButton)),
-          const Size.square(28),
+          const Size.square(32),
         );
         expect(tester.getSize(find.byType(FilledButton)).width, lessThan(220));
         await tester.tap(find.text(choice));

@@ -3751,6 +3751,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offlineClearFilters => '清空筛选';
 
   @override
+  String get offlineShowHidden => '显示隐藏媒体（仅影响离线下载）';
+
+  @override
+  String get offlineHideHidden => '隐藏私密媒体（仅影响离线下载）';
+
+  @override
   String offlineQueueHint(int count) {
     return '最多同时下载 $count 个文件 · 切换代理节点后自动断点续传';
   }

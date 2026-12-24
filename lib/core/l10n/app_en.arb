@@ -1302,6 +1302,8 @@
     }
   },
   "offlineClearFilters": "Clear filters",
+  "offlineShowHidden": "Show hidden media (offline downloads only)",
+  "offlineHideHidden": "Hide private media (offline downloads only)",
   "offlineQueueHint": "{count, plural, =1{One download at a time} other{Up to {count} simultaneous downloads}} · Downloads resume after proxy changes",
   "@offlineQueueHint": {
     "placeholders": {

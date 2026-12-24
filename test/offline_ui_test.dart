@@ -635,12 +635,12 @@ void main() {
     final clear = find.byKey(const Key('offlineClearSearch'));
     final server = find.byKey(const Key('offlineServer'));
     final field = tester.widget<TextBox>(search);
-    expect(tester.getSize(search).height, 34);
+    expect(tester.getSize(search).height, 40);
     const focused = {WidgetState.focused};
     for (final states in [<WidgetState>{}, focused]) {
       expect(
         field.decoration!.resolve(states).borderRadius,
-        BorderRadius.circular(17),
+        BorderRadius.circular(20),
       );
       expect(
         field.foregroundDecoration?.resolve(states),

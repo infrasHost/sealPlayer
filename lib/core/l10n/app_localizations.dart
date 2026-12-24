@@ -7160,6 +7160,18 @@ abstract class AppLocalizations {
   /// **'清空筛选'**
   String get offlineClearFilters;
 
+  /// No description provided for @offlineShowHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示隐藏媒体（仅影响离线下载）'**
+  String get offlineShowHidden;
+
+  /// No description provided for @offlineHideHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏私密媒体（仅影响离线下载）'**
+  String get offlineHideHidden;
+
   /// No description provided for @offlineQueueHint.
   ///
   /// In zh, this message translates to:

@@ -658,7 +658,7 @@ void main() {
         final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         await mouse.addPointer(location: Offset.zero);
         await mouse.moveTo(tester.getCenter(items.first));
-        await tester.pump(SealMotion.emphasis);
+        await tester.pump(const Duration(milliseconds: 1200));
         await tester.pumpAndSettle();
         Finder tooltip(String name) => find.byWidgetPredicate(
           (widget) => widget is Text && widget.textSpan?.toPlainText() == name,
@@ -670,7 +670,7 @@ void main() {
         );
         expect(tester.widget<Icon>(first).color, Colors.white);
         await mouse.moveTo(tester.getCenter(items.at(7)));
-        await tester.pump(SealMotion.emphasis);
+        await tester.pump(const Duration(milliseconds: 1200));
         await tester.pumpAndSettle();
         expect(tooltip(labels.settingsOperations), findsOneWidget);
         await mouse.removePointer();

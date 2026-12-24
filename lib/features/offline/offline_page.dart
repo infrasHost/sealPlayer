@@ -37,6 +37,7 @@ class OfflinePage extends ConsumerStatefulWidget {
 
 class _OfflinePageState extends ConsumerState<OfflinePage> {
   late bool _tasks = widget.tasks;
+  bool _showHidden = false;
   String _query = '', _server = '';
   bool _syncing = false;
   final _expanded = <(String, String)>{};
@@ -71,7 +72,9 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final rows = ref.watch(visibleDownloadsProvider);
+    final rows = _showHidden
+        ? ref.watch(offlineProvider).values
+        : ref.watch(visibleDownloadsProvider);
     final pending = rows.where((r) => r.pending).length;
     final complete = rows.where((r) => r.done).toList()..sort(newestFirst);
     final active = downloadTasks(rows);
@@ -118,9 +121,17 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
                           alignment: WrapAlignment.spaceBetween,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            _tabs(
-                              '${l.offlineDone} ($summary)',
-                              '${l.offlineActive} (${active.length})',
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                _tabs(
+                                  '${l.offlineDone} ($summary)',
+                                  '${l.offlineActive} (${active.length})',
+                                ),
+                                _hiddenToggle(l),
+                              ],
                             ),
                             if (!_tasks) _filters(l, server, servers),
                           ],
@@ -214,30 +225,35 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
               }
             },
             builder: (_, states) => Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 7 : 14,
-                vertical: 5,
-              ),
+              height: 32,
+              padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 16),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(7),
+                borderRadius: BorderRadius.circular(16),
                 color: selected
-                    ? const Color(0xFF343940)
+                    ? const Color(0xFF434955)
                     : states.isHovered
                     ? SealColors.glassHover
                     : null,
                 border: states.isFocused
                     ? Border.all(color: SealColors.accent)
+                    : selected
+                    ? Border.all(color: const Color(0x54FFFFFF))
                     : null,
               ),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontWeight: FontWeight.w500,
-                  fontSize: 12.5,
-                  height: 1.45,
-                  color: selected ? Colors.white : SealColors.textSecondary,
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w500,
+                    fontSize: 13.5,
+                    height: 1.2,
+                    color: selected ? Colors.white : SealColors.textSecondary,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-                textAlign: TextAlign.center,
               ),
             ),
           ),
@@ -247,12 +263,59 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
 
     return Container(
       key: const Key('offlineTabs'),
-      padding: const EdgeInsets.all(3),
-      decoration: _card(10),
+      height: 40,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: SealColors.glassTint,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: SealColors.glassBorder),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        spacing: 3,
+        spacing: 4,
         children: [tab(done, false), tab(active, true)],
+      ),
+    );
+  }
+
+  Widget _hiddenToggle(AppLocalizations l) {
+    final label = _showHidden ? l.offlineHideHidden : l.offlineShowHidden;
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        toggled: _showHidden,
+        label: label,
+        child: HoverButton(
+          key: const Key('offlineToggleHidden'),
+          onPressed: () => setState(() => _showHidden = !_showHidden),
+          builder: (_, states) => Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: _showHidden
+                  ? const Color(0xFF434955)
+                  : states.isHovered
+                  ? SealColors.glassHover
+                  : SealColors.glassTint,
+              border: Border.all(
+                color: states.isFocused
+                    ? SealColors.accent
+                    : _showHidden
+                    ? const Color(0x54FFFFFF)
+                    : SealColors.glassBorder,
+              ),
+            ),
+            child: Icon(
+              _showHidden ? FluentIcons.view : FluentIcons.hide,
+              size: 15,
+              color: _showHidden ? Colors.white : SealColors.textSecondary,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -262,8 +325,8 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
     String server,
     Map<String, String> servers,
   ) => SizedBox(
-    width: 390,
-    height: max(34, MediaQuery.textScalerOf(context).scale(18) + 6),
+    width: 400,
+    height: max(40, MediaQuery.textScalerOf(context).scale(20) + 12),
     child: Row(
       spacing: 10,
       children: [
@@ -274,26 +337,26 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
             controller: _search,
             placeholder: l.offlineSearch,
             style: const TextStyle(
-              fontSize: 12.5,
+              fontSize: 14,
               color: SealColors.textPrimary,
             ),
             placeholderStyle: const TextStyle(
-              fontSize: 12.5,
+              fontSize: 14,
               color: SealColors.textFaint,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             prefix: const Padding(
-              padding: EdgeInsets.only(left: 12),
+              padding: EdgeInsets.only(left: 14),
               child: Icon(
                 FluentIcons.search,
-                size: 13,
+                size: 14,
                 color: SealColors.textFaint,
               ),
             ),
             suffix: _search.text.isEmpty
                 ? null
                 : Padding(
-                    padding: const EdgeInsets.only(right: 3),
+                    padding: const EdgeInsets.only(right: 4),
                     child: OfflineIconButton(
                       key: const Key('offlineClearSearch'),
                       icon: FluentIcons.chrome_close,
@@ -303,14 +366,14 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
                   ),
             decoration: WidgetStateProperty.resolveWith(
               (states) => BoxDecoration(
-                color: offlineCard,
-                borderRadius: BorderRadius.circular(17),
+                color: SealColors.glassTint,
+                borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: states.isFocused
-                      ? const Color(0x99FFFFFF)
+                      ? SealColors.accent
                       : states.isHovered
-                      ? SealColors.glassBorder
-                      : offlineLine,
+                      ? const Color(0x66FFFFFF)
+                      : SealColors.glassBorder,
                 ),
               ),
             ),
@@ -326,8 +389,8 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
             child: ButtonTheme(
               data: ButtonThemeData(
                 defaultButtonStyle: offlineButtonStyle(
-                  radius: 17,
-                  fontSize: 12.5,
+                  radius: 20,
+                  fontSize: 14,
                   vertical: 0,
                 ),
               ),
