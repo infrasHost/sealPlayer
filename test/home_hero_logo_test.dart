@@ -548,6 +548,45 @@ void main() {
     return Scrollable.of(t.element(_hero)).position;
   }
 
+  Future<void> checkEdgeFade(
+    WidgetTester t,
+    ScrollPosition page,
+    List<String> sides,
+    double start,
+    double end,
+  ) async {
+    final edge = 'homeEdge${sides.first}';
+    final samples = <double>[];
+    for (var step = 0; step <= 10; step++) {
+      page.jumpTo(start + (end - start) * step / 10);
+      await t.pump();
+      final opacity = _opacity(t, edge);
+      for (final side in sides.skip(1)) {
+        expect(_opacity(t, 'homeEdge$side'), opacity);
+      }
+      if (step > 0) {
+        // Bound each step, with a gentler start and finish.
+        final limit = step == 1 || step == 10 ? .02 : .075;
+        expect(
+          opacity - samples.last,
+          inExclusiveRange(0, limit),
+          reason: '$edge at step $step',
+        );
+      }
+      samples.add(opacity);
+    }
+    expect(samples.first, 0);
+    expect(samples[5], closeTo(.25, .001));
+    expect(samples.last, .5);
+
+    // Reversing lands on the same value immediately, with no settling animation.
+    page.jumpTo((start + end) / 2);
+    await t.pump();
+    expect(_opacity(t, edge), samples[5]);
+    await _advance(t);
+    expect(_opacity(t, edge), samples[5]);
+  }
+
   testWidgets('wheel and taps pass through the fading home layers', (t) async {
     final page = await pumpScrollableHero(t);
     final height = t.getSize(_hero).height;
@@ -600,17 +639,17 @@ void main() {
     await _advance(t);
     expect(_backdropId(t), 'm2');
 
-    for (final (fraction, opacity) in [(.58, 0.0), (.79, half), (1.0, 1.0)]) {
-      await scrollTo(height * fraction);
-      for (final side in ['Left', 'Top', 'Right']) {
-        expect(_opacity(t, 'homeEdge$side'), closeTo(opacity, .001));
-      }
-    }
+    await scrollTo(height);
     expect(t.widget<Opacity>(foreground).opacity, closeTo(.25, .001));
-    for (final (distance, opacity) in [(130, 0.0), (65, half), (0, 1.0)]) {
-      await scrollTo(page.maxScrollExtent - distance);
-      expect(_opacity(t, 'homeEdgeBottom'), closeTo(opacity, .001));
-    }
+  });
+
+  const sides = ['Left', 'Top', 'Right'];
+  testWidgets('home edges follow scroll smoothly up to half opacity', (t) async {
+    final page = await pumpScrollableHero(t);
+    final height = t.getSize(_hero).height;
+    await checkEdgeFade(t, page, sides, height * .5, height);
+    final end = page.maxScrollExtent;
+    await checkEdgeFade(t, page, ['Bottom'], end - 200, end);
   });
 
   testWidgets('home edge insets and fades work without a hero', (t) async {
@@ -634,10 +673,19 @@ void main() {
     }
     final card = t.element(find.byType(MediaCard).first);
     final page = Scrollable.of(card, axis: Axis.vertical).position;
-    expect(_opacity(t, 'homeEdgeTop'), 0);
-    page.jumpTo(48);
-    await t.pump();
-    expect(_opacity(t, 'homeEdgeTop'), 1);
+    await checkEdgeFade(t, page, sides, 0, 96);
+    final end = page.maxScrollExtent;
+    await checkEdgeFade(t, page, ['Bottom'], end - 200, end);
+
+    // A short page must still start clear, even inside the bottom fade range.
+    t.view.physicalSize = Size(480, 480 + end - 40);
+    await _advance(t);
+    expect(page.maxScrollExtent, closeTo(40, .001));
+    await checkEdgeFade(t, page, ['Bottom'], 0, page.maxScrollExtent);
+    t.view.physicalSize = Size(480, 480 + end + 1);
+    await _advance(t);
+    expect(page.maxScrollExtent, 0);
+    expect(_opacity(t, 'homeEdgeBottom'), 0);
   });
 
   for (final scale in [1.25, 1.5]) {

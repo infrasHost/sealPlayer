@@ -449,7 +449,12 @@ class _Http {
     final response = await send(
       'POST',
       '/auth/jellyfin',
-      data: {'username': target.username, 'password': password},
+      data: {
+        'username': target.username,
+        'password': password,
+        // Match Seerr's web login when it creates a new Emby user.
+        'email': target.username,
+      },
     );
     if ({400, 401, 403}.contains(response.statusCode) &&
         !_csrfRejected(response)) {

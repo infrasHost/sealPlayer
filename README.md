@@ -4,8 +4,8 @@ Seal Player 是面向 Windows x64 的 Emby 客户端，使用 Flutter 和 libmpv
 
 ## 安装和使用
 
-- **安装版**：运行 `SealPlayer-2.8.0-windows-x64-setup.exe`，选择为当前用户或所有用户安装。桌面快捷方式可选，不会设置开机自启动。
-- **免安装版**：将 `SealPlayer-2.8.0-windows-x64.zip` 完整解压到新目录，再运行 `SealPlayer.exe`。请保留同目录下的文件，无需单独安装 mpv。
+- **安装版**：运行 `SealPlayer-2.8.1-windows-x64-setup.exe`，选择为当前用户或所有用户安装。桌面快捷方式可选，不会设置开机自启动。
+- **免安装版**：将 `SealPlayer-2.8.1-windows-x64.zip` 完整解压到新目录，再运行 `SealPlayer.exe`。请保留同目录下的文件，无需单独安装 mpv。
 - **校验下载**：在 PowerShell 中执行 `Get-FileHash -Algorithm SHA256 <文件路径>`，与同批次 `SHA256SUMS.txt` 比较。此版本未签名；哈希不能证明下载来源可信。
 - 首次启动或从 2.1.1 升级时，先确认网络出口，再登录或打开媒体库。直连也经本实例 mihomo；不接管系统代理。在「设置 → 网络」中选择默认出口，管理订阅、策略组、连接和日志。硬件解码、音频输出和字幕受显卡驱动、外设及媒体格式影响。
 - 启动时窗口在鼠标所在屏幕的可用区域居中，避开任务栏。程序已运行时，再次打开或从托盘恢复会保留窗口位置。
@@ -32,6 +32,12 @@ Seal Player 是面向 Windows x64 的 Emby 客户端，使用 Flutter 和 libmpv
 - 支持常见策略组、HTTPS 和内联供应商、文本和 YAML 规则集。无法完整解析规则时会提示仅导入节点。订阅不能改写端口、控制器、DNS 或系统设置。规则模式随包提供 GeoIP 和 GeoSite，初次启用即可使用。可在「高级」手动更新。播放器优先使用已校验的本机更新，文件缺失或损坏时从内置副本恢复。
 - 节点切换作用于新连接。规则模式按实际规则验证测速地址。订阅更新时，如果正在使用的手选组或成员消失，原配置会保留，可在「订阅」手动刷新并确认重置。没有出口使用内置代理时，可删除当前订阅。
 - 自动更新如需重启网络内核，会等播放结束再处理。连接和脱敏日志可在设置内查看，网络配置在本机加密存储，不随用户备份导出。
+
+## 2.8.1 更新
+
+- 修复新服务器首次登录 Seerr 求片时提示「无法连接到 Seerr，请检查求片地址和网络设置」的问题。此前首次为该账号建立 Seerr 用户会失败，现在直连、全局和规则模式下都能正常打开「探索」求片。
+- 首页滚动后的边缘压暗减半，并随滚动平滑变化，不再出现滚过一点突然变暗。
+- 首页「一起看」面板里，房间邀请码输入框移到房间密码上方，按 Tab 依次填写邀请码和密码。
 
 ## 2.8.0 更新
 
@@ -114,7 +120,7 @@ Seal Player 是面向 Windows x64 的 Emby 客户端，使用 Flutter 和 libmpv
 powershell -NoProfile -ExecutionPolicy Bypass -File tool/build.ps1
 ```
 
-脚本分析代码、运行测试，在临时目录重新构建 Windows Release，生成安装器、便携 ZIP 和 `SHA256SUMS.txt`，输出到 `build/dist/2.8.0-candidate/`。加 `-SkipBuild` 可只准备依赖、分析和测试。只有面向 `main` 的 PR 会在 GitHub 的 Windows 环境运行这套检查，同一 PR 更新时取消旧任务。
+脚本分析代码、运行测试，在临时目录重新构建 Windows Release，生成安装器、便携 ZIP 和 `SHA256SUMS.txt`，输出到 `build/dist/2.8.1-candidate/`。加 `-SkipBuild` 可只准备依赖、分析和测试。只有面向 `main` 的 PR 会在 GitHub 的 Windows 环境运行这套检查，同一 PR 更新时取消旧任务。
 
 GitHub Release 只上传上述三个文件。发布说明中提供 [mihomo 对应源码](https://github.com/MetaCubeX/mihomo/archive/af0c8cd6fe314e01cad8bb6bfbe3df717262a1a0.tar.gz)、[依赖](https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/vendor.tar.gz)和[工具链](https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/toolchain.tar.gz)的下载链接。离线源码包可按需在本地生成，详见 `docs/network-source.md`。
 

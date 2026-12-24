@@ -5,7 +5,7 @@ foreach ($file in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll','vulkan
     if (!(Test-Path -LiteralPath "$Payload\$file" -PathType Leaf)) { throw "Missing app-local dependency: $file" }
 }
 $version = (Get-Item -LiteralPath "$Payload\SealPlayer.exe").VersionInfo
-if ($version.ProductName -ne 'Seal Player' -or $version.CompanyName -ne 'infrasHost' -or $version.ProductMajorPart -ne 2 -or $version.ProductMinorPart -ne 8 -or $version.ProductBuildPart -ne 0 -or $version.ProductPrivatePart -ne 14) { throw 'Wrong executable version resource' }
+if ($version.ProductName -ne 'Seal Player' -or $version.CompanyName -ne 'infrasHost' -or $version.ProductMajorPart -ne 2 -or $version.ProductMinorPart -ne 8 -or $version.ProductBuildPart -ne 1 -or $version.ProductPrivatePart -ne 15) { throw 'Wrong executable version resource' }
 $base = (Resolve-Path -LiteralPath $Payload).Path.TrimEnd('\')
 $all = @(Get-ChildItem -LiteralPath $base -Recurse -File)
 $names = @($all | ForEach-Object { $_.FullName.Substring($base.Length+1).Replace('\','/') })

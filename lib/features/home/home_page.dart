@@ -452,10 +452,12 @@ class _HomeSurfaceState extends ConsumerState<_HomeSurface> {
             valueListenable: _scroll,
             builder: (context, scroll, _) {
               final sides = item == null
-                  ? _fade(scroll.y / 48)
-                  : _fade((scroll.y / heroHeight - .58) / .42);
-              final bottom = scroll.max > 0
-                  ? _fade(1 - (scroll.max - scroll.y) / 130)
+                  ? _edgeFade(scroll.y / 96)
+                  : _edgeFade((scroll.y / heroHeight - .5) / .5);
+              // Even a short page starts with a clear bottom edge.
+              final bottomRange = scroll.max.clamp(0.0, 200.0);
+              final bottom = bottomRange > 0
+                  ? _edgeFade(1 - (scroll.max - scroll.y) / bottomRange)
                   : 0.0;
               Widget edge(String key, Alignment side, double opacity) => Align(
                 alignment: side,
@@ -495,6 +497,12 @@ class _HomeSurfaceState extends ConsumerState<_HomeSurface> {
 
 double _fade(double progress) =>
     Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0));
+
+// Smoothstep keeps both ends flat and follows the scroll position directly.
+double _edgeFade(double progress) {
+  final t = progress.clamp(0.0, 1.0);
+  return .5 * t * t * (3 - 2 * t);
+}
 
 double _heroMinHeight(BuildContext context) {
   final height = MediaQuery.sizeOf(context).height;

@@ -239,8 +239,8 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
                 ),
               )
             else ...[
-              _RoomPassword(_password, enabled: !busy),
               ..._invitationFields(busy),
+              _RoomPassword(_password, enabled: !busy),
               if (switching)
                 Button(
                   onPressed: busy ? null : () => _run(_logout),

@@ -925,16 +925,18 @@ void main() {
     beacon.dispose();
   });
 
-  Widget panel(Beacon beacon) => ProviderScope(
+  Widget panel(Beacon beacon, {bool compact = false}) => ProviderScope(
     overrides: [beaconProvider.overrideWithValue(beacon)],
-    child: const FluentApp(
-      locale: Locale('en'),
+    child: FluentApp(
+      locale: const Locale('en'),
       supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: [
+      localizationsDelegates: const [
         ...AppLocalizations.localizationsDelegates,
         FluentLocalizations.delegate,
       ],
-      home: ScaffoldPage(content: SingleChildScrollView(child: BeaconPanel())),
+      home: ScaffoldPage(
+        content: SingleChildScrollView(child: BeaconPanel(compact: compact)),
+      ),
     ),
   );
 
@@ -1358,6 +1360,45 @@ void main() {
     expect(api.requests, isEmpty);
   });
 
+  final labels = lookupAppLocalizations(const Locale('en'));
+  final invitation = find.widgetWithText(InfoLabel, labels.roomInvitationHint);
+
+  testWidgets('home join tabs from invitation to password', (tester) async {
+    final beacon = Beacon(
+      storage,
+      saved(),
+      dio: Dio()..httpClientAdapter = StubHttpAdapter((_) => {}),
+    );
+    await tester.pumpWidget(panel(beacon, compact: true));
+    await tester.pumpAndSettle();
+    final password = find.widgetWithText(InfoLabel, labels.roomPassword);
+    FocusNode focus(Finder field) => tester
+        .widget<EditableText>(
+          find.descendant(of: field, matching: find.byType(EditableText)),
+        )
+        .focusNode;
+
+    final code = tester.getRect(invitation);
+    expect(tester.getRect(password).top, code.bottom + SealSpace.md);
+    final codeFocus = focus(invitation);
+    await tester.enterText(invitation, '$origin/join/k7m3x9pa#invite=one_use');
+    await tester.pumpAndSettle();
+    expect(find.text('K7M3-X9PA'), findsOneWidget);
+    final hint = tester.getRect(
+      find.text('${labels.roomSingleInvite} · $origin'),
+    );
+    expect(hint.top, code.bottom + SealSpace.md);
+    expect(tester.getRect(password).top, hint.bottom + SealSpace.md);
+    expect(codeFocus.hasPrimaryFocus, isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(focus(password).hasPrimaryFocus, isTrue);
+    expect(WindowsIme.instance.imeEnabled, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    beacon.dispose();
+  });
+
   testWidgets('closing and reopening the panel preserves a pending request', (
     tester,
   ) async {
@@ -1375,7 +1416,7 @@ void main() {
     await tester.pumpAndSettle();
     final join = find.widgetWithText(FilledButton, 'Join room');
     expect(tester.widget<FilledButton>(join).onPressed, isNull);
-    await tester.enterText(find.byType(EditableText).last, 'K7M3-X9PA');
+    await tester.enterText(invitation, 'K7M3-X9PA');
     await tester.pump();
     expect(tester.widget<FilledButton>(join).onPressed, isNotNull);
     await tester.tap(join);
@@ -1517,7 +1558,7 @@ void main() {
       await tester.pump();
       expect(WindowsIme.instance.imeEnabled, isFalse);
       await tester.enterText(
-        find.byType(EditableText).last,
+        invitation,
         'https://next.test/join/K7M3X9PA#invite=one_use',
       );
       await tester.pumpAndSettle();

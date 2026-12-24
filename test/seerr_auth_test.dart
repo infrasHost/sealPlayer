@@ -7,15 +7,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:sealplayer2/core/net/core_process.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
+import 'package:sealplayer2/core/net/subscription_policy.dart';
 import 'package:sealplayer2/core/servers/account_scope.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/features/backup/backup.dart';
 import 'package:sealplayer2/features/seerr/seerr_auth.dart';
 import 'package:sealplayer2/features/seerr/seerr_client.dart';
+import 'package:sealplayer2/features/seerr/seerr_providers.dart';
 import 'package:sealplayer2/features/servers/server_address.dart';
+
+import 'support/fixture_tunnels.dart';
 
 const _url = 'http://media.test/reverse/seerr';
 const _server = Server(
@@ -102,6 +107,7 @@ void main() {
   late ProviderContainer root;
   late ServersNotifier store;
   const storage = FlutterSecureStorage();
+  late HttpServer proxy;
   late List<HttpRequest> calls;
   late List<Map<String, dynamic>> logins;
   late List<String> logouts;
@@ -130,7 +136,7 @@ void main() {
     csrf = 0;
     rejectLogin = false;
     respond = (req) => req.response.write('{"id":1}');
-    final proxy = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    proxy = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => proxy.close(force: true));
     publishCore('seal:fixture@127.0.0.1:${proxy.port}');
     addTearDown(() => publishCore(null));
@@ -160,13 +166,17 @@ void main() {
         logins.add(jsonDecode(body) as Map<String, dynamic>);
         if (rejectLogin) {
           res.statusCode = 401;
+        } else if (path.startsWith('/second/') &&
+            logins.last['email'] != logins.last['username']) {
+          // Simulate a first sign-in where another user owns the empty email.
+          res.statusCode = 500;
         } else {
           res.headers.add(
             'set-cookie',
             'connect.sid=s%3A${logins.length}.signed; Path=/; HttpOnly',
           );
         }
-        res.write('{"id":1}');
+        res.write(res.statusCode == 200 ? '{"id":1}' : '{"message":"Failed"}');
       } else if (path.endsWith('/auth/logout')) {
         logouts.add(req.headers.value('cookie') ?? '');
         res.statusCode = 204;
@@ -189,7 +199,11 @@ void main() {
         routeOverride: _server.routeOverride,
       );
       expect(saved.seerrUrl, _url);
-      expect(logins.single, {'username': 'alex', 'password': 'first'});
+      expect(logins.single, {
+        'username': 'alex',
+        'password': 'first',
+        'email': 'alex',
+      });
       final login = calls.last;
       expect(login.uri.toString(), '$_url/api/v1/auth/jellyfin');
       expect(login.headers.value('x-emby-token'), isNull);
@@ -241,7 +255,11 @@ void main() {
         seerrUrl: _url,
       );
       expect(logouts.single, contains('s%3A1.signed'));
-      expect(logins.last, {'username': 'alex', 'password': 'new-password'});
+      expect(logins.last, {
+        'username': 'alex',
+        'password': 'new-password',
+        'email': 'alex',
+      });
       expect(await storage.read(key: 'seerr.session.home:1'), 's%3A2.signed');
       expect(
         (await storage.readAll()).keys.where((key) => key.endsWith(_other.id)),
@@ -250,6 +268,117 @@ void main() {
       await expectLater(old.get('/auth/me'), throwsA(isA<SeerrException>()));
     },
   );
+
+  for (final mode in ['global', 'rules', 'direct']) {
+    test(
+      'second Seerr site signs in and loads Discover via $mode',
+      () async {
+        await store.put(_server);
+        await current().login('one');
+        final firstCore = currentCoreAuthority;
+        expect(calls.last.uri.toString(), '$_url/api/v1/auth/jellyfin');
+        calls.clear();
+
+        // A loopback origin is always direct. Use a documentation address for
+        // proxied runs so both subscription modes must reach the fixture tunnel.
+        final direct = mode == 'direct';
+        final host = direct ? '127.0.0.1' : '192.0.2.81';
+        final destination = '$host:${proxy.port}';
+        final relay = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(relay.close);
+        final hits = <String, int>{};
+        serveFixtureTunnels(relay, {destination: proxy.port}, hits);
+        final policy = await readSubscriptionPolicy('''
+proxies: [{name: Local, type: http, server: 127.0.0.1, port: ${relay.port}}]
+rules: ['IP-CIDR,192.0.2.81/32,Local,no-resolve', 'MATCH,REJECT']
+''', fetch: (_) => throw StateError('unexpected fetch'));
+        const feed = 'local:fixture';
+        final profile = NetworkProfile(
+          direct ? NetworkMode.direct : NetworkMode.subscription,
+          address: feed,
+          selected: 'Local',
+          nodes: policy.nodes,
+          feeds: [
+            NetworkFeed(
+              feed,
+              policy.nodes,
+              policy: policy,
+              useRules: mode == 'rules',
+            ),
+          ],
+          others: NetworkRoute.direct,
+        );
+        final dir = await Directory.systemTemp.createTemp('seal-seerr-');
+        addTearDown(() => dir.delete(recursive: true));
+        final core = await CoreProcess.start(
+          profile,
+          dir,
+          null,
+          executable: File('third_party/mihomo/mihomo.exe').absolute,
+        );
+        addTearDown(core.stop);
+        publishCore(core.authority);
+
+        final second = Server(
+          id: 'away:2',
+          name: 'Away',
+          username: 'sam',
+          userId: '2',
+          routes: const [ServerRoute(name: '', url: 'http://away.test')],
+          seerrUrl: 'http://$destination/second',
+        );
+        await store.put(second);
+        root.read(prefCurrentServer.provider.notifier).set(second.id);
+        respond = (req) => req.response.write(
+          req.uri.path.endsWith('/auth/me') ? '{"id":2}' : '{"results":[]}',
+        );
+        final session = root.listen(seerrSessionProvider.future, (_, _) {});
+        await expectLater(
+          session.read(),
+          throwsA(isA<SeerrPasswordRequired>()),
+        );
+        await current().login('two');
+        expect(logins.last, {
+          'username': 'sam',
+          'password': 'two',
+          'email': 'sam',
+        });
+        root.invalidate(seerrSessionProvider);
+        final signedIn = await session.read();
+        expect(signedIn.user.id, 2);
+        await signedIn.api!.trending();
+        session.close();
+        final base = '${second.seerrUrl}/api/v1';
+        expect(calls.map((r) => '${r.requestedUri.origin}${r.uri.path}'), [
+          '$base/settings/public',
+          '$base/settings/public',
+          '$base/auth/jellyfin',
+          '$base/settings/public',
+          '$base/auth/me',
+          '$base/discover/trending',
+        ]);
+        expect(hits, direct ? isEmpty : contains(destination));
+        for (final (i, req) in calls.indexed) {
+          final sessions = req.cookies.where((c) => c.name == 'connect.sid');
+          expect(sessions.map((c) => c.value), i < 3 ? [] : ['s%3A2.signed']);
+        }
+
+        // Reload both the saved server list and the secure sessions.
+        final reopened = open();
+        addTearDown(reopened.dispose);
+        await reopened.read(seerrClientProvider).get('/auth/me');
+        expect(calls.last.requestedUri.toString(), '$base/auth/me');
+        expect(calls.last.headers.value('cookie'), 'connect.sid=s%3A2.signed');
+        publishCore(firstCore);
+        reopened.read(prefCurrentServer.provider.notifier).set(_server.id);
+        await reopened.read(seerrClientProvider).get('/auth/me');
+        expect(calls.last.uri.toString(), '$_url/api/v1/auth/me');
+        expect(calls.last.headers.value('cookie'), 'connect.sid=s%3A1.signed');
+        expect(logins, hasLength(2));
+      },
+      skip: !Platform.isWindows,
+    );
+  }
 
   test(
     'two scoped users of one site keep all three cookies isolated',
