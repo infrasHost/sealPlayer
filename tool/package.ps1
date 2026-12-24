@@ -1,5 +1,5 @@
 # Called after analysis and tests. A fresh project avoids stale debug or native assets.
-param([string]$Dist = "$PSScriptRoot\..\build\dist\2.8.1-candidate")
+param([string]$Dist = "$PSScriptRoot\..\build\dist\2.9.0-candidate")
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..").Path
 $gitHash = $null
@@ -71,7 +71,7 @@ try {
     Write-Host "ISCC: $iscc"
     & $iscc "/DSourceDir=$payload" "/DOutputDir=$out" "$root\installer\installer.iss"
     if ($LASTEXITCODE) { throw 'Installer compile failed' }
-    $name = 'SealPlayer-2.8.1-windows-x64'
+    $name = 'SealPlayer-2.9.0-windows-x64'
     if (!(Test-Path "$out\$name-setup.exe")) { throw 'Installer output name mismatch' }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, "$out\$name.zip")
