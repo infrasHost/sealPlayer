@@ -7,7 +7,7 @@ foreach ($file in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll','vulkan
 $version = (Get-Item -LiteralPath "$Payload\SealPlayer.exe").VersionInfo
 $helper = (Get-Item -LiteralPath "$Payload\SealPlayerUpdater.exe").VersionInfo
 if ($helper.ProductName -ne 'Seal Player Updater' -or $helper.ProductVersion -ne '1.0.0.0') { throw 'Incompatible updater protocol' }
-if ($version.ProductName -ne 'Seal Player' -or $version.CompanyName -ne 'infrasHost' -or $version.ProductMajorPart -ne 2 -or $version.ProductMinorPart -ne 9 -or $version.ProductBuildPart -ne 1 -or $version.ProductPrivatePart -ne 17) { throw 'Wrong executable version resource' }
+if ($version.ProductName -ne 'Seal Player' -or $version.CompanyName -ne 'infrasHost' -or $version.ProductMajorPart -ne 2 -or $version.ProductMinorPart -ne 9 -or $version.ProductBuildPart -ne 2 -or $version.ProductPrivatePart -ne 18) { throw 'Wrong executable version resource' }
 $base = (Resolve-Path -LiteralPath $Payload).Path.TrimEnd('\')
 if ((Get-Content -Raw -LiteralPath "$base\install-mode.txt").Trim() -cne 'portable') { throw 'Incorrect portable marker' }
 if ((Get-FileHash "$base\release-files.txt").Hash -ne (Get-FileHash "$PSScriptRoot\release-files.txt").Hash) { throw 'Unexpected embedded release manifest' }

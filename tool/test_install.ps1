@@ -1,5 +1,5 @@
 # Local, current-user packaging smoke. Never upgrade or remove an existing install.
-param([string]$Dist = "$PSScriptRoot\..\build\dist\2.9.1-candidate", [string]$Version = '2.9.1')
+param([string]$Dist = "$PSScriptRoot\..\build\dist\2.9.2-candidate", [string]$Version = '2.9.2')
 $ErrorActionPreference = 'Stop'
 $distPath = (Resolve-Path $Dist).Path
 $name = "SealPlayer-$Version-windows-x64"
