@@ -45,6 +45,11 @@ class FacetGrid extends StatelessWidget {
                   onPressed: () => onOpen(item),
                   builder: (context, states) => FocusBorder(
                     focused: states.isFocused,
+                    style: const FocusThemeData(
+                      borderRadius: BorderRadius.all(
+                        Radius.circular(SealRadius.md),
+                      ),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [

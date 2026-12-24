@@ -823,6 +823,11 @@ class _HeroState extends State<_Hero> {
                               onPressed: () => _show(i),
                               builder: (context, states) => FocusBorder(
                                 focused: states.isFocused,
+                                style: const FocusThemeData(
+                                  borderRadius: BorderRadius.all(
+                                    Radius.circular(SealRadius.md),
+                                  ),
+                                ),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 3,

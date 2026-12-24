@@ -405,6 +405,9 @@ class MediaCard extends ConsumerWidget {
       onPressed: onPressed ?? () => openItem(context, item),
       builder: (context, states) => FocusBorder(
         focused: states.isFocused,
+        style: const FocusThemeData(
+          borderRadius: BorderRadius.all(Radius.circular(SealRadius.md)),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -657,6 +660,11 @@ class SectionTitle extends StatelessWidget {
                     onPressed: onOpen,
                     builder: (context, states) => FocusBorder(
                       focused: states.isFocused,
+                      style: const FocusThemeData(
+                        borderRadius: BorderRadius.all(
+                          Radius.circular(SealRadius.md),
+                        ),
+                      ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 3),
                         child: Row(

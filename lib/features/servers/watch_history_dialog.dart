@@ -263,6 +263,11 @@ class _HistoryCard extends StatelessWidget {
                 },
                 builder: (context, states) => FocusBorder(
                   focused: states.isFocused,
+                  style: const FocusThemeData(
+                    borderRadius: BorderRadius.all(
+                      Radius.circular(SealRadius.lg),
+                    ),
+                  ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(SealRadius.lg),
                     child: Stack(

@@ -849,6 +849,9 @@ class _EpisodeTile extends StatelessWidget {
       onPressed: onPressed,
       builder: (context, states) => FocusBorder(
         focused: states.isFocused,
+        style: const FocusThemeData(
+          borderRadius: BorderRadius.all(Radius.circular(SealRadius.md)),
+        ),
         child: Container(
           margin: const EdgeInsets.fromLTRB(
             pageInset - SealSpace.sm,

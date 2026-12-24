@@ -81,6 +81,11 @@ final sealTheme = FluentThemeData(
   brightness: Brightness.dark,
   fontFamily: 'MiSans',
   buttonTheme: sealButtons,
+  focusTheme: const FocusThemeData(
+    borderRadius: BorderRadius.all(Radius.circular(999)),
+    primaryBorder: BorderSide(width: 2, color: Colors.white),
+    secondaryBorder: BorderSide.none,
+  ),
   accentColor: _accent,
   selectionColor: SealColors.glassSelected,
   scaffoldBackgroundColor: SealColors.background,

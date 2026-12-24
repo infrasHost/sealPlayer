@@ -305,6 +305,9 @@ class _Poster extends ConsumerWidget {
           final active = states.isHovered || states.isFocused;
           return FocusBorder(
             focused: states.isFocused,
+            style: const FocusThemeData(
+              borderRadius: BorderRadius.all(Radius.circular(SealRadius.md)),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

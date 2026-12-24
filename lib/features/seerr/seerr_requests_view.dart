@@ -404,6 +404,11 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
               onPressed: open,
               builder: (_, states) => FocusBorder(
                 focused: states.isFocused,
+                style: const FocusThemeData(
+                  borderRadius: BorderRadius.all(
+                    Radius.circular(SealRadius.md),
+                  ),
+                ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: SealSpace.md,

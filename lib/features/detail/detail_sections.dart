@@ -359,6 +359,11 @@ class ChaptersSection extends StatelessWidget {
                     : context.pushMedia(playPath(item.id, startTicks: start)),
                 builder: (context, states) => FocusBorder(
                   focused: states.isFocused,
+                  style: const FocusThemeData(
+                    borderRadius: BorderRadius.all(
+                      Radius.circular(SealRadius.md),
+                    ),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: SealSpace.xs,
@@ -483,6 +488,11 @@ class PeopleSection extends StatelessWidget {
                     : openItem(context, person.toBaseItem()),
                 builder: (context, states) => FocusBorder(
                   focused: states.isFocused,
+                  style: const FocusThemeData(
+                    borderRadius: BorderRadius.all(
+                      Radius.circular(SealRadius.md),
+                    ),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: SealSpace.xs,
