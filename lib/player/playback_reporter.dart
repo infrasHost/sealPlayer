@@ -49,6 +49,7 @@ class PlaybackReporter {
   bool _started = false;
   Future<void>? _starting;
   Future<void>? _stopping;
+  Future<void> _inFlight = Future<void>.value();
   DateTime? _last;
 
   PlaybackProgressInfo _info(ProgressEvent? event) {
@@ -79,8 +80,11 @@ class PlaybackReporter {
     final time = now();
     if (_last != null && time.difference(_last!) < interval) return;
     _last = time;
-    if (_started) return _send(() => _client.reportPlaybackProgress(_info(ProgressEvent.timeUpdate)));
-    _starting = _send(() async {
+    if (_started) {
+      final info = _info(ProgressEvent.timeUpdate);
+      return _enqueue(() => _client.reportPlaybackProgress(info));
+    }
+    _starting = _enqueue(() async {
       await _client.reportPlaybackStart(_info(null));
       _started = true;
     });
@@ -92,24 +96,33 @@ class PlaybackReporter {
   Future<void> event(ProgressEvent event) async {
     if (!_started || _stopping != null) return;
     _last = now();
-    await _send(() => _client.reportPlaybackProgress(_info(event)));
+    final info = _info(event);
+    await _enqueue(() => _client.reportPlaybackProgress(info));
   }
 
-  /// Ends the session on the server and saves the position. Sent once, and only after a start.
+  /// Ends the session on the server and saves the position. Sent once, and only after a start
+  /// and any in-flight progress reports have completed.
   Future<void> stopped({bool failed = false}) {
     if (!_started && _starting == null) return Future.value();
-    return _stopping ??= _send(() async {
-      final stop = PlaybackStopInfo(
-        itemId: itemId,
-        mediaSourceId: mediaSourceId,
-        playSessionId: playSessionId,
-        positionTicks: secondsToTicks(read().position),
-        liveStreamId: liveStreamId,
-        failed: failed,
-      );
-      if (!_started) await _starting;
+    if (_stopping != null) return _stopping!;
+    final stop = PlaybackStopInfo(
+      itemId: itemId,
+      mediaSourceId: mediaSourceId,
+      playSessionId: playSessionId,
+      positionTicks: secondsToTicks(read().position),
+      liveStreamId: liveStreamId,
+      failed: failed,
+    );
+    return _stopping = _enqueue(() async {
       if (_started) await _client.reportPlaybackStopped(stop);
     });
+  }
+
+  /// Serializes reports so an older progress request cannot overwrite a later event or stop.
+  Future<void> _enqueue(Future<void> Function() request) {
+    final next = _inFlight.then((_) => _send(request));
+    _inFlight = next;
+    return next;
   }
 
   /// A failed report must never interrupt playback.

@@ -194,9 +194,9 @@ class _ItemGridState extends ConsumerState<ItemGrid> {
         _total = result.totalRecordCount >= _items.length
             ? result.totalRecordCount
             : null;
-        _hasMore =
-            result.items.length == _pageSize &&
-            (_total == null || _items.length < _total!);
+        _hasMore = _total != null
+            ? result.items.isNotEmpty && _items.length < _total!
+            : result.items.length == _pageSize;
         _error = null;
         _failedStartIndex = null;
         _loading = false;

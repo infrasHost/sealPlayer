@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce/hive.dart';
 
@@ -43,10 +44,19 @@ Stream<List<BaseItem>> cachedItems(
   yield fresh;
 }
 
+/// Hive caps string keys at 255 UTF-8 bytes; hash long keys to a fixed-length key
+/// so multi-byte tags or filters never corrupt the cache box on disk.
+String cacheStorageKey(String key) {
+  final bytes = utf8.encode(key);
+  if (bytes.length <= 200) return key;
+  return 'h:${sha256.convert(bytes)}';
+}
+
 /// Older installations stored only JSON. Give these entries one full lifetime
 /// from their first read so offline users can still reach their saved lists.
 List<BaseItem>? readItemList(Box<Object?> box, String key, int days) {
-  final entry = box.get(key);
+  final storageKey = cacheStorageKey(key);
+  final entry = box.get(storageKey);
   final raw = entry is Map ? entry['items'] : entry;
   if (raw is! String) return null;
   final now = DateTime.now().millisecondsSinceEpoch;
@@ -62,7 +72,7 @@ List<BaseItem>? readItemList(Box<Object?> box, String key, int days) {
       for (final item in jsonDecode(raw) as List)
         BaseItem.fromJson(item as Map<String, dynamic>),
     ];
-    if (entry is String) box.put(key, {'items': raw, 'saved': now});
+    if (entry is String) box.put(storageKey, {'items': raw, 'saved': now});
     return items;
   } on Object {
     return null;
@@ -79,17 +89,18 @@ Future<int> dataCacheBytes(Box<Object?> box) async {
 final _cacheWriteTails = Expando<Future<void>>();
 
 Future<void> cacheItemList(Box<Object?> box, String key, List<BaseItem> items) {
+  final storageKey = cacheStorageKey(key);
   final tail = _cacheWriteTails[box] ?? Future<void>.value();
   final write = tail.then((_) async {
-    final excess = box.length + (box.containsKey(key) ? 0 : 1) - 300;
-    await box.put(key, {
+    final excess = box.length + (box.containsKey(storageKey) ? 0 : 1) - 300;
+    await box.put(storageKey, {
       'saved': DateTime.now().millisecondsSinceEpoch,
       'items': jsonEncode([for (final item in items) item.toJson()]),
     });
     if (excess <= 0) return;
     final other = box.keys
         .cast<Object>()
-        .where((entry) => entry != key)
+        .where((entry) => entry != storageKey)
         .toList();
     final candidates = <Object>{}
       ..addAll(

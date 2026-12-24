@@ -22,8 +22,13 @@ final secureStorageProvider = Provider((ref) => const FlutterSecureStorage());
 /// Hive's Flutter default is the user's Documents folder, where the old app left its files.
 Future<({Box<Object?> state, Box<Object?> cache})> openStorage(String directory) async {
   Hive.init(directory);
-  return (
-    state: await Hive.openBox<Object?>('state'),
-    cache: await Hive.openBox<Object?>('cache'),
-  );
+  final state = await Hive.openBox<Object?>('state');
+  Box<Object?> cache;
+  try {
+    cache = await Hive.openBox<Object?>('cache');
+  } on Object {
+    await Hive.deleteBoxFromDisk('cache');
+    cache = await Hive.openBox<Object?>('cache');
+  }
+  return (state: state, cache: cache);
 }

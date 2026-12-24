@@ -622,6 +622,7 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
               source: choice.source,
               withSubtitles: _subtitles,
               withArtwork: _artwork,
+              isPrivate: widget.server.isPrivate,
             ),
           ),
       ]);

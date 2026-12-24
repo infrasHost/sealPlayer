@@ -30,7 +30,7 @@ final visibleDownloadsProvider = Provider<Iterable<OfflineRecord>>((ref) {
     for (final server in ref.watch(serversProvider))
       if (server.isPrivate) server.id,
   };
-  return rows.where((row) => !hidden.contains(row.serverId));
+  return rows.where((row) => !row.isPrivate && !hidden.contains(row.serverId));
 });
 
 /// One durable outbox entry per version, co-located with its Hive index entry.
@@ -420,13 +420,16 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
         final sent = await sendOfflineProgress(client, row);
         if (!ref.mounted) return;
         if (sent && row.localPlayed) {
-          for (final service in historyServices) {
-            unawaited(
+          await Future.wait([
+            for (final service in historyServices)
               ref
                   .read(service.provider.notifier)
-                  .watched(row.item, source: client),
-            );
-          }
+                  .watched(
+                    row.item,
+                    source: client,
+                    watchedAt: row.progressUpdatedAt,
+                  ),
+          ]);
         }
         for (final entry in queue.where(
           (r) => r.serverId == row.serverId && r.item.id == row.item.id,

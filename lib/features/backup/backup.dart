@@ -110,10 +110,28 @@ Map<String, Object?> decodeBackup(List<int> bytes, {String password = ''}) {
     throw const BackupException(BackupError.invalid);
   }
   final version = data['version'];
-  if (version is! int || version > 1) throw const BackupException(BackupError.newer);
+  if (version is! int || version < 1) throw const BackupException(BackupError.invalid);
+  if (version > 1) throw const BackupException(BackupError.newer);
+  final servers = data['servers'];
+  if (servers != null && servers is! List) throw const BackupException(BackupError.invalid);
+  final currentServer = data['currentServer'];
+  if (currentServer != null && currentServer is! String) {
+    throw const BackupException(BackupError.invalid);
+  }
+  for (final key in const ['tokens', 'secrets']) {
+    final map = data[key];
+    if (map == null) continue;
+    if (map is! Map || map.entries.any((e) => e.key is! String || e.value is! String)) {
+      throw const BackupException(BackupError.invalid);
+    }
+  }
+  final settings = data['settings'];
+  if (settings != null && (settings is! Map || settings.keys.any((k) => k is! String))) {
+    throw const BackupException(BackupError.invalid);
+  }
   try {
     // A server entry the app cannot read would stop it from starting, so check before writing.
-    for (final server in data['servers'] as List<dynamic>? ?? const []) {
+    for (final server in servers as List<dynamic>? ?? const []) {
       if (Server.fromJson(server as Map<String, dynamic>).routes.isEmpty) throw const FormatException();
     }
   } on Object {

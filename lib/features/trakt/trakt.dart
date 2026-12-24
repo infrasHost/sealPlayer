@@ -483,11 +483,12 @@ class HistoryNotifier extends Notifier<TraktState> {
     }
   }
 
-  /// Forgets the tokens here and asks the service to revoke them. The queue stays for the next
-  /// sign-in.
+  /// Forgets the tokens here, clears any pending queue so it cannot leak into another
+  /// account on the next sign-in, and asks the service to revoke the token.
   Future<void> signOut() async {
     final token = _token(ref.read(service.token.provider));
     await _storeToken(null);
+    await _saveQueue(const []);
     if (token == null) return;
     try {
       if (service == weTrakr) {
@@ -521,12 +522,12 @@ class HistoryNotifier extends Notifier<TraktState> {
     await saved;
   }
 
-  /// Adds [item] to the history as watched now. Does nothing when signed out, and logs
-  /// when Emby has no id for the item that the service knows.
-  Future<void> watched(BaseItem item, {EmbyClient? source}) async {
+  /// Adds [item] to the history as watched at [watchedAt] (or now). Does nothing when signed
+  /// out, and logs when Emby has no id for the item that the service knows.
+  Future<void> watched(BaseItem item, {EmbyClient? source, DateTime? watchedAt}) async {
     if (!state.signedIn || !_enabled) return;
     try {
-      final now = DateTime.now();
+      final now = watchedAt ?? DateTime.now();
       // An episode ID must never be looked up as a series.
       final ids = traktIds(item.providerIds);
       final viaSeries =

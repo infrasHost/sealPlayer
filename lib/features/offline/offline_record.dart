@@ -64,6 +64,7 @@ class OfflineRecord {
     this.completedAt,
     this.localPositionTicks = 0,
     this.localPlayed = false,
+    this.isPrivate = false,
     this.progressUpdatedAt,
     this.syncedAt,
   });
@@ -74,7 +75,7 @@ class OfflineRecord {
   final MediaSourceInfo source;
   final DownloadStatus status;
   final DownloadError? error;
-  final bool withSubtitles, withArtwork, localPlayed;
+  final bool withSubtitles, withArtwork, localPlayed, isPrivate;
   final int expectedBytes, bytes, speed, localPositionTicks;
   final Map<int, String> subtitles;
 
@@ -107,6 +108,7 @@ class OfflineRecord {
     required MediaSourceInfo source,
     bool withSubtitles = true,
     bool withArtwork = true,
+    bool isPrivate = false,
   }) {
     final id = downloadId(serverId, item.id, source.id);
     final ext = source.isStrm ? 'mkv' : safeExtension(source.container, 'mkv');
@@ -123,6 +125,7 @@ class OfflineRecord {
       expectedBytes: source.isStrm ? 0 : source.size ?? 0,
       localPositionTicks: item.userData?.playbackPositionTicks ?? 0,
       localPlayed: item.userData?.played ?? false,
+      isPrivate: isPrivate,
     );
   }
 
@@ -139,6 +142,7 @@ class OfflineRecord {
     DateTime? completedAt,
     int? localPositionTicks,
     bool? localPlayed,
+    bool? isPrivate,
     DateTime? progressUpdatedAt,
     DateTime? syncedAt,
   }) => OfflineRecord(
@@ -161,6 +165,7 @@ class OfflineRecord {
     completedAt: completedAt ?? this.completedAt,
     localPositionTicks: localPositionTicks ?? this.localPositionTicks,
     localPlayed: localPlayed ?? this.localPlayed,
+    isPrivate: isPrivate ?? this.isPrivate,
     progressUpdatedAt: progressUpdatedAt ?? this.progressUpdatedAt,
     syncedAt: syncedAt ?? this.syncedAt,
   );
@@ -181,6 +186,7 @@ class OfflineRecord {
     'withArtwork': withArtwork,
     'localPlayed': localPlayed,
     'localPositionTicks': localPositionTicks,
+    if (isPrivate) 'isPrivate': true,
     'progressUpdatedAt': ?progressUpdatedAt?.toIso8601String(),
     'syncedAt': ?syncedAt?.toIso8601String(),
     if (index) ...{
@@ -195,6 +201,7 @@ class OfflineRecord {
         'ParentIndexNumber': ?item.parentIndexNumber,
         'IndexNumber': ?item.indexNumber,
         'RunTimeTicks': ?item.runTimeTicks,
+        if (item.providerIds.isNotEmpty) 'ProviderIds': item.providerIds,
       },
       'source': {
         'Id': source.id,
@@ -256,6 +263,7 @@ class OfflineRecord {
       subtitles: subs,
       localPlayed: data['localPlayed'],
       localPositionTicks: data['localPositionTicks'],
+      isPrivate: data['isPrivate'] == true,
       progressUpdatedAt: date('progressUpdatedAt'),
       syncedAt: date('syncedAt'),
     );
