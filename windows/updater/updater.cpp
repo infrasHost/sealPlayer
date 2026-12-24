@@ -370,12 +370,49 @@ void checkSpaceAndAccess(const wstring& root, ULONGLONG bytes) {
   constexpr ULONGLONG reserve = 16 * 1024 * 1024;
   require(available.QuadPart >= reserve && available.QuadPart - reserve >= bytes,
           "space", ERROR_DISK_FULL);
-  // Exercise TxF on the actual destination volume before the player exits.
-  auto tx = transaction();
-  auto probe = join(base, L".seal-probe-" + to_wstring(GetCurrentProcessId()));
-  checked(CreateDirectoryTransactedW(nullptr, probe.c_str(), nullptr, tx.value), "probe_create");
-  move(tx.value, probe, probe + L"-moved", "probe_rename");
-  checked(RollbackTransaction(tx.value), "probe_rollback");
+  // Match the real swap: some NTFS volumes reject renaming a directory
+  // created in the same transaction, but accept an existing directory.
+  GUID guid{};
+  wchar_t suffix[39];
+  const HRESULT result = CoCreateGuid(&guid);
+  require(SUCCEEDED(result), "probe_guid", static_cast<DWORD>(result));
+  require(StringFromGUID2(guid, suffix, std::size(suffix)) != 0, "probe_name");
+  const auto probe = join(base, wstring(L".seal-probe-") + suffix);
+  const auto moved = probe + L"-moved";
+  checked(CreateDirectoryW(probe.c_str(), nullptr), "probe_create");
+  auto original = openPath(probe);
+
+  // A DELETE handle conflicts with TxF. Keep only the identity handle open
+  // during the rename, then dispose of the same empty directory by handle.
+  auto cleanup = [&] {
+    auto dir = openPath(probe, FILE_READ_ATTRIBUTES | DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE);
+    plain(dir.value, true);
+    canonical(dir.value, probe);
+    require(id(dir.value) == id(original.value), "probe_replaced");
+    FILE_DISPOSITION_INFO disposition{TRUE};
+    checked(SetFileInformationByHandle(dir.value, FileDispositionInfo, &disposition,
+                                       sizeof(disposition)), "probe_cleanup");
+  };
+  try {
+    plain(original.value, true);
+    canonical(original.value, probe);
+    auto tx = transaction();
+    try {
+      move(tx.value, probe, moved, "probe_rename");
+    } catch (...) {
+      RollbackTransaction(tx.value);
+      throw;
+    }
+    checked(RollbackTransaction(tx.value), "probe_rollback");
+  } catch (...) {
+    try {
+      cleanup();
+    } catch (Failure error) {
+      logStep(error.step, error.code);
+    }
+    throw;
+  }
+  cleanup();
 }
 
 wstring processPath(HANDLE process) {
