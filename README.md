@@ -63,7 +63,7 @@
 
 ## 从源码构建
 
-使用 Windows x64、Flutter 3.44.4、Visual Studio 2022（桌面 C++ 工作负载、Windows SDK 及 x64 VC++ Redist）和 Inno Setup 7（兼容 6.7.3）。首次构建需准备固定版本的 mihomo、MetaCubeX 地理数据、libmpv、MiSans 和 Vulkan Loader，脚本按 SHA-256 校验依赖；网络组件的版本及校验值见 `tool/mihomo-phase1.lock.json`。不要用来源不明的系统 DLL 替换随包依赖。
+使用 Windows x64、Flutter 3.50.4（Dart 3.14.4）、Visual Studio 2022（桌面 C++ 工作负载、Windows SDK 及 x64 VC++ Redist）和 Inno Setup 7（兼容 6.7.3）。首次构建需准备固定版本的 mihomo、MetaCubeX 地理数据、libmpv、MiSans 和 Vulkan Loader，脚本按 SHA-256 校验依赖；网络组件的版本及校验值见 `tool/mihomo-phase1.lock.json`。不要用来源不明的系统 DLL 替换随包依赖。
 
 观影记录同步使用公开桌面应用的 Client ID。构建脚本读取下表中的环境变量，GitHub Actions 读取同名仓库变量；本地运行可用 `--dart-define=SIMKL_CLIENT_ID=...` 等参数覆盖。浏览器登录需注册对应回调地址。
 

@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -15,6 +15,8 @@ import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/features/settings/network_feeds.dart';
 import 'package:sealplayer2/features/settings/network_settings.dart';
 import 'package:sealplayer2/features/settings/settings_widgets.dart';
+
+import 'support/fonts.dart';
 
 class _Boot extends NetworkBoot {
   _Boot(Box<Object?> box)
@@ -76,9 +78,7 @@ void main() {
             ],
           );
         final key = GlobalKey();
-        final font = FontLoader('MiSans')
-          ..addFont(rootBundle.load('assets/fonts/MiSans-Regular.ttf'));
-        await font.load();
+        await loadMiSans(t);
         await t.pumpWidget(
           ProviderScope(
             overrides: [

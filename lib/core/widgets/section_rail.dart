@@ -1,7 +1,6 @@
 // A horizontal rail of fixed-height cards with edge arrows. Shared by every shelf.
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../l10n/app_localizations.dart';
 import '../router/window_chrome.dart';

@@ -191,7 +191,7 @@ class WatchHistory extends Notifier<Map<String, List<BaseItem>>> {
           break;
         }
       }
-      return _merge(accountId, recent.values, epoch);
+      return await _merge(accountId, recent.values, epoch);
     } finally {
       lease.close();
     }

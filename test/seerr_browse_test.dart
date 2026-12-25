@@ -36,6 +36,7 @@ import 'package:sealplayer2/features/seerr/seerr_watch.dart';
 import 'package:sealplayer2/features/servers/login_page.dart';
 
 import 'support/fake_emby.dart';
+import 'support/fonts.dart';
 
 const _server = Server(
   id: 's1:user-1',
@@ -594,9 +595,7 @@ void main() {
     testWidgets(
       '148px posters show compact single-line actions in $locale',
       (t) async {
-        final font = FontLoader('MiSans')
-          ..addFont(rootBundle.load('assets/fonts/MiSans-Semibold.ttf'));
-        await font.load();
+        await loadMiSans(t, weight: 'Semibold');
         const session = SeerrSession(
           user: SeerrUser(id: 8, permissions: SeerrPermissions(32 | 1024)),
           settings: SeerrSettings(movie4kEnabled: true),
