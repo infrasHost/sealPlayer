@@ -21,6 +21,7 @@ import 'package:sealplayer2/core/widgets/media_title.dart';
 import 'package:sealplayer2/features/home/home_page.dart';
 
 import 'support/fake_emby.dart';
+import 'support/fonts.dart';
 
 const _serverJson =
     '{"id":"s1:user-1","name":"Home","username":"me","userId":"user-1","routes":[{"name":"","url":"http://example.test"}],"route":0}';
@@ -259,9 +260,7 @@ void main() {
       testWidgets(
         'home previews half a cover with long $locale titles at $size',
         (tester) async {
-          await (FontLoader('MiSans')
-                ..addFont(rootBundle.load('assets/fonts/MiSans-Regular.ttf')))
-              .load();
+          await loadMiSans(tester);
           addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
           final title =
               ((locale == 'zh'

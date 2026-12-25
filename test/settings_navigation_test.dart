@@ -5,8 +5,7 @@ import 'dart:typed_data';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
-import 'package:flutter/services.dart'
-    show FontLoader, LogicalKeyboardKey, rootBundle;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +33,8 @@ import 'package:sealplayer2/features/settings/settings_widgets.dart';
 import 'package:sealplayer2/features/trakt/trakt.dart';
 import 'package:sealplayer2/features/trakt/trakt_settings.dart';
 import 'package:sealplayer2/player/watch_sync.dart';
+
+import 'support/fonts.dart';
 
 void main() {
   late Box<Object?> state;
@@ -537,9 +538,7 @@ void main() {
         tester.view.physicalSize = const Size(1200, 1080);
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        await (FontLoader(
-          'MiSans',
-        )..addFont(rootBundle.load('assets/fonts/MiSans-Regular.ttf'))).load();
+        await loadMiSans(tester);
         final router = GoRouter(
           routes: [
             GoRoute(

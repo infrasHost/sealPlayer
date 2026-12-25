@@ -7,9 +7,9 @@ import '../theme/tokens.dart';
 ///
 /// fluent_ui's slider wraps Material's. With that widget anywhere on the player page,
 /// Flutter's Windows accessibility bridge rejects the page's updates ("Failed to update
-/// ui::AXTree") and the process crashes the second time a menu opens. Measured on
-/// Flutter 3.44.4 with fluent_ui 4.16.1: with the widget present the crash is reliable,
-/// without it there are no errors; hiding its semantics does not help. The bridge is
+/// ui::AXTree") and the process crashes the second time a menu opens. Before the
+/// Flutter 3.50.4 upgrade, fluent_ui 4.16.1's slider reliably triggered the crash.
+/// Removing it fixed the errors. Hiding its semantics did not help. The bridge is
 /// active whenever an input method or a screen reader runs. See docs/smoke.md.
 class SealSlider extends StatefulWidget {
   const SealSlider({

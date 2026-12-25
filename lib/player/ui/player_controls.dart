@@ -4,7 +4,6 @@ import 'dart:math' as math;
 
 import '../../core/widgets/glass_menu.dart';
 import 'package:fluent_ui/fluent_ui.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 
 import '../../core/emby/models/base_item.dart';
