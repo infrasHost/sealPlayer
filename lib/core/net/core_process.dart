@@ -106,6 +106,7 @@ extension CoreRuleProbe on CoreProcess {
   static final _route = RegExp(
     r'^\[TCP\] 127\.0\.0\.1:\d+ --> (\S+) match SubRules\(\(IN-USER,probe\)\) using (.+)$',
   );
+  static const _readinessDestination = '127.0.0.1:1';
 
   Future<void> checkRuleProbe(
     Uri target,
@@ -115,6 +116,8 @@ extension CoreRuleProbe on CoreProcess {
     final host = target.host.contains(':') ? '[${target.host}]' : target.host;
     final destination = '$host:${target.port}';
     final verdict = Completer<bool>();
+    final readiness = Completer<void>();
+    var logReady = false;
     void finish(bool rejected) {
       if (!verdict.isCompleted) verdict.complete(rejected);
     }
@@ -123,9 +126,14 @@ extension CoreRuleProbe on CoreProcess {
     try {
       subscription = logs(level: 'info').listen(
         (event) {
-          if (event.level != 'info' || verdict.isCompleted) return;
+          if (event.level != 'info') return;
           final match = _route.firstMatch(event.message);
-          if (match == null || match[1] != destination) return;
+          if (match == null) return;
+          if (match[1] == _readinessDestination) {
+            if (!readiness.isCompleted) readiness.complete();
+            return;
+          }
+          if (verdict.isCompleted || match[1] != destination) return;
           final chain = match[2]!;
           final feed = profile?.active;
           final groups = feed?.policy?.proxyGroups ?? const [];
@@ -147,8 +155,26 @@ extension CoreRuleProbe on CoreProcess {
       return check();
     }
     try {
+      final marker = fixedProxyClient(
+        authority.replaceFirst('seal:', 'probe:'),
+      );
+      try {
+        marker.getUrl(Uri.parse('http://$_readinessDestination/')).then((
+          request,
+        ) {
+          request.close().then((response) => response.drain<void>()).ignore();
+        }).ignore();
+        await readiness.future.timeout(const Duration(seconds: 2));
+        logReady = true;
+      } on Object {
+        await check();
+        return;
+      } finally {
+        marker.close(force: true);
+      }
       await check();
     } on Object {
+      if (!logReady) rethrow;
       if (await verdict.future.timeout(
         const Duration(milliseconds: 50),
         onTimeout: () => false,

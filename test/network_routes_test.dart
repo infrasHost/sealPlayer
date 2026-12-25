@@ -8,13 +8,34 @@ import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/subscription_policy.dart';
 
 class _ProbeCore extends Fake implements CoreProcess {
+  _ProbeCore({this.subscriptionDelay = Duration.zero});
+
+  final Duration subscriptionDelay;
   final events = StreamController<({String level, String message})>.broadcast();
   bool unavailable = false;
 
   @override
+  String get authority => 'seal:test@127.0.0.1:1';
+
+  @override
   Stream<({String level, String message})> logs({String level = 'debug'}) {
     if (unavailable) throw StateError('offline');
-    return events.stream;
+    return Stream.multi((controller) {
+      Timer(subscriptionDelay, () {
+        final subscription = events.stream.listen(
+          controller.add,
+          onError: controller.addError,
+          onDone: controller.close,
+        );
+        controller.onCancel = subscription.cancel;
+        events.add((
+          level: 'info',
+          message:
+              '[TCP] 127.0.0.1:64252 --> 127.0.0.1:1 '
+              'match SubRules((IN-USER,probe)) using REJECT',
+        ));
+      });
+    });
   }
 }
 
@@ -63,6 +84,27 @@ void main() {
     core.unavailable = true;
     await expectLater(check('${prefix}REJECT'), throwsA(same(failure)));
     await core.checkRuleProbe(target, () async {});
+  });
+
+  test('delayed log subscription still reports probe rejection', () async {
+    final core = _ProbeCore(
+      subscriptionDelay: const Duration(milliseconds: 10),
+    );
+    addTearDown(core.events.close);
+    const prefix =
+        '[TCP] 127.0.0.1:64253 --> 192.0.2.81:8043 '
+        'match SubRules((IN-USER,probe)) using ';
+    final failure = StateError('failed');
+    var probeStarted = false;
+    await expectLater(
+      core.checkRuleProbe(target, () async {
+        probeStarted = true;
+        core.events.add((level: 'info', message: '${prefix}REJECT'));
+        throw failure;
+      }),
+      rejected,
+    );
+    expect(probeStarted, isTrue);
   });
 
   test(
