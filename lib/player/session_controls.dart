@@ -181,6 +181,14 @@ extension PlaybackControls on PlaybackSession {
     await _host.invokeMethod<void>('setFullscreen', on);
   }
 
+  /// Toggles mpv's built-in stats script. Its OSD content and styling belong
+  /// entirely to mpv, so no Flutter overlay is drawn for it.
+  void toggleStats() {
+    statsVisible = !statsVisible;
+    _player?.command(['script-binding', 'stats/display-stats-toggle']);
+    _changed();
+  }
+
   void setAudio(MediaStream stream) {
     audioIndex = stream.index;
     _applyAudio();

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -21,6 +23,7 @@ class SealSlider extends StatefulWidget {
     this.max = 100,
     this.divisions,
     this.keyboardStep,
+    this.valueLabel,
   });
 
   /// What the slider sets and its current value, for example "Volume 80".
@@ -36,6 +39,9 @@ class SealSlider extends StatefulWidget {
   /// A fixed keyboard and accessibility increment for a continuous slider.
   final double? keyboardStep;
 
+  /// Optional short label shown above the thumb while dragging.
+  final String Function(double value)? valueLabel;
+
   @override
   State<SealSlider> createState() => _SealSliderState();
 }
@@ -45,6 +51,7 @@ const _thumbRadius = 7.0;
 class _SealSliderState extends State<SealSlider> {
   bool _focused = false;
   bool _active = false;
+  bool _dragging = false;
 
   double get _range => widget.max - widget.min;
   double get _step => widget.divisions == null
@@ -95,16 +102,37 @@ class _SealSliderState extends State<SealSlider> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTapDown: (details) => _at(details.localPosition.dx, width),
+                  onHorizontalDragStart: (_) {
+                    if (widget.valueLabel != null) setState(() => _dragging = true);
+                  },
                   onHorizontalDragUpdate: (details) => _at(details.localPosition.dx, width),
-                  child: SizedBox(
-                    height: 28,
-                    child: CustomPaint(
-                      painter: _SliderPainter(
-                        fraction: _range <= 0 ? 0 : ((widget.value - widget.min) / _range).clamp(0.0, 1.0),
-                        active: _active,
-                        focused: _focused,
+                  onHorizontalDragEnd: (_) {
+                    if (_dragging) setState(() => _dragging = false);
+                  },
+                  onHorizontalDragCancel: () {
+                    if (_dragging) setState(() => _dragging = false);
+                  },
+                  child: Stack(
+                    alignment: Alignment.topCenter,
+                    clipBehavior: Clip.none,
+                    children: [
+                      SizedBox(
+                        height: 28,
+                        child: CustomPaint(
+                          painter: _SliderPainter(
+                            fraction: _range <= 0 ? 0 : ((widget.value - widget.min) / _range).clamp(0.0, 1.0),
+                            active: _active,
+                            focused: _focused,
+                          ),
+                        ),
                       ),
-                    ),
+                      if (_dragging && widget.valueLabel != null)
+                        _DragValueLabel(
+                          text: widget.valueLabel!(widget.value),
+                          fraction: _range <= 0 ? 0 : ((widget.value - widget.min) / _range).clamp(0.0, 1.0),
+                          sliderWidth: width,
+                        ),
+                    ],
                   ),
                 ),
               );
@@ -112,6 +140,51 @@ class _SealSliderState extends State<SealSlider> {
           ),
         ),
       );
+}
+
+class _DragValueLabel extends StatelessWidget {
+  const _DragValueLabel({
+    required this.text,
+    required this.fraction,
+    required this.sliderWidth,
+  });
+
+  static const _thumbRadius = 7.0;
+  static const _capsuleWidth = 44.0;
+
+  final String text;
+  final double fraction;
+  final double sliderWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final track = sliderWidth - _thumbRadius * 2;
+    final thumbX = track <= 0 ? sliderWidth / 2 : _thumbRadius + fraction * track;
+    final capsuleWidth = math.min(_capsuleWidth, sliderWidth);
+    final center = thumbX.clamp(capsuleWidth / 2, sliderWidth - capsuleWidth / 2);
+    return Positioned(
+      top: -26,
+      left: center - capsuleWidth / 2,
+      child: Container(
+        width: capsuleWidth,
+        height: 20,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: SealColors.glassTint,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: SealColors.glassBorder),
+        ),
+        child: Text(
+          text,
+          style: const TextStyle(
+            color: SealColors.textSecondary,
+            fontSize: 11,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _SliderPainter extends CustomPainter {

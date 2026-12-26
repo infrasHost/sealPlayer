@@ -320,6 +320,9 @@ class PlaybackSession extends ChangeNotifier {
   String hwdecCurrent = '';
   bool fullscreen = false;
 
+  /// mpv's own stats overlay; off until toggled from the playback settings menu.
+  bool statsVisible = false;
+
   /// Emby stream indexes; null means off (or the file's own default for audio).
   int? audioIndex;
   int? subtitleIndex;

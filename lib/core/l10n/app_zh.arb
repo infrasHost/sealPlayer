@@ -286,6 +286,8 @@
     }
   },
   "playerMore": "更多播放工具",
+  "playerSettings": "设置",
+  "playerStats": "统计信息",
   "playerEpisodes": "选集",
   "playerEpisodesFull": "完整信息",
   "playerEpisodesNumber": "仅集数",

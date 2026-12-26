@@ -27,6 +27,7 @@ import 'package:sealplayer2/core/emby/models/media_source_info.dart';
 import 'package:sealplayer2/core/emby/models/media_stream.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/router/window_chrome.dart';
+import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/widgets/glass_menu.dart';
 import 'package:sealplayer2/player/playback_session.dart';
 import 'package:sealplayer2/player/playback_logic.dart';
@@ -266,7 +267,9 @@ void main() {
         ],
         home: Align(
           alignment: Alignment.bottomCenter,
-          child: PlayerBottomBar(
+          child: ListenableBuilder(
+            listenable: session,
+            builder: (context, _) => PlayerBottomBar(
             session: session,
             onScreenshot: () => captures++,
             onMenu: pins.add,
@@ -277,9 +280,10 @@ void main() {
             route: 0,
             onRoute: (_) {},
           ),
+          ),
         ),
       ),
-    );
+  );
     await t.pumpAndSettle();
   }
 
@@ -304,7 +308,10 @@ void main() {
   testWidgets('video zoom changes the active view and only persists when enabled', (t) async {
     final box = Hive.box<Object?>('controls');
     await show(t, 1280);
-    await t.tap(find.byIcon(FluentIcons.aspect_ratio));
+    final l = AppLocalizations.of(t.element(find.byType(PlayerBottomBar)));
+    await t.tap(find.byKey(const ValueKey('playerSettings')));
+    await t.pumpAndSettle();
+    await t.tap(find.text(l.videoZoom));
     await t.pumpAndSettle();
     await t.tap(find.text('16:9'));
     await t.pumpAndSettle();
@@ -533,7 +540,7 @@ void main() {
     await t.pumpAndSettle();
     expect(pin, findsOneWidget);
     expect(find.byType(NetworkPanel), findsOneWidget);
-    await t.tap(find.byIcon(FluentIcons.comment));
+    await t.tap(find.byKey(const ValueKey('playerDanmaku')));
     await t.pumpAndSettle();
     expect(find.byType(NetworkPanel), findsNothing);
     expect(find.byType(DanmakuPanel), findsOneWidget);
@@ -788,21 +795,24 @@ void main() {
         l.mediaAudio,
         l.playerChapters,
         l.playerVersion,
-        l.playerRoute,
         l.danmaku,
-        l.playerScreenshot,
       ]) {
         expect(find.text(name), findsOneWidget);
       }
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('playerSettings')));
+      await t.pumpAndSettle();
+      expect(find.text(l.playerRoute), findsOneWidget);
       await t.tap(find.text(l.playerScreenshot));
       await t.pumpAndSettle();
       expect(captures, 1);
-      expect(pins, [true, false]);
+      expect(pins, [true, false, true, false]);
       await t.tap(find.byKey(const ValueKey('playerSubtitles')));
       await t.pumpAndSettle();
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await t.pumpAndSettle();
-      expect(pins, [true, false, true, false]);
+      expect(pins, [true, false, true, false, true, false]);
     },
   );
   testWidgets(
@@ -952,7 +962,7 @@ void main() {
     expect(pins, [true, false]);
     // A wide window opens the same page straight from its own toolbar button.
     await show(t, 1280);
-    await t.tap(find.byIcon(FluentIcons.playlist_music));
+    await t.tap(find.byIcon(FluentIcons.playlist_music).last);
     await t.pumpAndSettle();
     // Opened straight onto the page, it has no rows to go back to.
     expect(find.text('Back'), findsNothing);
@@ -967,7 +977,7 @@ void main() {
     expect(pins, [true, false, true, false]);
     expect(find.byType(GridView), findsNothing);
     await show(t, 1280);
-    await t.tap(find.byIcon(FluentIcons.playlist_music));
+    await t.tap(find.byIcon(FluentIcons.playlist_music).last);
     await t.pumpAndSettle();
     expectEpisodeFocus(t, 'Episode 821');
     await t.tap(find.text('Numbers only'));
@@ -1008,5 +1018,142 @@ void main() {
     expect(t.getSize(find.byType(GlassMenu)).height, lessThan(320));
     expect(find.text('6').hitTestable(), findsOneWidget);
     expectEpisodeFocus(t, '6');
+  });
+
+  testWidgets('player feature buttons keep the requested order', (t) async {
+    await show(t, 1280);
+    final keys = [
+      'playerSpeed',
+      'playerAudio',
+      'playerSubtitles',
+      'playerDanmaku',
+      'playerSettings',
+      'playerFullscreen',
+    ];
+    final lefts = [
+      for (final key in keys) t.getRect(find.byKey(ValueKey(key))).left,
+    ];
+    expect(lefts, orderedEquals([...lefts]..sort()));
+    expect(
+      t.getRect(find.byKey(const ValueKey('playerFullscreen'))).right,
+      closeTo(1280 - SealSpace.xl, 0.01),
+    );
+  });
+
+  testWidgets('settings menu lists the four iconed tools in order', (t) async {
+    await show(t, 1280);
+    final l = AppLocalizations.of(t.element(find.byType(PlayerBottomBar)));
+    await t.tap(find.byKey(const ValueKey('playerSettings')));
+    await t.pumpAndSettle();
+
+    final rows = find.byType(GlassMenuRow);
+    expect(rows, findsNWidgets(4));
+    final tops = [for (var i = 0; i < 4; i++) t.getTopLeft(rows.at(i)).dy];
+    expect(tops, orderedEquals([...tops]..sort()));
+    for (final name in [l.videoZoom, l.playerRoute, l.playerScreenshot, l.playerStats]) {
+      expect(find.text(name), findsOneWidget);
+    }
+    expect(find.byIcon(FluentIcons.aspect_ratio), findsOneWidget);
+    expect(find.byIcon(FluentIcons.internet_sharing), findsOneWidget);
+    expect(find.byIcon(FluentIcons.camera), findsOneWidget);
+    expect(find.byIcon(FluentIcons.info), findsOneWidget);
+    expect(session.statsVisible, isFalse);
+  });
+
+  testWidgets('stats menu item toggles mpv stats for this playback session', (t) async {
+    await show(t, 1280);
+    expect(session.statsVisible, isFalse);
+    await t.tap(find.byKey(const ValueKey('playerSettings')));
+    await t.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('playerStatsToggle'));
+    expect(t.widget<GlassMenuRow>(toggle).item.selected, isFalse);
+    await t.tap(toggle);
+    await t.pumpAndSettle();
+    expect(session.statsVisible, isTrue);
+    expect(find.byType(GlassMenu), findsNothing);
+    await t.tap(find.byKey(const ValueKey('playerSettings')));
+    await t.pumpAndSettle();
+    expect(t.widget<GlassMenuRow>(toggle).item.selected, isTrue);
+    await t.tap(toggle);
+    await t.pumpAndSettle();
+    expect(session.statsVisible, isFalse);
+  });
+
+  testWidgets('volume shows an integer while dragging and hides on release', (t) async {
+    session.setVolume(65);
+    await show(t, 1280);
+    final slider = find.byType(SealSlider);
+    final bounds = t.getRect(slider);
+    final drag = await t.startGesture(
+      Offset(bounds.left + bounds.width * .65, bounds.center.dy),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(18, 0));
+    await t.pumpAndSettle();
+    final label = find.textContaining('%');
+    expect(label, findsOneWidget);
+    final labelRect = t.getRect(label);
+    expect(labelRect.left, greaterThanOrEqualTo(bounds.left));
+    expect(labelRect.right, lessThanOrEqualTo(bounds.right));
+    expect(labelRect.bottom, lessThan(bounds.center.dy));
+    await drag.up();
+    await t.pumpAndSettle();
+    expect(find.textContaining('%'), findsNothing);
+
+    final volume = t.widget<SealSlider>(slider);
+    expect(volume.valueLabel!(0), '0%');
+    expect(volume.valueLabel!(65), '65%');
+  });
+
+  testWidgets('bar buttons animate hover and pressed fills without resizing', (t) async {
+    session.episodes = [session.item!];
+    await show(t, 1280);
+    final danmaku = find.byKey(const ValueKey('playerDanmaku'));
+    final danmakuSize = t.getSize(danmaku);
+    final button = t.widget<HoverButton>(
+      find.descendant(of: danmaku, matching: find.byType(HoverButton)),
+    );
+    final hovered = button.builder(t.element(danmaku), {WidgetState.hovered}) as Semantics;
+    final hoverBox = hovered.child! as AnimatedContainer;
+    expect(hoverBox.duration, SealMotion.fast);
+    expect(
+      (hoverBox.decoration! as BoxDecoration).color,
+      Color.alphaBlend(SealColors.glassHover, SealColors.glassTint),
+    );
+    expect((hoverBox.decoration! as BoxDecoration).borderRadius, BorderRadius.circular(16));
+    expect((hoverBox.child! as Icon).color, SealColors.textPrimary);
+    expect(t.getSize(danmaku), danmakuSize);
+
+    final mute = find.byKey(const ValueKey('playerMute'));
+    final press = await t.startGesture(t.getCenter(mute), kind: PointerDeviceKind.mouse);
+    await t.pumpAndSettle();
+    final pressed = t.widget<AnimatedContainer>(
+      find.descendant(of: mute, matching: find.byType(AnimatedContainer)),
+    );
+    expect(
+      (pressed.decoration! as BoxDecoration).color,
+      Color.alphaBlend(SealColors.glassSelected, SealColors.glassTint),
+    );
+    expect(t.getSize(mute), const Size(32, 32));
+    await press.up();
+    await t.pumpAndSettle();
+
+    final previous = find.byKey(const ValueKey('playerPrevious'));
+    final previousButton = t.widget<HoverButton>(
+      find.descendant(of: previous, matching: find.byType(HoverButton)),
+    );
+    final disabled = previousButton.builder(t.element(previous), {
+      WidgetState.disabled,
+      WidgetState.hovered,
+    }) as Semantics;
+    expect(
+      (disabled.child! as AnimatedContainer).decoration,
+      isA<BoxDecoration>().having(
+        (decoration) => decoration.color,
+        'disabled background',
+        Colors.transparent,
+      ),
+    );
+    expect(t.getSize(previous), const Size(32, 32));
   });
 }

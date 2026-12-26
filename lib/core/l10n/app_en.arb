@@ -256,6 +256,8 @@
   "playerVolume": "Volume {value}",
   "@playerVolume": {"placeholders":{"value":{"type":"int"}}},
   "playerMore": "More controls",
+  "playerSettings": "Settings",
+  "playerStats": "Playback stats",
   "playerEpisodes": "Episodes",
   "playerEpisodesFull": "Full details",
   "playerEpisodesNumber": "Numbers only",

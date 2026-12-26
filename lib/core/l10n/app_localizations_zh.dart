@@ -705,6 +705,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playerMore => '更多播放工具';
 
   @override
+  String get playerSettings => '设置';
+
+  @override
+  String get playerStats => '统计信息';
+
+  @override
   String get playerEpisodes => '选集';
 
   @override

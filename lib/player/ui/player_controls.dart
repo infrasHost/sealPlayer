@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import '../../core/widgets/glass_menu.dart';
+
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -90,46 +91,212 @@ class PlayerBottomBar extends StatelessWidget {
         final compact = box.maxWidth < 900, narrow = box.maxWidth < 560;
         final more = <MenuFlyoutItemBase>[];
         final tools = <Widget>[];
-        void group(
-          String name,
-          IconData icon,
-          List<MenuFlyoutItemBase> Function() items, {
-          String? caption,
-        }) {
+
+        List<MenuFlyoutItemBase> zoomItems() => [
+          for (final mode in VideoZoom.values)
+            _choice(
+              switch (mode) {
+                VideoZoom.fit => l.videoFit,
+                VideoZoom.fill => l.videoFill,
+                VideoZoom.stretch => l.videoStretch,
+                _ => mode.ratio!,
+              },
+              session.zoom == mode,
+              () => session.setZoom(mode),
+            ),
+        ];
+        List<MenuFlyoutItemBase> routeItems() => [
+          for (final (i, name) in routes.indexed)
+            _choice(name, i == route, () => onRoute(i)),
+        ];
+        List<MenuFlyoutItemBase> speedItems() => [
+          if (session.canSetSpeed)
+            for (final speed in speeds)
+              _choice(
+                '$speed×',
+                speed == session.speed,
+                () => session.setSpeed(speed),
+              ),
+          if (session.canSetSpeed) const MenuFlyoutSeparator(),
+          _choice(
+            session.hwdecCurrent.isEmpty || session.hwdecCurrent == 'no'
+                ? l.playerSoftwareDecoding
+                : '${l.playerSoftwareDecoding}  (${l.playerNow(session.hwdecCurrent)})',
+            session.softwareDecoding,
+            session.toggleSoftwareDecoding,
+          ),
+        ];
+
+        // Settings owns zoom, route, screenshot and mpv's own stats display.
+        final settingsItems = <MenuFlyoutItemBase>[
+          MenuFlyoutSubItem(
+            text: Text(l.videoZoom),
+            leading: const Icon(FluentIcons.aspect_ratio, size: 14),
+            items: (_) => zoomItems(),
+          ),
+          if (routes.length > 1)
+            MenuFlyoutSubItem(
+              text: Text(l.playerRoute),
+              leading: const Icon(FluentIcons.internet_sharing, size: 14),
+              items: (_) => routeItems(),
+            )
+          else
+            MenuFlyoutItem(
+              text: Text(l.playerRoute),
+              leading: const Icon(FluentIcons.internet_sharing, size: 14),
+              selected: routes.isNotEmpty,
+              onPressed: null,
+            ),
+          MenuFlyoutItem(
+            text: Text(l.playerScreenshot),
+            leading: const Icon(FluentIcons.camera, size: 14),
+            onPressed: onScreenshot,
+          ),
+          MenuFlyoutItem(
+            key: const ValueKey('playerStatsToggle'),
+            text: Text(l.playerStats),
+            leading: const Icon(FluentIcons.info, size: 14),
+            selected: session.statsVisible,
+            onPressed: session.toggleStats,
+          ),
+        ];
+        // Right-side order: speed, audio, subtitles, danmaku, settings, fullscreen.
+        final speedButton = _MenuButton(
+          key: const ValueKey('playerSpeed'),
+          session: session,
+          tooltip: l.playerSpeed,
+          icon: FluentIcons.playback_rate1x,
+          caption: speedLabel,
+          onMenu: onMenu,
+          menu: (_) => GlassMenu(overVideo: true, items: speedItems()),
+        );
+        final audioButton = _MenuButton(
+          key: const ValueKey('playerAudio'),
+          session: session,
+          tooltip: l.mediaAudio,
+          icon: FluentIcons.speakers,
+          onMenu: onMenu,
+          menu: (_) => GlassMenu(
+            overVideo: true,
+            items: [
+              for (final s in audio)
+                _choice(
+                  s.label,
+                  s.index == session.audioIndex,
+                  () => session.setAudio(s),
+                ),
+            ],
+          ),
+        );
+        final subtitleButton = _MenuButton(
+          key: const ValueKey('playerSubtitles'),
+          session: session,
+          tooltip: l.mediaSubtitles,
+          icon: FluentIcons.cc,
+          onMenu: onMenu,
+          menu: (_) => _SubtitleMenu(
+            session: session,
+            search: onSubtitleSearch,
+            style: onSubtitleStyle,
+          ),
+        );
+        final danmakuButton = _BarButton(
+          key: const ValueKey('playerDanmaku'),
+          icon: FluentIcons.bulleted_list,
+          tooltip: l.danmaku,
+          onPressed: onDanmaku,
+        );
+        final settingsMenu = _MenuButton(
+          key: const ValueKey('playerSettings'),
+          session: session,
+          tooltip: l.playerSettings,
+          icon: FluentIcons.settings,
+          onMenu: onMenu,
+          menu: (_) => GlassMenu(overVideo: true, items: settingsItems),
+        );
+        final fullscreenButton = _BarButton(
+          key: const ValueKey('playerFullscreen'),
+          icon: session.fullscreen
+              ? FluentIcons.back_to_window
+              : FluentIcons.full_screen,
+          tooltip: session.fullscreen
+              ? l.playerExitFullscreen
+              : l.playerFullscreen,
+          onPressed: () => session.setFullscreen(!session.fullscreen),
+        );
+        final rightTools = <Widget>[
+          if (!live) speedButton,
+          if (audio.length > 1) audioButton,
+          subtitleButton,
+          if (!live && !session.offline) danmakuButton,
+          settingsMenu,
+          fullscreenButton,
+        ];
+        final visibleRightTools = compact
+            ? [subtitleButton, settingsMenu, fullscreenButton]
+            : rightTools;
+        if (compact) {
+          if (!live) {
+            more.add(
+              MenuFlyoutSubItem(
+                text: Text(l.playerSpeed),
+                leading: const Icon(FluentIcons.playback_rate1x, size: 14),
+                items: (_) => speedItems(),
+              ),
+            );
+          }
+          if (audio.length > 1) {
+            more.add(
+              MenuFlyoutSubItem(
+                text: Text(l.mediaAudio),
+                leading: const Icon(FluentIcons.speakers, size: 14),
+                items: (_) => [
+                  for (final stream in audio)
+                    _choice(
+                      stream.label,
+                      stream.index == session.audioIndex,
+                      () => session.setAudio(stream),
+                    ),
+                ],
+              ),
+            );
+          }
+          if (!live && !session.offline) {
+            more.add(
+              MenuFlyoutItem(
+                text: Text(l.danmaku),
+                leading: const Icon(FluentIcons.bulleted_list, size: 14),
+                onPressed: onDanmaku,
+              ),
+            );
+          }
+        }
+        if (session.canChangeMedia && session.sources.length > 1) {
+          final versions = [
+            for (final mediaSource in session.sources)
+              _choice(
+                mediaSource.name ?? mediaSource.id,
+                mediaSource.id == source?.id,
+                () => session.setSource(mediaSource),
+              ),
+          ];
           if (compact) {
             more.add(
               MenuFlyoutSubItem(
-                text: Text(name),
-                leading: Icon(icon, size: 14),
-                items: (_) => items(),
+                text: Text(l.playerVersion),
+                leading: const Icon(FluentIcons.switch_widget, size: 14),
+                items: (_) => versions,
               ),
             );
           } else {
             tools.add(
               _MenuButton(
                 session: session,
-                tooltip: name,
-                icon: icon,
-                caption: caption,
+                tooltip: l.playerVersion,
+                icon: FluentIcons.switch_widget,
                 onMenu: onMenu,
-                menu: (_) => GlassMenu(overVideo: true, items: items()),
+                menu: (_) => GlassMenu(overVideo: true, items: versions),
               ),
-            );
-          }
-        }
-
-        void action(String name, IconData icon, VoidCallback callback) {
-          if (compact) {
-            more.add(
-              MenuFlyoutItem(
-                text: Text(name),
-                leading: Icon(icon, size: 14),
-                onPressed: callback,
-              ),
-            );
-          } else {
-            tools.add(
-              _BarButton(icon: icon, tooltip: name, onPressed: callback),
             );
           }
         }
@@ -146,81 +313,44 @@ class PlayerBottomBar extends StatelessWidget {
             ),
           ]);
         }
-        if (!live) {
-          group(
-            l.playerSpeed,
-            FluentIcons.play,
-            () => [
-              if (session.canSetSpeed)
-                for (final speed in speeds)
-                  _choice(
-                    '$speed×',
-                    speed == session.speed,
-                    () => session.setSpeed(speed),
-                  ),
-              if (session.canSetSpeed) const MenuFlyoutSeparator(),
-              _choice(
-                session.hwdecCurrent.isEmpty || session.hwdecCurrent == 'no'
-                    ? l.playerSoftwareDecoding
-                    : '${l.playerSoftwareDecoding}  (${l.playerNow(session.hwdecCurrent)})',
-                session.softwareDecoding,
-                session.toggleSoftwareDecoding,
-              ),
-            ],
-            caption: speedLabel,
-          );
-        }
-        group(
-          l.videoZoom,
-          FluentIcons.aspect_ratio,
-          () => [
-            for (final mode in VideoZoom.values)
-              _choice(
-                switch (mode) {
-                  VideoZoom.fit => l.videoFit,
-                  VideoZoom.fill => l.videoFill,
-                  VideoZoom.stretch => l.videoStretch,
-                  _ => mode.ratio!,
-                },
-                session.zoom == mode,
-                () => session.setZoom(mode),
-              ),
-          ],
-        );
-        if (audio.length > 1) {
-          group(
-            l.mediaAudio,
-            FluentIcons.music_note,
-            () => [
-              for (final s in audio)
-                _choice(
-                  s.label,
-                  s.index == session.audioIndex,
-                  () => session.setAudio(s),
-                ),
-            ],
-          );
-        }
         if (!live && session.canSeek && chapters.length > 1) {
-          group(l.playerChapters, FluentIcons.bulleted_list, () {
+          List<MenuFlyoutItemBase> chapterItems() {
             final starts = [
               for (final chapter in chapters)
                 ticksToSeconds(chapter.startPositionTicks),
             ];
             final index = starts.lastIndexWhere((s) => s <= session.position);
             return [
-              for (final (i, ch) in chapters.indexed)
+              for (final (i, chapter) in chapters.indexed)
                 _choice(
-                  '${formatPosition(starts[i])}  ${ch.name}',
+                  '${formatPosition(starts[i])}  ${chapter.name}',
                   i == index,
                   () => session.seek(starts[i]),
                 ),
             ];
-          });
+          }
+
+          if (compact) {
+            more.add(
+              MenuFlyoutSubItem(
+                text: Text(l.playerChapters),
+                leading: const Icon(FluentIcons.bulleted_list, size: 14),
+                items: (_) => chapterItems(),
+              ),
+            );
+          } else {
+            tools.add(
+              _MenuButton(
+                session: session,
+                tooltip: l.playerChapters,
+                icon: FluentIcons.bulleted_list,
+                onMenu: onMenu,
+                menu: (_) => GlassMenu(overVideo: true, items: chapterItems()),
+              ),
+            );
+          }
         }
         if (episodes.length > 1) {
-          // A long series would crowd every other tool, so it gets its own
-          // page inside the menu instead of one row per episode.
           final name = live ? l.liveChannels : l.playerEpisodes;
           final page = GlassMenuPageItem(
             text: Text(name),
@@ -260,34 +390,6 @@ class PlayerBottomBar extends StatelessWidget {
             );
           }
         }
-        if (session.canChangeMedia && session.sources.length > 1) {
-          group(
-            l.playerVersion,
-            FluentIcons.switch_widget,
-            () => [
-              for (final s in session.sources)
-                _choice(
-                  s.name ?? s.id,
-                  s.id == source?.id,
-                  () => session.setSource(s),
-                ),
-            ],
-          );
-        }
-        if (routes.length > 1) {
-          group(
-            l.playerRoute,
-            FluentIcons.internet_sharing,
-            () => [
-              for (final (i, name) in routes.indexed)
-                _choice(name, i == route, () => onRoute(i)),
-            ],
-          );
-        }
-        if (!live && !session.offline) {
-          action(l.danmaku, FluentIcons.comment, onDanmaku);
-        }
-        action(l.playerScreenshot, FluentIcons.camera, onScreenshot);
         final inset = narrow ? SealSpace.md : SealSpace.xl;
         return DecoratedBox(
           decoration: const BoxDecoration(
@@ -341,6 +443,7 @@ class PlayerBottomBar extends StatelessWidget {
                   children: [
                     if (!narrow && episodes.isNotEmpty)
                       _BarButton(
+                        key: const ValueKey('playerPrevious'),
                         icon: FluentIcons.previous,
                         tooltip: previous,
                         onPressed: session.previous == null
@@ -348,6 +451,7 @@ class PlayerBottomBar extends StatelessWidget {
                             : session.playPrevious,
                       ),
                     _BarButton(
+                      key: const ValueKey('playerPause'),
                       icon: session.finished
                           ? FluentIcons.refresh
                           : session.paused
@@ -361,6 +465,7 @@ class PlayerBottomBar extends StatelessWidget {
                     ),
                     if (!narrow && episodes.isNotEmpty)
                       _BarButton(
+                        key: const ValueKey('playerNext'),
                         icon: FluentIcons.next,
                         tooltip: next,
                         onPressed: session.next == null
@@ -368,6 +473,7 @@ class PlayerBottomBar extends StatelessWidget {
                             : session.playNext,
                       ),
                     _BarButton(
+                      key: const ValueKey('playerMute'),
                       icon: session.muted || session.volume == 0
                           ? FluentIcons.volume_disabled
                           : FluentIcons.volume3,
@@ -376,7 +482,7 @@ class PlayerBottomBar extends StatelessWidget {
                     ),
                     SizedBox(
                       width: narrow
-                          ? (box.maxWidth - 230).clamp(20.0, 62.0)
+                          ? (box.maxWidth - 290).clamp(20.0, 62.0)
                           : 96,
                       child: SealSlider(
                         semanticLabel: l.playerVolume(session.volume),
@@ -384,11 +490,13 @@ class PlayerBottomBar extends StatelessWidget {
                         keyboardStep: session.volumeStep.toDouble(),
                         value: session.muted ? 0 : session.volume.toDouble(),
                         onChanged: (value) => session.setVolume(value.round()),
+                        valueLabel: (value) =>
+                            '${(session.muted ? 0 : value).round().clamp(0, 100)}%',
                       ),
                     ),
                     const Spacer(),
                     ...tools,
-                    if (compact)
+                    if (compact && more.isNotEmpty)
                       _MenuButton(
                         key: const ValueKey('playerMore'),
                         session: session,
@@ -397,28 +505,7 @@ class PlayerBottomBar extends StatelessWidget {
                         onMenu: onMenu,
                         menu: (_) => GlassMenu(overVideo: true, items: more),
                       ),
-                    _MenuButton(
-                      key: const ValueKey('playerSubtitles'),
-                      session: session,
-                      tooltip: l.mediaSubtitles,
-                      icon: FluentIcons.closed_caption,
-                      onMenu: onMenu,
-                      menu: (_) => _SubtitleMenu(
-                        session: session,
-                        search: onSubtitleSearch,
-                        style: onSubtitleStyle,
-                      ),
-                    ),
-                    _BarButton(
-                      icon: session.fullscreen
-                          ? FluentIcons.back_to_window
-                          : FluentIcons.full_screen,
-                      tooltip: session.fullscreen
-                          ? l.playerExitFullscreen
-                          : l.playerFullscreen,
-                      onPressed: () =>
-                          session.setFullscreen(!session.fullscreen),
-                    ),
+                    ...visibleRightTools,
                   ],
                 ),
               ],
@@ -430,8 +517,6 @@ class PlayerBottomBar extends StatelessWidget {
   }
 }
 
-/// The episode picker: full rows (still, number, title, runtime) or a grid of
-/// episode numbers, behind a back row and a toggle between the two.
 class _EpisodePage extends StatefulWidget {
   const _EpisodePage({
     required this.session,
@@ -786,6 +871,7 @@ class _SubtitleMenuState extends State<_SubtitleMenu> {
 
 class _BarButton extends StatelessWidget {
   const _BarButton({
+    super.key,
     required this.icon,
     required this.tooltip,
     required this.onPressed,
@@ -802,24 +888,63 @@ class _BarButton extends StatelessWidget {
   Widget build(BuildContext context) => Tooltip(
     message: tooltip,
     excludeFromSemantics: true,
-    child: IconButton(
-      icon: Semantics(
-        label: tooltip,
-        excludeSemantics: true,
-        child: Padding(
-          padding: const EdgeInsets.all(SealSpace.xs),
-          child: caption == null
-              ? Icon(icon, size: size)
-              : Text(
-                  caption!,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-        ),
-      ),
+    child: HoverButton(
       onPressed: onPressed,
+      builder: (context, states) {
+        final disabled = states.isDisabled;
+        final iconColor = disabled
+            ? SealColors.textFaint
+            : states.isHovered || states.isFocused || states.isPressed
+            ? SealColors.textPrimary
+            : SealColors.textSecondary;
+        final fill = disabled
+            ? Colors.transparent
+            : states.isPressed
+            ? Color.alphaBlend(SealColors.glassSelected, SealColors.glassTint)
+            : states.isHovered || states.isFocused
+            ? Color.alphaBlend(SealColors.glassHover, SealColors.glassTint)
+            : Colors.transparent;
+        return Semantics(
+          label: tooltip,
+          excludeSemantics: true,
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : SealMotion.fast,
+            width: caption == null ? 32 : 48,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadius.circular(16),
+              border: states.isFocused && !disabled
+                  ? Border.all(color: SealColors.accent, width: 2)
+                  : null,
+            ),
+            child: caption == null
+                ? Icon(icon, size: size, color: iconColor)
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 12, color: iconColor),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          caption!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: iconColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        );
+      },
     ),
   );
 }
