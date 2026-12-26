@@ -10,7 +10,7 @@ import '../theme/tokens.dart';
 /// ui::AXTree") and the process crashes the second time a menu opens. Before the
 /// Flutter 3.50.4 upgrade, fluent_ui 4.16.1's slider reliably triggered the crash.
 /// Removing it fixed the errors. Hiding its semantics did not help. The bridge is
-/// active whenever an input method or a screen reader runs. See docs/smoke.md.
+/// active whenever an input method or a screen reader runs.
 class SealSlider extends StatefulWidget {
   const SealSlider({
     super.key,
