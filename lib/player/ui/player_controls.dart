@@ -503,13 +503,21 @@ class PlayerBottomBar extends StatelessWidget {
                           ? (box.maxWidth - 290).clamp(20.0, 62.0)
                           : 96,
                       child: SealSlider(
-                        semanticLabel: l.playerVolume(session.volume),
+                        semanticLabel: session.volume > 100
+                            ? '${l.playerVolume(session.volume)}, ${l.playerVolumeBoost}'
+                            : l.playerVolume(session.volume),
                         max: session.volumeMax.toDouble(),
+                        breakpointValue: session.volumeMax > 100 ? 100 : null,
                         keyboardStep: session.volumeStep.toDouble(),
                         value: session.muted ? 0 : session.volume.toDouble(),
                         onChanged: (value) => session.setVolume(value.round()),
-                        valueLabel: (value) =>
-                            '${(session.muted ? 0 : value).round().clamp(0, 100)}%',
+                        valueLabel: (value) {
+                          final volume = (session.muted ? 0 : value).round();
+                          if (volume <= 100) return '$volume%';
+                          return narrow
+                              ? '+${volume - 100}%'
+                              : '$volume% · ${l.playerVolumeBoost}';
+                        },
                       ),
                     ),
                     const Spacer(),

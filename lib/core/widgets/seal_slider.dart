@@ -24,6 +24,7 @@ class SealSlider extends StatefulWidget {
     this.divisions,
     this.keyboardStep,
     this.valueLabel,
+    this.breakpointValue,
   });
 
   /// What the slider sets and its current value, for example "Volume 80".
@@ -42,6 +43,9 @@ class SealSlider extends StatefulWidget {
   /// Optional short label shown above the thumb while dragging.
   final String Function(double value)? valueLabel;
 
+  /// Optional reference mark on the track, for example the 100% volume level.
+  final double? breakpointValue;
+
   @override
   State<SealSlider> createState() => _SealSliderState();
 }
@@ -54,6 +58,11 @@ class _SealSliderState extends State<SealSlider> {
   bool _dragging = false;
 
   double get _range => widget.max - widget.min;
+  double? get _breakpointFraction {
+    final value = widget.breakpointValue;
+    if (value == null || _range <= 0 || value <= widget.min || value >= widget.max) return null;
+    return (value - widget.min) / _range;
+  }
   double get _step => widget.divisions == null
       ? widget.keyboardStep ?? _range / 20
       : _range / widget.divisions!;
@@ -124,12 +133,14 @@ class _SealSliderState extends State<SealSlider> {
                             fraction: _range <= 0 ? 0 : ((widget.value - widget.min) / _range).clamp(0.0, 1.0),
                             active: _active,
                             focused: _focused,
+                            breakpointFraction: _breakpointFraction,
                           ),
                         ),
                       ),
                       if (_dragging && widget.valueLabel != null)
                         _DragValueLabel(
                           text: widget.valueLabel!(widget.value),
+                          boosted: widget.breakpointValue != null && widget.value > widget.breakpointValue!,
                           fraction: _range <= 0 ? 0 : ((widget.value - widget.min) / _range).clamp(0.0, 1.0),
                           sliderWidth: width,
                         ),
@@ -146,6 +157,7 @@ class _SealSliderState extends State<SealSlider> {
 class _DragValueLabel extends StatelessWidget {
   const _DragValueLabel({
     required this.text,
+    required this.boosted,
     required this.fraction,
     required this.sliderWidth,
   });
@@ -154,6 +166,7 @@ class _DragValueLabel extends StatelessWidget {
   static const _capsuleWidth = 44.0;
 
   final String text;
+  final bool boosted;
   final double fraction;
   final double sliderWidth;
 
@@ -161,7 +174,7 @@ class _DragValueLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final track = sliderWidth - _thumbRadius * 2;
     final thumbX = track <= 0 ? sliderWidth / 2 : _thumbRadius + fraction * track;
-    final capsuleWidth = math.min(_capsuleWidth, sliderWidth);
+    final capsuleWidth = math.min(boosted ? 72.0 : _capsuleWidth, sliderWidth);
     final center = thumbX.clamp(capsuleWidth / 2, sliderWidth - capsuleWidth / 2);
     return Positioned(
       top: -26,
@@ -171,16 +184,19 @@ class _DragValueLabel extends StatelessWidget {
         height: 20,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: SealColors.glassTint,
+          color: boosted ? SealColors.glassSelected : SealColors.glassTint,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: SealColors.glassBorder),
+          border: Border.all(color: boosted ? SealColors.textPrimary : SealColors.glassBorder),
         ),
-        child: Text(
-          text,
-          style: const TextStyle(
-            color: SealColors.textSecondary,
-            fontSize: 11,
-            fontFeatures: [FontFeature.tabularFigures()],
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            text,
+            style: TextStyle(
+              color: boosted ? SealColors.textPrimary : SealColors.textSecondary,
+              fontSize: 11,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
       ),
@@ -189,10 +205,11 @@ class _DragValueLabel extends StatelessWidget {
 }
 
 class _SliderPainter extends CustomPainter {
-  const _SliderPainter({required this.fraction, required this.active, required this.focused});
+  const _SliderPainter({required this.fraction, required this.active, required this.focused, required this.breakpointFraction});
   final double fraction;
   final bool active;
   final bool focused;
+  final double? breakpointFraction;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -202,6 +219,12 @@ class _SliderPainter extends CustomPainter {
     RRect track(double to) => RRect.fromLTRBR(_thumbRadius, y - 2, to, y + 2, const Radius.circular(2));
     canvas.drawRRect(track(size.width - _thumbRadius), Paint()..color = const Color(0x40FFFFFF));
     canvas.drawRRect(track(x), Paint()..color = SealColors.accent);
+    if (breakpointFraction case final breakpoint?) {
+      final markerX = _thumbRadius + breakpoint * (size.width - _thumbRadius * 2);
+      canvas.drawLine(Offset(markerX, y - 7), Offset(markerX, y + 7), Paint()
+        ..color = SealColors.backgroundDeep
+        ..strokeWidth = 1.5);
+    }
     final thumb = Offset(x, y);
     canvas.drawCircle(thumb, _thumbRadius, Paint()..color = SealColors.surfaceHover);
     canvas.drawCircle(thumb, active ? 5 : 4, Paint()..color = SealColors.accent);
@@ -219,5 +242,5 @@ class _SliderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SliderPainter old) =>
-      old.fraction != fraction || old.active != active || old.focused != focused;
+      old.fraction != fraction || old.active != active || old.focused != focused || old.breakpointFraction != breakpointFraction;
 }

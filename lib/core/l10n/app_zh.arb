@@ -285,6 +285,7 @@
       }
     }
   },
+  "playerVolumeBoost": "增强",
   "playerMore": "更多播放工具",
   "playerSettings": "设置",
   "playerStats": "统计信息",

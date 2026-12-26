@@ -763,6 +763,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get playerVolumeBoost => 'Boost';
+
+  @override
   String get playerMore => 'More controls';
 
   @override

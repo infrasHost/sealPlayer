@@ -255,6 +255,7 @@
   "playerUnmute": "Unmute",
   "playerVolume": "Volume {value}",
   "@playerVolume": {"placeholders":{"value":{"type":"int"}}},
+  "playerVolumeBoost": "Boost",
   "playerMore": "More controls",
   "playerSettings": "Settings",
   "playerStats": "Playback stats",
