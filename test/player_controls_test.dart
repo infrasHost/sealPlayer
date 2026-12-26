@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show SemanticsAction;
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart';
 import 'package:sealplayer2/core/net/network_boot.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
@@ -790,6 +791,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('playerMore')));
       await t.pumpAndSettle();
       final l = AppLocalizations.of(t.element(find.byType(PlayerBottomBar)));
+      expect(find.byIcon(FluentIcons.playback_rate1x), findsNothing);
       for (final name in [
         l.playerSpeed,
         l.mediaAudio,
@@ -1084,6 +1086,8 @@ void main() {
     await show(t, 1280);
     final slider = find.byType(SealSlider);
     final bounds = t.getRect(slider);
+    final painter = find.descendant(of: slider, matching: find.byType(CustomPaint));
+    expect(t.getSize(painter), Size(bounds.width, 28));
     final drag = await t.startGesture(
       Offset(bounds.left + bounds.width * .65, bounds.center.dy),
       kind: PointerDeviceKind.mouse,
@@ -1105,55 +1109,110 @@ void main() {
     expect(volume.valueLabel!(65), '65%');
   });
 
-  testWidgets('bar buttons animate hover and pressed fills without resizing', (t) async {
+  testWidgets('bar buttons animate radial glows on hover and press without resizing', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     session.episodes = [session.item!];
     await show(t, 1280);
+    final speed = find.byKey(const ValueKey('playerSpeed'));
+    expect(find.text('1×'), findsOneWidget);
+    expect(find.descendant(of: speed, matching: find.byType(Icon)), findsNothing);
+    expect(t.getSize(speed).width, lessThan(48));
     final danmaku = find.byKey(const ValueKey('playerDanmaku'));
     final danmakuSize = t.getSize(danmaku);
-    final button = t.widget<HoverButton>(
-      find.descendant(of: danmaku, matching: find.byType(HoverButton)),
-    );
-    final hovered = button.builder(t.element(danmaku), {WidgetState.hovered}) as Semantics;
-    final hoverBox = hovered.child! as AnimatedContainer;
-    expect(hoverBox.duration, SealMotion.fast);
-    expect(
-      (hoverBox.decoration! as BoxDecoration).color,
-      Color.alphaBlend(SealColors.glassHover, SealColors.glassTint),
-    );
-    expect((hoverBox.decoration! as BoxDecoration).borderRadius, BorderRadius.circular(16));
-    expect((hoverBox.child! as Icon).color, SealColors.textPrimary);
+    expect(danmaku.hitTestable(), findsOneWidget);
+    final hover = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await hover.addPointer(location: Offset.zero);
+    await t.pump();
+    await hover.moveTo(t.getCenter(danmaku));
+    await t.pump(SealMotion.fast);
+    final hoverState = t.widget<HoverButtonInherited>(find.descendant(
+      of: danmaku,
+      matching: find.byType(HoverButtonInherited),
+    ));
+    expect(hoverState.states, contains(WidgetState.hovered));
+    final hoverScale = t.widget<AnimatedScale>(find.descendant(
+      of: danmaku,
+      matching: find.byType(AnimatedScale),
+    ));
+    final hoverOpacity = t.widget<AnimatedOpacity>(find.descendant(
+      of: danmaku,
+      matching: find.byType(AnimatedOpacity),
+    ));
+    expect(hoverScale.scale, 1);
+    expect(hoverScale.duration, SealMotion.fast);
+    expect(hoverScale.curve, Curves.easeOutCubic);
+    expect(hoverOpacity.opacity, 1);
+    expect(hoverOpacity.duration, SealMotion.fast);
+    expect(hoverOpacity.curve, Curves.easeOutCubic);
+    final hoverGlow = t.widget<AnimatedContainer>(find.descendant(
+      of: danmaku,
+      matching: find.byType(AnimatedContainer),
+    ).last);
+    final hoverGradient = (hoverGlow.decoration! as BoxDecoration).gradient!
+        as RadialGradient;
+    expect(hoverGradient.colors.first, SealColors.accent.withValues(alpha: 0.28));
+    expect(hoverGradient.colors.last, SealColors.accent.withValues(alpha: 0));
+    expect(hoverGlow.decoration, isA<BoxDecoration>().having(
+      (decoration) => decoration.gradient,
+      'gradient',
+      isA<RadialGradient>(),
+    ));
     expect(t.getSize(danmaku), danmakuSize);
+    await hover.moveTo(Offset.zero);
+    await t.pump(SealMotion.fast);
+    final exitedState = t.widget<HoverButtonInherited>(find.descendant(
+      of: danmaku,
+      matching: find.byType(HoverButtonInherited),
+    ));
+    expect(exitedState.states, isNot(contains(WidgetState.hovered)));
+    expect(t.widget<AnimatedScale>(find.descendant(
+      of: danmaku,
+      matching: find.byType(AnimatedScale),
+    )).scale, 0.5);
+    expect(t.widget<AnimatedOpacity>(find.descendant(
+      of: danmaku,
+      matching: find.byType(AnimatedOpacity),
+    )).opacity, 0);
+    await hover.removePointer();
+    await t.pump();
 
     final mute = find.byKey(const ValueKey('playerMute'));
     final press = await t.startGesture(t.getCenter(mute), kind: PointerDeviceKind.mouse);
     await t.pumpAndSettle();
-    final pressed = t.widget<AnimatedContainer>(
-      find.descendant(of: mute, matching: find.byType(AnimatedContainer)),
-    );
-    expect(
-      (pressed.decoration! as BoxDecoration).color,
-      Color.alphaBlend(SealColors.glassSelected, SealColors.glassTint),
-    );
+    final pressScale = t.widget<AnimatedScale>(find.descendant(
+      of: mute,
+      matching: find.byType(AnimatedScale),
+    ));
+    expect(pressScale.scale, 1);
+    expect(pressScale.duration, SealMotion.fast);
+    expect(pressScale.curve, Curves.easeOutCubic);
+    final pressOpacity = t.widget<AnimatedOpacity>(find.descendant(
+      of: mute,
+      matching: find.byType(AnimatedOpacity),
+    ));
+    expect(pressOpacity.opacity, 1);
+    final pressedGlow = t.widget<AnimatedContainer>(find.descendant(
+      of: mute,
+      matching: find.byType(AnimatedContainer),
+    ).last);
+    final pressedGradient = (pressedGlow.decoration! as BoxDecoration).gradient!
+        as RadialGradient;
+    expect(pressedGradient.colors.first, SealColors.accent.withValues(alpha: 0.42));
     expect(t.getSize(mute), const Size(32, 32));
     await press.up();
     await t.pumpAndSettle();
 
     final previous = find.byKey(const ValueKey('playerPrevious'));
-    final previousButton = t.widget<HoverButton>(
-      find.descendant(of: previous, matching: find.byType(HoverButton)),
-    );
-    final disabled = previousButton.builder(t.element(previous), {
-      WidgetState.disabled,
-      WidgetState.hovered,
-    }) as Semantics;
-    expect(
-      (disabled.child! as AnimatedContainer).decoration,
-      isA<BoxDecoration>().having(
-        (decoration) => decoration.color,
-        'disabled background',
-        Colors.transparent,
-      ),
-    );
+    final disabledState = t.widget<HoverButtonInherited>(find.descendant(
+      of: previous,
+      matching: find.byType(HoverButtonInherited),
+    ));
+    expect(disabledState.states, contains(WidgetState.disabled));
+    expect(t.widget<AnimatedOpacity>(find.descendant(
+      of: previous,
+      matching: find.byType(AnimatedOpacity),
+    )).opacity, 0);
     expect(t.getSize(previous), const Size(32, 32));
   });
 }

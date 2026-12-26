@@ -78,8 +78,9 @@ class PlayerBottomBar extends StatelessWidget {
               .toList();
     final previous = live ? l.livePreviousChannel : l.playerPreviousEpisode;
     final next = live ? l.liveNextChannel : l.playerNextEpisode;
-    final speedLabel =
-        '${session.speed == session.speed.roundToDouble() ? session.speed.round() : session.speed}×';
+    String speedText(double speed) =>
+        '${speed == speed.roundToDouble() ? speed.round() : speed}×';
+    final speedLabel = speedText(session.speed);
     const digits = TextStyle(
       color: SealColors.textSecondary,
       fontSize: 12,
@@ -113,7 +114,7 @@ class PlayerBottomBar extends StatelessWidget {
           if (session.canSetSpeed)
             for (final speed in speeds)
               _choice(
-                '$speed×',
+                speedText(speed),
                 speed == session.speed,
                 () => session.setSpeed(speed),
               ),
@@ -165,7 +166,7 @@ class PlayerBottomBar extends StatelessWidget {
           key: const ValueKey('playerSpeed'),
           session: session,
           tooltip: l.playerSpeed,
-          icon: FluentIcons.playback_rate1x,
+          icon: null,
           caption: speedLabel,
           onMenu: onMenu,
           menu: (_) => GlassMenu(overVideo: true, items: speedItems()),
@@ -202,7 +203,7 @@ class PlayerBottomBar extends StatelessWidget {
         );
         final danmakuButton = _BarButton(
           key: const ValueKey('playerDanmaku'),
-          icon: FluentIcons.bulleted_list,
+          icon: FluentIcons.comment,
           tooltip: l.danmaku,
           onPressed: onDanmaku,
         );
@@ -240,7 +241,6 @@ class PlayerBottomBar extends StatelessWidget {
             more.add(
               MenuFlyoutSubItem(
                 text: Text(l.playerSpeed),
-                leading: const Icon(FluentIcons.playback_rate1x, size: 14),
                 items: (_) => speedItems(),
               ),
             );
@@ -265,7 +265,7 @@ class PlayerBottomBar extends StatelessWidget {
             more.add(
               MenuFlyoutItem(
                 text: Text(l.danmaku),
-                leading: const Icon(FluentIcons.bulleted_list, size: 14),
+                leading: const Icon(FluentIcons.comment, size: 14),
                 onPressed: onDanmaku,
               ),
             );
@@ -872,13 +872,13 @@ class _SubtitleMenuState extends State<_SubtitleMenu> {
 class _BarButton extends StatelessWidget {
   const _BarButton({
     super.key,
-    required this.icon,
+    this.icon,
     required this.tooltip,
     required this.onPressed,
     this.caption,
     this.size = 16,
   });
-  final IconData icon;
+  final IconData? icon;
   final String tooltip;
   final String? caption;
   final VoidCallback? onPressed;
@@ -892,56 +892,80 @@ class _BarButton extends StatelessWidget {
       onPressed: onPressed,
       builder: (context, states) {
         final disabled = states.isDisabled;
+        final active = !disabled &&
+            (states.isPressed || states.isHovered || states.isFocused);
         final iconColor = disabled
             ? SealColors.textFaint
-            : states.isHovered || states.isFocused || states.isPressed
+            : active
             ? SealColors.textPrimary
             : SealColors.textSecondary;
-        final fill = disabled
-            ? Colors.transparent
-            : states.isPressed
-            ? Color.alphaBlend(SealColors.glassSelected, SealColors.glassTint)
-            : states.isHovered || states.isFocused
-            ? Color.alphaBlend(SealColors.glassHover, SealColors.glassTint)
-            : Colors.transparent;
+        final duration = MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : SealMotion.fast;
         return Semantics(
           label: tooltip,
           excludeSemantics: true,
           child: AnimatedContainer(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : SealMotion.fast,
-            width: caption == null ? 32 : 48,
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            width: icon == null ? null : 32,
             height: 32,
+            padding: icon == null
+                ? const EdgeInsets.symmetric(horizontal: 8)
+                : EdgeInsets.zero,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: fill,
               borderRadius: BorderRadius.circular(16),
               border: states.isFocused && !disabled
                   ? Border.all(color: SealColors.accent, width: 2)
                   : null,
             ),
-            child: caption == null
-                ? Icon(icon, size: size, color: iconColor)
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(icon, size: 12, color: iconColor),
-                      const SizedBox(width: 3),
-                      Flexible(
-                        child: Text(
-                          caption!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: iconColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: AnimatedScale(
+                    scale: active ? 1 : 0.5,
+                    duration: duration,
+                    curve: Curves.easeOutCubic,
+                    child: AnimatedOpacity(
+                      opacity: active ? 1 : 0,
+                      duration: duration,
+                      curve: Curves.easeOutCubic,
+                      child: AnimatedContainer(
+                        duration: duration,
+                        curve: Curves.easeOutCubic,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          gradient: RadialGradient(
+                            colors: [
+                              SealColors.accent.withValues(
+                                alpha: states.isPressed ? 0.42 : 0.28,
+                              ),
+                              SealColors.accent.withValues(alpha: 0),
+                            ],
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
+                ),
+                if (caption == null)
+                  Icon(icon!, size: size, color: iconColor)
+                else
+                  Text(
+                    caption!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: iconColor,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -954,14 +978,14 @@ class _MenuButton extends StatefulWidget {
     super.key,
     required this.session,
     required this.tooltip,
-    required this.icon,
+    this.icon,
     required this.menu,
     required this.onMenu,
     this.caption,
   });
   final PlaybackSession session;
   final String tooltip;
-  final IconData icon;
+  final IconData? icon;
   final String? caption;
   final WidgetBuilder menu;
   final ValueChanged<bool> onMenu;

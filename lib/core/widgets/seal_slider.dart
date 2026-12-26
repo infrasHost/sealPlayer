@@ -117,6 +117,7 @@ class _SealSliderState extends State<SealSlider> {
                     clipBehavior: Clip.none,
                     children: [
                       SizedBox(
+                        width: width,
                         height: 28,
                         child: CustomPaint(
                           painter: _SliderPainter(
