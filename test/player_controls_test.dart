@@ -1165,6 +1165,35 @@ void main() {
     expect(volume.valueLabel!(65), '65%');
   });
 
+  testWidgets('volume boost has a 100% marker and compact readout', (t) async {
+    final previous = session;
+    session = PlaybackSession(
+      stubClient(StubHttpAdapter((_) => {})),
+      Hive.box<Object?>('controls'),
+      options: const {'volume-max': '150'},
+    )
+      ..item = previous.item
+      ..source = previous.source
+      ..sources = previous.sources
+      ..duration = 120
+      ..loading = false;
+    addTearDown(previous.close);
+    session.setVolume(135);
+
+    await show(t, 1280);
+    final slider = t.widget<SealSlider>(find.byType(SealSlider));
+    expect(slider.breakpointValue, 100);
+    expect(slider.valueLabel!(100), '100%');
+    expect(slider.valueLabel!(135), '135% · Boost');
+    expect(slider.semanticLabel, 'Volume 135, Boost');
+
+    await show(t, 320);
+    expect(
+      t.widget<SealSlider>(find.byType(SealSlider)).valueLabel!(135),
+      '+35%',
+    );
+  });
+
   testWidgets('bar buttons animate radial glows on hover and press without resizing', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);

@@ -1433,6 +1433,12 @@ abstract class AppLocalizations {
   /// **'音量 {value}'**
   String playerVolume(int value);
 
+  /// No description provided for @playerVolumeBoost.
+  ///
+  /// In zh, this message translates to:
+  /// **'增强'**
+  String get playerVolumeBoost;
+
   /// No description provided for @playerMore.
   ///
   /// In zh, this message translates to:

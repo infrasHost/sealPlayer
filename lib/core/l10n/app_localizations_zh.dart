@@ -702,6 +702,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get playerVolumeBoost => '增强';
+
+  @override
   String get playerMore => '更多播放工具';
 
   @override
