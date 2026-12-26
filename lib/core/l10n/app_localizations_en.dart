@@ -766,6 +766,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playerMore => 'More controls';
 
   @override
+  String get playerSettings => 'Settings';
+
+  @override
+  String get playerStats => 'Playback stats';
+
+  @override
   String get playerEpisodes => 'Episodes';
 
   @override

@@ -1439,6 +1439,18 @@ abstract class AppLocalizations {
   /// **'更多播放工具'**
   String get playerMore;
 
+  /// No description provided for @playerSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置'**
+  String get playerSettings;
+
+  /// No description provided for @playerStats.
+  ///
+  /// In zh, this message translates to:
+  /// **'统计信息'**
+  String get playerStats;
+
   /// No description provided for @playerEpisodes.
   ///
   /// In zh, this message translates to:
