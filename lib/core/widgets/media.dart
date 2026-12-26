@@ -878,16 +878,41 @@ class SealHeader extends StatelessWidget {
         ],
       );
     }
-    return PageHeader(
-      padding: pageInset,
-      leading: back == null
-          ? null
-          : Padding(
-              padding: const EdgeInsets.only(right: SealSpace.sm),
-              child: back,
+    final leading = back == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(right: SealSpace.sm),
+            child: back,
+          );
+    return Padding(
+      padding: EdgeInsetsDirectional.only(
+        bottom: 18,
+        start: leading == null ? pageInset : 0,
+      ),
+      child: Row(
+        children: [
+          ?leading,
+          Expanded(
+            child: DefaultTextStyle.merge(
+              style: FluentTheme.of(context).typography.title,
+              child: text,
             ),
-      title: text,
-      commandBar: trailing,
+          ),
+          const SizedBox(width: pageInset),
+          if (trailing != null) ...[
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 160),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: trailing,
+                ),
+              ),
+            ),
+            const SizedBox(width: pageInset),
+          ],
+        ],
+      ),
     );
   }
 }

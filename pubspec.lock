@@ -253,10 +253,10 @@ packages:
     dependency: "direct main"
     description:
       name: fluent_ui
-      sha256: "64c2b9dd208f8e3134d3e38db107235ee30c1dd9b792843274687a7ecc063590"
+      sha256: c7e08002197611535b182d981a88e51b89633e737d8ebbb60e004d162ab590f8
       url: "https://pub.dev"
     source: hosted
-    version: "4.16.1"
+    version: "4.18.2+1"
   flutter:
     dependency: "direct main"
     description: flutter
@@ -537,10 +537,10 @@ packages:
     dependency: "direct main"
     description:
       name: material_ui
-      sha256: fbfb53cab6c4629438feeade5f3d305f72944bc9d9f25786b19106d32b80ec45
+      sha256: "27ea1af251a79728ee63068417f2ab469d294931a9bb8366ba8b85b0ef839060"
       url: "https://pub.dev"
     source: hosted
-    version: "1.2.0"
+    version: "1.7.0"
   math_expressions:
     dependency: transitive
     description:
