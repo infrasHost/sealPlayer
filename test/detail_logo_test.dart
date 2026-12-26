@@ -92,6 +92,9 @@ void main() {
               GoRoute(
                 path: '/',
                 builder: (context, state) => ScaffoldPage(
+                  padding: const EdgeInsets.only(
+                    top: kPageDefaultVerticalPadding,
+                  ),
                   content: DetailPage(itemId: 'e1', seed: _episode),
                 ),
               ),

@@ -1,6 +1,5 @@
 // Bare player page: plays a path or URL through the real video pipeline and shows mpv's
-// view of it. Serves the manual checks in docs/smoke.md, and the play button until the
-// real player page of phase 3 replaces it.
+// view of it. It remains available until the real player page replaces it.
 import 'dart:async';
 import 'dart:io';
 
