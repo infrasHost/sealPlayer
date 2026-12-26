@@ -90,6 +90,7 @@ class PlayerBottomBar extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final compact = box.maxWidth < 900, narrow = box.maxWidth < 560;
+        final controlSpacing = narrow ? SealSpace.sm : SealSpace.md;
         final more = <MenuFlyoutItemBase>[];
         final tools = <Widget>[];
 
@@ -110,6 +111,10 @@ class PlayerBottomBar extends StatelessWidget {
           for (final (i, name) in routes.indexed)
             _choice(name, i == route, () => onRoute(i)),
         ];
+        final softwareDecodingLabel =
+            session.hwdecCurrent.isEmpty || session.hwdecCurrent == 'no'
+            ? l.playerSoftwareDecoding
+            : '${l.playerSoftwareDecoding}  (${l.playerNow(session.hwdecCurrent)})';
         List<MenuFlyoutItemBase> speedItems() => [
           if (session.canSetSpeed)
             for (final speed in speeds)
@@ -118,14 +123,6 @@ class PlayerBottomBar extends StatelessWidget {
                 speed == session.speed,
                 () => session.setSpeed(speed),
               ),
-          if (session.canSetSpeed) const MenuFlyoutSeparator(),
-          _choice(
-            session.hwdecCurrent.isEmpty || session.hwdecCurrent == 'no'
-                ? l.playerSoftwareDecoding
-                : '${l.playerSoftwareDecoding}  (${l.playerNow(session.hwdecCurrent)})',
-            session.softwareDecoding,
-            session.toggleSoftwareDecoding,
-          ),
         ];
 
         // Settings owns zoom, route, screenshot and mpv's own stats display.
@@ -160,6 +157,13 @@ class PlayerBottomBar extends StatelessWidget {
             selected: session.statsVisible,
             onPressed: session.toggleStats,
           ),
+          MenuFlyoutItem(
+            key: const ValueKey('playerSoftwareDecodingToggle'),
+            text: Text(softwareDecodingLabel),
+            leading: const Icon(FluentIcons.code, size: 14),
+            selected: session.softwareDecoding,
+            onPressed: session.toggleSoftwareDecoding,
+          ),
         ];
         // Right-side order: speed, audio, subtitles, danmaku, settings, fullscreen.
         final speedButton = _MenuButton(
@@ -175,7 +179,7 @@ class PlayerBottomBar extends StatelessWidget {
           key: const ValueKey('playerAudio'),
           session: session,
           tooltip: l.mediaAudio,
-          icon: FluentIcons.speakers,
+          icon: FluentIcons.music_note,
           onMenu: onMenu,
           menu: (_) => GlassMenu(
             overVideo: true,
@@ -249,7 +253,7 @@ class PlayerBottomBar extends StatelessWidget {
             more.add(
               MenuFlyoutSubItem(
                 text: Text(l.mediaAudio),
-                leading: const Icon(FluentIcons.speakers, size: 14),
+                leading: const Icon(FluentIcons.music_note, size: 14),
                 items: (_) => [
                   for (final stream in audio)
                     _choice(
@@ -390,7 +394,11 @@ class PlayerBottomBar extends StatelessWidget {
             );
           }
         }
-        final inset = narrow ? SealSpace.md : SealSpace.xl;
+        final inset = box.maxWidth < 320
+            ? SealSpace.sm
+            : narrow
+            ? SealSpace.md
+            : SealSpace.xl;
         return DecoratedBox(
           decoration: const BoxDecoration(
             gradient: LinearGradient(
@@ -441,44 +449,54 @@ class PlayerBottomBar extends StatelessWidget {
                 const SizedBox(height: SealSpace.xs),
                 Row(
                   children: [
-                    if (!narrow && episodes.isNotEmpty)
-                      _BarButton(
-                        key: const ValueKey('playerPrevious'),
-                        icon: FluentIcons.previous,
-                        tooltip: previous,
-                        onPressed: session.previous == null
-                            ? null
-                            : session.playPrevious,
-                      ),
-                    _BarButton(
-                      key: const ValueKey('playerPause'),
-                      icon: session.finished
-                          ? FluentIcons.refresh
-                          : session.paused
-                          ? FluentIcons.play_solid
-                          : FluentIcons.pause,
-                      tooltip: session.paused || session.finished
-                          ? l.play
-                          : l.playerPause,
-                      onPressed: session.canPause ? session.togglePause : null,
-                      size: 19,
-                    ),
-                    if (!narrow && episodes.isNotEmpty)
-                      _BarButton(
-                        key: const ValueKey('playerNext'),
-                        icon: FluentIcons.next,
-                        tooltip: next,
-                        onPressed: session.next == null
-                            ? null
-                            : session.playNext,
-                      ),
-                    _BarButton(
-                      key: const ValueKey('playerMute'),
-                      icon: session.muted || session.volume == 0
-                          ? FluentIcons.volume_disabled
-                          : FluentIcons.volume3,
-                      tooltip: session.muted ? l.playerUnmute : l.playerMute,
-                      onPressed: session.toggleMute,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: controlSpacing,
+                      children: [
+                        if (!narrow && episodes.isNotEmpty)
+                          _BarButton(
+                            key: const ValueKey('playerPrevious'),
+                            icon: FluentIcons.previous,
+                            tooltip: previous,
+                            onPressed: session.previous == null
+                                ? null
+                                : session.playPrevious,
+                          ),
+                        _BarButton(
+                          key: const ValueKey('playerPause'),
+                          icon: session.finished
+                              ? FluentIcons.refresh
+                              : session.paused
+                              ? FluentIcons.play_solid
+                              : FluentIcons.pause,
+                          tooltip: session.paused || session.finished
+                              ? l.play
+                              : l.playerPause,
+                          onPressed: session.canPause
+                              ? session.togglePause
+                              : null,
+                          size: 28,
+                        ),
+                        if (!narrow && episodes.isNotEmpty)
+                          _BarButton(
+                            key: const ValueKey('playerNext'),
+                            icon: FluentIcons.next,
+                            tooltip: next,
+                            onPressed: session.next == null
+                                ? null
+                                : session.playNext,
+                          ),
+                        _BarButton(
+                          key: const ValueKey('playerMute'),
+                          icon: session.muted || session.volume == 0
+                              ? FluentIcons.volume_disabled
+                              : FluentIcons.volume3,
+                          tooltip: session.muted
+                              ? l.playerUnmute
+                              : l.playerMute,
+                          onPressed: session.toggleMute,
+                        ),
+                      ],
                     ),
                     SizedBox(
                       width: narrow
@@ -495,17 +513,28 @@ class PlayerBottomBar extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    ...tools,
-                    if (compact && more.isNotEmpty)
-                      _MenuButton(
-                        key: const ValueKey('playerMore'),
-                        session: session,
-                        tooltip: l.playerMore,
-                        icon: FluentIcons.more,
-                        onMenu: onMenu,
-                        menu: (_) => GlassMenu(overVideo: true, items: more),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: controlSpacing,
+                      children: [
+                        ...tools,
+                        if (compact && more.isNotEmpty)
+                          _MenuButton(
+                            key: const ValueKey('playerMore'),
+                            session: session,
+                            tooltip: l.playerMore,
+                            icon: FluentIcons.more,
+                            onMenu: onMenu,
+                            menu: (_) =>
+                                GlassMenu(overVideo: true, items: more),
+                          ),
+                      ],
                       ),
-                    ...visibleRightTools,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: controlSpacing,
+                      children: visibleRightTools,
+                    ),
                   ],
                 ),
               ],
@@ -876,7 +905,7 @@ class _BarButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     this.caption,
-    this.size = 16,
+    this.size = 24,
   });
   final IconData? icon;
   final String tooltip;
@@ -908,20 +937,21 @@ class _BarButton extends StatelessWidget {
           child: AnimatedContainer(
             duration: duration,
             curve: Curves.easeOutCubic,
-            width: icon == null ? null : 32,
-            height: 32,
+            width: icon == null ? null : 40,
+            height: 40,
             padding: icon == null
                 ? const EdgeInsets.symmetric(horizontal: 8)
                 : EdgeInsets.zero,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(20),
               border: states.isFocused && !disabled
                   ? Border.all(color: SealColors.accent, width: 2)
                   : null,
             ),
             child: Stack(
               alignment: Alignment.center,
+              fit: icon == null ? StackFit.loose : StackFit.expand,
               children: [
                 Positioned.fill(
                   child: AnimatedScale(
@@ -935,8 +965,10 @@ class _BarButton extends StatelessWidget {
                       child: AnimatedContainer(
                         duration: duration,
                         curve: Curves.easeOutCubic,
+                        width: 40,
+                        height: 40,
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(20),
                           gradient: RadialGradient(
                             colors: [
                               SealColors.accent.withValues(
@@ -951,17 +983,19 @@ class _BarButton extends StatelessWidget {
                   ),
                 ),
                 if (caption == null)
-                  Icon(icon!, size: size, color: iconColor)
+                  Center(child: Icon(icon!, size: size, color: iconColor))
                 else
-                  Text(
-                    caption!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: iconColor,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  Center(
+                    child: Text(
+                      caption!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: iconColor,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
               ],

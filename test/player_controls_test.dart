@@ -1024,6 +1024,10 @@ void main() {
 
   testWidgets('player feature buttons keep the requested order', (t) async {
     await show(t, 1280);
+    expect(find.descendant(
+      of: find.byKey(const ValueKey('playerAudio')),
+      matching: find.byIcon(FluentIcons.music_note),
+    ), findsOneWidget);
     final keys = [
       'playerSpeed',
       'playerAudio',
@@ -1032,34 +1036,86 @@ void main() {
       'playerSettings',
       'playerFullscreen',
     ];
-    final lefts = [
-      for (final key in keys) t.getRect(find.byKey(ValueKey(key))).left,
+    final bounds = [
+      for (final key in keys) t.getRect(find.byKey(ValueKey(key))),
     ];
+    final lefts = [for (final rect in bounds) rect.left];
     expect(lefts, orderedEquals([...lefts]..sort()));
+    for (var i = 1; i < bounds.length; i++) {
+      expect(bounds[i].left - bounds[i - 1].right, SealSpace.md);
+    }
     expect(
       t.getRect(find.byKey(const ValueKey('playerFullscreen'))).right,
       closeTo(1280 - SealSpace.xl, 0.01),
     );
+    final version = find.ancestor(
+      of: find.byIcon(FluentIcons.switch_widget),
+      matching: find.byType(HoverButton),
+    );
+    final chapters = find.ancestor(
+      of: find.byIcon(FluentIcons.bulleted_list),
+      matching: find.byType(HoverButton),
+    );
+    expect(t.getRect(chapters).left - t.getRect(version).right, SealSpace.md);
   });
 
-  testWidgets('settings menu lists the four iconed tools in order', (t) async {
+  testWidgets('settings menu lists five iconed tools in order', (t) async {
+    session.hwdecCurrent = 'nvdec';
     await show(t, 1280);
     final l = AppLocalizations.of(t.element(find.byType(PlayerBottomBar)));
     await t.tap(find.byKey(const ValueKey('playerSettings')));
     await t.pumpAndSettle();
 
     final rows = find.byType(GlassMenuRow);
-    expect(rows, findsNWidgets(4));
-    final tops = [for (var i = 0; i < 4; i++) t.getTopLeft(rows.at(i)).dy];
+    expect(rows, findsNWidgets(5));
+    final tops = [for (var i = 0; i < 5; i++) t.getTopLeft(rows.at(i)).dy];
     expect(tops, orderedEquals([...tops]..sort()));
-    for (final name in [l.videoZoom, l.playerRoute, l.playerScreenshot, l.playerStats]) {
+    for (final name in [
+      l.videoZoom,
+      l.playerRoute,
+      l.playerScreenshot,
+      l.playerStats,
+      '${l.playerSoftwareDecoding}  (${l.playerNow('nvdec')})',
+    ]) {
       expect(find.text(name), findsOneWidget);
     }
     expect(find.byIcon(FluentIcons.aspect_ratio), findsOneWidget);
     expect(find.byIcon(FluentIcons.internet_sharing), findsOneWidget);
     expect(find.byIcon(FluentIcons.camera), findsOneWidget);
     expect(find.byIcon(FluentIcons.info), findsOneWidget);
+    expect(find.byIcon(FluentIcons.code), findsOneWidget);
     expect(session.statsVisible, isFalse);
+    final decoding = find.byKey(const ValueKey('playerSoftwareDecodingToggle'));
+    expect(t.widget<GlassMenuRow>(decoding).item.selected, isFalse);
+    await t.tap(decoding);
+    await t.pumpAndSettle();
+    expect(session.softwareDecoding, isTrue);
+  });
+
+  testWidgets('compact More uses music note and speed submenu omits decoding', (t) async {
+    await show(t, 340);
+    final l = AppLocalizations.of(t.element(find.byType(PlayerBottomBar)));
+    await t.tap(find.byKey(const ValueKey('playerMore')));
+    await t.pumpAndSettle();
+
+    expect(find.byIcon(FluentIcons.music_note), findsOneWidget);
+    await t.tap(find.text(l.playerSpeed));
+    await t.pumpAndSettle();
+    expect(find.text(l.playerSoftwareDecoding), findsNothing);
+  });
+
+  testWidgets('bottom controls do not overflow at layout breakpoints', (t) async {
+    session.episodes = [session.item!];
+    for (final width in [300.0, 320.0, 340.0, 559.0, 560.0, 899.0, 900.0]) {
+      await show(t, width);
+      expect(t.takeException(), isNull, reason: 'width $width');
+      final adjacent = find.byKey(ValueKey(width < 560 ? 'playerPause' : 'playerNext'));
+      final mute = find.byKey(const ValueKey('playerMute'));
+      expect(
+        t.getRect(mute).left - t.getRect(adjacent).right,
+        width < 560 ? SealSpace.sm : SealSpace.md,
+      );
+    }
   });
 
   testWidgets('stats menu item toggles mpv stats for this playback session', (t) async {
@@ -1117,9 +1173,20 @@ void main() {
     final speed = find.byKey(const ValueKey('playerSpeed'));
     expect(find.text('1×'), findsOneWidget);
     expect(find.descendant(of: speed, matching: find.byType(Icon)), findsNothing);
-    expect(t.getSize(speed).width, lessThan(48));
+    expect(t.getSize(speed).width, lessThan(56));
+    expect(t.getSize(speed).height, 40);
+    expect(t.widget<Text>(find.text('1×')).style!.fontSize, 16);
     final danmaku = find.byKey(const ValueKey('playerDanmaku'));
     final danmakuSize = t.getSize(danmaku);
+    expect(danmakuSize, const Size(40, 40));
+    expect(t.widget<Icon>(find.descendant(
+      of: danmaku,
+      matching: find.byType(Icon),
+    )).size, 24);
+    expect(t.widget<Icon>(find.descendant(
+      of: find.byKey(const ValueKey('playerPause')),
+      matching: find.byType(Icon),
+    )).size, 28);
     expect(danmaku.hitTestable(), findsOneWidget);
     final hover = await t.createGesture(kind: PointerDeviceKind.mouse);
     await hover.addPointer(location: Offset.zero);
@@ -1145,10 +1212,12 @@ void main() {
     expect(hoverOpacity.opacity, 1);
     expect(hoverOpacity.duration, SealMotion.fast);
     expect(hoverOpacity.curve, Curves.easeOutCubic);
-    final hoverGlow = t.widget<AnimatedContainer>(find.descendant(
+    final hoverGlowFinder = find.descendant(
       of: danmaku,
       matching: find.byType(AnimatedContainer),
-    ).last);
+    ).last;
+    final hoverGlow = t.widget<AnimatedContainer>(hoverGlowFinder);
+    expect(t.getSize(hoverGlowFinder), const Size(40, 40));
     final hoverGradient = (hoverGlow.decoration! as BoxDecoration).gradient!
         as RadialGradient;
     expect(hoverGradient.colors.first, SealColors.accent.withValues(alpha: 0.28));
@@ -1199,7 +1268,7 @@ void main() {
     final pressedGradient = (pressedGlow.decoration! as BoxDecoration).gradient!
         as RadialGradient;
     expect(pressedGradient.colors.first, SealColors.accent.withValues(alpha: 0.42));
-    expect(t.getSize(mute), const Size(32, 32));
+    expect(t.getSize(mute), const Size(40, 40));
     await press.up();
     await t.pumpAndSettle();
 
@@ -1213,6 +1282,6 @@ void main() {
       of: previous,
       matching: find.byType(AnimatedOpacity),
     )).opacity, 0);
-    expect(t.getSize(previous), const Size(32, 32));
+    expect(t.getSize(previous), const Size(40, 40));
   });
 }
