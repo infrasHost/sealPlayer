@@ -1202,9 +1202,9 @@ void main() {
     final speed = find.byKey(const ValueKey('playerSpeed'));
     expect(find.text('1×'), findsOneWidget);
     expect(find.descendant(of: speed, matching: find.byType(Icon)), findsNothing);
-    expect(t.getSize(speed).width, lessThan(56));
+    expect(t.getSize(speed).width, 56);
     expect(t.getSize(speed).height, 40);
-    expect(t.widget<Text>(find.text('1×')).style!.fontSize, 16);
+    expect(t.widget<Text>(find.text('1×')).style!.fontSize, 20);
     final danmaku = find.byKey(const ValueKey('playerDanmaku'));
     final danmakuSize = t.getSize(danmaku);
     expect(danmakuSize, const Size(40, 40));
