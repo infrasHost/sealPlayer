@@ -634,7 +634,7 @@ class CoreProcess {
     const attempts = 3, readinessPolls = 90;
     for (var attempt = 0; attempt < attempts; attempt++) {
       startup.check();
-      final home = await startup.wait(
+      var home = await startup.wait(
         parent.createTemp('session-'),
         discard: (directory) => directory.delete(recursive: true),
       );
@@ -643,6 +643,8 @@ class CoreProcess {
       Future<void>? copying;
       bool returned = false;
       try {
+        // icacls and mihomo need the physical path behind MSIX AppData redirection.
+        home = Directory(await startup.wait(home.resolveSymbolicLinks()));
         await _runTool(startup, p.join(sys, 'icacls.exe'), [
           home.path,
           '/inheritance:r',
@@ -712,15 +714,16 @@ class CoreProcess {
         for (; polls < readinessPolls && !dead; polls++) {
           startup.check();
           if (_ownsPorts(child.pid, port, ctl)) {
-            await _probe(
+            final ready = await _probe(
               startup,
+              pid: child.pid,
               port: port,
               control: ctl,
               secret: secret,
               auth: pw,
             );
             startup.check();
-            if (dead || !_ownsPorts(child.pid, port, ctl)) break;
+            if (!ready || dead || !_ownsPorts(child.pid, port, ctl)) break;
             returned = true;
             return CoreProcess._(child, job, home, port, pw, ctl, secret);
           }
@@ -738,8 +741,9 @@ class CoreProcess {
     throw StateError('core not ready');
   }
 
-  static Future<void> _probe(
+  static Future<bool> _probe(
     _Startup startup, {
+    required int pid,
     required int port,
     required int control,
     required String secret,
@@ -787,8 +791,14 @@ class CoreProcess {
         throw StateError('proxy authentication');
       }
       http.findProxy = (_) => 'PROXY seal:$auth@127.0.0.1:$port';
-      if (await get(dest) != 204 || hits != 1) {
-        throw StateError('proxy readiness');
+      // Mihomo opens its listener before enabling forwarding for external inbounds.
+      while (true) {
+        startup.check();
+        if (!_ownsPorts(pid, port, control)) return false;
+        final status = await get(dest);
+        if (status == 204 && hits == 1) return true;
+        if (status != 502 || hits != 0) throw StateError('proxy readiness');
+        await startup.wait(Future<void>.delayed(const Duration(milliseconds: 150)));
       }
     } finally {
       http.close(force: true);
