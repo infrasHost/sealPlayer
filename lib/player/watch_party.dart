@@ -2,7 +2,11 @@ part of 'playback_session.dart';
 
 extension WatchTogether on PlaybackSession {
   /// Start publishing the picture already on screen without reopening mpv.
-  void shareCurrent(RoomLaunch launch, String itemId) {
+  void shareCurrent(
+    RoomLaunch launch,
+    String itemId, {
+    OfflineRecord? download,
+  }) {
     final active = launch.room;
     if (_disposed ||
         _party != null ||
@@ -10,6 +14,7 @@ extension WatchTogether on PlaybackSession {
         live ||
         error != null ||
         item?.id != itemId ||
+        !_validCopy(download, launch.serverId) ||
         source == null ||
         !_fileLoaded ||
         !active.ready ||
@@ -23,12 +28,23 @@ extension WatchTogether on PlaybackSession {
     _changed();
   }
 
+  bool _validCopy(OfflineRecord? copy, String serverId) {
+    final current = _local;
+    if (current == null) return copy == null;
+    final checked = copy ?? current;
+    return checked.id == current.id &&
+        checked.createdAt == current.createdAt &&
+        checked.serverId == accountId &&
+        checked.nativeId == serverId;
+  }
+
   Future<void> openRoom(
     RoomLaunch launch,
     String itemId,
     PlaybackSelection selection,
-    int startTicks,
-  ) async {
+    int startTicks, {
+    OfflineRecord? download,
+  }) async {
     final active = launch.room;
     final share = launch.shareEpoch != null;
     final valid = share
@@ -37,20 +53,39 @@ extension WatchTogether on PlaybackSession {
               active.can('media.update')
         : active.media?['itemId'] == itemId &&
               active.media?['serverId'] == launch.serverId;
-    if (!active.ready || active.revision != launch.revision || !valid) {
+    if (_disposed || _party != null) return;
+    if (!active.ready ||
+        active.revision != launch.revision ||
+        !valid ||
+        download != null &&
+            (download.serverId != accountId ||
+                download.nativeId != launch.serverId ||
+                download.item.id != itemId ||
+                download.source.id != selection.sourceId)) {
       loading = false;
       error = const BeaconError('stale_media');
       _changed();
       return;
     }
     _party = _WatchParty(this, launch);
+    if (download != null &&
+        _fileLoaded &&
+        !finished &&
+        error == null &&
+        _validCopy(download, launch.serverId)) {
+      _party!.fileLoaded();
+      _changed();
+      return;
+    }
     if (!share) startTicks = _party!.startTicks;
-    await _open((
-      id: itemId,
-      selection: selection,
-      startTicks: startTicks,
-      localSubtitle: null,
-    ));
+    await _open(
+      _OpenRequest(
+        id: itemId,
+        selection: selection,
+        startTicks: startTicks,
+        copy: download,
+      ),
+    );
   }
 
   void chooseAlternative(MediaSourceInfo version) {
@@ -64,12 +99,16 @@ extension WatchTogether on PlaybackSession {
       return;
     }
     unawaited(
-      _open((
-        id: request.id,
-        startTicks: party.sharing ? request.startTicks : party.startTicks,
-        selection: PlaybackSelection(sourceId: version.id),
-        localSubtitle: null,
-      )),
+      _open(
+        _OpenRequest(
+          id: request.id,
+          startTicks: party.sharing ? request.startTicks : party.startTicks,
+          selection: PlaybackSelection(sourceId: version.id),
+          copy: (error as VersionMissing).downloads
+              .where((copy) => copy.source.id == version.id)
+              .firstOrNull,
+        ),
+      ),
     );
   }
 
@@ -122,6 +161,7 @@ class _WatchParty {
   ({int revision, int generation})? _sentMedia;
   bool _scheduled = false, _busy = false, _dirty = false;
   bool _sampled = false, _seek = false;
+  bool _initialSync = false;
   String? _mismatch;
   int _lastSent = 0, _lastSeek = -10000, _stateNo = 0;
   (bool, bool, double)? _last;
@@ -202,6 +242,7 @@ class _WatchParty {
 
   void fileLoaded() {
     _sampled = false;
+    _initialSync = !room.publishing;
     if (!player.seeking) _samplePosition();
   }
 
@@ -336,12 +377,14 @@ class _WatchParty {
         return;
       }
       unawaited(
-        player._open((
-          id: item,
-          startTicks: startTicks,
-          selection: PlaybackSelection(sourceId: media['mediaSourceId']),
-          localSubtitle: null,
-        )),
+        player._open(
+          _OpenRequest(
+            id: item,
+            startTicks: startTicks,
+            selection: PlaybackSelection(sourceId: media['mediaSourceId']),
+            matchRoom: true,
+          ),
+        ),
       );
     } on BeaconError catch (e) {
       _mismatch = e.code;
@@ -379,6 +422,22 @@ class _WatchParty {
           player.error == null &&
           (_sampled || player.finished);
       if (sharing && ready) {
+        final local = player._local;
+        if (local != null &&
+            player.downloads != null &&
+            !player.downloads!
+                .roomCopies(local.serverId)
+                .any(
+                  (copy) =>
+                      copy.id == local.id &&
+                      copy.createdAt == local.createdAt &&
+                      copy.nativeId == serverId,
+                )) {
+          _mismatch = 'offline_identity';
+          shareEpoch = null;
+          player._changed();
+          return;
+        }
         final generation = player._generation;
         final media = embyMedia(
           serverId,
@@ -501,6 +560,16 @@ class _WatchParty {
       0.0,
       player.duration > 0 ? player.duration : double.maxFinite,
     );
+    if (_initialSync) {
+      _initialSync = false;
+      // The room may have sought again while mpv was still opening the file.
+      if (_syncPolicy.mode != SyncMode.playPause &&
+          (target - player.position).abs() > .25) {
+        room.corrections++;
+        player._seekTo(target);
+        return;
+      }
+    }
     final action = _syncPolicy.follow(
       now: _clock.elapsedMilliseconds,
       difference: target - player.position,

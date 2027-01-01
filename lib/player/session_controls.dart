@@ -42,12 +42,15 @@ extension PlaybackControls on PlaybackSession {
     if (finished) {
       // Leaving the end: this play was already reported as stopped, so it starts again.
       unawaited(
-        _open((
-          id: item!.id,
-          startTicks: secondsToTicks(target),
-          selection: currentSelection,
-          localSubtitle: localSubtitle,
-        )),
+        _open(
+          _OpenRequest(
+            id: item!.id,
+            copy: _local,
+            startTicks: secondsToTicks(target),
+            selection: currentSelection,
+            localSubtitle: localSubtitle,
+          ),
+        ),
       );
       return;
     }
@@ -405,6 +408,10 @@ extension PlaybackControls on PlaybackSession {
 
   /// Continues from the current position through another route of the same server.
   void switchClient(EmbyClient client) {
+    if (offline || _online == null) {
+      _online = client;
+      return;
+    }
     final previous = _client;
     final changed =
         previous.serverUrl != client.serverUrl ||

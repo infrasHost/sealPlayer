@@ -407,6 +407,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           child: PlayerPage(
             itemId: '',
             downloadId: state.pathParameters['downloadId'],
+            launch: state.extra is RoomLaunch ? state.extra as RoomLaunch : null,
           ),
         ),
       ),

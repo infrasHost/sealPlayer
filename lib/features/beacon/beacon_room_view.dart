@@ -268,10 +268,13 @@ extension _RoomView on _BeaconPanelState {
               disabled,
               widget.player == null
                   ? ref.watch(visibleServersProvider)
-                  : [?ref.watch(currentServerProvider)],
+                  : [
+                      if (widget.player!.accountId case final id?)
+                        ?ref.watch(savedAccountProvider(id)),
+                    ],
             ),
           ),
-        if (_sharePick() case final pick?
+        if (_sharePick(ref) case final pick?
             when leader && room.can('media.update'))
           FilledButton(
             onPressed: disabled
@@ -353,19 +356,40 @@ extension _RoomView on _BeaconPanelState {
     ];
   }
 
-  BeaconPick? _sharePick() {
+  BeaconPick? _sharePick(WidgetRef ref) {
     final player = widget.player;
-    if (player == null) return null;
-    final server = ref.read(currentServerProvider);
-    final item = player.item;
-    if (player.loading ||
-        player.live ||
-        player.error != null ||
-        server == null ||
-        item == null) {
+    final downloadId = player?.downloadId ?? widget.download?.id;
+    if (player != null &&
+        (player.loading || player.live || player.error != null)) {
       return null;
     }
-    return (item: item, server: server, selection: player.currentSelection);
+    if (downloadId != null) {
+      final copy = ref
+          .watch(roomDownloadsProvider)
+          .where((r) => r.id == downloadId)
+          .firstOrNull;
+      if (copy == null) return null;
+      final account = ref.watch(savedAccountProvider(copy.serverId));
+      if (account == null) return null;
+      return (
+        item: copy.item,
+        server: account,
+        selection: PlaybackSelection(sourceId: copy.source.id),
+        download: copy,
+      );
+    }
+    if (player == null) return null;
+    final server = ref.watch(currentServerProvider);
+    final item = player.item;
+    if (server == null || server.id != player.accountId || item == null) {
+      return null;
+    }
+    return (
+      item: item,
+      server: server,
+      selection: player.currentSelection,
+      download: null,
+    );
   }
 
   Widget _matching(BeaconRoom room, bool disabled, List<Server> servers) {
@@ -417,11 +441,8 @@ extension _RoomView on _BeaconPanelState {
           Text(
             '${labels.roomRoute} · ${route.isEmpty ? selected.route + 1 : route}',
           ),
-        if (_missing case (
-          final revision,
-          final account,
-          final missing,
-        ) when revision == room.revision && account == selected.id)
+        if (_missing case (final revision, final account, final missing)
+            when revision == room.revision && account == selected.id)
           VersionPicker(
             missing: missing,
             onSelected: disabled

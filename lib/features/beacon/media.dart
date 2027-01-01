@@ -75,9 +75,10 @@ typedef RoomLaunch = ({
 });
 
 class VersionMissing implements Exception {
-  const VersionMissing(this.wanted, this.versions);
+  const VersionMissing(this.wanted, this.versions, {this.downloads = const []});
   final String wanted;
   final List<MediaSourceInfo> versions;
+  final List<OfflineRecord> downloads;
 }
 
 /// Check the selected account's own permissions and versions before navigating.

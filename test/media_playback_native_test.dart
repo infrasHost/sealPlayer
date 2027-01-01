@@ -1112,6 +1112,7 @@ void main() {
           OfflineRecord.create(
             root: dir.path,
             serverId: server,
+            nativeId: 'server',
             serverName: 'Fixture',
             item: BaseItem(
               id: id,
@@ -1208,6 +1209,31 @@ void main() {
       }, 'two offline subtitles');
       expect(offline.playbackHandle, isNull);
       expect(offline.preview, isNull);
+      snapshot['sourceSessionId'] = 'host';
+      snapshot['sourceEpoch']++;
+      final localRoom = BeaconRoom(Dio()..httpClientAdapter = roomApi, origin, {}, {
+        ...room.credentials,
+        'snapshot': {...snapshot},
+      });
+      addTearDown(() {
+        if (!localRoom.closed) localRoom.dispose();
+      });
+      final position = offline.position;
+      final tracks = offline.selectedMpvSubtitles;
+      offline.shareCurrent((
+        room: localRoom,
+        serverId: 'server',
+        revision: localRoom.revision,
+        shareEpoch: localRoom.epoch,
+      ), 'first');
+      await until(() => localRoom.media?['itemId'] == 'first', 'share download');
+      expect(localRoom.media, embyMedia('server', 'first', 'local', duration: 4));
+      expect(offline.selectedMpvSubtitles, tracks);
+      expect(offline.position, greaterThanOrEqualTo(position));
+      localRoom.dispose();
+      expect(offline.room, isNull);
+      expect(offline.loading, isFalse);
+      expect(api.requests, hasLength(requests));
       offline.playNext();
       expect(offline.position, 1);
       final resume = savedProgress[copy.id]!;

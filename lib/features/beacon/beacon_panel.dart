@@ -22,6 +22,8 @@ import '../../core/widgets/content_motion.dart';
 import '../../core/widgets/panel_segments.dart';
 import '../../core/widgets/seal_slider.dart';
 import '../home/home_page.dart' show resumeProvider;
+import '../offline/offline_manager.dart';
+import '../offline/offline_record.dart';
 import '../settings/settings_widgets.dart';
 import '../../core/widgets/media.dart' show describeError;
 import '../../player/playback_logic.dart';
@@ -41,11 +43,13 @@ class BeaconPanel extends ConsumerStatefulWidget {
   const BeaconPanel({
     super.key,
     this.player,
+    this.download,
     this.compact = false,
     this.dialogContext,
     this.onNavigate,
   });
   final PlaybackSession? player;
+  final OfflineRecord? download;
   final bool compact;
   final BuildContext? dialogContext;
   final ValueChanged<VoidCallback>? onNavigate;
@@ -71,6 +75,10 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
   @override
   void initState() {
     super.initState();
+    _creating = widget.download != null;
+    _resumeId =
+        widget.download?.item.id ??
+        (widget.player?.offline == true ? widget.player?.item?.id : null);
     beacon.refreshReachability();
   }
 
@@ -265,29 +273,27 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
       return [InfoBar.warning(title: Text(labels.roomErrorUnsupportedRoom))];
     }
     final player = widget.player;
-    final server = widget.compact || player != null
+    final pick = _sharePick(ref);
+    final server = widget.compact && widget.download == null && player == null
         ? ref.watch(currentServerProvider)
         : null;
     final choices = <BaseItem>[
-      if (server != null &&
-          player != null &&
-          !player.live &&
-          !player.loading &&
-          player.error == null)
-        ?player.item,
-      if (server != null && widget.compact)
+      ?pick?.item,
+      if (server != null)
         ...(ref.watch(resumeProvider).value ?? const <BaseItem>[])
             .where((item) => item.type != 'TvChannel')
             .take(3),
     ];
     final selected = choices.where((item) => item.id == _resumeId).firstOrNull;
-    final pick = selected == null || server == null
+    final selection = selected == null
         ? null
-        : (
-            item: selected,
-            server: server,
-            selection: player?.currentSelection ?? PlaybackSelection.none,
-          );
+        : pick ??
+              (
+                item: selected,
+                server: server!,
+                selection: PlaybackSelection.none,
+                download: null,
+              );
     return [
       RadioGroup<String>(
         groupValue: selected?.id ?? '',
@@ -299,7 +305,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
           spacing: SealSpace.sm,
           children: [
             RadioButton(value: '', content: Text(labels.roomEmptyChoice)),
-            if (choices.isNotEmpty && player == null)
+            if (choices.isNotEmpty && server != null)
               Text(
                 labels.continueWatching,
                 style: FluentTheme.of(context).typography.caption,
@@ -329,20 +335,17 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
       ),
       if (_joinPolicy == 'password')
         _RoomPassword(_password, required: true, enabled: !busy),
-      _RoomChoice(
-        labels.roomBufferPolicy,
-        _buffer,
-        {
-          'independent': labels.roomSeparate,
-          'wait_all': labels.roomWaitAll,
-          'host_decides': labels.roomHostDecides,
-        },
-        busy ? null : (value) => setState(() => _buffer = value),
-      ),
+      _RoomChoice(labels.roomBufferPolicy, _buffer, {
+        'independent': labels.roomSeparate,
+        'wait_all': labels.roomWaitAll,
+        'host_decides': labels.roomHostDecides,
+      }, busy ? null : (value) => setState(() => _buffer = value)),
       FilledButton(
         key: const Key('createRoom'),
-        onPressed: busy ? null : () => _run(() => _enter(true, pick)),
-        child: Text(pick == null ? labels.roomCreateEmpty : labels.roomCreate),
+        onPressed: busy ? null : () => _run(() => _enter(true, selection)),
+        child: Text(
+          selection == null ? labels.roomCreateEmpty : labels.roomCreate,
+        ),
       ),
     ];
   }

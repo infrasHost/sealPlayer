@@ -62,8 +62,15 @@ final roomDownloadsProvider = Provider<List<OfflineRecord>>((ref) {
 
 /// One durable outbox entry per version, co-located with its Hive index entry.
 /// Only acknowledge the revision that was actually sent.
-Future<bool> sendOfflineProgress(EmbyClient client, OfflineRecord row) async {
+Future<bool> sendOfflineProgress(
+  EmbyClient client,
+  OfflineRecord row, {
+  required bool Function() current,
+}) async {
   final remote = await client.getItem(row.item.id);
+  if (remote.id != row.item.id || !current()) {
+    throw StateError('Offline progress changed');
+  }
   final last = remote.userData?.lastPlayedDate;
   if (last != null && !row.progressUpdatedAt!.isAfter(last)) return false;
   if (row.localPlayed) {
@@ -212,6 +219,12 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
     _pump();
   }
 
+  Iterable<OfflineRecord> roomCopies(String accountId) => ref.mounted
+      ? ref.container
+            .read(roomDownloadsProvider)
+            .where((r) => r.serverId == accountId && !_removing.contains(r.id))
+      : const [];
+
   /// Automatic matches stay within one explicitly selected account. A manual
   /// choice may differ in version, but still has to belong to the same item.
   Future<OfflineRecord?> roomDownload(
@@ -220,20 +233,13 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
     OfflineRecord? selected,
   }) async {
     await ready;
-    Iterable<OfflineRecord> available() => ref.mounted
-        ? ref.container
-              .read(roomDownloadsProvider)
-              .where(
-                (r) => r.serverId == accountId && !_removing.contains(r.id),
-              )
-        : const [];
-    bool current(OfflineRecord row) => available().any(
+    bool current(OfflineRecord row) => roomCopies(accountId).any(
       (r) => r.id == row.id && r.createdAt == row.createdAt && r.dir == row.dir,
     );
     var candidate = selected;
     if (candidate == null) {
       if (media == null) return null;
-      candidate = available()
+      candidate = roomCopies(accountId)
           .where(
             (r) =>
                 r.item.id == media['itemId'] &&
@@ -570,7 +576,15 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
       try {
         final client = lease.read();
         if (client == null) continue;
-        final sent = await sendOfflineProgress(client, row);
+        final sent = await sendOfflineProgress(
+          client,
+          row,
+          current: () =>
+              ref.mounted &&
+              identical(lease.read(), client) &&
+              identical(state[row.id], row) &&
+              !_removing.contains(row.id),
+        );
         if (!ref.mounted) return;
         if (sent && row.localPlayed) {
           await Future.wait([

@@ -22,6 +22,7 @@ import '../core/net/network_profile.dart';
 import '../core/net/proxy.dart';
 import '../core/storage/watch_history.dart';
 import '../features/beacon/beacon.dart';
+import '../features/offline/offline_manager.dart';
 import '../features/offline/offline_record.dart';
 import 'disk_cache.dart';
 import 'media_relay.dart';
@@ -37,12 +38,22 @@ part 'watch_party.dart';
 
 const _host = MethodChannel('sealplayer/video_host');
 
-typedef _OpenRequest = ({
-  String id,
-  int startTicks,
-  PlaybackSelection? selection,
-  String? localSubtitle,
-});
+class _OpenRequest {
+  const _OpenRequest({
+    required this.id,
+    required this.startTicks,
+    this.selection,
+    this.localSubtitle,
+    this.copy,
+    this.matchRoom = false,
+  });
+  final String id;
+  final int startTicks;
+  final PlaybackSelection? selection;
+  final String? localSubtitle;
+  final OfflineRecord? copy;
+  final bool matchRoom;
+}
 
 /// Playback turns the input method off so letter keys reach the shortcuts. Turn it back on
 /// while a text field is in use.
@@ -62,6 +73,7 @@ class PlaybackSession extends ChangeNotifier {
     this.onWatched,
     this.history,
     this.offlineProgress,
+    this.downloads,
   }) {
     softwareDecoding = (userOptions['hwdec'] ?? options['hwdec']) == 'no';
     active = this;
@@ -103,9 +115,12 @@ class PlaybackSession extends ChangeNotifier {
   EmbyClient get _client => _online!;
   final Future<void> Function(String id, int ticks, bool played)?
   offlineProgress;
+  final OfflineManager? downloads;
   final _copies = <String, OfflineRecord>{};
   OfflineRecord? _local;
-  bool get offline => _copies.isNotEmpty;
+  bool get offline => _local != null;
+  bool get canStream => _online?.credentials.isAuthenticated == true;
+  bool playedDownload = false;
   String? get downloadId => _local?.id;
   bool _played = false;
   DateTime? _savedAt;
@@ -114,6 +129,7 @@ class PlaybackSession extends ChangeNotifier {
   void _saveProgress({bool force = false}) {
     final row = _local;
     if (row == null || !_fileLoaded) return;
+    playedDownload = true;
     final now = DateTime.now();
     if (!force &&
         _savedAt != null &&
@@ -122,17 +138,27 @@ class PlaybackSession extends ChangeNotifier {
     }
     _savedAt = now;
     final ticks = secondsToTicks(position);
+    final saved = _copies[row.item.id];
+    if (saved?.localPositionTicks == ticks && saved?.localPlayed == _played) {
+      return;
+    }
     // The library is a snapshot. A quick return can precede the manifest write.
     _copies[row.item.id] = row.copyWith(
       localPositionTicks: ticks,
       localPlayed: _played,
     );
-    if (offlineProgress != null) {
-      _progressWrite = offlineProgress!(row.id, ticks, _played);
-    }
+    final save = offlineProgress ?? downloads?.progress;
+    if (save != null) _progressWrite = save(row.id, ticks, _played);
   }
 
   Future<void> openOffline(OfflineRecord row, Iterable<OfflineRecord> library) {
+    _setLibrary(row, library);
+    return open(row.item.id);
+  }
+
+  void _setLibrary(OfflineRecord row, Iterable<OfflineRecord> library) {
+    _copies.clear();
+    episodes = const [];
     if (row.item.seriesId != null) {
       for (final copy in library) {
         if (copy.status == DownloadStatus.completed &&
@@ -154,7 +180,6 @@ class PlaybackSession extends ChangeNotifier {
               : (a.indexNumber ?? 0).compareTo(b.indexNumber ?? 0);
         });
     }
-    return open(row.item.id);
   }
 
   Future<MediaSourceInfo> _offlineSource(OfflineRecord local) async {
@@ -533,14 +558,16 @@ class PlaybackSession extends ChangeNotifier {
     if (!canChangeMedia) return;
     if (_party case final party?) party.shareEpoch = party.room.epoch;
     final copy = _copies[itemId];
-    await _open((
-      id: itemId,
-      startTicks:
-          startTicks ??
-          (copy == null || copy.localPlayed ? 0 : copy.localPositionTicks),
-      selection: selection,
-      localSubtitle: null,
-    ));
+    await _open(
+      _OpenRequest(
+        id: itemId,
+        copy: copy,
+        startTicks:
+            startTicks ??
+            (copy == null || copy.localPlayed ? 0 : copy.localPositionTicks),
+        selection: selection,
+      ),
+    );
   }
 
   Future<void> _open(_OpenRequest request) async {
@@ -562,6 +589,16 @@ class PlaybackSession extends ChangeNotifier {
     final oldSource = item?.id == itemId ? source?.id : null;
     final wanted = request.selection?.sourceId;
     final generation = ++_generation;
+    final party = _party;
+    final roomMedia = party?.room.media;
+    final revision = party?.revision;
+    bool stale() =>
+        _disposed ||
+        generation != _generation ||
+        party != null &&
+            _party == party &&
+            !party.sharing &&
+            party.room.revision != revision;
     _revoke();
     _url = null;
     _player?.commandAsync(['stop']);
@@ -574,6 +611,7 @@ class PlaybackSession extends ChangeNotifier {
     }
     _reporter = null;
     _fileLoaded = false;
+    _local = request.copy;
     _party?.beginLoad();
     loading = true;
     buffering = false;
@@ -590,37 +628,77 @@ class PlaybackSession extends ChangeNotifier {
     }
     notifyListeners();
     try {
-      final local = offline ? await _copies[itemId]!.load() : null;
-      if (_disposed || generation != _generation) return;
+      var copy = request.copy;
+      if (party != null &&
+          downloads != null &&
+          accountId != null &&
+          (request.matchRoom || copy != null)) {
+        copy = await downloads!.roomDownload(
+          accountId!,
+          media: party.sharing ? null : roomMedia,
+          selected: copy,
+        );
+        if (stale()) return;
+        if (copy != null) {
+          if (copy.nativeId != party.serverId || copy.item.id != itemId) {
+            throw const BeaconError('wrong_server');
+          }
+          _setLibrary(copy, downloads!.roomCopies(accountId!));
+          if (!party.publishing &&
+              party._syncPolicy.mode == SyncMode.playPause) {
+            position = copy.localPlayed
+                ? 0
+                : ticksToSeconds(copy.localPositionTicks);
+          }
+        }
+      }
+      if (copy == null) {
+        if (_copies.isNotEmpty) episodes = const [];
+        _copies.clear();
+        if (party != null && !canStream) throw const BeaconError('no_media');
+      }
+      final local = copy == null ? null : await copy.load();
+      if (stale()) return;
       _local = local;
       _savedAt = null;
-      if (local != null && !await local.movie.exists()) {
-        throw const FileSystemException();
+      if (local != null) {
+        if (party != null &&
+            (local.nativeId != party.serverId ||
+                local.serverId != accountId ||
+                local.item.id != itemId)) {
+          throw const BeaconError('offline_identity');
+        }
+        if (!await local.movie.exists()) {
+          throw const BeaconError('offline_missing');
+        }
+        if (stale()) return;
       }
       final loaded = local?.item ?? await _client.getItem(itemId);
-      if (_disposed || generation != _generation) return;
+      if (stale()) return;
       final live = loaded.type == 'TvChannel';
       if (_party != null && (loaded.id != itemId || live)) {
         throw const BeaconError('bad_item');
       }
-      final warmed = live ? null : await _nextInfo;
-      if (_disposed || generation != _generation) return;
+      final warmed = live || local != null ? null : await _nextInfo;
+      if (stale()) return;
       _discardNext();
       final info = local == null
           ? warmed ?? await _playbackInfo(itemId, live: live)
           : PlaybackInfoResponse(mediaSources: [await _offlineSource(local)]);
-      if (_disposed || generation != _generation) return;
+      if (stale()) return;
       if (info.mediaSources.isEmpty) {
         if (_party != null) throw const BeaconError('no_media');
         throw EmbyApiException('no playable version');
       }
       item = loaded;
       _segments = skipSegments(loaded.chapters);
-      openedItems.add((
-        id: loaded.id,
-        seriesId: loaded.seriesId,
-        seasonId: loaded.seasonId,
-      ));
+      if (local == null) {
+        openedItems.add((
+          id: loaded.id,
+          seriesId: loaded.seriesId,
+          seasonId: loaded.seasonId,
+        ));
+      }
       sources = info.mediaSources;
       final requested = request.selection ?? PlaybackSelection.none;
       final key = versionKey(accountId, itemId);
@@ -726,13 +804,27 @@ class PlaybackSession extends ChangeNotifier {
         unawaited(_loadEpisodes(live ? null : loaded.seriesId, generation));
       }
       await _ensurePlayer();
-      if (_disposed || generation != _generation) return;
+      if (stale()) return;
       _load();
     } on Object catch (e, stack) {
-      if (_disposed || generation != _generation) return;
+      if (stale()) return;
       AppLog.error('could not start playback', e, stack);
       loading = false;
       error = e;
+      if (request.matchRoom &&
+          roomMedia != null &&
+          downloads != null &&
+          accountId != null) {
+        final copies = downloads!
+            .roomCopies(accountId!)
+            .where((r) => r.sameRoomItem(roomMedia))
+            .toList();
+        if (copies.isNotEmpty) {
+          error = VersionMissing(wanted ?? '', [
+            for (final r in copies) r.source,
+          ], downloads: copies);
+        }
+      }
       notifyListeners();
     }
   }
@@ -871,9 +963,10 @@ class PlaybackSession extends ChangeNotifier {
     // then let the next core change open the new relay with the same URL.
     if (!offline && !coreReady) return;
     try {
+      final startPaused = _resumePaused || _party?.startPaused == true;
       if (offline) {
         player.setProperty('start', position > 0 ? '+$position' : 'none');
-        player.setProperty('pause', _resumePaused ? 'yes' : 'no');
+        player.setProperty('pause', startPaused ? 'yes' : 'no');
         player.setProperty('sub-delay', '$subDelay');
         await player.commandReply(['loadfile', url, 'replace']);
         return;
@@ -900,7 +993,6 @@ class PlaybackSession extends ChangeNotifier {
         'start',
         position > 0 && !live ? '+$position' : 'none',
       );
-      final startPaused = _resumePaused || _party?.startPaused == true;
       player.setProperty('pause', startPaused ? 'yes' : 'no');
       player.setProperty('http-proxy', relay.address);
       await player.commandReply(relay.loadCommand);
@@ -1151,8 +1243,9 @@ class PlaybackSession extends ChangeNotifier {
     if (_pendingOpen == null && item == null) return;
     final target =
         _pendingOpen ??
-        (
+        _OpenRequest(
           id: item!.id,
+          copy: _local,
           startTicks: secondsToTicks(position),
           selection: currentSelection,
           localSubtitle: localSubtitle,

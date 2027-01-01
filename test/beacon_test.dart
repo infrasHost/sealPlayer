@@ -25,6 +25,7 @@ import 'package:sealplayer2/core/widgets/windows_ime.dart';
 import 'package:sealplayer2/features/backup/backup.dart';
 import 'package:sealplayer2/features/beacon/beacon.dart';
 import 'package:sealplayer2/features/beacon/beacon_panel.dart';
+import 'package:sealplayer2/features/offline/offline_manager.dart';
 import 'package:sealplayer2/features/trakt/trakt.dart' show codeChallenge;
 import 'package:sealplayer2/player/playback_logic.dart';
 import 'package:sealplayer2/player/playback_session.dart';
@@ -1926,6 +1927,7 @@ void main() {
           overrides: [
             beaconProvider.overrideWithValue(beacon),
             visibleServersProvider.overrideWithValue(servers),
+            roomDownloadsProvider.overrideWithValue(const []),
             accountClientProvider.overrideWith(
               (_, id) => stubClient(api, userId: id),
             ),

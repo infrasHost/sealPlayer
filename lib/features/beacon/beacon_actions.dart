@@ -92,6 +92,7 @@ typedef BeaconPick = ({
   BaseItem item,
   Server server,
   PlaybackSelection selection,
+  OfflineRecord? download,
 });
 
 Future<void> _signIn(
@@ -159,49 +160,85 @@ extension _BeaconActions on _BeaconPanelState {
     Server server, {
     BeaconPick? sharePick,
     String? alternative,
+    OfflineRecord? download,
+    bool online = false,
   }) async {
     final revision = room.revision;
     _missing = null;
     final share = sharePick != null;
     final shareEpoch = share ? room.epoch : null;
-    final lease = ref.container.listen(
-      accountClientProvider(server.id),
-      (_, _) {},
-    );
-    final client = lease.read();
+    ProviderSubscription<EmbyClient?>? lease;
     try {
-      if (client == null || !client.credentials.isAuthenticated) {
-        throw const BeaconError('wrong_server');
-      }
-      final serverId = await nativeServerId(client, server.nativeId);
       final pick = sharePick;
-      if (!mounted) return;
+      if (share && (!room.can('media.update') || !room.publishing)) {
+        throw const BeaconError('forbidden');
+      }
+      final media = share ? null : room.media;
+      if (!share && media == null) throw const BeaconError('stale_media');
+      final selected = download ?? pick?.download;
+      OfflineRecord? copy;
+      if (selected != null ||
+          (!share &&
+              !online &&
+              alternative == null &&
+              ref
+                  .read(roomDownloadsProvider)
+                  .any(
+                    (r) =>
+                        r.serverId == server.id &&
+                        r.item.id == media?['itemId'],
+                  ))) {
+        copy = await ref
+            .read(offlineProvider.notifier)
+            .roomDownload(server.id, media: media, selected: selected);
+        if (!mounted) return;
+        if (beacon.room != room || revision != room.revision || !room.ready) {
+          throw const BeaconError('stale_media');
+        }
+      }
+      late final String serverId;
       late final String id;
       late final PlaybackSelection selection;
-      if (pick != null) {
-        if (!room.can('media.update') ||
-            !room.publishing ||
-            shareEpoch != room.epoch) {
-          throw const BeaconError('forbidden');
-        }
-        id = pick.item.id;
-        selection = pick.selection;
+      if (copy != null) {
+        serverId = copy.nativeId!;
+        id = copy.item.id;
+        selection = PlaybackSelection(sourceId: copy.source.id);
       } else {
-        final media = room.media!;
-        id = roomItem(media, serverId);
-        final source = await matchEmby(
-          client,
-          serverId,
-          media,
-          alternative: alternative,
+        lease = ref.container.listen(
+          accountClientProvider(server.id),
+          (_, _) {},
         );
-        selection = PlaybackSelection(sourceId: source.id);
+        final client = lease.read();
+        if (client == null || !client.credentials.isAuthenticated) {
+          throw const BeaconError('wrong_server');
+        }
+        serverId = await nativeServerId(client, server.nativeId);
+        if (!mounted) return;
+        if (pick != null) {
+          id = pick.item.id;
+          selection = pick.selection;
+        } else {
+          id = roomItem(media!, serverId);
+          final source = await matchEmby(
+            client,
+            serverId,
+            media,
+            alternative: alternative,
+          );
+          selection = PlaybackSelection(sourceId: source.id);
+        }
+        if (!mounted) return;
+        if (!identical(lease.read(), client)) {
+          throw const BeaconError('stale_media');
+        }
       }
-      if (!mounted) return;
       if (beacon.room != room ||
           revision != room.revision ||
           !room.ready ||
-          !identical(lease.read(), client)) {
+          share &&
+              (!room.can('media.update') ||
+                  !room.publishing ||
+                  shareEpoch != room.epoch)) {
         throw const BeaconError('stale_media');
       }
       final launch = (
@@ -216,18 +253,20 @@ extension _BeaconActions on _BeaconPanelState {
           throw const BeaconError('wrong_server');
         }
         if (share) {
-          player.shareCurrent(launch, id);
+          player.shareCurrent(launch, id, download: copy);
         } else {
-          unawaited(player.openRoom(launch, id, selection, 0));
+          unawaited(player.openRoom(launch, id, selection, 0, download: copy));
         }
         return;
       }
-      final path = playPath(
-        id,
-        accountId: server.id,
-        selection: selection,
-        startTicks: pick?.item.userData?.playbackPositionTicks ?? 0,
-      );
+      final path = copy != null
+          ? offlinePlayPath(copy.id)
+          : playPath(
+              id,
+              accountId: server.id,
+              selection: selection,
+              startTicks: pick?.item.userData?.playbackPositionTicks ?? 0,
+            );
       final router = GoRouter.of(context);
       void navigate() => unawaited(router.push<void>(path, extra: launch));
       if (widget.onNavigate case final leave?) {
@@ -247,7 +286,7 @@ extension _BeaconActions on _BeaconPanelState {
         rethrow;
       }
     } finally {
-      lease.close();
+      lease?.close();
     }
   }
 

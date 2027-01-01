@@ -72,7 +72,12 @@ class PlayerPage extends ConsumerWidget {
         offlineProvider.select((rows) => rows[downloadId]),
       );
       if (copy == null) return const AccountUnavailable();
-      return _Player(key: ValueKey(copy.id), page: this, copy: copy);
+      return _Player(
+        key: ValueKey(copy.id),
+        page: this,
+        copy: copy,
+        client: ref.watch(accountClientProvider(copy.serverId)),
+      );
     }
     final client = ref.watch(embyProvider);
     if (client == null) return const AccountUnavailable();
@@ -149,20 +154,28 @@ class _PlayerPageState extends ConsumerState<_Player>
       userOptions: ref.read(userMpvConfProvider).options,
       subtitleDir: subtitleFilesDir(ref.read(supportDirProvider), account),
       liveDirect: ref.read(prefLiveDirect.provider),
-      strmDirect: ref.read(currentServerProvider)?.strmDirect ?? false,
-      onWatched: copy == null
-          ? (item) => recordWatched(ref, item, widget.client!)
-          : null,
-      offlineProgress: copy == null
-          ? null
-          : _root.read(offlineProvider.notifier).progress,
+      strmDirect:
+          account != null &&
+          ref.read(savedAccountProvider(account))?.strmDirect == true,
+      onWatched: (item) {
+        if (widget.client case final client?) recordWatched(ref, item, client);
+      },
+      downloads: _root.read(offlineProvider.notifier),
     );
     // After the assignment: opening notifies at once, and the listener reads `_session`.
     _session.addListener(_changed);
     final page = widget.page;
     final launch = page.launch;
-    if (copy != null) {
-      _session.openOffline(copy, _root.read(offlineProvider).values);
+    if (copy != null && launch != null) {
+      _session.openRoom(
+        launch,
+        copy.item.id,
+        PlaybackSelection(sourceId: copy.source.id),
+        copy.localPlayed ? 0 : copy.localPositionTicks,
+        download: copy,
+      );
+    } else if (copy != null) {
+      _session.openOffline(copy, _root.read(visibleDownloadsProvider));
     } else if (launch == null) {
       _session.open(
         page.itemId,
@@ -173,7 +186,7 @@ class _PlayerPageState extends ConsumerState<_Player>
       _session.openRoom(launch, page.itemId, page.selection, page.startTicks);
     }
     _danmaku.addListener(_changed);
-    if (copy == null) {
+    if (widget.client != null) {
       _danmaku.client = DandanplayClient(
         appId: ref.read(secretDandanplayAppId.provider),
         appSecret: ref.read(secretDandanplayAppSecret.provider),
@@ -202,9 +215,8 @@ class _PlayerPageState extends ConsumerState<_Player>
     unawaited(
       _session.close().whenComplete(() {
         try {
-          if (_session.offline) {
+          if (_session.playedDownload) {
             unawaited(_root.read(offlineProvider.notifier).sync());
-            return;
           }
           if (_session.openedItems.isEmpty || _accountLease?.closed == true) {
             return;
@@ -248,6 +260,7 @@ class _PlayerPageState extends ConsumerState<_Player>
     final item = _session.item;
     final target = (_session.episodes, item?.id);
     if (!_session.offline &&
+        !_session.loading &&
         item != null &&
         _session.episodes.isNotEmpty &&
         _thumbnailTarget != target) {
@@ -327,7 +340,9 @@ class _PlayerPageState extends ConsumerState<_Player>
   }
 
   void _switchRoute(int index) {
-    final server = ref.read(currentServerProvider);
+    final account = _session.accountId;
+    if (account == null) return;
+    final server = ref.read(savedAccountProvider(account));
     if (server == null || index == server.route) return;
     ref.read(serversProvider.notifier).put(server.copyWith(route: index));
   }
@@ -503,15 +518,15 @@ class _PlayerPageState extends ConsumerState<_Player>
     final room = session.room;
     final chrome = _chrome || session.paused || failed || session.finished;
     final next = session.next;
-    final server = session.offline ? null : ref.watch(currentServerProvider);
+    final account = session.accountId;
+    final server = session.offline || account == null
+        ? null
+        : ref.watch(savedAccountProvider(account));
     final skippable = session.skippable;
     final size = MediaQuery.sizeOf(context);
-    if (!session.offline) {
-      ref.listen(embyProvider, (_, client) {
-        if (client != null &&
-            ref.read(currentServerProvider)?.id == session.accountId) {
-          session.switchClient(client);
-        }
+    if (account != null) {
+      ref.listen(accountClientProvider(account), (_, client) {
+        if (client != null) session.switchClient(client);
       });
     }
     ref.listen(
@@ -603,6 +618,7 @@ class _PlayerPageState extends ConsumerState<_Player>
                         session.setFullscreen(!session.fullscreen),
                   ),
                   if (!failed &&
+                      !session.offline &&
                       _shown.isNotEmpty &&
                       ref.watch(prefDanmakuOn.provider))
                     DanmakuOverlay(session: session, comments: _shown),
