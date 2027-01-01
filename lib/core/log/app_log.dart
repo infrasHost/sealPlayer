@@ -7,16 +7,37 @@ import 'package:path/path.dart' as p;
 abstract final class AppLog {
   static const _keep = 5;
   static IOSink? _sink;
+  static String? _activeDirectory;
+
+  static String directoryFor(String supportDirectory) =>
+      _activeDirectory ?? p.join(supportDirectory, 'logs');
 
   static void init(String supportDirectory) {
     if (_sink != null) return;
     try {
-      final dir = Directory(p.join(supportDirectory, 'logs'))..createSync(recursive: true);
-      final stamp = DateTime.now().toIso8601String().substring(0, 19).replaceAll(':', '-');
-      _sink = File(p.join(dir.path, 'app_$stamp.log')).openWrite();
-      final files = dir.listSync().whereType<File>().where((f) => p.basename(f.path).startsWith('app_')).toList()
-        ..sort((a, b) => b.path.compareTo(a.path));
-      for (final file in files.skip(_keep)) {
+      final dir = Directory(directoryFor(supportDirectory))
+        ..createSync(recursive: true);
+      final stamp = DateTime.now().toIso8601String().replaceAll(':', '-');
+      final log = File(p.join(dir.path, 'app_$stamp.log'))
+        ..createSync(exclusive: true);
+      _sink = log.openWrite();
+
+      // MSIX can redirect the new file even when the Roaming folder already exists.
+      // Explorer and log rotation must both use the directory containing this file.
+      final active = File(log.resolveSymbolicLinksSync());
+      _activeDirectory = active.parent.path;
+      final previous = active.parent
+          .listSync(followLinks: false)
+          .whereType<File>()
+          .where((file) {
+            final name = p.basename(file.path);
+            return name.startsWith('app_') &&
+                name.endsWith('.log') &&
+                !p.equals(file.path, active.path);
+          })
+          .toList();
+      previous.sort((a, b) => b.path.compareTo(a.path));
+      for (final file in previous.skip(_keep - 1)) {
         file.deleteSync();
       }
     } on FileSystemException {

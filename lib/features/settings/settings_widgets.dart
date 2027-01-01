@@ -548,7 +548,8 @@ class _OpenFolderButtonState extends ConsumerState<OpenFolderButton> {
       final folder = await Directory(
         path.normalize(target),
       ).create(recursive: true);
-      await open(folder.path);
+      // Explorer runs outside the MSIX app's redirected AppData view.
+      await open(await folder.resolveSymbolicLinks());
     } on Object {
       if (mounted && widget.builder != null) {
         final message = AppLocalizations.of(context).settingsFolderError;

@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as path;
 
 import '../../core/l10n/app_localizations.dart';
+import '../../core/log/app_log.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/theme/tokens.dart';
 import '../../player/player_prefs.dart';
@@ -201,7 +201,7 @@ class LogsButton extends ConsumerWidget {
   const LogsButton({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) => OpenFolderButton(
-    path.join(ref.watch(supportDirProvider), 'logs'),
+    AppLog.directoryFor(ref.watch(supportDirProvider)),
     builder: (open) => Button(
       onPressed: open,
       child: Text(AppLocalizations.of(context).settingsOpenLogs),

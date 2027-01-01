@@ -2,7 +2,16 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../log/app_log.dart';
 import 'tls_endpoint.dart';
+import 'windows_tls.dart';
+
+SecurityContext? _refreshedWindowsTrust;
+final _windowsTrustRefreshes = <(String, String, int), Future<bool>>{};
+
+final _missingIssuer = RegExp(
+  r'CERTIFICATE_VERIFY_FAILED:[ \t]*(?:unable to get (?:local )?issuer certificate|unable to verify (?:the first certificate|leaf signature))\b',
+);
 
 /// dart:io's authenticated HTTP proxy URL attaches Proxy-Authorization to the
 /// HTTPS request *inside* CONNECT too. Authenticate the outer CONNECT ourselves;
@@ -23,13 +32,19 @@ HttpClient routeCoreHttp(
     return uri.scheme == 'https' ? 'DIRECT' : 'PROXY $endpoint';
   };
   client.connectionFactory = (uri, proxyHost, proxyPort) async {
-    final proxy = Uri.parse('http://${authority()}');
+    final routedAuthority = authority();
+    final proxy = Uri.parse('http://$routedAuthority');
     if (proxy.host != '127.0.0.1') throw StateError('invalid core listener');
-    final task = await Socket.startConnect(
+    var task = await Socket.startConnect(
       InternetAddress.loopbackIPv4,
       proxy.port,
     );
     if (uri.scheme != 'https') return task;
+    final timeout = client.connectionTimeout ?? const Duration(seconds: 15);
+    final clock = Stopwatch()..start();
+    final endpoint = tlsExceptionOrigin[client];
+    final allowBadCertificate =
+        endpoint != null && matchesTlsEndpoint(endpoint, uri);
     Socket? active;
     var cancelled = false;
     void cancel() {
@@ -38,7 +53,7 @@ HttpClient routeCoreHttp(
       task.cancel();
     }
 
-    Future<Socket> connect() async {
+    Future<Socket> connect(SecurityContext? tlsContext) async {
       final socket = active = await task.socket;
       try {
         if (cancelled) throw const SocketException('connection cancelled');
@@ -78,13 +93,11 @@ HttpClient routeCoreHttp(
         );
         await ready.future;
         subscription.pause();
-        final endpoint = tlsExceptionOrigin[client];
         final secure = active = await SecureSocket.secure(
           socket,
           host: uri.host,
-          context: context,
-          onBadCertificate: (_) =>
-              endpoint != null && matchesTlsEndpoint(endpoint, uri),
+          context: tlsContext,
+          onBadCertificate: (_) => allowBadCertificate,
         );
         if (cancelled) {
           secure.destroy();
@@ -97,8 +110,62 @@ HttpClient routeCoreHttp(
       }
     }
 
-    final connected = connect().timeout(
-      client.connectionTimeout ?? const Duration(seconds: 15),
+    Future<Socket> connectWithTrustRefresh() async {
+      try {
+        return await connect(context ?? _refreshedWindowsTrust);
+      } on HandshakeException catch (error) {
+        final remaining = timeout - clock.elapsed;
+        if (!Platform.isWindows ||
+            context != null ||
+            allowBadCertificate ||
+            cancelled ||
+            remaining <= Duration.zero ||
+            !_missingIssuer.hasMatch(error.osError?.message ?? error.message)) {
+          rethrow;
+        }
+        if (authority() != routedAuthority) throw StateError('Network changed');
+        var refreshed = false;
+        try {
+          final key = (routedAuthority, uri.host, uri.port);
+          refreshed = await _windowsTrustRefreshes.putIfAbsent(
+            key,
+            () => refreshWindowsTls(uri, proxy, remaining)
+                .then((result) {
+                  AppLog.info('Windows TLS trust refresh outcome=$result');
+                  if (result != 0) return false;
+                  _refreshedWindowsTrust = SecurityContext(
+                    withTrustedRoots: true,
+                  );
+                  return true;
+                })
+                .whenComplete(() {
+                  // Returning the removed future would make it await itself.
+                  _windowsTrustRefreshes.remove(key);
+                }),
+          );
+        } on Object catch (probeError) {
+          AppLog.error('Windows TLS trust refresh failed', probeError);
+        }
+        if (!refreshed || cancelled) rethrow;
+        final refreshedTrust = _refreshedWindowsTrust!;
+        if (authority() != routedAuthority) throw StateError('Network changed');
+        final next = await Socket.startConnect(
+          InternetAddress.loopbackIPv4,
+          proxy.port,
+        );
+        if (cancelled) {
+          next.cancel();
+          rethrow;
+        }
+        task = next;
+        final secure = await connect(refreshedTrust);
+        AppLog.info('Windows TLS trust refresh retry=ok');
+        return secure;
+      }
+    }
+
+    final connected = connectWithTrustRefresh().timeout(
+      timeout,
       onTimeout: () {
         cancel();
         throw const SocketException('core connection timed out');
