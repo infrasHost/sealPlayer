@@ -13,9 +13,9 @@ Future<void> createDesktopShortcut({String? directory}) => Isolate.run(() {
   if (initialized.isError) throw WindowsException(initialized);
   try {
     using((arena) {
-      String desktop() {
+      String folderPath(GUID id) {
         final folder = SHGetKnownFolderPath(
-          FOLDERID_Desktop.toNative(allocator: arena),
+          id.toNative(allocator: arena),
           KF_FLAG_DEFAULT,
           null,
         );
@@ -28,9 +28,25 @@ Future<void> createDesktopShortcut({String? directory}) => Isolate.run(() {
 
       final link = arena.com<IShellLink>(ShellLink);
       final String name;
-      if (packageLocalCache != null) {
+      if (packageLocalCache case final cache?) {
         name = 'Seal Player (MSIX).lnk';
-        _setPackagedTarget(link, arena);
+        final appId = _applicationId(arena);
+        final explorer = path.join(
+          folderPath(FOLDERID_Windows),
+          'explorer.exe',
+        );
+        // The installed package directory changes on upgrade. Explorer uses
+        // the registered application ID and the icon lives with its profile.
+        final icon = File(path.join(cache, 'SealPlayer.ico'));
+        if (!icon.existsSync()) {
+          final root = path.dirname(Platform.resolvedExecutable);
+          final source = File(path.join(root, 'StoreAssets', 'SealPlayer.ico'));
+          source.copySync('${icon.path}.tmp').renameSync(icon.path);
+        }
+        link
+          ..setPath(arena.pcwstr(explorer))
+          ..setArguments(arena.pcwstr('shell:AppsFolder\\$appId'))
+          ..setIconLocation(arena.pcwstr(icon.path), 0);
       } else {
         name = 'Seal Player.lnk';
         final executable = Platform.resolvedExecutable;
@@ -40,7 +56,10 @@ Future<void> createDesktopShortcut({String? directory}) => Isolate.run(() {
           ..setWorkingDirectory(arena.pcwstr(path.dirname(executable)))
           ..setIconLocation(target, 0);
       }
-      final destination = path.join(directory ?? desktop(), name);
+      final destination = path.join(
+        directory ?? folderPath(FOLDERID_Desktop),
+        name,
+      );
       arena
           .adopt(IPersistFile.from(link))
           .save(arena.pcwstr(destination), true);
@@ -50,34 +69,16 @@ Future<void> createDesktopShortcut({String? directory}) => Isolate.run(() {
   }
 });
 
-// A package upgrade replaces the executable directory. Let the shell resolve
-// the installed application and its icon through the version-independent ID.
-void _setPackagedTarget(IShellLink link, Arena arena) {
+String _applicationId(Arena arena) {
   final getAppId = DynamicLibrary.open('kernel32.dll')
       .lookupFunction<
         Int32 Function(Pointer<Uint32>, Pointer<Utf16>),
         int Function(Pointer<Uint32>, Pointer<Utf16>)
       >('GetCurrentApplicationUserModelId');
-  final length = arena<Uint32>()..value = 0;
-  final query = WIN32_ERROR(getAppId(length, nullptr));
-  if (query != ERROR_INSUFFICIENT_BUFFER) {
-    throw WindowsException(query.toHRESULT());
-  }
+  // APPLICATION_USER_MODEL_ID_MAX_LENGTH includes the terminating null.
+  final length = arena<Uint32>()..value = 130;
   final appId = arena.pwstrBuffer(length.value);
   final status = WIN32_ERROR(getAppId(length, appId));
   if (status.isError) throw WindowsException(status.toHRESULT());
-
-  // Parse relative to the desktop so SetIDList receives an absolute PIDL.
-  const appsFolder = '::{4234d49b-0245-4df3-b780-3893943456e1}';
-  final desktop = arena.adopt(SHGetDesktopFolder()!);
-  final item = arena<Pointer<ITEMIDLIST>>();
-  desktop.parseDisplayName(
-    HWND(nullptr),
-    null,
-    arena.pcwstr('$appsFolder\\${appId.toDartString()}'),
-    item,
-    nullptr,
-  );
-  if (item.value == nullptr) throw StateError('Missing AppsFolder item');
-  link.setIDList(arena.using(item.value, CoTaskMemFree));
+  return appId.toDartString();
 }

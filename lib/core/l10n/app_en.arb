@@ -1234,7 +1234,7 @@
   "desktopShortcut": "Create a desktop shortcut",
   "createShortcut": "Create shortcut",
   "shortcutCreated": "The Seal Player shortcut is on your desktop.",
-  "shortcutFailed": "Couldn’t create the shortcut. Check that you can save files to your desktop.",
+  "shortcutFailed": "Couldn’t create the desktop shortcut.",
   "oauthAccepted": "Authorized",
   "oauthDenied": "Declined",
   "oauthFailed": "Authorization failed",

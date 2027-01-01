@@ -3880,8 +3880,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortcutCreated => 'The Seal Player shortcut is on your desktop.';
 
   @override
-  String get shortcutFailed =>
-      'Couldn’t create the shortcut. Check that you can save files to your desktop.';
+  String get shortcutFailed => 'Couldn’t create the desktop shortcut.';
 
   @override
   String get oauthAccepted => 'Authorized';

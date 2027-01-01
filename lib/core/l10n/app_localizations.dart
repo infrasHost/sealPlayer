@@ -6818,7 +6818,7 @@ abstract class AppLocalizations {
   /// No description provided for @shortcutFailed.
   ///
   /// In zh, this message translates to:
-  /// **'创建失败，请检查桌面文件夹是否允许写入。'**
+  /// **'无法创建桌面快捷方式。'**
   String get shortcutFailed;
 
   /// No description provided for @oauthAccepted.

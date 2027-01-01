@@ -1378,7 +1378,7 @@
   "desktopShortcut": "创建桌面快捷方式",
   "createShortcut": "创建快捷方式",
   "shortcutCreated": "已在桌面创建 Seal Player 快捷方式。",
-  "shortcutFailed": "创建失败，请检查桌面文件夹是否允许写入。",
+  "shortcutFailed": "无法创建桌面快捷方式。",
   "oauthAccepted": "已授权",
   "oauthDenied": "已拒绝",
   "oauthFailed": "授权失败",
