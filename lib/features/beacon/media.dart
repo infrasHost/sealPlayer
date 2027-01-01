@@ -41,6 +41,32 @@ Json embyMedia(
   };
 }
 
+extension RoomDownload on OfflineRecord {
+  bool sameRoomItem(Json media) =>
+      status == DownloadStatus.completed &&
+      item.type != 'TvChannel' &&
+      nativeId != null &&
+      _nativeId.hasMatch(nativeId!) &&
+      nativeId == media['serverId'] &&
+      _nativeId.hasMatch(item.id) &&
+      item.id == media['itemId'] &&
+      _nativeId.hasMatch(source.id);
+
+  bool sameRoomVersion(Json media) {
+    final duration = media['durationMs'];
+    if (!sameRoomItem(media) ||
+        source.id != media['mediaSourceId'] ||
+        duration is! int ||
+        duration <= 0 ||
+        runTimeTicks <= 0) {
+      return false;
+    }
+    // Allow container rounding, but require manual selection for other cuts.
+    final difference = (duration - (runTimeTicks / 10000).round()).abs();
+    return difference <= (duration ~/ 100).clamp(250, 2000);
+  }
+}
+
 typedef RoomLaunch = ({
   BeaconRoom room,
   String serverId,

@@ -35,6 +35,31 @@ final visibleDownloadsProvider = Provider<Iterable<OfflineRecord>>((ref) {
   return rows.where((row) => !row.isPrivate && !hidden.contains(row.serverId));
 });
 
+/// Private downloads revealed only on the downloads page stay out of rooms.
+final roomDownloadsProvider = Provider<List<OfflineRecord>>((ref) {
+  final accounts = {
+    for (final account in ref.watch(visibleServersProvider))
+      account.id: account,
+  };
+  final copies = <OfflineRecord>[];
+  for (final copy in ref.watch(visibleDownloadsProvider)) {
+    final account = accounts[copy.serverId];
+    if (account == null ||
+        copy.status != DownloadStatus.completed ||
+        copy.nativeId != null &&
+            account.nativeId != null &&
+            copy.nativeId != account.nativeId) {
+      continue;
+    }
+    copies.add(
+      copy.nativeId == null && account.nativeId != null
+          ? copy.copyWith(nativeId: account.nativeId)
+          : copy,
+    );
+  }
+  return copies;
+});
+
 /// One durable outbox entry per version, co-located with its Hive index entry.
 /// Only acknowledge the revision that was actually sent.
 Future<bool> sendOfflineProgress(EmbyClient client, OfflineRecord row) async {
@@ -187,10 +212,55 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
     _pump();
   }
 
+  /// Automatic matches stay within one explicitly selected account. A manual
+  /// choice may differ in version, but still has to belong to the same item.
+  Future<OfflineRecord?> roomDownload(
+    String accountId, {
+    required Json? media,
+    OfflineRecord? selected,
+  }) async {
+    await ready;
+    Iterable<OfflineRecord> available() => ref.mounted
+        ? ref.container
+              .read(roomDownloadsProvider)
+              .where(
+                (r) => r.serverId == accountId && !_removing.contains(r.id),
+              )
+        : const [];
+    bool current(OfflineRecord row) => available().any(
+      (r) => r.id == row.id && r.createdAt == row.createdAt && r.dir == row.dir,
+    );
+    var candidate = selected;
+    if (candidate == null) {
+      if (media == null) return null;
+      candidate = available()
+          .where(
+            (r) =>
+                r.item.id == media['itemId'] &&
+                r.source.id == media['mediaSourceId'] &&
+                (r.nativeId == null || r.nativeId == media['serverId']),
+          )
+          .firstOrNull;
+      if (candidate == null) return null;
+    } else if (!current(candidate)) {
+      throw const BeaconError('offline_missing');
+    }
+    final copy = await _identify(candidate);
+    if (media != null && !copy.sameRoomItem(media)) {
+      throw const BeaconError('wrong_server');
+    }
+    if (selected == null && !copy.sameRoomVersion(media!)) return null;
+    if (!await copy.readable()) {
+      if (selected == null) return null;
+      throw const BeaconError('offline_missing');
+    }
+    if (!current(copy)) throw const BeaconError('stale_media');
+    return copy;
+  }
+
   /// Only an explicit room action can upgrade a legacy record. The account key
   /// and download key never change, even if the server now offers another cut.
-  Future<OfflineRecord> identify(OfflineRecord row) async {
-    await ready;
+  Future<OfflineRecord> _identify(OfflineRecord row) async {
     OfflineRecord current() {
       final copy = ref.mounted ? state[row.id] : null;
       if (copy == null ||

@@ -311,6 +311,35 @@ class OfflineRecord {
     return record;
   }
 
+  /// A completed index entry may outlive a removable drive or a replaced file.
+  Future<bool> readable() async {
+    if (status != DownloadStatus.completed) return false;
+    try {
+      if (await FileSystemEntity.isLink(dir) ||
+          await FileSystemEntity.isLink(manifest.path) ||
+          await FileSystemEntity.isLink(movie.path)) {
+        return false;
+      }
+      final saved = await load();
+      if (saved.createdAt != createdAt ||
+          saved.isPrivate != isPrivate ||
+          saved.nativeId != null && saved.nativeId != nativeId) {
+        return false;
+      }
+      final file = await movie.open();
+      try {
+        final length = await file.length();
+        return length > 0 &&
+            (expectedBytes <= 0 || length == expectedBytes) &&
+            await file.readByte() >= 0;
+      } finally {
+        await file.close();
+      }
+    } on Object {
+      return false;
+    }
+  }
+
   Future<OfflineRecord> reconcile() async {
     final length = await movie.exists() ? await movie.length() : 0;
     if (length > 0 && (expectedBytes <= 0 || length == expectedBytes)) {

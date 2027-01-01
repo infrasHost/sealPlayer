@@ -74,18 +74,148 @@ void main() {
       final manager = container.read(offlineProvider.notifier);
       await manager.ready;
       expect(api.requests, isEmpty);
-      await expectLater(manager.identify(row), throwsA(isA<BeaconError>()));
+      await expectLater(
+        manager.roomDownload(account.id, media: null, selected: row),
+        throwsA(isA<BeaconError>()),
+      );
       expect((await row.load()).nativeId, isNull);
       version = 'cut';
-      final copy = await manager.identify(row);
+      final copy = (await manager.roomDownload(
+        account.id,
+        media: null,
+        selected: row,
+      ))!;
       expect(copy.nativeId, 'native');
       expect(copy.runTimeTicks, 60000000);
       expect(copy.id, row.id);
       final count = api.requests.length;
       container.invalidate(offlineProvider);
       final restored = container.read(offlineProvider.notifier);
-      expect((await restored.identify(row)).nativeId, 'native');
+      final media = embyMedia('native', 'film', 'cut', duration: 6);
+      expect(
+        (await restored.roomDownload(account.id, media: media))?.nativeId,
+        'native',
+      );
       expect(api.requests, hasLength(count));
+    },
+  );
+
+  test(
+    'room matching honors identity, account, privacy and actual bytes',
+    () async {
+      final root = await Directory.systemTemp.createTemp();
+      final box = await Hive.openBox<Object?>('offline', path: root.path);
+      await box.put(
+        'servers',
+        jsonEncode([
+          for (final id in ['alice', 'bob', 'private'])
+            Server(
+              id: id,
+              name: 'Server',
+              userId: id,
+              username: id,
+              isPrivate: id == 'private',
+              nativeId: 'origin',
+              routes: const [ServerRoute(name: '', url: 'http://example.test')],
+            ).toJson(),
+        ]),
+      );
+      Future<OfflineRecord> seed(
+        String account,
+        String version, {
+        bool hidden = false,
+        bool done = true,
+      }) async {
+        final copy =
+            OfflineRecord.create(
+              root: root.path,
+              serverId: account,
+              nativeId: 'origin',
+              serverName: 'Server',
+              isPrivate: hidden,
+              item: BaseItem(
+                id: 'episode',
+                name: 'Film',
+                seriesId: 'series',
+                indexNumber: 2,
+              ),
+              source: MediaSourceInfo(
+                id: version,
+                runTimeTicks: 600000000,
+                size: 3,
+              ),
+            ).copyWith(
+              status: done ? DownloadStatus.completed : DownloadStatus.paused,
+            );
+        await copy.save();
+        await (done ? copy.movie : copy.part).writeAsBytes([1, 2, 3]);
+        await box.put(copy.key, jsonEncode(copy.toJson(index: true)));
+        return copy;
+      }
+
+      final exact = await seed('alice', 'cut');
+      final other = await seed('alice', 'alternate');
+      await seed('alice', 'partial', done: false);
+      await seed('bob', 'cut', hidden: true);
+      await seed('private', 'cut');
+      final container = ProviderContainer(
+        overrides: [
+          stateBoxProvider.overrideWithValue(box),
+          accountClientProvider.overrideWith(
+            (_, _) => throw StateError('unexpected Emby access'),
+          ),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await box.close();
+        await root.delete(recursive: true);
+      });
+      final manager = container.read(offlineProvider.notifier);
+      final media = embyMedia('origin', 'episode', 'cut', duration: 60);
+      expect((await manager.roomDownload('alice', media: media))?.id, exact.id);
+      for (final change in [
+        {'serverId': 'different'},
+        {'itemId': 'different'},
+        {'itemId': 'episode-3'},
+        {'mediaSourceId': 'unknown'},
+        {'mediaSourceId': 'partial'},
+        {'durationMs': 0},
+        {'durationMs': 65000},
+        {'durationMs': null},
+      ]) {
+        expect(
+          await manager.roomDownload('alice', media: {...media, ...change}),
+          isNull,
+        );
+      }
+      for (final id in ['bob', 'private', 'deleted']) {
+        expect(await manager.roomDownload(id, media: media), isNull);
+      }
+      expect(
+        (await manager.roomDownload(
+          'alice',
+          media: media,
+          selected: other,
+        ))?.id,
+        other.id,
+      );
+      await expectLater(
+        manager.roomDownload('bob', media: media, selected: other),
+        throwsA(isA<BeaconError>()),
+      );
+      container.read(showPrivateServersProvider.notifier).set(true);
+      expect(
+        (await manager.roomDownload('private', media: media))?.serverId,
+        'private',
+      );
+      await exact.movie.writeAsBytes([1]);
+      expect(await manager.roomDownload('alice', media: media), isNull);
+      await exact.movie.delete();
+      await expectLater(
+        manager.roomDownload('alice', media: media, selected: exact),
+        throwsA(isA<BeaconError>()),
+      );
     },
   );
 

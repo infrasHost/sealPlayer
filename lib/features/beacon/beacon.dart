@@ -20,6 +20,7 @@ import '../../core/net/oauth_callback.dart';
 import '../../core/servers/servers.dart' show randomDeviceId;
 import '../../core/storage/app_storage.dart';
 import '../../core/storage/secret.dart';
+import '../offline/offline_record.dart';
 import '../trakt/trakt.dart' show codeChallenge, codeVerifier, redirectUri;
 
 part 'room.dart';
