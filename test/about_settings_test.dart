@@ -81,9 +81,10 @@ void main() {
     );
   });
 
-  Future<void> show(
+  Future<ProviderContainer> show(
     WidgetTester t, {
     _Update? update,
+    bool store = false,
     InstallMode mode = InstallMode.currentUser,
     String mpv = 'mpv v0.42.0-5-g55d3feb45',
     String support = 'build',
@@ -94,6 +95,7 @@ void main() {
     addTearDown(t.view.reset);
     final container = ProviderContainer.test(
       overrides: [
+        if (store) storeUpdatesProvider.overrideWithValue(true),
         if (update != null) ...[
           updateDownloadProvider.overrideWith(() => update),
           installModeProvider.overrideWithValue(mode),
@@ -140,7 +142,36 @@ void main() {
     );
     await t.pump();
     await t.pump();
+    return container;
   }
+
+  testWidgets('MSIX opens Store updates and skips both GitHub requests', (
+    t,
+  ) async {
+    const window = MethodChannel('sealplayer/window');
+    final messenger = t.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(window, (call) async {
+      if (call.method == 'buildNumber') return null;
+      calls.add(call.method);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(window, null));
+    final container = await show(t, store: true);
+    await t.pumpAndSettle();
+    expect(find.text('检查更新'), findsNothing);
+    expect(calls, isEmpty);
+    expect(opened, isEmpty);
+    await t.tap(find.text('打开 Microsoft Store'));
+    await t.pumpAndSettle();
+    expect(calls, ['openStoreUpdates']);
+    expect(opened, isEmpty);
+    await t.tap(find.text('前往更新发布页面'));
+    expect(opened, [releasesUrl]);
+    expect(await container.read(availableUpdateProvider.future), isNull);
+    expect(await container.read(currentReleaseProvider.future), isNull);
+    expect(adapter.requests, isEmpty);
+  });
 
   testWidgets(
     'shows full versions and opens the project after a single click',

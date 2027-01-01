@@ -1468,6 +1468,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutUpdates => 'Updates';
 
   @override
+  String get aboutStoreUpdates => 'Microsoft Store manages updates';
+
+  @override
+  String get aboutOpenStore => 'Open Microsoft Store';
+
+  @override
+  String get aboutStoreFailed =>
+      'Couldn\'t open Microsoft Store. Open it from the Start menu to check for updates.';
+
+  @override
   String get aboutCheck => 'Check for updates';
 
   @override

@@ -2627,6 +2627,24 @@ abstract class AppLocalizations {
   /// **'版本更新'**
   String get aboutUpdates;
 
+  /// No description provided for @aboutStoreUpdates.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新由 Microsoft Store 管理'**
+  String get aboutStoreUpdates;
+
+  /// No description provided for @aboutOpenStore.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开 Microsoft Store'**
+  String get aboutOpenStore;
+
+  /// No description provided for @aboutStoreFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法打开 Microsoft Store。请从开始菜单打开商店并检查更新。'**
+  String get aboutStoreFailed;
+
   /// No description provided for @aboutCheck.
   ///
   /// In zh, this message translates to:

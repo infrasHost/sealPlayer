@@ -1350,6 +1350,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutUpdates => '版本更新';
 
   @override
+  String get aboutStoreUpdates => '更新由 Microsoft Store 管理';
+
+  @override
+  String get aboutOpenStore => '打开 Microsoft Store';
+
+  @override
+  String get aboutStoreFailed => '无法打开 Microsoft Store。请从开始菜单打开商店并检查更新。';
+
+  @override
   String get aboutCheck => '检查更新';
 
   @override
