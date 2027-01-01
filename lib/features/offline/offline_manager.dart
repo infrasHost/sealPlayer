@@ -7,11 +7,13 @@ import 'package:hive_ce/hive.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/emby/emby_client.dart';
+import '../../core/emby/models/media_source_info.dart';
 import '../../core/log/app_log.dart';
 import '../../core/net/proxy.dart';
 import '../../core/servers/servers.dart';
 import '../../core/storage/app_storage.dart';
 import '../../player/playback_session.dart';
+import '../beacon/beacon.dart';
 import '../trakt/trakt.dart';
 import 'offline_downloader.dart';
 import 'offline_paths.dart';
@@ -183,6 +185,87 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
       _initializing.remove(row.id);
     }
     _pump();
+  }
+
+  /// Only an explicit room action can upgrade a legacy record. The account key
+  /// and download key never change, even if the server now offers another cut.
+  Future<OfflineRecord> identify(OfflineRecord row) async {
+    await ready;
+    OfflineRecord current() {
+      final copy = ref.mounted ? state[row.id] : null;
+      if (copy == null ||
+          copy.createdAt != row.createdAt ||
+          copy.status != DownloadStatus.completed ||
+          _removing.contains(row.id)) {
+        throw const BeaconError('offline_missing');
+      }
+      return copy;
+    }
+
+    final copy = current();
+    final account = ref.read(savedAccountProvider(copy.serverId));
+    if (account == null ||
+        copy.nativeId != null &&
+            account.nativeId != null &&
+            copy.nativeId != account.nativeId) {
+      throw const BeaconError('wrong_server');
+    }
+    var native = copy.nativeId ?? account.nativeId;
+    var ticks = copy.runTimeTicks;
+    try {
+      if (native == null || ticks <= 0) {
+        final lease = ref.container.listen(
+          accountClientProvider(account.id),
+          (_, _) {},
+        );
+        try {
+          final client = lease.read();
+          if (client == null ||
+              !client.credentials.isAuthenticated ||
+              client.credentials.userId != account.userId) {
+            throw const BeaconError('offline_identity');
+          }
+          if (native == null) {
+            native = await nativeServerId(client, null);
+            final user = await client.validateCredentials();
+            if (user.id != account.userId ||
+                (user.serverId ?? native) != native) {
+              throw const BeaconError('wrong_server');
+            }
+          }
+          final media = embyMedia(native, copy.item.id, copy.source.id);
+          final version = await matchEmby(client, native, media);
+          if (!ref.mounted || !identical(lease.read(), client)) {
+            throw const BeaconError('stale_media');
+          }
+          if (ticks <= 0) ticks = version.runTimeTicks ?? 0;
+        } finally {
+          lease.close();
+        }
+      }
+      embyMedia(native, copy.item.id, copy.source.id);
+      if (copy.item.type == 'TvChannel' || ticks <= 0) {
+        throw const BeaconError('offline_identity');
+      }
+    } on Object {
+      throw const BeaconError('offline_identity');
+    }
+    // Preserve progress written while identity checks were in flight.
+    final latest = current();
+    if (latest.nativeId == native && latest.runTimeTicks == ticks) {
+      return latest;
+    }
+    final updated = latest.copyWith(
+      nativeId: native,
+      source: latest.runTimeTicks > 0
+          ? null
+          : MediaSourceInfo.fromJson({
+              ...latest.source.toJson(),
+              'RunTimeTicks': ticks,
+            }),
+    );
+    await _save(updated);
+    return current();
   }
 
   void _pump() {

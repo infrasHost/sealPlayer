@@ -47,6 +47,7 @@ class OfflineRecord {
   const OfflineRecord({
     required this.dir,
     required this.serverId,
+    this.nativeId,
     required this.serverName,
     required this.item,
     required this.source,
@@ -69,6 +70,9 @@ class OfflineRecord {
     this.syncedAt,
   });
   final String dir, serverId, serverName, video, etag;
+
+  /// Emby's server ID. [serverId] is the local account key, including the user.
+  final String? nativeId;
   final DateTime createdAt;
   final DateTime? completedAt, progressUpdatedAt, syncedAt;
   final BaseItem item;
@@ -80,6 +84,9 @@ class OfflineRecord {
   final Map<int, String> subtitles;
 
   String get id => downloadId(serverId, item.id, source.id);
+  int get runTimeTicks => (source.runTimeTicks ?? 0) > 0
+      ? source.runTimeTicks!
+      : item.runTimeTicks ?? 0;
   String get key => 'downloads.item.$id';
   bool get done =>
       status == DownloadStatus.completed || status == DownloadStatus.missing;
@@ -103,6 +110,7 @@ class OfflineRecord {
   factory OfflineRecord.create({
     required String root,
     required String serverId,
+    String? nativeId,
     required String serverName,
     required BaseItem item,
     required MediaSourceInfo source,
@@ -115,6 +123,7 @@ class OfflineRecord {
     return OfflineRecord(
       dir: taskDirectory(root, item.displayTitle, id),
       serverId: serverId,
+      nativeId: nativeId,
       serverName: serverName,
       item: item,
       source: source,
@@ -130,6 +139,7 @@ class OfflineRecord {
   }
 
   OfflineRecord copyWith({
+    String? nativeId,
     BaseItem? item,
     MediaSourceInfo? source,
     DownloadStatus? status,
@@ -148,6 +158,7 @@ class OfflineRecord {
   }) => OfflineRecord(
     dir: dir,
     serverId: serverId,
+    nativeId: nativeId ?? this.nativeId,
     serverName: serverName,
     video: video,
     createdAt: createdAt,
@@ -173,6 +184,7 @@ class OfflineRecord {
   Map<String, Object?> toJson({bool index = false}) => {
     'version': 1,
     'serverId': serverId,
+    'nativeId': ?nativeId,
     'serverName': serverName,
     'createdAt': createdAt.toIso8601String(),
     'completedAt': ?completedAt?.toIso8601String(),
@@ -195,6 +207,7 @@ class OfflineRecord {
         'Id': item.id,
         'Name': item.name,
         'Type': ?item.type,
+        'ProductionYear': ?item.productionYear,
         'SeriesId': ?item.seriesId,
         'SeriesName': ?item.seriesName,
         'SeasonId': ?item.seasonId,
@@ -207,6 +220,7 @@ class OfflineRecord {
         'Id': source.id,
         'Container': ?source.container,
         'Name': ?source.name,
+        'RunTimeTicks': ?source.runTimeTicks,
         'Size': ?source.size,
       },
     } else ...{
@@ -245,6 +259,7 @@ class OfflineRecord {
     final record = OfflineRecord(
       dir: directory ?? data['dir'],
       serverId: data['serverId'],
+      nativeId: data['nativeId'] as String?,
       serverName: data['serverName'],
       item: BaseItem.fromJson(data['item']),
       source: MediaSourceInfo.fromJson(data['source']),

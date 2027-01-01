@@ -12,12 +12,83 @@ import 'package:sealplayer2/core/net/network_profile.dart';
 import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
+import 'package:sealplayer2/features/beacon/beacon.dart';
 import 'package:sealplayer2/features/offline/offline_manager.dart';
 import 'package:sealplayer2/features/offline/offline_paths.dart';
 import 'package:sealplayer2/features/offline/offline_record.dart';
+
 import 'support/fake_emby.dart';
 
 void main() {
+  test(
+    'legacy identity is verified once on demand and survives restart',
+    () async {
+      final root = await Directory.systemTemp.createTemp();
+      final box = await Hive.openBox<Object?>('offline', path: root.path);
+      const account = Server(
+        id: 'local',
+        name: 'A',
+        userId: 'u',
+        username: 'viewer',
+        routes: [ServerRoute(name: '', url: 'http://example.test')],
+      );
+      final row = OfflineRecord.create(
+        root: root.path,
+        serverId: account.id,
+        serverName: account.name,
+        item: BaseItem(id: 'film', name: 'Film'),
+        source: MediaSourceInfo(id: 'cut'),
+      ).copyWith(status: DownloadStatus.completed);
+      await row.save();
+      await row.movie.writeAsBytes([1]);
+      await box.put('servers', jsonEncode([account.toJson()]));
+      await box.put(row.key, jsonEncode(row.toJson(index: true)));
+      var version = 'other';
+      final api = StubHttpAdapter((request) {
+        if (request.path.endsWith('/Public')) return {'ServerId': 'native'};
+        if (request.path.endsWith('/Users/u')) {
+          return {'Id': 'u', 'ServerId': 'native'};
+        }
+        if (request.path.endsWith('/PlaybackInfo')) {
+          return {
+            'MediaSources': [
+              {'Id': version},
+            ],
+          };
+        }
+        return {'Id': 'film', 'RunTimeTicks': 60000000};
+      });
+      final container = ProviderContainer(
+        overrides: [
+          stateBoxProvider.overrideWithValue(box),
+          accountClientProvider.overrideWith(
+            (_, _) => stubClient(api, userId: 'u'),
+          ),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await box.close();
+        await root.delete(recursive: true);
+      });
+      final manager = container.read(offlineProvider.notifier);
+      await manager.ready;
+      expect(api.requests, isEmpty);
+      await expectLater(manager.identify(row), throwsA(isA<BeaconError>()));
+      expect((await row.load()).nativeId, isNull);
+      version = 'cut';
+      final copy = await manager.identify(row);
+      expect(copy.nativeId, 'native');
+      expect(copy.runTimeTicks, 60000000);
+      expect(copy.id, row.id);
+      final count = api.requests.length;
+      container.invalidate(offlineProvider);
+      final restored = container.read(offlineProvider.notifier);
+      expect((await restored.identify(row)).nativeId, 'native');
+      expect(api.requests, hasLength(count));
+    },
+  );
+
   test(
     'returning drive restores metadata and the latest indexed progress',
     () async {

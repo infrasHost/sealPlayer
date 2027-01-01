@@ -246,7 +246,12 @@ class OfflineDownloader {
         : record.expectedBytes;
     _update(
       record.copyWith(
-        source: source,
+        source: MediaSourceInfo.fromJson({
+          ...source.toJson(),
+          if (source.name?.isNotEmpty != true) 'Name': ?record.source.name,
+          if ((source.runTimeTicks ?? 0) <= 0)
+            'RunTimeTicks': ?record.source.runTimeTicks,
+        }),
         expectedBytes: expected,
         bytes: offset,
         etag: offset == 0 ? '' : record.etag,

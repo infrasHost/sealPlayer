@@ -67,6 +67,7 @@ void main() {
       final source = MediaSourceInfo(
         id: 's',
         container: 'mkv',
+        runTimeTicks: 50000000,
         path: 'secret',
         directStreamUrl: 'secret',
         mediaStreams: [
@@ -85,10 +86,12 @@ void main() {
           OfflineRecord.create(
             root: root.path,
             serverId: 'a',
+            nativeId: 'origin',
             serverName: 'A',
             item: BaseItem(
               id: 'i',
               name: 'movie',
+              productionYear: 2025,
               mediaSources: [source],
               chapters: [
                 const ChapterInfo(startPositionTicks: 10, name: 'intro'),
@@ -106,6 +109,12 @@ void main() {
       expect(contents, isNot(contains('secret')));
       final index = OfflineRecord.decode(jsonEncode(row.toJson(index: true)));
       final saved = await index.load();
+      for (final copy in [index, saved]) {
+        expect(copy.nativeId, 'origin');
+        expect(copy.serverId, 'a');
+        expect(copy.item.productionYear, 2025);
+        expect(copy.runTimeTicks, 50000000);
+      }
       expect(saved.subtitles, row.subtitles);
       expect(saved.source.subtitleStreams.single.isForced, isTrue);
       expect(saved.item.chapters.single.name, 'intro');

@@ -4,7 +4,8 @@ part of 'beacon.dart';
 final _nativeId = RegExp(r'^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,511}$');
 
 Future<String> nativeServerId(EmbyClient client, String? saved) async {
-  final value = saved ?? (await client.getPublicSystemInfo())['Id'];
+  final info = saved == null ? await client.getPublicSystemInfo() : null;
+  final value = saved ?? info?['Id'] ?? info?['ServerId'];
   if (value is! String || !_nativeId.hasMatch(value)) {
     throw const BeaconError('missing_server');
   }
@@ -71,6 +72,12 @@ Future<MediaSourceInfo> matchEmby(
   if (wanted == null) return versions.first;
   final selected = versions.where((v) => v.id == wanted).firstOrNull;
   if (selected == null) throw VersionMissing(wanted, versions);
+  if ((selected.runTimeTicks ?? 0) <= 0 && (item.runTimeTicks ?? 0) > 0) {
+    return MediaSourceInfo.fromJson({
+      ...selected.toJson(),
+      'RunTimeTicks': item.runTimeTicks,
+    });
+  }
   return selected;
 }
 

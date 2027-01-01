@@ -16,6 +16,7 @@ import '../../core/servers/servers.dart';
 import '../../core/theme/tokens.dart';
 import '../../player/playback_logic.dart' show chooseSource;
 import '../../player/player_prefs.dart';
+import '../beacon/beacon.dart' show nativeServerId;
 import '../offline/offline_controls.dart';
 import '../offline/offline_downloader.dart';
 import '../offline/offline_manager.dart';
@@ -611,12 +612,26 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog> {
     });
     final manager = ref.read(offlineProvider.notifier);
     try {
+      // Older profiles need at most one lookup for the entire batch.
+      var nativeId = widget.server.nativeId;
+      if (nativeId == null) {
+        final client = ref.read(accountClientProvider(widget.server.id));
+        if (client != null) {
+          try {
+            nativeId = await nativeServerId(client, null);
+          } on Object {
+            // A missing public endpoint must not prevent ordinary downloads.
+          }
+        }
+      }
+      if (!mounted) return;
       await Future.wait([
         for (final choice in selections)
           manager.enqueue(
             OfflineRecord.create(
               root: root,
               serverId: widget.server.id,
+              nativeId: nativeId,
               serverName: widget.server.displayName,
               item: choice.item,
               source: choice.source,
