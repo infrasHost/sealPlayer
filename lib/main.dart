@@ -8,7 +8,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive_ce/hive.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'core/log/app_log.dart';
@@ -25,6 +24,7 @@ import 'core/widgets/image_cache.dart';
 import 'core/storage/device_id.dart';
 import 'core/storage/secret.dart';
 import 'core/storage/network_snapshot.dart';
+import 'core/storage/windows_paths.dart';
 import 'player/playback_session.dart';
 
 void main() {
@@ -48,7 +48,7 @@ bool isPlaying() {
 }
 
 Future<Widget> _initialize() async {
-  final support = (await getApplicationSupportDirectory()).path;
+  final support = await initializeSupportDirectory();
   AppLog.init(support);
   final storage = await openStorage(support);
   final lifetime = prefImageDays.read(storage.state);
