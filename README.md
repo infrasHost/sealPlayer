@@ -83,7 +83,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tool/build.ps1
 
 ## 协议与链接
 
-- **开源协议**：[GPL-3.0](LICENSE)。公开分发前需核对该版本及所附 GPL 组件的完整对应源码可获取。
+- **开源协议**：[GPL-3.0](LICENSE)，附加署名条款见 [NOTICE](NOTICE)。公开分发前需核对该版本及所附 GPL 组件的完整对应源码可获取。
 - **第三方组件**：字体、播放器、编解码库和网络组件各自的许可见 [licenses/](licenses) 和应用内「许可证」。
 - **内置网络组件**：mihomo 与 MetaCubeX 地理数据的来源和校验说明见 [docs/network-source.md](docs/network-source.md)。
 - **界面设计规范**：[DESIGN.md](DESIGN.md)
