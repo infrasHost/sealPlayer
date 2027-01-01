@@ -1350,6 +1350,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutUpdates => '版本更新';
 
   @override
+  String get aboutStoreUpdates => '更新由 Microsoft Store 管理';
+
+  @override
+  String get aboutOpenStore => '打开 Microsoft Store';
+
+  @override
+  String get aboutStoreFailed => '无法打开 Microsoft Store。请从开始菜单打开商店并检查更新。';
+
+  @override
   String get aboutCheck => '检查更新';
 
   @override
@@ -3567,7 +3576,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shortcutCreated => '已在桌面创建 Seal Player 快捷方式。';
 
   @override
-  String get shortcutFailed => '创建失败，请检查桌面文件夹是否允许写入。';
+  String get shortcutFailed => '无法创建桌面快捷方式。';
 
   @override
   String get oauthAccepted => '已授权';

@@ -1,5 +1,4 @@
-// The one disk cache for server artwork, in a folder of our own under %TEMP%:
-// uninstall can remove exactly that folder, and Windows temp cleanup can too.
+// Server artwork uses a private package cache or the desktop install's %TEMP%.
 import 'dart:io' as io;
 
 import 'package:file/file.dart' as fi;
@@ -13,6 +12,7 @@ import 'package:path/path.dart' as p;
 import '../net/business_http.dart';
 import '../net/network_profile.dart';
 import '../net/tls_endpoint.dart';
+import '../storage/windows_paths.dart';
 
 // Local metadata passed through the cache API, never included on the wire.
 const imageServerOrigin = 'seal-image-origin';
@@ -102,7 +102,10 @@ class EmbyImageService extends FileService {
   }
 }
 
-final imageCacheDir = p.join(io.Directory.systemTemp.path, 'SealPlayerImages');
+final imageCacheDir = p.join(
+  packageLocalCache ?? io.Directory.systemTemp.path,
+  'SealPlayerImages',
+);
 
 final imageCacheManagerProvider = Provider<BaseCacheManager>(
   (ref) => imageCacheManager,

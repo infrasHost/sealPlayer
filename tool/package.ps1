@@ -1,23 +1,51 @@
-# Called after analysis and tests. A fresh project avoids stale debug or native assets.
-param([string]$Dist = "$PSScriptRoot\..\build\dist\2.9.4-candidate")
+# With no identity arguments, build the installer and portable ZIP as before.
+# For an unsigned Store MSIX, supply the three Product identity values and reserved display name.
+[CmdletBinding(DefaultParameterSetName='Desktop')]
+param(
+    [Parameter(Position=0, ParameterSetName='Desktop')]
+    [Parameter(Position=0, ParameterSetName='MSIX')]
+    [string]$Dist,
+    [Parameter(Mandatory, ParameterSetName='MSIX')][ValidatePattern('^[a-zA-Z0-9.-]{3,50}$')][string]$MsixName,
+    [Parameter(Mandatory, ParameterSetName='MSIX')][ValidatePattern('\S')][string]$Publisher,
+    [Parameter(Mandatory, ParameterSetName='MSIX')][ValidatePattern('\S')][string]$PublisherDisplayName,
+    [Parameter(Mandatory, ParameterSetName='MSIX')][ValidatePattern('\S')][string]$DisplayName
+)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..").Path
+$msix = $PSCmdlet.ParameterSetName -eq 'MSIX'
+if ((Get-Content -LiteralPath "$root\pubspec.yaml" -Raw) -notmatch '(?m)^version: +([1-9]\d*\.\d+\.\d+)\+\d+\s*$') {
+    throw 'Expected a release version in pubspec.yaml (major.minor.patch+build)'
+}
+$version = $Matches[1]
 $gitHash = $null
 if (Get-Command git -ErrorAction SilentlyContinue) {
     $gitHash = git -C $root rev-parse --short=7 HEAD 2>$null
     if ($LASTEXITCODE) { $gitHash = $null }
 }
-# Prefer installed 7 even when an older ISCC is on PATH.
-$iscc = @(
-    "$env:ProgramFiles\Inno Setup 7\ISCC.exe"
-    "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
-    "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe"
-    (Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue).Source
-    "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
-    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
-    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
-if (!$iscc) { throw 'Install Inno Setup 7 (or 6) before packaging' }
+if ($msix) {
+    if (!$Dist) { $Dist = "$root\build\msix\$version.0" }
+    $kits = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -Name KitsRoot10
+    # desktop7:Shortcut was added in SDK build 19645.
+    $makeappx = Get-ChildItem -LiteralPath "$kits\bin" -Directory |
+        Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' -and [version]$_.Name -ge [version]'10.0.19645.0' } |
+        Sort-Object { [version]$_.Name } -Descending |
+        ForEach-Object { Join-Path $_.FullName 'x64\MakeAppx.exe' } |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (!$makeappx) { throw 'Install a Windows SDK with x64 MakeAppx and desktop7:Shortcut support' }
+} else {
+    if (!$Dist) { $Dist = "$root\build\dist\$version-candidate" }
+    # Prefer installed 7 even when an older ISCC is on PATH.
+    $iscc = @(
+        "$env:ProgramFiles\Inno Setup 7\ISCC.exe"
+        "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
+        "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe"
+        (Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue).Source
+        "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+    if (!$iscc) { throw 'Install Inno Setup 7 (or 6) before packaging' }
+}
 $work = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))).FullName
 try {
     $src = (New-Item -ItemType Directory -Path "$work\src").FullName
@@ -62,22 +90,59 @@ try {
     foreach ($dll in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') { Copy-Item "$($redist.FullName)\x64\Microsoft.VC*.CRT\$dll" $payload -ErrorAction Stop }
     Copy-Item "$root\third_party\vulkan\vulkan-1.dll" $payload
     foreach ($item in 'README.md','LICENSE','licenses') { Copy-Item "$root\$item" $payload -Recurse }
-    Copy-Item "$PSScriptRoot\release-files.txt" $payload
-    Set-Content -LiteralPath "$payload\install-mode.txt" -Encoding ascii -Value portable
     Copy-Item "$root\third_party\vulkan\VulkanRT-License.txt" "$payload\licenses\VulkanRT-License.txt" -Force
+    if ($msix) {
+        Remove-Item -LiteralPath "$payload\SealPlayerUpdater.exe"
+        $manifest = [xml][IO.File]::ReadAllText("$root\installer\AppxManifest.xml.in")
+        $package = $manifest.Package
+        $package.Identity.SetAttribute('Name', $MsixName)
+        $package.Identity.SetAttribute('Publisher', $Publisher)
+        # The Store reserves the fourth version component.
+        $package.Identity.SetAttribute('Version', "$version.0")
+        $package.Properties.DisplayName = $DisplayName
+        $package.Properties.PublisherDisplayName = $PublisherDisplayName
+        $package.Applications.Application.VisualElements.SetAttribute('DisplayName', $DisplayName)
+        $manifest.Save("$payload\AppxManifest.xml")
+
+        Add-Type -AssemblyName System.Drawing
+        $assets = (New-Item -ItemType Directory -Path "$payload\StoreAssets").FullName
+        Copy-Item -LiteralPath "$src\windows\runner\resources\app_icon.ico" -Destination "$assets\SealPlayer.ico"
+        $icon = [Drawing.Icon]::new("$assets\SealPlayer.ico", 256, 256)
+        try {
+            $bitmap = $icon.ToBitmap()
+            foreach ($size in 44,50,150) {
+                $logo = [Drawing.Bitmap]::new($bitmap, $size, $size)
+                try { $logo.Save("$assets\Logo$size.png", [Drawing.Imaging.ImageFormat]::Png) }
+                finally { $logo.Dispose() }
+            }
+        } finally {
+            if ($bitmap) { $bitmap.Dispose() }
+            $icon.Dispose()
+        }
+    } else {
+        Copy-Item "$PSScriptRoot\release-files.txt" $payload
+        Set-Content -LiteralPath "$payload\install-mode.txt" -Encoding ascii -Value portable
+    }
     $toolsVersion = (Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -Raw).Trim()
-    & "$PSScriptRoot\check_payload.ps1" $payload "$vs\VC\Tools\MSVC\$toolsVersion\bin\Hostx64\x64\dumpbin.exe"
+    $dumpbin = "$vs\VC\Tools\MSVC\$toolsVersion\bin\Hostx64\x64\dumpbin.exe"
+    & "$PSScriptRoot\check_payload.ps1" $payload $dumpbin -Msix:$msix
     $out = (New-Item -ItemType Directory -Path "$work\out").FullName
-    Write-Host "ISCC: $iscc"
-    & $iscc "/DSourceDir=$payload" "/DOutputDir=$out" "$root\installer\installer.iss"
-    if ($LASTEXITCODE) { throw 'Installer compile failed' }
-    $name = 'SealPlayer-2.9.4-windows-x64'
-    if (!(Test-Path "$out\$name-setup.exe")) { throw 'Installer output name mismatch' }
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::CreateFromDirectory($payload, "$out\$name.zip")
+    if ($msix) {
+        Write-Host "MakeAppx: $makeappx"
+        & $makeappx pack /d $payload /p "$out\SealPlayer-$version.0-x64.msix" /h SHA256
+        if ($LASTEXITCODE) { throw 'MSIX packaging failed' }
+    } else {
+        Write-Host "ISCC: $iscc"
+        & $iscc "/DSourceDir=$payload" "/DOutputDir=$out" "$root\installer\installer.iss"
+        if ($LASTEXITCODE) { throw 'Installer compile failed' }
+        $name = "SealPlayer-$version-windows-x64"
+        if (!(Test-Path "$out\$name-setup.exe")) { throw 'Installer output name mismatch' }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::CreateFromDirectory($payload, "$out\$name.zip")
+    }
     $sums = Get-ChildItem $out -File | Sort-Object Name | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName).Hash.ToLowerInvariant(),$_.Name }
     $sums | Set-Content -Encoding ascii "$out\SHA256SUMS.txt"
-    $destination = [IO.Directory]::CreateDirectory($Dist).FullName
+    $destination = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Dist)).FullName
     Copy-Item "$out\*" $destination -Force
     Write-Host "Packages: $destination"
 } finally {

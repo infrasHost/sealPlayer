@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         xmlns:desktop7="http://schemas.microsoft.com/appx/manifest/desktop/windows10/7"
+         IgnorableNamespaces="uap rescap desktop7">
+  <Identity Name="" Publisher="" Version="" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName />
+    <PublisherDisplayName />
+    <Logo>StoreAssets\Logo50.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="zh-CN" />
+    <Resource Language="en-US" />
+  </Resources>
+  <Applications>
+    <Application Id="Player" Executable="SealPlayer.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="" Description="Desktop media player for Emby servers" BackgroundColor="transparent"
+                          Square44x44Logo="StoreAssets\Logo44.png" Square150x150Logo="StoreAssets\Logo150.png" />
+      <Extensions>
+        <desktop7:Extension Category="windows.shortcut" Executable="SealPlayer.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop7:Shortcut File="$(Desktop)\Seal Player (Store).lnk" Icon="StoreAssets\SealPlayer.ico" />
+        </desktop7:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -1468,6 +1468,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutUpdates => 'Updates';
 
   @override
+  String get aboutStoreUpdates => 'Microsoft Store manages updates';
+
+  @override
+  String get aboutOpenStore => 'Open Microsoft Store';
+
+  @override
+  String get aboutStoreFailed =>
+      'Couldn\'t open Microsoft Store. Open it from the Start menu to check for updates.';
+
+  @override
   String get aboutCheck => 'Check for updates';
 
   @override
@@ -3880,8 +3890,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortcutCreated => 'The Seal Player shortcut is on your desktop.';
 
   @override
-  String get shortcutFailed =>
-      'Couldn’t create the shortcut. Check that you can save files to your desktop.';
+  String get shortcutFailed => 'Couldn’t create the desktop shortcut.';
 
   @override
   String get oauthAccepted => 'Authorized';

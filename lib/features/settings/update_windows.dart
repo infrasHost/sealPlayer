@@ -11,6 +11,8 @@ import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 import 'package:win32/win32.dart';
 
+import '../../core/storage/windows_paths.dart';
+
 enum InstallMode { currentUser, allUsers, portable }
 
 typedef UpdateAsset = ({
@@ -69,6 +71,7 @@ InstallMode? resolveInstallMode(
 
 InstallMode? detectInstallMode() {
   if (!Platform.isWindows ||
+      packageLocalCache != null ||
       p.basename(Platform.resolvedExecutable).toLowerCase() !=
           _player.toLowerCase()) {
     return null;

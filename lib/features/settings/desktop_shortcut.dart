@@ -5,7 +5,13 @@ import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as path;
 import 'package:win32/win32.dart';
 
+import '../../core/storage/windows_paths.dart';
+
 Future<void> createDesktopShortcut({String? directory}) => Isolate.run(() {
+  // Let Windows own the launch entry for packaged apps.
+  if (packageLocalCache != null) {
+    throw UnsupportedError('Use the registered package launch entry');
+  }
   final initialized = CoInitializeEx(COINIT_APARTMENTTHREADED);
   if (initialized.isError) throw WindowsException(initialized);
   try {

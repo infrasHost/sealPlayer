@@ -30,14 +30,15 @@ part 'about_update.dart';
 
 const _warning = Color(0xFFF0B84D);
 const _mono = 'Consolas';
+const _window = OptionalMethodChannel('sealplayer/window');
 
-class AboutSettings extends StatelessWidget {
+class AboutSettings extends ConsumerWidget {
   const AboutSettings({super.key, this.onOpen = openExternalUrl});
 
   final ValueChanged<String> onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     return ButtonTheme.merge(
       data: ButtonThemeData(
@@ -57,14 +58,46 @@ class AboutSettings extends StatelessWidget {
             onOpen: () => onOpen(repositoryUrl),
             versions: const _Versions(),
           ),
-          SettingsSection(
-            title: l10n.aboutUpdates,
-            children: [_UpdateCheck(onOpen)],
-          ),
-          SettingsSection(
-            title: l10n.aboutChanges,
-            children: [_ReleaseNotes(onOpen)],
-          ),
+          if (ref.watch(storeUpdatesProvider))
+            SettingsSection(
+              title: l10n.aboutUpdates,
+              children: [
+                SettingsRow(
+                  label: l10n.aboutStoreUpdates,
+                  child: Button(
+                    onPressed: () async {
+                      final opened = await _window.invokeMethod<bool>(
+                        'openStoreUpdates',
+                      );
+                      if (opened == true || !context.mounted) return;
+                      displayInfoBar(
+                        context,
+                        builder: (_, _) =>
+                            InfoBar.error(title: Text(l10n.aboutStoreFailed)),
+                      );
+                    },
+                    child: Text(l10n.aboutOpenStore),
+                  ),
+                ),
+                SettingsRow(
+                  label: l10n.aboutChanges,
+                  child: _link(
+                    l10n.aboutVisitReleases,
+                    () => onOpen(releasesUrl),
+                  ),
+                ),
+              ],
+            )
+          else ...[
+            SettingsSection(
+              title: l10n.aboutUpdates,
+              children: [_UpdateCheck(onOpen)],
+            ),
+            SettingsSection(
+              title: l10n.aboutChanges,
+              children: [_ReleaseNotes(onOpen)],
+            ),
+          ],
           SettingsSection(
             children: [
               SettingsRow(
@@ -94,9 +127,7 @@ class AboutSettings extends StatelessWidget {
 
 // The Windows runner gets FLUTTER_VERSION_BUILD from pubspec.yaml via CMake.
 final _buildNumberProvider = FutureProvider(
-  (ref) => const OptionalMethodChannel(
-    'sealplayer/window',
-  ).invokeMethod<int>('buildNumber'),
+  (ref) => _window.invokeMethod<int>('buildNumber'),
   retry: (_, _) => null,
 );
 

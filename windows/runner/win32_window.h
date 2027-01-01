@@ -22,7 +22,8 @@ class Win32Window {
   Win32Window();
   virtual ~Win32Window();
 
-  bool Create(const std::wstring& title, const Size& size);
+  bool Create(const std::wstring& class_name, const std::wstring& title,
+              const Size& size);
 
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();

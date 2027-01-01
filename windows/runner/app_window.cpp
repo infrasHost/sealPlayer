@@ -62,6 +62,13 @@ AppWindow::AppWindow(HWND window, flutter::BinaryMessenger* messenger)
     if (method == "buildNumber") {
       result->Success(flutter::EncodableValue(FLUTTER_VERSION_BUILD));
       return;
+    } else if (method == "openStoreUpdates") {
+      const auto status = ::ShellExecuteW(
+          window_, L"open", L"ms-windows-store://downloadsandupdates",
+          nullptr, nullptr, SW_SHOWNORMAL);
+      const bool opened = reinterpret_cast<INT_PTR>(status) > 32;
+      result->Success(flutter::EncodableValue(opened));
+      return;
     } else if (method == "setCloseHandled") {
       close_handled_ = std::get<bool>(*call.arguments());
     } else if (method == "setTray") {

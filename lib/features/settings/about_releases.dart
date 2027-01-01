@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/net/business_http.dart';
 import '../../core/servers/servers.dart' show appVersion;
+import '../../core/storage/windows_paths.dart';
 import 'update_windows.dart';
 
 const _repository = 'infrasHost/sealPlayer';
@@ -15,6 +16,7 @@ const _timeout = Duration(seconds: 10);
 
 typedef AvailableUpdate = ({String version, String url, UpdateAsset? asset});
 
+final storeUpdatesProvider = Provider((ref) => packageLocalCache != null);
 final installModeProvider = Provider((ref) => detectInstallMode());
 
 UpdateAsset? _asset(
@@ -94,6 +96,7 @@ final currentReleaseProvider = FutureProvider<({String body, String url})?>((
 
 Future<({String version, String url, String body, UpdateAsset? asset})?>
 _release(Ref ref, {String? tag}) async {
+  if (ref.watch(storeUpdatesProvider)) return null;
   final dio = ref.watch(releaseDioProvider);
   final cancel = CancelToken();
   final unregister = ref.onDispose(cancel.cancel);
