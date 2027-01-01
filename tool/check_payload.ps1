@@ -1,25 +1,60 @@
 # Distinguish app-local, API-set and system DLLs. This is not a Win10 compatibility test.
-param([Parameter(Mandatory)][string]$Payload, [Parameter(Mandatory)][string]$Dumpbin)
+param(
+    [Parameter(Mandatory)][string]$Payload,
+    [Parameter(Mandatory)][string]$Dumpbin,
+    [switch]$Msix
+)
 $ErrorActionPreference = 'Stop'
 foreach ($file in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll','vulkan-1.dll') {
     if (!(Test-Path -LiteralPath "$Payload\$file" -PathType Leaf)) { throw "Missing app-local dependency: $file" }
 }
 $version = (Get-Item -LiteralPath "$Payload\SealPlayer.exe").VersionInfo
-$helper = (Get-Item -LiteralPath "$Payload\SealPlayerUpdater.exe").VersionInfo
-if ($helper.ProductName -ne 'Seal Player Updater' -or $helper.ProductVersion -ne '1.0.0.0') { throw 'Incompatible updater protocol' }
-if ($version.ProductName -ne 'Seal Player' -or $version.CompanyName -ne 'infrasHost' -or $version.ProductMajorPart -ne 2 -or $version.ProductMinorPart -ne 9 -or $version.ProductBuildPart -ne 4 -or $version.ProductPrivatePart -ne 20) { throw 'Wrong executable version resource' }
+$appVersion = "$($version.ProductMajorPart).$($version.ProductMinorPart).$($version.ProductBuildPart)"
+$fullVersion = "$appVersion+$($version.ProductPrivatePart)"
+if ($version.ProductName -ne 'Seal Player' -or $version.CompanyName -ne 'infrasHost' -or
+    $version.ProductVersion -cne $fullVersion -or
+    !(Select-String -LiteralPath "$PSScriptRoot\..\pubspec.yaml" -Pattern "^version: +$([regex]::Escape($fullVersion))\s*$" -CaseSensitive -Quiet)) {
+    throw 'Wrong executable version resource'
+}
 $base = (Resolve-Path -LiteralPath $Payload).Path.TrimEnd('\')
-if ((Get-Content -Raw -LiteralPath "$base\install-mode.txt").Trim() -cne 'portable') { throw 'Incorrect portable marker' }
-if ((Get-FileHash "$base\release-files.txt").Hash -ne (Get-FileHash "$PSScriptRoot\release-files.txt").Hash) { throw 'Unexpected embedded release manifest' }
-$all = @(Get-ChildItem -LiteralPath $base -Recurse -File)
+$expected = Get-Content -LiteralPath "$PSScriptRoot\release-files.txt"
+if ($Msix) {
+    $expected = $expected | Where-Object { $_ -notin 'SealPlayerUpdater.exe','install-mode.txt','release-files.txt' }
+    $expected += 'AppxManifest.xml','StoreAssets/SealPlayer.ico'
+    $manifest = [xml][IO.File]::ReadAllText("$base\AppxManifest.xml")
+    if ($manifest.Package.Identity.Version -ne "$appVersion.0" -or $manifest.Package.Identity.ProcessorArchitecture -cne 'x64') {
+        throw 'MSIX identity does not match the x64 executable version'
+    }
+    $sourceIcon = Get-FileHash -LiteralPath "$PSScriptRoot\..\windows\runner\resources\app_icon.ico"
+    if ((Get-FileHash -LiteralPath "$base\StoreAssets\SealPlayer.ico").Hash -ne $sourceIcon.Hash) {
+        throw 'Unexpected MSIX shortcut icon'
+    }
+    Add-Type -AssemblyName System.Drawing
+    foreach ($size in 44,50,150) {
+        $name = "StoreAssets/Logo$size.png"
+        $expected += $name
+        $logo = [Drawing.Image]::FromFile("$base\$name")
+        try {
+            if ($logo.Width -ne $size -or $logo.Height -ne $size -or $logo.RawFormat.Guid -ne [Drawing.Imaging.ImageFormat]::Png.Guid) {
+                throw "Wrong MSIX logo format or size: $name"
+            }
+        } finally { $logo.Dispose() }
+    }
+} else {
+    $helper = (Get-Item -LiteralPath "$base\SealPlayerUpdater.exe").VersionInfo
+    if ($helper.ProductName -ne 'Seal Player Updater' -or $helper.ProductVersion -ne '1.0.0.0') { throw 'Incompatible updater protocol' }
+    if ((Get-Content -Raw -LiteralPath "$base\install-mode.txt").Trim() -cne 'portable') { throw 'Incorrect portable marker' }
+    if ((Get-FileHash "$base\release-files.txt").Hash -ne (Get-FileHash "$PSScriptRoot\release-files.txt").Hash) { throw 'Unexpected embedded release manifest' }
+}
+$all = @(Get-ChildItem -LiteralPath $base -Recurse -File -Force)
 $names = @($all | ForEach-Object { $_.FullName.Substring($base.Length+1).Replace('\','/') })
-$difference = @(Compare-Object (Get-Content "$PSScriptRoot\release-files.txt") $names)
+$difference = @(Compare-Object $expected $names)
 if ($difference) {
     foreach ($entry in $difference) {
         $kind = if ($entry.SideIndicator -eq '<=') { 'Missing' } else { 'Unexpected' }
         Write-Host "${kind} release file: $($entry.InputObject)"
     }
-    throw 'Payload differs from the reviewed release-files allowlist'
+    throw 'Payload differs from the reviewed channel allowlist'
 }
 $pin = Get-Content "$PSScriptRoot\mihomo-phase1.lock.json" -Raw | ConvertFrom-Json
 foreach ($pair in @(@('mihomo/mihomo.exe',$pin.mihomo.binarySha256),@('libmpv-2.dll',$pin.libmpv.binarySha256))) {
