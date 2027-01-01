@@ -8350,6 +8350,246 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'相关推荐'**
   String get seerrDetailRecommended;
+
+  /// No description provided for @seerrDetailStandard.
+  ///
+  /// In zh, this message translates to:
+  /// **'普通版'**
+  String get seerrDetailStandard;
+
+  /// No description provided for @seerrDetailUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'未入库'**
+  String get seerrDetailUnavailable;
+
+  /// No description provided for @seerrDetailRequested.
+  ///
+  /// In zh, this message translates to:
+  /// **'已请求'**
+  String get seerrDetailRequested;
+
+  /// No description provided for @seerrDetailPartial.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分入库'**
+  String get seerrDetailPartial;
+
+  /// No description provided for @seerrDetailOverview.
+  ///
+  /// In zh, this message translates to:
+  /// **'简介'**
+  String get seerrDetailOverview;
+
+  /// No description provided for @seerrDetailCast.
+  ///
+  /// In zh, this message translates to:
+  /// **'演员阵容'**
+  String get seerrDetailCast;
+
+  /// No description provided for @seerrDetailCreator.
+  ///
+  /// In zh, this message translates to:
+  /// **'创作人'**
+  String get seerrDetailCreator;
+
+  /// No description provided for @seerrDetailEditor.
+  ///
+  /// In zh, this message translates to:
+  /// **'剪辑'**
+  String get seerrDetailEditor;
+
+  /// No description provided for @seerrDetailScreenplay.
+  ///
+  /// In zh, this message translates to:
+  /// **'剧本'**
+  String get seerrDetailScreenplay;
+
+  /// No description provided for @seerrDetailStory.
+  ///
+  /// In zh, this message translates to:
+  /// **'故事'**
+  String get seerrDetailStory;
+
+  /// No description provided for @seerrDetailExecutiveProducer.
+  ///
+  /// In zh, this message translates to:
+  /// **'执行制片人'**
+  String get seerrDetailExecutiveProducer;
+
+  /// No description provided for @seerrDetailCoProducer.
+  ///
+  /// In zh, this message translates to:
+  /// **'联合制片人'**
+  String get seerrDetailCoProducer;
+
+  /// No description provided for @seerrDetailFullCrew.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看全部主创'**
+  String get seerrDetailFullCrew;
+
+  /// No description provided for @seerrDetailKeywords.
+  ///
+  /// In zh, this message translates to:
+  /// **'关键词'**
+  String get seerrDetailKeywords;
+
+  /// No description provided for @seerrDetailOriginalTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'原名'**
+  String get seerrDetailOriginalTitle;
+
+  /// No description provided for @seerrDetailReleaseStatus.
+  ///
+  /// In zh, this message translates to:
+  /// **'发行状态'**
+  String get seerrDetailReleaseStatus;
+
+  /// No description provided for @seerrDetailAirStatus.
+  ///
+  /// In zh, this message translates to:
+  /// **'播出状态'**
+  String get seerrDetailAirStatus;
+
+  /// No description provided for @seerrDetailReleaseDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'上映日期'**
+  String get seerrDetailReleaseDate;
+
+  /// No description provided for @seerrDetailFirstAirDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'首播日期'**
+  String get seerrDetailFirstAirDate;
+
+  /// No description provided for @seerrDetailLastAirDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'末次播出'**
+  String get seerrDetailLastAirDate;
+
+  /// No description provided for @seerrDetailBudget.
+  ///
+  /// In zh, this message translates to:
+  /// **'预算'**
+  String get seerrDetailBudget;
+
+  /// No description provided for @seerrDetailRevenue.
+  ///
+  /// In zh, this message translates to:
+  /// **'票房'**
+  String get seerrDetailRevenue;
+
+  /// No description provided for @seerrDetailOriginalLanguage.
+  ///
+  /// In zh, this message translates to:
+  /// **'原始语言'**
+  String get seerrDetailOriginalLanguage;
+
+  /// No description provided for @seerrDetailCountries.
+  ///
+  /// In zh, this message translates to:
+  /// **'制作国家'**
+  String get seerrDetailCountries;
+
+  /// No description provided for @seerrDetailCompanies.
+  ///
+  /// In zh, this message translates to:
+  /// **'制作公司'**
+  String get seerrDetailCompanies;
+
+  /// No description provided for @seerrDetailCollection.
+  ///
+  /// In zh, this message translates to:
+  /// **'所属合集'**
+  String get seerrDetailCollection;
+
+  /// No description provided for @seerrDetailNetworks.
+  ///
+  /// In zh, this message translates to:
+  /// **'电视网'**
+  String get seerrDetailNetworks;
+
+  /// No description provided for @seerrDetailStreaming.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅平台'**
+  String get seerrDetailStreaming;
+
+  /// No description provided for @seerrDetailTotalEpisodes.
+  ///
+  /// In zh, this message translates to:
+  /// **'总集数'**
+  String get seerrDetailTotalEpisodes;
+
+  /// No description provided for @seerrDetailLatestEpisode.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近一集'**
+  String get seerrDetailLatestEpisode;
+
+  /// No description provided for @seerrDetailEpisodeRuntime.
+  ///
+  /// In zh, this message translates to:
+  /// **'每集 {minutes} 分钟'**
+  String seerrDetailEpisodeRuntime(int minutes);
+
+  /// No description provided for @seerrDetailReleased.
+  ///
+  /// In zh, this message translates to:
+  /// **'已上映'**
+  String get seerrDetailReleased;
+
+  /// No description provided for @seerrDetailReturning.
+  ///
+  /// In zh, this message translates to:
+  /// **'连载中'**
+  String get seerrDetailReturning;
+
+  /// No description provided for @seerrDetailEnded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已完结'**
+  String get seerrDetailEnded;
+
+  /// No description provided for @seerrDetailCanceled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消'**
+  String get seerrDetailCanceled;
+
+  /// No description provided for @seerrDetailPlanned.
+  ///
+  /// In zh, this message translates to:
+  /// **'筹备中'**
+  String get seerrDetailPlanned;
+
+  /// No description provided for @seerrDetailInProduction.
+  ///
+  /// In zh, this message translates to:
+  /// **'制作中'**
+  String get seerrDetailInProduction;
+
+  /// No description provided for @seerrDetailPostProduction.
+  ///
+  /// In zh, this message translates to:
+  /// **'后期制作中'**
+  String get seerrDetailPostProduction;
+
+  /// No description provided for @seerrDetailPilot.
+  ///
+  /// In zh, this message translates to:
+  /// **'试播'**
+  String get seerrDetailPilot;
+
+  /// No description provided for @seerrDetailRumored.
+  ///
+  /// In zh, this message translates to:
+  /// **'传闻中'**
+  String get seerrDetailRumored;
 }
 
 class _AppLocalizationsDelegate

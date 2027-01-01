@@ -219,7 +219,12 @@ class SeerrApi {
   }
 
   Future<SeerrMedia> detail(SeerrType type, int tmdbId) async =>
-      SeerrMedia.fromJson(await _detail((type, tmdbId, _locale)), type: type);
+      SeerrMedia.fromJson(
+        await _detail((type, tmdbId, _locale)),
+        type: type,
+        discoverRegion: _user?.discoverRegion ?? _settings?.discoverRegion,
+        streamingRegion: _user?.streamingRegion ?? _settings?.streamingRegion,
+      );
 
   Future<SeerrMedia?> _libraryMedia(_Json row, {SeerrType? type}) async {
     final kind = SeerrType.parse(row['mediaType'] ?? type?.name);

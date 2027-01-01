@@ -206,13 +206,168 @@ void main() {
       });
       expect((await api.detail(movie, 5)).title, 'Movie');
       expect((await api.detail(tv, 5)).title, 'Show');
+      expect(client.calls, [('GET', '/movie/5'), ('GET', '/tv/5')]);
       final season = await api.season(5, 0);
       expect(season.episodeCount, 1);
       expect(season.episodes.single.name, 'One');
       expect(season.episodes.single.stillPath, '/one.jpg');
+      expect(season.episodes.single.airDate, '2024-01-01');
       expect((await api.recommendations(tv, 5)).single.type, tv);
       expect((await api.similar(movie, 5)).single.title, 'Another movie');
       expect(client.params.map((p) => p['language']), everyElement('zh-CN'));
+      expect(client.calls, [
+        ('GET', '/movie/5'),
+        ('GET', '/tv/5'),
+        ('GET', '/tv/5/season/0'),
+        ('GET', '/tv/5/recommendations'),
+        ('GET', '/movie/5/similar'),
+      ]);
+    },
+  );
+
+  test(
+    'detail selects regional ratings and subscriptions without extra reads',
+    () async {
+      final platforms = [
+        for (final code in ['US', 'GB', 'HK'])
+          {
+            'iso_3166_1': code,
+            'buy': [
+              {'name': 'Shop'},
+            ],
+            'flatrate': [
+              {'name': 'Stream $code'},
+              {'name': 'Stream $code'},
+            ],
+          },
+      ];
+      client.replies.addAll({
+        '/settings/public': {'discoverRegion': 'GB', 'streamingRegion': 'US'},
+        '/auth/me': {
+          'id': 8,
+          'settings': {'discoverRegion': 'hk', 'streamingRegion': 'GB'},
+        },
+        '/movie/5': {
+          'id': 5,
+          'releases': {
+            'results': [
+              for (final (code, rating) in [
+                ('US', 'PG'),
+                ('GB', '12'),
+                ('HK', 'IIA'),
+              ])
+                {
+                  'iso_3166_1': code,
+                  'release_dates': [
+                    {'certification': ' '},
+                    {'certification': rating},
+                  ],
+                },
+            ],
+          },
+          'watchProviders': platforms,
+        },
+        '/tv/5': {
+          'id': 5,
+          'contentRatings': {
+            'results': [
+              {'iso_3166_1': 'US', 'rating': 'TV-PG'},
+              {'iso_3166_1': 'HK', 'rating': 'M'},
+            ],
+          },
+          'watchProviders': platforms,
+          'seasons': [
+            for (var n = 1; n <= 30; n++) {'seasonNumber': n},
+          ],
+        },
+      });
+      await api.settings();
+      final defaults = await api.detail(movie, 5);
+      expect(defaults.certification, (region: 'GB', rating: '12'));
+      expect(defaults.streaming!.providers, ['Stream US']);
+      await api.me();
+      final film = await api.detail(movie, 5);
+      final series = await api.detail(tv, 5);
+      expect(film.certification, (region: 'HK', rating: 'IIA'));
+      expect(series.certification, (region: 'HK', rating: 'M'));
+      expect(series.seasons, hasLength(30));
+      for (final item in [film, series]) {
+        expect(item.streaming!.region, 'GB');
+        expect(item.streaming!.providers, ['Stream GB']);
+      }
+      expect(client.calls, [
+        ('GET', '/settings/public'),
+        ('GET', '/movie/5'),
+        ('GET', '/auth/me'),
+        ('GET', '/movie/5'),
+        ('GET', '/tv/5'),
+      ]);
+      expect(client.params.last, {'language': 'zh-CN'});
+    },
+  );
+
+  test(
+    'only movies can fall back to a labeled out-of-region certificate',
+    () async {
+      client.replies['/settings/public'] = {
+        'discoverRegion': 'CA',
+        'streamingRegion': 'CA',
+      };
+      await api.settings();
+      final providers = [
+        {
+          'iso_3166_1': 'CA',
+          'buy': [
+            {'name': 'Store'},
+          ],
+        },
+        {
+          'iso_3166_1': 'US',
+          'flatrate': [
+            {'name': 'Stream US'},
+          ],
+        },
+      ];
+      client.replies['/movie/8'] = {
+        'id': 8,
+        'releases': {
+          'results': [
+            {
+              'release_dates': [
+                {'certification': 'Unknown country'},
+              ],
+            },
+            {
+              'iso_3166_1': 'CA',
+              'release_dates': [
+                {'certification': 'null'},
+              ],
+            },
+            {
+              'iso_3166_1': 'GB',
+              'release_dates': [
+                {'certification': 'PG'},
+              ],
+            },
+          ],
+        },
+        'watchProviders': providers,
+      };
+      client.replies['/tv/8'] = {
+        'id': 8,
+        'contentRatings': {
+          'results': [
+            {'iso_3166_1': 'US', 'rating': 'TV-PG'},
+          ],
+        },
+        'watchProviders': providers,
+      };
+      final film = await api.detail(movie, 8);
+      final show = await api.detail(tv, 8);
+      expect(film.certification, (region: 'GB', rating: 'PG'));
+      expect(show.certification, isNull);
+      expect(film.streaming, isNull);
+      expect(show.streaming, isNull);
     },
   );
 

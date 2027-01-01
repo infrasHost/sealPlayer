@@ -7,19 +7,24 @@ import '../../core/net/network_format.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/glass_menu.dart';
 import '../servers/server_dialog.dart';
+import 'seerr_api.dart';
 import 'seerr_models.dart';
 import 'seerr_providers.dart';
 import 'seerr_widgets.dart';
 
+// Bind reads to the identity that opened this page. An old mounted provider
+// must not replay its selection against a replacement server during teardown.
+typedef SeerrDetailKey = ({SeerrApi api, int userId, SeerrType type, int id});
+
 // A poster only has summary data. A dialog opened from the detail page shares
 // its existing fetch, including the current account's season/request state.
 final seerrDetailProvider = FutureProvider.autoDispose
-    .family<SeerrMedia, (SeerrType, int)>(
+    .family<SeerrMedia, SeerrDetailKey>(
       (ref, key) {
         ref.watch(seerrRefreshProvider);
-        return ref.watch(seerrApiProvider).detail(key.$1, key.$2);
+        return key.api.detail(key.type, key.id);
       },
-      dependencies: [seerrApiProvider, seerrRefreshProvider],
+      dependencies: [seerrRefreshProvider],
       retry: (_, _) => null,
     );
 
@@ -132,7 +137,12 @@ Future<void> _showRequest(
               : media.type == SeerrType.tv
               ? l.seerrReqCreateTv
               : l.seerrReqCreateMovie;
-          final provider = seerrDetailProvider((media.type, media.tmdbId));
+          final provider = seerrDetailProvider((
+            api: api,
+            userId: session.user.id,
+            type: media.type,
+            id: media.tmdbId,
+          ));
           final result = ref.watch(provider);
           final detail = result.value;
           if (detail == null ||

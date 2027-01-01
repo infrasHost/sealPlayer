@@ -45,6 +45,13 @@ class SeerrTag extends StatelessWidget {
 }
 
 extension SeerrStatusDisplay on SeerrStatus {
+  String detailLabel(AppLocalizations l) => switch (this) {
+    SeerrStatus.unknown => l.seerrDetailUnavailable,
+    SeerrStatus.pending => l.seerrDetailRequested,
+    SeerrStatus.partial => l.seerrDetailPartial,
+    _ => label(l),
+  };
+
   String label(AppLocalizations l) => switch (this) {
     SeerrStatus.unknown => l.seerrDetailNotRequested,
     SeerrStatus.pending => l.seerrPending,
@@ -63,6 +70,32 @@ extension SeerrStatusDisplay on SeerrStatus {
     SeerrStatus.failed || SeerrStatus.declined => SeerrColors.danger,
   };
 }
+
+String seerrReleaseLabel(AppLocalizations l, String status) => switch (status) {
+  'Released' => l.seerrDetailReleased,
+  'Returning Series' => l.seerrDetailReturning,
+  'Ended' => l.seerrDetailEnded,
+  'Canceled' || 'Cancelled' => l.seerrDetailCanceled,
+  'Planned' => l.seerrDetailPlanned,
+  'In Production' => l.seerrDetailInProduction,
+  'Post Production' => l.seerrDetailPostProduction,
+  'Pilot' => l.seerrDetailPilot,
+  'Rumored' => l.seerrDetailRumored,
+  _ => status,
+};
+
+String seerrJobLabel(AppLocalizations l, String job) => switch (job) {
+  'Creator' => l.seerrDetailCreator,
+  'Director' => l.director,
+  'Writer' => l.writer,
+  'Screenplay' => l.seerrDetailScreenplay,
+  'Story' => l.seerrDetailStory,
+  'Producer' => l.producer,
+  'Executive Producer' => l.seerrDetailExecutiveProducer,
+  'Co-Producer' => l.seerrDetailCoProducer,
+  'Editor' => l.seerrDetailEditor,
+  _ => job,
+};
 
 class SeerrStatusBadge extends StatelessWidget {
   const SeerrStatusBadge(this.status, {super.key});

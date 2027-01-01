@@ -4385,4 +4385,126 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get seerrDetailRecommended => '相关推荐';
+
+  @override
+  String get seerrDetailStandard => '普通版';
+
+  @override
+  String get seerrDetailUnavailable => '未入库';
+
+  @override
+  String get seerrDetailRequested => '已请求';
+
+  @override
+  String get seerrDetailPartial => '部分入库';
+
+  @override
+  String get seerrDetailOverview => '简介';
+
+  @override
+  String get seerrDetailCast => '演员阵容';
+
+  @override
+  String get seerrDetailCreator => '创作人';
+
+  @override
+  String get seerrDetailEditor => '剪辑';
+
+  @override
+  String get seerrDetailScreenplay => '剧本';
+
+  @override
+  String get seerrDetailStory => '故事';
+
+  @override
+  String get seerrDetailExecutiveProducer => '执行制片人';
+
+  @override
+  String get seerrDetailCoProducer => '联合制片人';
+
+  @override
+  String get seerrDetailFullCrew => '查看全部主创';
+
+  @override
+  String get seerrDetailKeywords => '关键词';
+
+  @override
+  String get seerrDetailOriginalTitle => '原名';
+
+  @override
+  String get seerrDetailReleaseStatus => '发行状态';
+
+  @override
+  String get seerrDetailAirStatus => '播出状态';
+
+  @override
+  String get seerrDetailReleaseDate => '上映日期';
+
+  @override
+  String get seerrDetailFirstAirDate => '首播日期';
+
+  @override
+  String get seerrDetailLastAirDate => '末次播出';
+
+  @override
+  String get seerrDetailBudget => '预算';
+
+  @override
+  String get seerrDetailRevenue => '票房';
+
+  @override
+  String get seerrDetailOriginalLanguage => '原始语言';
+
+  @override
+  String get seerrDetailCountries => '制作国家';
+
+  @override
+  String get seerrDetailCompanies => '制作公司';
+
+  @override
+  String get seerrDetailCollection => '所属合集';
+
+  @override
+  String get seerrDetailNetworks => '电视网';
+
+  @override
+  String get seerrDetailStreaming => '订阅平台';
+
+  @override
+  String get seerrDetailTotalEpisodes => '总集数';
+
+  @override
+  String get seerrDetailLatestEpisode => '最近一集';
+
+  @override
+  String seerrDetailEpisodeRuntime(int minutes) {
+    return '每集 $minutes 分钟';
+  }
+
+  @override
+  String get seerrDetailReleased => '已上映';
+
+  @override
+  String get seerrDetailReturning => '连载中';
+
+  @override
+  String get seerrDetailEnded => '已完结';
+
+  @override
+  String get seerrDetailCanceled => '已取消';
+
+  @override
+  String get seerrDetailPlanned => '筹备中';
+
+  @override
+  String get seerrDetailInProduction => '制作中';
+
+  @override
+  String get seerrDetailPostProduction => '后期制作中';
+
+  @override
+  String get seerrDetailPilot => '试播';
+
+  @override
+  String get seerrDetailRumored => '传闻中';
 }

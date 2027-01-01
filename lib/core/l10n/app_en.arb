@@ -1580,5 +1580,52 @@
       }
     }
   },
-  "seerrDetailRecommended": "Recommendations"
+  "seerrDetailRecommended": "Recommendations",
+  "seerrDetailStandard": "Standard",
+  "seerrDetailUnavailable": "Not in library",
+  "seerrDetailRequested": "Requested",
+  "seerrDetailPartial": "Partially available",
+  "seerrDetailOverview": "Overview",
+  "seerrDetailCast": "Cast",
+  "seerrDetailCreator": "Creator",
+  "seerrDetailEditor": "Editor",
+  "seerrDetailScreenplay": "Screenplay",
+  "seerrDetailStory": "Story",
+  "seerrDetailExecutiveProducer": "Executive producer",
+  "seerrDetailCoProducer": "Co-producer",
+  "seerrDetailFullCrew": "Show full crew",
+  "seerrDetailKeywords": "Keywords",
+  "seerrDetailOriginalTitle": "Original title",
+  "seerrDetailReleaseStatus": "Release status",
+  "seerrDetailAirStatus": "Series status",
+  "seerrDetailReleaseDate": "Release date",
+  "seerrDetailFirstAirDate": "First air date",
+  "seerrDetailLastAirDate": "Last air date",
+  "seerrDetailBudget": "Budget",
+  "seerrDetailRevenue": "Revenue",
+  "seerrDetailOriginalLanguage": "Original language",
+  "seerrDetailCountries": "Production countries",
+  "seerrDetailCompanies": "Production companies",
+  "seerrDetailCollection": "Collection",
+  "seerrDetailNetworks": "Networks",
+  "seerrDetailStreaming": "Streaming on",
+  "seerrDetailTotalEpisodes": "Total episodes",
+  "seerrDetailLatestEpisode": "Latest episode",
+  "seerrDetailEpisodeRuntime": "{minutes} min per episode",
+  "@seerrDetailEpisodeRuntime": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "seerrDetailReleased": "Released",
+  "seerrDetailReturning": "Returning series",
+  "seerrDetailEnded": "Ended",
+  "seerrDetailCanceled": "Canceled",
+  "seerrDetailPlanned": "Planned",
+  "seerrDetailInProduction": "In production",
+  "seerrDetailPostProduction": "Post-production",
+  "seerrDetailPilot": "Pilot",
+  "seerrDetailRumored": "Rumored"
 }

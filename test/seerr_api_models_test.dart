@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sealplayer2/core/l10n/app_localizations_en.dart';
+import 'package:sealplayer2/core/l10n/app_localizations_zh.dart';
 import 'package:sealplayer2/features/seerr/seerr_models.dart';
+import 'package:sealplayer2/features/seerr/seerr_widgets.dart';
 
 void main() {
   group('Seerr permissions', () {
@@ -192,6 +195,9 @@ void main() {
     expect(media.tmdbId, 284);
     expect(media.title, 'Cinema');
     expect(media.year, '2024');
+    expect(media.releaseDate, '2024-01-06');
+    expect(media.releaseStatus, 'Released');
+    expect(media.tmdbUrl, 'https://www.themoviedb.org/movie/284');
     expect(media.overview, 'A film');
     expect(media.rating, 7.0);
     expect(media.runtime, 132);
@@ -217,12 +223,210 @@ void main() {
     );
   });
 
+  test(
+    'movie credits, names, links and money come from the detail payload',
+    () {
+      final movie = SeerrMedia.fromJson({
+        'id': 5,
+        'tagline': '  A second look  ',
+        'credits': {
+          'cast': [
+            {'name': ' Ari ', 'character': 'Sam', 'profilePath': '/a.png'},
+            {'name': 'Bea', 'character': 'null', 'profilePath': ' '},
+            {'name': ' null '},
+            false,
+          ],
+          'crew': [
+            {'name': 'Ari', 'job': 'Director'},
+            {'name': 'Ari', 'job': ' Director '},
+            {'name': 'Ari', 'job': 'Screenplay'},
+            {'name': 'Bea'},
+          ],
+        },
+        'keywords': [
+          {'id': 210024},
+          {'name': 'snow'},
+          {'name': ' snow '},
+        ],
+        'productionCompanies': [
+          {'name': 'Studio'},
+          null,
+        ],
+        'productionCountries': [
+          {'name': 'France'},
+          {'name': ''},
+        ],
+        'originalLanguage': 'fr',
+        'spokenLanguages': [
+          {'iso_639_1': 'en', 'name': 'English'},
+          {'iso_639_1': 'fr', 'name': 'Français'},
+        ],
+        'collection': {'id': 8, 'name': 'Snow collection'},
+        'externalIds': {'imdbId': 'tt0012345'},
+        'budget': 12000000,
+        'revenue': '35000000',
+      }, type: SeerrType.movie);
+      expect(movie.tagline, 'A second look');
+      expect(movie.cast, [
+        (name: 'Ari', character: 'Sam', profilePath: '/a.png'),
+        (name: 'Bea', character: null, profilePath: null),
+      ]);
+      expect(movie.crew, [
+        (name: 'Ari', job: 'Director'),
+        (name: 'Ari', job: 'Screenplay'),
+      ]);
+      expect(movie.keywords, ['snow']);
+      expect(movie.isAnime, isTrue);
+      expect(movie.productionCompanies, ['Studio']);
+      expect(movie.productionCountries, ['France']);
+      expect(movie.originalLanguage, 'Français');
+      expect(movie.collection, 'Snow collection');
+      expect(movie.imdbUrl, 'https://www.imdb.com/title/tt0012345/');
+      expect((movie.budget, movie.revenue), (12000000, 35000000));
+    },
+  );
+
+  test('sparse and malformed details omit misleading values', () {
+    for (final amount in [null, '', 0, '0', -1, double.nan, 'Infinity', {}]) {
+      final movie = SeerrMedia.fromJson({
+        'id': 7,
+        'budget': amount,
+        'revenue': amount,
+      }, type: SeerrType.movie);
+      expect(movie.budget, isNull);
+      expect(movie.revenue, isNull);
+    }
+    final old = SeerrMedia.fromJson({
+      'mediaType': 'movie',
+      'id': 3,
+      'releaseDate': '1999',
+      'imdbId': 'tt0001234',
+    });
+    expect((old.year, old.releaseDate), ('1999', ''));
+    expect(old.imdbId, 'tt0001234');
+    expect(old.standardStatus, isNull);
+    expect(old.ultraStatus(enabled: true), isNull);
+    expect(old.status.canRequest, isTrue);
+
+    final show = SeerrMedia.fromJson({
+      'id': 8,
+      'firstAirDate': '2023-02-29',
+      'lastAirDate': '2024-13-01',
+      'overview': ' NULL ',
+      'tagline': ' null ',
+      'posterPath': 'null',
+      'credits': {
+        'cast': 'bad',
+        'crew': [3, null],
+      },
+      'productionCountries': ['France'],
+      'externalIds': {'imdbId': 'tt123/../../'},
+      'collection': {'id': 77},
+      'episodeRunTime': [null, 0, -1, '45'],
+      'numberOfSeasons': 0,
+      'numberOfEpisodes': -1,
+      'lastEpisodeToAir': {'name': 'null', 'airDate': '2024-02-31'},
+      'nextEpisodeToAir': {'episodeNumber': 1},
+      'mediaInfo': {'status': 6, 'status4k': 7},
+      'budget': 5,
+    }, type: SeerrType.tv);
+    expect([
+      show.year,
+      show.endYear,
+      show.releaseDate,
+      show.lastAirDate,
+      show.overview,
+    ], everyElement(isEmpty));
+    expect([
+      show.cast,
+      show.crew,
+      show.productionCountries,
+    ], everyElement(isEmpty));
+    expect([
+      show.tagline,
+      show.posterPath,
+      show.imdbUrl,
+      show.collection,
+      show.numberOfSeasons,
+      show.numberOfEpisodes,
+      show.lastEpisodeToAir,
+      show.nextEpisodeToAir,
+      show.budget,
+      show.standardStatus,
+      show.ultraStatus(enabled: true),
+    ], everyElement(isNull));
+    expect(show.runtime, 45);
+    expect(show.status, SeerrStatus.unknown);
+    expect(show.canWatch, isFalse);
+  });
+
+  test(
+    'both edition labels distinguish five states without changing actions',
+    () {
+      final zh = AppLocalizationsZh();
+      final en = AppLocalizationsEn();
+      const labels = ['未入库', '已请求', '处理中', '部分入库', '已入库'];
+      const english = [
+        'Not in library',
+        'Requested',
+        'Processing',
+        'Partially available',
+        'Available',
+      ];
+      for (var standard = 1; standard <= 5; standard++) {
+        for (var ultra = 1; ultra <= 5; ultra++) {
+          final movie = SeerrMedia.fromJson({
+            'id': 1,
+            'mediaInfo': {'status': standard, 'status4k': ultra},
+          }, type: SeerrType.movie);
+          expect(movie.standardStatus!.detailLabel(zh), labels[standard - 1]);
+          expect(
+            movie.ultraStatus(enabled: true)!.detailLabel(en),
+            english[ultra - 1],
+          );
+          expect(
+            movie.ultraStatus(enabled: false),
+            ultra == 1 ? null : movie.status4k,
+          );
+          expect(movie.status.canRequest, standard == 1);
+          expect(movie.status4k.canRequest, ultra == 1);
+          expect(movie.canWatch, standard >= 4 || ultra >= 4);
+        }
+      }
+      expect(SeerrStatus.pending.label(zh), '待审批');
+      expect(SeerrStatus.failed.detailLabel(zh), '失败');
+      expect(SeerrStatus.declined.detailLabel(zh), '已拒绝');
+      expect(seerrReleaseLabel(zh, 'Returning Series'), '连载中');
+      expect(seerrReleaseLabel(zh, 'Ended'), '已完结');
+      expect(seerrJobLabel(zh, 'Director'), '导演');
+      expect(seerrJobLabel(en, 'Art Director'), 'Art Director');
+    },
+  );
+
   test('series joins library seasons and active requests per edition', () {
     final show = SeerrMedia.fromJson({
       'id': 90,
       'name': '生活',
       'originalName': 'Life',
       'type': 'Scripted',
+      'status': 'Returning Series',
+      'createdBy': [
+        {'name': 'Ari'},
+        {'name': 'Bea'},
+      ],
+      'networks': [
+        {'name': 'Channel 1'},
+      ],
+      'numberOfSeasons': 5,
+      'numberOfEpisodes': 40,
+      'originalLanguage': 'zh',
+      'lastEpisodeToAir': {
+        'seasonNumber': 5,
+        'episodeNumber': 7,
+        'name': 'Rain',
+        'airDate': '2022-02-14',
+      },
+      'nextEpisodeToAir': {'episodeNumber': 8, 'airDate': '2024-02-29'},
       'firstAirDate': '2015-06-23',
       'lastAirDate': '2022-02-14',
       'episodeRunTime': [44],
@@ -231,7 +435,13 @@ void main() {
       ],
       'seasons': [
         for (final n in [0, 1, 2, 3, 4, 5])
-          {'seasonNumber': n, 'episodeCount': 8, 'airDate': '2016-01-18'},
+          {
+            'seasonNumber': n,
+            'episodeCount': 8,
+            'airDate': '2016-01-18',
+            'posterPath': '/season.jpg',
+            'overview': 'Season overview',
+          },
         {'id': 1},
       ],
       'mediaInfo': {
@@ -240,6 +450,7 @@ void main() {
         'seasons': [
           {'seasonNumber': 2, 'status': 1, 'status4k': 4},
           {'seasonNumber': 1, 'status': 5, 'status4k': 1},
+          {'seasonNumber': 5, 'status': 1},
         ],
         'requests': [
           {
@@ -289,12 +500,27 @@ void main() {
     expect(show.originalTitle, 'Life');
     expect(show.year, '2015');
     expect(show.endYear, '2022');
+    expect(show.tmdbUrl, 'https://www.themoviedb.org/tv/90');
+    expect((show.releaseDate, show.lastAirDate), ('2015-06-23', '2022-02-14'));
+    expect(show.releaseStatus, 'Returning Series');
+    expect(show.createdBy, ['Ari', 'Bea']);
+    expect(show.networks, ['Channel 1']);
+    expect(show.originalLanguage, 'zh');
+    expect((show.numberOfSeasons, show.numberOfEpisodes), (5, 40));
+    final last = show.lastEpisodeToAir!;
+    expect((last.seasonNumber, last.episodeNumber, last.name), (5, 7, 'Rain'));
+    expect(last.airDate, '2022-02-14');
+    expect(show.nextEpisodeToAir!.airDate, '2024-02-29');
     expect(show.runtime, 44);
     expect(show.isAnime, isTrue);
     expect(show.canWatch, isTrue);
     expect(show.seasons.first.seasonNumber, 0);
     expect(show.seasons[1].episodeCount, 8);
     expect(show.seasons[1].year, '2016');
+    expect(show.seasons[1].posterPath, '/season.jpg');
+    expect(show.seasons[1].overview, 'Season overview');
+    expect(show.seasons.last.standardStatus, SeerrStatus.unknown);
+    expect(show.seasons.last.ultraStatus(enabled: true), isNull);
     expect(show.seasons.map((s) => s.statusFor(false)), [
       SeerrStatus.unknown,
       SeerrStatus.available,

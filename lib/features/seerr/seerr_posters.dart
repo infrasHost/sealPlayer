@@ -74,10 +74,12 @@ class SeerrImage extends ConsumerWidget {
     super.key,
     this.avatar = false,
     this.backdrop = false,
+    this.fallbackIcon,
     this.fit = BoxFit.cover,
   });
   final String? path;
   final bool avatar, backdrop;
+  final IconData? fallbackIcon;
   final BoxFit fit;
 
   @override
@@ -101,7 +103,8 @@ class SeerrImage extends ConsumerWidget {
         child: backdrop
             ? null
             : Icon(
-                avatar ? FluentIcons.contact : FluentIcons.my_movies_t_v,
+                fallbackIcon ??
+                    (avatar ? FluentIcons.contact : FluentIcons.my_movies_t_v),
                 color: SealColors.textFaint,
                 size: avatar ? 12 : 26,
               ),

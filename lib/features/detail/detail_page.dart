@@ -215,45 +215,6 @@ class DetailPage extends ConsumerWidget {
   }
 }
 
-class _OverviewText extends StatelessWidget {
-  const _OverviewText({
-    required this.text,
-    required this.expanded,
-    required this.onToggle,
-  });
-
-  final String text;
-  final bool expanded;
-  final VoidCallback onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final preview = text.characters.take(150).toString();
-    final truncated = !expanded && preview != text;
-    final l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: SealSpace.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SelectableText(
-            truncated ? '$preview…' : text,
-            onTap: truncated ? onToggle : null,
-            style: const TextStyle(fontSize: 15, height: 1.55),
-          ),
-          if (preview != text)
-            HyperlinkButton(
-              onPressed: onToggle,
-              child: Text(
-                truncated ? l10n.overviewExpand : l10n.overviewCollapse,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _Detail extends ConsumerStatefulWidget {
   const _Detail({
     super.key,
@@ -605,7 +566,7 @@ class _DetailState extends ConsumerState<_Detail> {
           Text(facts, style: const TextStyle(color: SealColors.textPrimary)),
         if (item.type != 'Series') selectors,
         if (item.overview?.trim().isNotEmpty ?? false)
-          _OverviewText(
+          DetailOverviewText(
             text: item.overview!,
             expanded: _showFullOverview,
             onToggle: () =>

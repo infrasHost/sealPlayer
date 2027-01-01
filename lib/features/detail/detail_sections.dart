@@ -588,6 +588,46 @@ class StudiosSection extends StatelessWidget {
   }
 }
 
+class DetailOverviewText extends StatelessWidget {
+  const DetailOverviewText({
+    super.key,
+    required this.text,
+    required this.expanded,
+    required this.onToggle,
+  });
+
+  final String text;
+  final bool expanded;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = text.characters.take(150).toString();
+    final truncated = !expanded && preview != text;
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: SealSpace.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SelectableText(
+            truncated ? '$preview…' : text,
+            onTap: truncated ? onToggle : null,
+            style: const TextStyle(fontSize: 15, height: 1.55),
+          ),
+          if (preview != text)
+            HyperlinkButton(
+              onPressed: onToggle,
+              child: Text(
+                truncated ? l10n.overviewExpand : l10n.overviewCollapse,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 // --- External links --------------------------------------------------------
 
 /// Only plain web links leave the app; anything else stays put.
@@ -611,6 +651,25 @@ Future<bool> openExternalUrl(String url) async {
   }
 }
 
+Future<void> openExternalLink(BuildContext context, String url) async {
+  if (await openExternalUrl(url)) return;
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => ServerDialog(
+      onClose: () => Navigator.pop(context),
+      title: AppLocalizations.of(context).linkFailed,
+      content: SelectableText(url),
+      actions: [
+        Button(
+          onPressed: () => Navigator.pop(context),
+          child: Text(AppLocalizations.of(context).close),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Links that came with the item, filtered to http(s).
 class ExternalLinksSection extends StatelessWidget {
   const ExternalLinksSection({super.key, required this.links, this.onOpen});
@@ -624,22 +683,7 @@ class ExternalLinksSection extends StatelessWidget {
       await handler(url);
       return;
     }
-    if (await openExternalUrl(url)) return;
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => ServerDialog(
-        onClose: () => Navigator.pop(context),
-        title: AppLocalizations.of(context).linkFailed,
-        content: SelectableText(url),
-        actions: [
-          Button(
-            onPressed: () => Navigator.pop(context),
-            child: Text(AppLocalizations.of(context).close),
-          ),
-        ],
-      ),
-    );
+    await openExternalLink(context, url);
   }
 
   @override

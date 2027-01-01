@@ -23,6 +23,7 @@ import 'package:sealplayer2/core/widgets/content_motion.dart';
 import 'package:sealplayer2/core/widgets/image_cache.dart';
 import 'package:sealplayer2/core/widgets/media.dart' show SectionTitle;
 import 'package:sealplayer2/core/widgets/section_rail.dart';
+import 'package:sealplayer2/features/detail/detail_page.dart';
 import 'package:sealplayer2/features/library/library_menu.dart';
 import 'package:sealplayer2/features/offline/offline_paths.dart';
 import 'package:sealplayer2/features/seerr/seerr_auth.dart';
@@ -54,6 +55,7 @@ typedef _Json = Map<String, dynamic>;
 
 class _Client extends Fake implements SeerrClient {
   final calls = <(String, _Json)>[];
+  final responses = <String, _Json>{};
   bool verify = false;
   int count = 1;
   String? poster;
@@ -73,6 +75,7 @@ class _Client extends Fake implements SeerrClient {
   Future<Object?> get(String path, {_Json? query}) async {
     calls.add((path, query ?? {}));
     if (path == failure) throw const SeerrException();
+    if (responses[path] case final data?) return data;
     switch (path) {
       case '/settings/public':
         return {'movie4kEnabled': true, 'series4kEnabled': true};
@@ -145,6 +148,8 @@ Future<AppLocalizations> _open(
   String locale = 'zh',
   double width = 1220,
   Server server = _server,
+  Map<Server, _Client> alternates = const {},
+  StubHttpAdapter? emby,
 }) async {
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = Size(width, 800);
@@ -153,7 +158,7 @@ Future<AppLocalizations> _open(
   final cache = await Hive.openBox<Object?>('cache', bytes: Uint8List(0));
   addTearDown(Hive.close);
   state.putAll({
-    'servers': jsonEncode([server]),
+    'servers': jsonEncode([server, ...alternates.keys]),
     'locale': locale,
     'search.history.${server.id}': ['Emby term'],
   });
@@ -169,12 +174,19 @@ Future<AppLocalizations> _open(
         ),
         accountClientProvider.overrideWith(
           (ref, id) => stubClient(
-            StubHttpAdapter(
-              (r) => r.path.endsWith('/Items/Latest') ? [] : emptyItems(),
-            ),
+            emby ??
+                StubHttpAdapter(
+                  (r) => r.path.endsWith('/Items/Latest') ? [] : emptyItems(),
+                ),
           ),
         ),
-        seerrClientProvider.overrideWithValue(client),
+        seerrClientProvider.overrideWith((ref) {
+          final id = ref.watch(currentServerProvider)?.id;
+          for (final entry in alternates.entries) {
+            if (entry.key.id == id) return entry.value;
+          }
+          return client;
+        }),
         seerrPasswordRequiredProvider.overrideWithValue(false),
       ],
       child: const SealApp(),
@@ -203,7 +215,485 @@ Future<void> _tap(WidgetTester t, Finder target) async {
   await t.pumpAndSettle();
 }
 
+Future<void> _reveal(WidgetTester t, Finder target) async {
+  await Scrollable.ensureVisible(t.element(target), alignment: .5);
+  await t.pumpAndSettle();
+}
+
+ScrollPosition _position(WidgetTester t, Finder view) => t
+    .state<ScrollableState>(
+      find.descendant(of: view, matching: find.byType(Scrollable)).first,
+    )
+    .position;
+
+_Client _catalogue() {
+  final client = _Client();
+  final source = {
+    'totalPages': 3,
+    'results': [
+      for (var i = 0; i < 20; i++)
+        {'mediaType': 'tv', 'id': i + 1, 'name': 'Source $i'},
+    ],
+  };
+  client.responses['/discover/tv'] = source;
+  client.responses['/search'] = source;
+  for (final id in [16, 116, 216]) {
+    final path = '/tv/$id';
+    client.responses[path] = {
+      'id': id,
+      'name': 'Show $id',
+      'overview': 'Chapter $id. ' * 20,
+      'seasons': [
+        {'seasonNumber': 2, 'episodeCount': 1},
+      ],
+      'credits': {
+        'cast': [
+          for (var i = 0; i < 18; i++) {'name': 'Actor $id-$i'},
+        ],
+      },
+    };
+    client.responses['$path/season/2'] = {
+      'seasonNumber': 2,
+      'episodes': [
+        {'episodeNumber': 1, 'name': 'Opening $id'},
+      ],
+    };
+    for (final rail in ['recommendations', 'similar']) {
+      client.responses['$path/$rail'] = {
+        'results': [
+          for (var i = 0; i < 18; i++)
+            {'id': id + 94 + i, 'name': '$rail $id-$i'},
+        ],
+      };
+    }
+  }
+  return client;
+}
+
+Finder _rail(String name) => find.byKey(
+  PageStorageKey(name == 'recommendations' ? 'recommended' : name),
+);
+
+Future<void> _scrollRail(WidgetTester t, String name, double distance) async {
+  final row = _rail(name);
+  await _reveal(t, row);
+  await t.timedDrag(row, Offset(-distance, 0), const Duration(seconds: 1));
+  await t.pumpAndSettle();
+  expect(_position(t, row).pixels, greaterThan(0));
+}
+
+List<double> _detailOffsets(WidgetTester t) => [
+  _position(t, find.byType(SeerrDetailPage)).pixels,
+  for (final name in ['cast', 'recommendations', 'similar'])
+    _position(t, _rail(name)).pixels,
+];
+
 void main() {
+  for (final search in [false, true]) {
+    testWidgets(
+      'nested Discover returns preserve ${search ? 'query' : 'filters'} and all four offsets',
+      (t) async {
+        final client = _catalogue();
+        final l = await _open(
+          t,
+          client,
+          locale: search ? 'en' : 'zh',
+          width: 1100,
+        );
+        final tab = find.byKey(const ValueKey('seerrTab:tv'));
+        final input = find.byKey(const Key('browseSearch'));
+        if (search) {
+          await _tap(t, input);
+          await t.enterText(input, 'coast');
+          await t.testTextInput.receiveAction(TextInputAction.search);
+          await t.pumpAndSettle();
+        } else {
+          await _tap(t, tab);
+          await _tap(t, find.byKey(const Key('seerrSort')));
+          await _tap(t, find.text(l.seerrSortRating).last);
+          await _tap(t, find.byKey(const Key('seerrGenre')));
+          await _tap(t, find.text('Drama').last);
+        }
+        for (var page = 2; page <= 3; page++) {
+          await _tap(t, find.byKey(const ValueKey('seerrPage:1')).first);
+          expect(find.text('$page / 3'), findsNWidgets(2));
+        }
+        final source = find.byKey(const Key('seerrScroll'));
+        final start = find.text('Source 15');
+        await _reveal(t, start);
+        final before = _position(t, source).pixels;
+        expect(before, greaterThan(0));
+        final query = client.calls
+            .lastWhere((c) => c.$1 == (search ? '/search' : '/discover/tv'))
+            .$2;
+        expect(query['page'], 3);
+        if (search) {
+          expect(query['query'], 'coast');
+        } else {
+          expect(query['sortBy'], 'vote_average.desc');
+          expect(query['genre'], 9);
+        }
+        client.calls.clear();
+        await _tap(t, start);
+        final first = search ? 'similar' : 'recommendations';
+        final second = search ? 'recommendations' : 'similar';
+        final snapshots = <int, List<double>>{};
+        for (final (id, opened, other) in [
+          (16, first, second),
+          (116, second, first),
+        ]) {
+          expect(find.text('Show $id'), findsOneWidget);
+          await _tap(t, find.text(l.overviewExpand));
+          final season = find.text(l.seerrDetailSeason(2));
+          await _reveal(t, season);
+          await _tap(t, season);
+          expect(find.textContaining('Opening $id'), findsOneWidget);
+          await _scrollRail(t, 'cast', 230 + id.toDouble());
+          await _scrollRail(t, other, 350 + id.toDouble());
+          await _scrollRail(t, opened, 500 + id.toDouble());
+          snapshots[id] = _detailOffsets(t);
+          final card = find.text('$opened $id-6').hitTestable();
+          expect(card, findsOneWidget);
+          await _tap(t, card);
+        }
+        expect(find.text('Show 216'), findsOneWidget);
+        expect(_detailOffsets(t), [0, 0, 0, 0]);
+        await _scrollRail(t, 'cast', 400);
+        for (final (id, opened) in [(116, second), (16, first)]) {
+          await _tap(t, find.byIcon(FluentIcons.back));
+          expect(_detailOffsets(t), snapshots[id]);
+          expect(find.text('$opened $id-6').hitTestable(), findsOneWidget);
+          expect(find.text(('Chapter $id. ' * 20).trim()), findsOneWidget);
+          expect(find.textContaining('Opening $id'), findsOneWidget);
+        }
+        await _tap(t, find.byIcon(FluentIcons.back));
+        expect(_position(t, source).pixels, before);
+        expect(start.hitTestable(), findsOneWidget);
+        expect(find.text('3 / 3'), findsNWidgets(2));
+        if (search) {
+          expect(find.text(l.seerrSearchTitle('coast')), findsOneWidget);
+          expect(
+            find.descendant(of: input, matching: find.text('coast')),
+            findsOneWidget,
+          );
+        } else {
+          expect(
+            t.getCenter(tab).dx,
+            closeTo(t.getCenter(find.byKey(const Key('seerrIndicator'))).dx, 1),
+          );
+          expect(
+            t
+                .widget<LibraryMenu<String>>(find.byKey(const Key('seerrSort')))
+                .value,
+            'vote_average.desc',
+          );
+          expect(
+            t
+                .widget<LibraryMenu<int?>>(find.byKey(const Key('seerrGenre')))
+                .value,
+            9,
+          );
+        }
+        expect(
+          client.calls.map((c) => c.$1),
+          unorderedEquals([
+            for (final id in [16, 116, 216]) ...[
+              '/tv/$id',
+              '/tv/$id/recommendations',
+              '/tv/$id/similar',
+              if (id != 216) '/tv/$id/season/2',
+            ],
+          ]),
+        );
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
+  testWidgets(
+    'detail refresh, retry, empty rails and account changes keep independent offsets',
+    (t) async {
+      final client = _catalogue();
+      final second = _catalogue();
+      final nextUser = _catalogue();
+      final other = Server.fromJson({
+        ..._server.toJson(),
+        'id': 's2:user-1',
+        'seerrUrl': 'https://other.test',
+      });
+      final account = Server.fromJson({
+        ...other.toJson(),
+        'id': 's2:user-2',
+        'userId': 'user-2',
+      });
+      second.responses['/tv/16']!['name'] = 'Other library';
+      nextUser.responses['/tv/16']!['name'] = 'Other account';
+      nextUser.responses['/auth/me'] = {'id': 9, 'permissions': 0};
+      final l = await _open(
+        t,
+        client,
+        alternates: {other: second, account: nextUser},
+      );
+      await _tap(t, find.byKey(const ValueKey('seerrTab:tv')));
+      final start = find.text('Source 15');
+      await _reveal(t, start);
+      await _tap(t, start);
+      final root = ProviderScope.containerOf(
+        t.element(find.byType(SeerrDetailPage)),
+        listen: false,
+      );
+      await _tap(t, find.text(l.overviewExpand));
+      await _tap(t, find.text(l.seerrDetailSeason(2)));
+      for (final (rail, amount) in [
+        ('cast', 220.0),
+        ('recommendations', 320.0),
+        ('similar', 460.0),
+      ]) {
+        await _scrollRail(t, rail, amount);
+      }
+      final offsets = _detailOffsets(t).skip(1).toList();
+      Future<void> refresh() async {
+        await _tap(t, find.byIcon(FluentIcons.refresh));
+        expect(t.takeException(), isNull);
+        expect(find.textContaining('Opening 16'), findsOneWidget);
+        expect(find.text(l.overviewCollapse), findsOneWidget);
+      }
+
+      const path = '/tv/16/recommendations';
+      client.failure = path;
+      await refresh();
+      expect(_detailOffsets(t).skip(1), offsets);
+      client.failure = null;
+      final retry = find.text(l.retry);
+      await _reveal(t, retry);
+      await _tap(t, retry);
+      expect(find.text(l.seerrLoadFailed), findsNothing);
+      expect(_detailOffsets(t).skip(1), offsets);
+      final data = client.responses[path]!;
+      client.responses[path] = {'results': []};
+      final credits = client.responses['/tv/16']!.remove('credits');
+      await refresh();
+      expect(find.text(l.seerrDetailRecommended), findsNothing);
+      expect(find.text(l.seerrDetailCast), findsNothing);
+      expect(_position(t, _rail('similar')).pixels, offsets.last);
+      client.responses[path] = data;
+      client.responses['/tv/16']!['credits'] = credits;
+      await refresh();
+      expect(_detailOffsets(t).skip(1), offsets);
+      for (final (server, name, newClient) in [
+        (other, 'Other library', second),
+        (account, 'Other account', nextUser),
+      ]) {
+        root.read(prefCurrentServer.provider.notifier).set(server.id);
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        expect(find.text(name), findsOneWidget);
+        expect(_detailOffsets(t), [0, 0, 0, 0]);
+        expect(find.textContaining('Opening 16'), findsNothing);
+        expect(find.text(l.overviewExpand), findsOneWidget);
+        expect(newClient.calls.map((c) => c.$1), [
+          '/settings/public',
+          '/auth/me',
+          '/tv/16',
+          '/tv/16/recommendations',
+          '/tv/16/similar',
+        ]);
+        if (server == other) {
+          await _tap(t, find.text(l.seerrDetailSeason(2)));
+          await _scrollRail(t, 'similar', 425);
+        }
+      }
+      await _tap(t, find.byIcon(FluentIcons.back));
+      expect(find.text(l.seerrTrending), findsOneWidget);
+      expect(find.byKey(const Key('seerrGenre')), findsNothing);
+      expect(_position(t, find.byKey(const Key('seerrScroll'))).pixels, 0);
+    },
+  );
+
+  testWidgets(
+    'poster action opens its request only, watch actions select the matching library edition',
+    (t) async {
+      final client = _catalogue();
+      client.responses['/auth/me'] = {'id': 8, 'permissions': 32};
+      client.responses['/tv/16']!['mediaInfo'] = {
+        'status': 5,
+        'status4k': 5,
+        'jellyfinMediaId': 'std',
+        'jellyfinMediaId4k': 'ultra',
+        'seasons': [
+          {'seasonNumber': 2, 'status': 5, 'status4k': 5},
+        ],
+      };
+      client.responses['/tv/110'] = {
+        'id': 110,
+        'name': 'Requested',
+        'seasons': [
+          {'seasonNumber': 1, 'episodeCount': 3},
+        ],
+      };
+      final adapter = StubHttpAdapter((request) {
+        if (request.path.endsWith('/Items/Latest')) return [];
+        if (request.path.endsWith('/Items/std') ||
+            request.path.endsWith('/Items/ultra')) {
+          return {
+            'Id': request.path.split('/').last,
+            'Name': 'Library show',
+            'Type': 'Series',
+            'ProviderIds': {'Tmdb': '16'},
+          };
+        }
+        return emptyItems();
+      });
+      final l = await _open(t, client, emby: adapter);
+      await _tap(t, find.byKey(const ValueKey('seerrTab:tv')));
+      final start = find.text('Source 15');
+      await _reveal(t, start);
+      await _tap(t, start);
+      for (final (label, item) in [
+        (l.seerrWatch, 'std'),
+        (l.seerrDetailWatch4k, 'ultra'),
+      ]) {
+        await _tap(t, find.text(label).hitTestable());
+        final detail = t.widget<DetailPage>(find.byType(DetailPage));
+        expect(detail.itemId, item);
+        expect(detail.seed?.id, item);
+        expect(detail.routeAccountId, _server.id);
+        await _tap(t, find.byIcon(FluentIcons.back).first);
+        expect(find.text('Show 16'), findsOneWidget);
+      }
+      final row = _rail('recommendations');
+      await _reveal(t, row);
+      final cover = find
+          .descendant(of: row, matching: find.byType(SeerrImage))
+          .first;
+      final manager = FocusManager.instance;
+      final previous = manager.highlightStrategy;
+      addTearDown(() => manager.highlightStrategy = previous);
+      manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer();
+      await mouse.moveTo(t.getCenter(cover));
+      await t.pumpAndSettle();
+      final action = find
+          .descendant(of: row, matching: find.text(l.seerrRequest))
+          .first;
+      expect(action.hitTestable(), findsOneWidget);
+      await mouse.down(t.getCenter(action));
+      await mouse.up();
+      await t.pumpAndSettle();
+      expect(find.text(l.seerrReqCreateTv), findsOneWidget);
+      expect(
+        client.calls.where((c) => c.$1.startsWith('/tv/110')).map((c) => c.$1),
+        ['/tv/110'],
+      );
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(
+        t.widget<SeerrDetailPage>(find.byType(SeerrDetailPage)).tmdbId,
+        16,
+      );
+      await mouse.removePointer();
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  for (final locale in ['zh', 'en']) {
+    testWidgets(
+      '$locale • breakpoint and actor images at fractional DPI with reduced motion',
+      (t) async {
+        t.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        final client = _catalogue();
+        client.responses['/settings/public'] = {
+          'cacheImages': true,
+          'series4kEnabled': true,
+        };
+        client.responses['/tv/16']!['credits'] = {
+          'cast': [
+            {
+              'name': 'Actor',
+              'profilePath': '/actor.png',
+              'character': 'The observer',
+            },
+            {'name': 'Unknown portrait'},
+          ],
+        };
+        client.responses['/tv/16']!['originalName'] = 'Original';
+        final l = await _open(t, client, locale: locale);
+        const path = '/actor.png';
+        final art = seerrArtwork(_server, path, cacheImages: true)!;
+        expect(
+          art.url,
+          'https://requests.test/web/imageproxy/tmdb/t/p/w500/actor.png',
+        );
+        final image = (await t.runAsync(
+          () => createTestImage(width: 90, height: 110),
+        ))!;
+        final key = CachedNetworkImageProvider(
+          art.url,
+          cacheKey: 'seerr/${_server.id}/${art.url}',
+        );
+        t.binding.imageCache.putIfAbsent(
+          key,
+          () => OneFrameImageStreamCompleter(
+            Future.value(ImageInfo(image: image)),
+          ),
+        );
+        await _tap(t, find.byKey(const ValueKey('seerrTab:tv')));
+        final start = find.text('Source 15');
+        await _reveal(t, start);
+        await _tap(t, start);
+        await _tap(t, find.text(l.seerrDetailSeason(2)));
+        final season = find.text(l.seerrDetailSeason(2));
+        final glass = find
+            .ancestor(of: season, matching: find.byType(WindowGlass))
+            .first;
+        final arrow = find.descendant(
+          of: glass,
+          matching: find.byType(AnimatedRotation),
+        );
+        expect(t.widget<AnimatedRotation>(arrow).duration, Duration.zero);
+        final actor = find.byWidgetPredicate(
+          (w) => w is SeerrImage && w.path == path,
+        );
+        final pixels = find.descendant(
+          of: actor,
+          matching: find.byType(RawImage),
+        );
+        expect(t.widget<RawImage>(pixels).image!.width, 90);
+        expect(find.byIcon(FluentIcons.contact), findsOneWidget);
+        for (final scale in [1.25, 1.5]) {
+          t.view.devicePixelRatio = scale;
+          for (final width in [767.0, 768.0, 769.0]) {
+            t.view.physicalSize = Size(width * scale, 800 * scale);
+            await t.pumpAndSettle();
+            final context = t.element(find.byType(SeerrDetailPage));
+            expect(MediaQuery.devicePixelRatioOf(context), scale);
+            expect(MediaQuery.textScalerOf(context).scale(14), 14);
+            expect(
+              t.getSize(find.byType(SeerrImage).at(1)).width,
+              width < 768 ? 100 : 156,
+            );
+            final facts = t.getTopLeft(find.text(l.seerrDetailOriginalTitle));
+            final overview = t.getTopLeft(find.text(l.seerrDetailOverview));
+            expect(
+              facts.dx - overview.dx,
+              width < 768 ? lessThan(30) : greaterThan(400),
+            );
+            expect(find.textContaining('Opening 16'), findsOneWidget);
+            expect(t.getSize(actor), const Size.square(90));
+            expect(t.takeException(), isNull);
+          }
+        }
+        expect(
+          client.calls.where((c) => c.$1.contains('/season/')),
+          hasLength(1),
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+  }
+
   test(
     'only artwork served by Seerr inherits the server route and TLS policy',
     () {

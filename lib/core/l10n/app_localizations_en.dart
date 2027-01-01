@@ -4793,4 +4793,126 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get seerrDetailRecommended => 'Recommendations';
+
+  @override
+  String get seerrDetailStandard => 'Standard';
+
+  @override
+  String get seerrDetailUnavailable => 'Not in library';
+
+  @override
+  String get seerrDetailRequested => 'Requested';
+
+  @override
+  String get seerrDetailPartial => 'Partially available';
+
+  @override
+  String get seerrDetailOverview => 'Overview';
+
+  @override
+  String get seerrDetailCast => 'Cast';
+
+  @override
+  String get seerrDetailCreator => 'Creator';
+
+  @override
+  String get seerrDetailEditor => 'Editor';
+
+  @override
+  String get seerrDetailScreenplay => 'Screenplay';
+
+  @override
+  String get seerrDetailStory => 'Story';
+
+  @override
+  String get seerrDetailExecutiveProducer => 'Executive producer';
+
+  @override
+  String get seerrDetailCoProducer => 'Co-producer';
+
+  @override
+  String get seerrDetailFullCrew => 'Show full crew';
+
+  @override
+  String get seerrDetailKeywords => 'Keywords';
+
+  @override
+  String get seerrDetailOriginalTitle => 'Original title';
+
+  @override
+  String get seerrDetailReleaseStatus => 'Release status';
+
+  @override
+  String get seerrDetailAirStatus => 'Series status';
+
+  @override
+  String get seerrDetailReleaseDate => 'Release date';
+
+  @override
+  String get seerrDetailFirstAirDate => 'First air date';
+
+  @override
+  String get seerrDetailLastAirDate => 'Last air date';
+
+  @override
+  String get seerrDetailBudget => 'Budget';
+
+  @override
+  String get seerrDetailRevenue => 'Revenue';
+
+  @override
+  String get seerrDetailOriginalLanguage => 'Original language';
+
+  @override
+  String get seerrDetailCountries => 'Production countries';
+
+  @override
+  String get seerrDetailCompanies => 'Production companies';
+
+  @override
+  String get seerrDetailCollection => 'Collection';
+
+  @override
+  String get seerrDetailNetworks => 'Networks';
+
+  @override
+  String get seerrDetailStreaming => 'Streaming on';
+
+  @override
+  String get seerrDetailTotalEpisodes => 'Total episodes';
+
+  @override
+  String get seerrDetailLatestEpisode => 'Latest episode';
+
+  @override
+  String seerrDetailEpisodeRuntime(int minutes) {
+    return '$minutes min per episode';
+  }
+
+  @override
+  String get seerrDetailReleased => 'Released';
+
+  @override
+  String get seerrDetailReturning => 'Returning series';
+
+  @override
+  String get seerrDetailEnded => 'Ended';
+
+  @override
+  String get seerrDetailCanceled => 'Canceled';
+
+  @override
+  String get seerrDetailPlanned => 'Planned';
+
+  @override
+  String get seerrDetailInProduction => 'In production';
+
+  @override
+  String get seerrDetailPostProduction => 'Post-production';
+
+  @override
+  String get seerrDetailPilot => 'Pilot';
+
+  @override
+  String get seerrDetailRumored => 'Rumored';
 }

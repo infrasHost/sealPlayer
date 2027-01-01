@@ -1664,5 +1664,52 @@
       }
     }
   },
-  "seerrDetailRecommended": "相关推荐"
+  "seerrDetailRecommended": "相关推荐",
+  "seerrDetailStandard": "普通版",
+  "seerrDetailUnavailable": "未入库",
+  "seerrDetailRequested": "已请求",
+  "seerrDetailPartial": "部分入库",
+  "seerrDetailOverview": "简介",
+  "seerrDetailCast": "演员阵容",
+  "seerrDetailCreator": "创作人",
+  "seerrDetailEditor": "剪辑",
+  "seerrDetailScreenplay": "剧本",
+  "seerrDetailStory": "故事",
+  "seerrDetailExecutiveProducer": "执行制片人",
+  "seerrDetailCoProducer": "联合制片人",
+  "seerrDetailFullCrew": "查看全部主创",
+  "seerrDetailKeywords": "关键词",
+  "seerrDetailOriginalTitle": "原名",
+  "seerrDetailReleaseStatus": "发行状态",
+  "seerrDetailAirStatus": "播出状态",
+  "seerrDetailReleaseDate": "上映日期",
+  "seerrDetailFirstAirDate": "首播日期",
+  "seerrDetailLastAirDate": "末次播出",
+  "seerrDetailBudget": "预算",
+  "seerrDetailRevenue": "票房",
+  "seerrDetailOriginalLanguage": "原始语言",
+  "seerrDetailCountries": "制作国家",
+  "seerrDetailCompanies": "制作公司",
+  "seerrDetailCollection": "所属合集",
+  "seerrDetailNetworks": "电视网",
+  "seerrDetailStreaming": "订阅平台",
+  "seerrDetailTotalEpisodes": "总集数",
+  "seerrDetailLatestEpisode": "最近一集",
+  "seerrDetailEpisodeRuntime": "每集 {minutes} 分钟",
+  "@seerrDetailEpisodeRuntime": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "seerrDetailReleased": "已上映",
+  "seerrDetailReturning": "连载中",
+  "seerrDetailEnded": "已完结",
+  "seerrDetailCanceled": "已取消",
+  "seerrDetailPlanned": "筹备中",
+  "seerrDetailInProduction": "制作中",
+  "seerrDetailPostProduction": "后期制作中",
+  "seerrDetailPilot": "试播",
+  "seerrDetailRumored": "传闻中"
 }
