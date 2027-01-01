@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/services.dart' show appBuildName;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/seerr/seerr_client.dart';
@@ -15,7 +16,7 @@ import '../storage/app_storage.dart';
 import '../storage/pref.dart';
 import '../storage/watch_history.dart';
 
-const appVersion = '2.9.4';
+const appVersion = appBuildName ?? '0.0.0';
 
 /// One base URL of a server (LAN address, reverse proxy, relay...).
 class ServerRoute {

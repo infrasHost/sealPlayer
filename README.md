@@ -77,7 +77,9 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File tool/build.ps1
 ```
 
-脚本分析代码、运行测试，在临时目录重新构建 Windows Release，生成安装器、便携 ZIP 和 `SHA256SUMS.txt`，输出到 `build/dist/<版本>-candidate/`。加 `-SkipBuild` 可只准备依赖、分析和测试。干净机验收步骤见 `docs/release-checklist.md`。
+脚本准备依赖、分析代码、运行测试，再构建安装器、便携 ZIP 和 `SHA256SUMS.txt`，输出到 `build/dist/<版本>-candidate/`。加 `-SkipBuild` 可只准备依赖、分析和测试。
+
+同时准备 Microsoft Store 发行时，加 `-IncludeMsix`。从同一次 Release 构建额外生成 x64 MSIX 和单独的校验文件，输出到 `build/msix/<版本>.0/`。联合打包需要支持 `desktop7:Shortcut` 的 Windows SDK（如 10.0.22621）。发版、上传和干净机验收步骤见[发版清单](docs/release-checklist.md)。
 
 ---
 

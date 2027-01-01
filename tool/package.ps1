@@ -1,10 +1,8 @@
-# With no identity arguments, build the installer and portable ZIP as before.
-# For an unsigned Store MSIX, supply the three Product identity values and reserved display name.
+# IncludeMsix adds the Store package to the desktop release. Explicit identity arguments build only an MSIX.
 [CmdletBinding(DefaultParameterSetName='Desktop')]
 param(
-    [Parameter(Position=0, ParameterSetName='Desktop')]
-    [Parameter(Position=0, ParameterSetName='MSIX')]
-    [string]$Dist,
+    [Parameter(Position=0)][string]$Dist,
+    [Parameter(ParameterSetName='Desktop')][switch]$IncludeMsix,
     [Parameter(Mandatory, ParameterSetName='MSIX')][ValidatePattern('^[a-zA-Z0-9.-]{3,50}$')][string]$MsixName,
     [Parameter(Mandatory, ParameterSetName='MSIX')][ValidatePattern('\S')][string]$Publisher,
     [Parameter(Mandatory, ParameterSetName='MSIX')][ValidatePattern('\S')][string]$PublisherDisplayName,
@@ -12,18 +10,30 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..").Path
-$msix = $PSCmdlet.ParameterSetName -eq 'MSIX'
+$msixOnly = $PSCmdlet.ParameterSetName -eq 'MSIX'
 if ((Get-Content -LiteralPath "$root\pubspec.yaml" -Raw) -notmatch '(?m)^version: +([1-9]\d*\.\d+\.\d+)\+\d+\s*$') {
     throw 'Expected a release version in pubspec.yaml (major.minor.patch+build)'
 }
 $version = $Matches[1]
+
+function Copy-Packages([string]$Source, [string]$Destination) {
+    $files = Get-ChildItem -LiteralPath $Source -File | Sort-Object Name
+    $sums = $files | ForEach-Object {
+        '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant(), $_.Name
+    }
+    $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
+    [IO.Directory]::CreateDirectory($path) | Out-Null
+    Copy-Item -LiteralPath $files.FullName -Destination $path -Force
+    $sums | Set-Content -LiteralPath "$path\SHA256SUMS.txt" -Encoding ascii
+    Write-Host "Packages: $path"
+}
+
 $gitHash = $null
 if (Get-Command git -ErrorAction SilentlyContinue) {
     $gitHash = git -C $root rev-parse --short=7 HEAD 2>$null
     if ($LASTEXITCODE) { $gitHash = $null }
 }
-if ($msix) {
-    if (!$Dist) { $Dist = "$root\build\msix\$version.0" }
+function Find-MakeAppx {
     $kits = Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -Name KitsRoot10
     # desktop7:Shortcut was added in SDK build 19645.
     $makeappx = Get-ChildItem -LiteralPath "$kits\bin" -Directory |
@@ -32,7 +42,18 @@ if ($msix) {
         ForEach-Object { Join-Path $_.FullName 'x64\MakeAppx.exe' } |
         Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
     if (!$makeappx) { throw 'Install a Windows SDK with x64 MakeAppx and desktop7:Shortcut support' }
+    return $makeappx
+}
+
+$msixDist = "$root\build\msix\$version.0"
+if ($msixOnly) {
+    if ($Dist) { $msixDist = $Dist }
+    $makeappx = Find-MakeAppx
 } else {
+    if ($IncludeMsix -and $Dist) {
+        $msixDist = Join-Path $Dist 'msix'
+        $Dist = Join-Path $Dist 'desktop'
+    }
     if (!$Dist) { $Dist = "$root\build\dist\$version-candidate" }
     # Prefer installed 7 even when an older ISCC is on PATH.
     $iscc = @(
@@ -91,7 +112,33 @@ try {
     Copy-Item "$root\third_party\vulkan\vulkan-1.dll" $payload
     foreach ($item in 'README.md','LICENSE','licenses') { Copy-Item "$root\$item" $payload -Recurse }
     Copy-Item "$root\third_party\vulkan\VulkanRT-License.txt" "$payload\licenses\VulkanRT-License.txt" -Force
-    if ($msix) {
+    $toolsVersion = (Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -Raw).Trim()
+    $dumpbin = "$vs\VC\Tools\MSVC\$toolsVersion\bin\Hostx64\x64\dumpbin.exe"
+    if (!$msixOnly) {
+        Copy-Item "$PSScriptRoot\release-files.txt" $payload
+        Set-Content -LiteralPath "$payload\install-mode.txt" -Encoding ascii -Value portable
+        & "$PSScriptRoot\check_payload.ps1" $payload $dumpbin
+        $out = (New-Item -ItemType Directory -Path "$work\desktop").FullName
+        Write-Host "ISCC: $iscc"
+        & $iscc "/DSourceDir=$payload" "/DOutputDir=$out" "$root\installer\installer.iss"
+        if ($LASTEXITCODE) { throw 'Installer compile failed' }
+        $name = "SealPlayer-$version-windows-x64"
+        if (!(Test-Path "$out\$name-setup.exe")) { throw 'Installer output name mismatch' }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::CreateFromDirectory($payload, "$out\$name.zip")
+        Copy-Packages $out $Dist
+    }
+
+    # Finish the desktop release before finding MakeAppx or changing the temporary payload.
+    if ($IncludeMsix) {
+        $makeappx = Find-MakeAppx
+        $MsixName = 'Cettiidae.SealPlayer'
+        $Publisher = 'CN=B388CDB5-9DFE-4FB3-975D-7FA383848901'
+        $PublisherDisplayName = 'Cettiidae'
+        $DisplayName = 'Seal Player'
+        Remove-Item -LiteralPath "$payload\install-mode.txt", "$payload\release-files.txt"
+    }
+    if ($IncludeMsix -or $msixOnly) {
         Remove-Item -LiteralPath "$payload\SealPlayerUpdater.exe"
         $manifest = [xml][IO.File]::ReadAllText("$root\installer\AppxManifest.xml.in")
         $package = $manifest.Package
@@ -119,32 +166,13 @@ try {
             if ($bitmap) { $bitmap.Dispose() }
             $icon.Dispose()
         }
-    } else {
-        Copy-Item "$PSScriptRoot\release-files.txt" $payload
-        Set-Content -LiteralPath "$payload\install-mode.txt" -Encoding ascii -Value portable
-    }
-    $toolsVersion = (Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -Raw).Trim()
-    $dumpbin = "$vs\VC\Tools\MSVC\$toolsVersion\bin\Hostx64\x64\dumpbin.exe"
-    & "$PSScriptRoot\check_payload.ps1" $payload $dumpbin -Msix:$msix
-    $out = (New-Item -ItemType Directory -Path "$work\out").FullName
-    if ($msix) {
+        & "$PSScriptRoot\check_payload.ps1" $payload $dumpbin -Msix
+        $out = (New-Item -ItemType Directory -Path "$work\msix").FullName
         Write-Host "MakeAppx: $makeappx"
         & $makeappx pack /d $payload /p "$out\SealPlayer-$version.0-x64.msix" /h SHA256
         if ($LASTEXITCODE) { throw 'MSIX packaging failed' }
-    } else {
-        Write-Host "ISCC: $iscc"
-        & $iscc "/DSourceDir=$payload" "/DOutputDir=$out" "$root\installer\installer.iss"
-        if ($LASTEXITCODE) { throw 'Installer compile failed' }
-        $name = "SealPlayer-$version-windows-x64"
-        if (!(Test-Path "$out\$name-setup.exe")) { throw 'Installer output name mismatch' }
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        [IO.Compression.ZipFile]::CreateFromDirectory($payload, "$out\$name.zip")
+        Copy-Packages $out $msixDist
     }
-    $sums = Get-ChildItem $out -File | Sort-Object Name | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName).Hash.ToLowerInvariant(),$_.Name }
-    $sums | Set-Content -Encoding ascii "$out\SHA256SUMS.txt"
-    $destination = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Dist)).FullName
-    Copy-Item "$out\*" $destination -Force
-    Write-Host "Packages: $destination"
 } finally {
     $resolved = (Resolve-Path -LiteralPath $work).Path
     if ($resolved -ne $work -or (Split-Path -Parent $resolved) -ne (Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path.TrimEnd('\')) {

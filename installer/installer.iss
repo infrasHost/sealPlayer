@@ -1,4 +1,4 @@
-﻿; Seal Player installer. tool\build.ps1 stages the release payload and calls:
+﻿; Seal Player installer. tool\package.ps1 stages the release payload and calls:
 ;   ISCC /DSourceDir=<Release payload> /DOutputDir=<output folder> installer.iss
 ; The payload holds SealPlayer.exe, the VC++ runtimes, the Vulkan loader, libmpv-2.dll,
 ; LICENSE and the licenses folder.
@@ -11,7 +11,6 @@
 #endif
 
 #define AppName "Seal Player"
-#define AppVersion "2.9.4"
 #define AppExe "SealPlayer.exe"
 #define Publisher "infrasHost"
 #define ProjectUrl "https://github.com/infrasHost/sealPlayer"
@@ -27,6 +26,8 @@
 #if !FileExists(AddBackslash(SourceDir) + "mihomo\GeoIP.dat") || !FileExists(AddBackslash(SourceDir) + "mihomo\GeoSite.dat")
   #error Missing built-in rule data. Run tool/fetch_deps.ps1 and rebuild.
 #endif
+
+#define AppVersion RemoveFileExt(GetVersionNumbersString(AddBackslash(SourceDir) + AppExe))
 
 [Setup]
 ; Keep the AppId: it is what makes an upgrade replace the old install instead of adding one.
