@@ -2,6 +2,7 @@ import 'dart:ffi';
 import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
+import 'package:win32/win32.dart' show GetLastError;
 
 final _winHttp = DynamicLibrary.open('winhttp.dll');
 final _open = _winHttp
@@ -122,8 +123,6 @@ const _autoLogonPolicy = 77, _neverAutoLogon = 2;
 const _secureProtocols = 84, _tls12 = 0x0800, _tls13 = 0x2000;
 const _proxyCredentials = 1, _basic = 1;
 const _resendRequest = 12032;
-final _lastError = DynamicLibrary.open('kernel32.dll')
-    .lookupFunction<Uint32 Function(), int Function()>('GetLastError');
 
 /// Give Windows one opportunity to build the chain. The original request
 /// still needs a successful Dart TLS handshake before sending any data.
@@ -150,10 +149,15 @@ int _probe(Uri target, Uri proxy, int milliseconds) => using((arena) {
   if (target.scheme != 'https' || proxy.host != '127.0.0.1') return -1;
   final split = proxy.userInfo.indexOf(':');
   if (split < 1 || split == proxy.userInfo.length - 1) return -1;
+
   int failure() {
-    final code = _lastError();
+    final code = GetLastError().code;
     return code == 0 ? -1 : code;
   }
+
+  // Warm the helper and its FFI binding in this isolate. Lazy compilation
+  // or symbol lookup after a WinHTTP failure can clear the thread error.
+  failure();
 
   Pointer<Utf16> wide(String value) => value.toNativeUtf16(allocator: arena);
   bool own(Pointer<Void> handle) {

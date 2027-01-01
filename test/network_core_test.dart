@@ -18,6 +18,7 @@ import 'package:sealplayer2/core/net/proxy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sealplayer2/core/net/core_process.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
+import 'package:sealplayer2/core/net/windows_tls.dart';
 
 class _Boot extends NetworkBoot {
   _Boot(super.box, super.readProfile, super.saveProfile, super.directory);
@@ -70,6 +71,16 @@ final class _PausedProbe extends IOOverrides {
 }
 
 void main() {
+  test('TLS refresh preserves the first WinHTTP error', () async {
+    // An empty host fails in WinHttpConnect before any network I/O.
+    final error = await refreshWindowsTls(
+      Uri(scheme: 'https', host: ''),
+      Uri.parse('http://seal:fixture@127.0.0.1:1'),
+      const Duration(seconds: 5),
+    );
+    expect(error, 12005); // ERROR_WINHTTP_INVALID_URL
+  });
+
   test('the displayed mihomo release and runtime digest match the lock', () {
     final lock = jsonDecode(
       File('tool/mihomo-phase1.lock.json').readAsStringSync(),
