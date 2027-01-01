@@ -154,9 +154,16 @@ try {
         Add-Type -AssemblyName System.Drawing
         $assets = (New-Item -ItemType Directory -Path "$payload\StoreAssets").FullName
         Copy-Item -LiteralPath "$src\windows\runner\resources\app_icon.ico" -Destination "$assets\SealPlayer.ico"
-        $icon = [Drawing.Icon]::new("$assets\SealPlayer.ico", 256, 256)
+        # make_icon.ps1 stores the 256px PNG last. Windows PowerShell's
+        # Icon.ToBitmap cannot decode this PNG-compressed ICO frame.
+        $icon = [IO.File]::ReadAllBytes("$assets\SealPlayer.ico")
+        $entry = 6 + 16 * ([BitConverter]::ToUInt16($icon, 4) - 1)
+        $offset = [BitConverter]::ToInt32($icon, $entry + 12)
+        $length = [BitConverter]::ToInt32($icon, $entry + 8)
+        $png = [IO.MemoryStream]::new($icon, $offset, $length, $false)
         try {
-            $bitmap = $icon.ToBitmap()
+            $bitmap = [Drawing.Image]::FromStream($png)
+            if ($bitmap.Width -ne 256 -or $bitmap.Height -ne 256) { throw 'Expected a 256px app icon' }
             foreach ($size in 44,50,150) {
                 $logo = [Drawing.Bitmap]::new($bitmap, $size, $size)
                 try { $logo.Save("$assets\Logo$size.png", [Drawing.Imaging.ImageFormat]::Png) }
@@ -164,7 +171,7 @@ try {
             }
         } finally {
             if ($bitmap) { $bitmap.Dispose() }
-            $icon.Dispose()
+            $png.Dispose()
         }
         & "$PSScriptRoot\check_payload.ps1" $payload $dumpbin -Msix
         $out = (New-Item -ItemType Directory -Path "$work\msix").FullName
