@@ -9,6 +9,7 @@ import '../../core/net/network_format.dart';
 import '../../core/storage/app_storage.dart';
 import '../../core/storage/library_prefs.dart';
 import '../../core/storage/pref.dart';
+import '../../core/storage/windows_paths.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/content_motion.dart';
 import '../../core/widgets/glass_menu.dart';
@@ -409,7 +410,7 @@ class _GeneralSettings extends ConsumerWidget {
                     .set(value ?? 'ask'),
               ),
             ),
-            const _DesktopShortcut(),
+            if (packageLocalCache == null) const _DesktopShortcut(),
           ],
         ),
       ],
