@@ -18,8 +18,6 @@ namespace {
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
 
-constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
-
 // The number of Win32Window objects that currently exist.
 static int g_active_window_count = 0;
 
@@ -62,9 +60,8 @@ class WindowClassRegistrar {
     return instance_;
   }
 
-  // Returns the name of the window class, registering the class if it hasn't
-  // previously been registered.
-  const wchar_t* GetWindowClass();
+  // All top-level windows in this process use the same class.
+  bool RegisterWindowClass(const std::wstring& name);
 
   // Unregisters the window class. Should only be called if there are no
   // instances of the window.
@@ -75,16 +72,16 @@ class WindowClassRegistrar {
 
   static WindowClassRegistrar* instance_;
 
-  bool class_registered_ = false;
+  std::wstring class_name_;
 };
 
 WindowClassRegistrar* WindowClassRegistrar::instance_ = nullptr;
 
-const wchar_t* WindowClassRegistrar::GetWindowClass() {
-  if (!class_registered_) {
+bool WindowClassRegistrar::RegisterWindowClass(const std::wstring& name) {
+  if (class_name_.empty()) {
     WNDCLASS window_class{};
     window_class.hCursor = LoadCursor(nullptr, IDC_ARROW);
-    window_class.lpszClassName = kWindowClassName;
+    window_class.lpszClassName = name.c_str();
     window_class.style = CS_HREDRAW | CS_VREDRAW;
     window_class.cbClsExtra = 0;
     window_class.cbWndExtra = 0;
@@ -94,15 +91,16 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
     window_class.hbrBackground = 0;
     window_class.lpszMenuName = nullptr;
     window_class.lpfnWndProc = Win32Window::WndProc;
-    RegisterClass(&window_class);
-    class_registered_ = true;
+    if (!RegisterClass(&window_class)) return false;
+    class_name_ = name;
   }
-  return kWindowClassName;
+  return class_name_ == name;
 }
 
 void WindowClassRegistrar::UnregisterWindowClass() {
-  UnregisterClass(kWindowClassName, nullptr);
-  class_registered_ = false;
+  if (class_name_.empty()) return;
+  UnregisterClass(class_name_.c_str(), GetModuleHandle(nullptr));
+  class_name_.clear();
 }
 
 Win32Window::Win32Window() {
@@ -114,11 +112,13 @@ Win32Window::~Win32Window() {
   Destroy();
 }
 
-bool Win32Window::Create(const std::wstring& title, const Size& size) {
+bool Win32Window::Create(const std::wstring& class_name,
+                         const std::wstring& title, const Size& size) {
   Destroy();
 
-  const wchar_t* window_class =
-      WindowClassRegistrar::GetInstance()->GetWindowClass();
+  if (!WindowClassRegistrar::GetInstance()->RegisterWindowClass(class_name)) {
+    return false;
+  }
 
   POINT cursor{};
   ::GetCursorPos(&cursor);
@@ -134,7 +134,7 @@ bool Win32Window::Create(const std::wstring& title, const Size& size) {
   const int height = std::min(Scale(size.height, scale), available_height);
 
   HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
+      class_name.c_str(), title.c_str(), WS_OVERLAPPEDWINDOW,
       work.left + (available_width - width) / 2,
       work.top + (available_height - height) / 2, width, height,
       nullptr, nullptr, GetModuleHandle(nullptr), this);
