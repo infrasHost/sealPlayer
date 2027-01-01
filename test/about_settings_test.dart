@@ -167,6 +167,7 @@ void main() {
     expect(calls, ['openStoreUpdates']);
     expect(opened, isEmpty);
     await t.tap(find.text('前往更新发布页面'));
+    await t.pumpAndSettle();
     expect(opened, [releasesUrl]);
     expect(await container.read(availableUpdateProvider.future), isNull);
     expect(await container.read(currentReleaseProvider.future), isNull);
