@@ -13,6 +13,8 @@ import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:sealplayer2/core/emby/emby_client.dart';
 import 'package:sealplayer2/core/emby/models/base_item.dart';
+import 'package:sealplayer2/core/emby/models/media_source_info.dart';
+import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/features/home/home_page.dart';
 import 'package:sealplayer2/core/l10n/app_localizations.dart';
 import 'package:sealplayer2/core/net/network_profile.dart';
@@ -26,6 +28,7 @@ import 'package:sealplayer2/features/backup/backup.dart';
 import 'package:sealplayer2/features/beacon/beacon.dart';
 import 'package:sealplayer2/features/beacon/beacon_panel.dart';
 import 'package:sealplayer2/features/offline/offline_manager.dart';
+import 'package:sealplayer2/features/offline/offline_record.dart';
 import 'package:sealplayer2/features/trakt/trakt.dart' show codeChallenge;
 import 'package:sealplayer2/player/playback_logic.dart';
 import 'package:sealplayer2/player/playback_session.dart';
@@ -1859,6 +1862,165 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     beacon.dispose();
     poll.complete({'events': []});
+  });
+
+  testWidgets('download selection, keyboard focus and local match at 2x DPI', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(720, 1800);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final beacon = Beacon(
+      storage,
+      saved(),
+      dio: Dio()..httpClientAdapter = StubHttpAdapter((_) => caps),
+    );
+    const server = Server(
+      id: 'account',
+      nativeId: 'native',
+      name: 'Server',
+      username: 'Alice',
+      userId: 'alice',
+      routes: [ServerRoute(name: '', url: 'http://library.test')],
+    );
+    late OfflineRecord copy;
+    late ProviderContainer container;
+    await tester.runAsync(() async {
+      final root = await Directory.systemTemp.createTemp();
+      final box = await Hive.openBox<Object?>(
+        'room-downloads',
+        path: root.path,
+      );
+      await box.put('servers', jsonEncode([server.toJson()]));
+      for (final version in ['other', 'original']) {
+        copy = OfflineRecord.create(
+          root: root.path,
+          serverId: server.id,
+          nativeId: server.nativeId,
+          serverName: server.name,
+          item: BaseItem(
+            id: 'e1',
+            name: 'One',
+            type: 'Episode',
+            seriesName: 'Rain',
+            indexNumber: 1,
+          ),
+          source: MediaSourceInfo(
+            id: version,
+            name: version,
+            runTimeTicks: 600000000,
+          ),
+        ).copyWith(status: DownloadStatus.completed);
+        await copy.save();
+        await copy.movie.writeAsBytes([1]);
+        await box.put(copy.key, jsonEncode(copy.toJson(index: true)));
+      }
+      container = ProviderContainer(
+        overrides: [
+          stateBoxProvider.overrideWithValue(box),
+          beaconProvider.overrideWithValue(beacon),
+          accountClientProvider.overrideWith(
+            (_, _) => throw StateError('unexpected Emby access'),
+          ),
+        ],
+      );
+      await container.read(offlineProvider.notifier).ready;
+      addTearDown(() async {
+        beacon.dispose();
+        container.dispose();
+        await box.close();
+        await root.delete(recursive: true);
+      });
+    });
+    String? opened;
+    RoomLaunch? launch;
+    late Completer<VoidCallback> navigate;
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => ScaffoldPage(
+            content: SingleChildScrollView(
+              child: BeaconPanel(
+                download: copy,
+                onNavigate: (action) => navigate.complete(action),
+              ),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/play/offline/:id',
+          builder: (_, state) {
+            opened = state.pathParameters['id'];
+            launch = state.extra as RoomLaunch;
+            return const Text('Playing');
+          },
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: FluentApp.router(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            FluentLocalizations.delegate,
+          ],
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('createRoom')), findsOneWidget);
+    expect(
+      tester
+          .widget<RadioGroup<String>>(find.byType(RadioGroup<String>))
+          .groupValue,
+      'e1',
+    );
+    final room = BeaconRoom(Dio(), origin, caps, {
+      ...entry,
+      'snapshot': {
+        ...entry['snapshot'] as Json,
+        'media': {...media, 'durationMs': 60000},
+      },
+    });
+    beacon.room = room;
+    await beacon.saveService(origin, 'native');
+    await tester.pumpAndSettle();
+    expect(find.text('Play in sync'), findsOneWidget);
+    expect(find.textContaining('Downloaded · original'), findsOneWidget);
+    await tester.tap(find.text('Other versions'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Downloaded · other'), findsOneWidget);
+    expect(find.text('Stream online'), findsOneWidget);
+    final sync = find.widgetWithText(FilledButton, 'Play in sync');
+    await tester.ensureVisible(sync);
+    final button = tester.widget<FilledButton>(sync);
+    bool focused() =>
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<FilledButton>() ==
+        button;
+    for (var i = 0; i < 16 && !focused(); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+    }
+    expect(focused(), isTrue);
+    final go = await tester.runAsync(() {
+      navigate = Completer<VoidCallback>();
+      button.onPressed!();
+      return navigate.future.timeout(const Duration(seconds: 3));
+    });
+    go!();
+    await tester.pumpAndSettle();
+    expect(opened, copy.id);
+    expect(launch?.room, same(room));
+    expect(launch?.serverId, 'native');
+    expect(launch?.revision, 2);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets(

@@ -1989,6 +1989,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get roomMatch => 'Match and play';
 
   @override
+  String get roomSyncPlay => 'Play in sync';
+
+  @override
+  String get roomOtherVersions => 'Other versions';
+
+  @override
+  String get roomOnlinePlay => 'Stream online';
+
+  @override
+  String get roomDownloadDiffers =>
+      'The downloaded version or runtime differs from the room. Playback may drift. Check the version before choosing.';
+
+  @override
+  String get roomDownloadMissing =>
+      'The file is missing or unreadable. Download it again or stream online.';
+
+  @override
+  String get roomDownloadIdentity =>
+      'Connect to the original Emby server to verify this download. You can still watch it offline on your own.';
+
+  @override
+  String get roomDownloadHidden =>
+      'Watch Together cannot access this download. Make sure the original account is visible and try again.';
+
+  @override
   String get roomThisDevice => 'This device';
 
   @override

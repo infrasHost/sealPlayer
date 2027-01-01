@@ -22,8 +22,11 @@ import '../../core/widgets/content_motion.dart';
 import '../../core/widgets/panel_segments.dart';
 import '../../core/widgets/seal_slider.dart';
 import '../home/home_page.dart' show resumeProvider;
+import '../detail/detail_playback.dart' show sourceTitle;
+import '../offline/offline_controls.dart';
 import '../offline/offline_manager.dart';
 import '../offline/offline_record.dart';
+import '../offline/offline_widgets.dart' show OfflinePoster, offlineTitle;
 import '../settings/settings_widgets.dart';
 import '../../core/widgets/media.dart' show describeError;
 import '../../player/playback_logic.dart';
@@ -38,6 +41,23 @@ part 'beacon_settings.dart';
 
 part 'beacon_actions.dart';
 part 'beacon_room_view.dart';
+
+Future<void> showDownloadRoom(BuildContext context, OfflineRecord row) async {
+  final navigate = await showOfflineDialog<VoidCallback>(
+    context: context,
+    builder: (dialog) => OfflineDialog(
+      title: AppLocalizations.of(dialog).watchTogether,
+      onClose: () => Navigator.pop(dialog),
+      content: BeaconPanel(
+        download: row,
+        dialogContext: context,
+        onNavigate: (action) => Navigator.pop(dialog, action),
+      ),
+      actions: const [],
+    ),
+  );
+  if (context.mounted) navigate?.call();
+}
 
 class BeaconPanel extends ConsumerStatefulWidget {
   const BeaconPanel({
@@ -76,6 +96,7 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
   void initState() {
     super.initState();
     _creating = widget.download != null;
+    _account = widget.download?.serverId ?? widget.player?.accountId;
     _resumeId =
         widget.download?.item.id ??
         (widget.player?.offline == true ? widget.player?.item?.id : null);
@@ -274,6 +295,9 @@ class _BeaconPanelState extends ConsumerState<BeaconPanel> {
     }
     final player = widget.player;
     final pick = _sharePick(ref);
+    if (pick == null && (widget.download != null || player?.offline == true)) {
+      return [InfoBar.warning(title: Text(labels.roomDownloadHidden))];
+    }
     final server = widget.compact && widget.download == null && player == null
         ? ref.watch(currentServerProvider)
         : null;

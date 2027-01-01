@@ -553,21 +553,20 @@ class _PlayerPageState extends ConsumerState<_Player>
     }
     final back = BackButton(onPressed: _leave);
     final tools = [
-      if (!session.offline) ...[
+      if (!session.offline)
         _toolbarButton(
           NetworkButton(
             key: const Key('networkButton'),
             onPressed: () => _togglePanel(_Panel.network),
           ),
         ),
-        _toolbarButton(
-          BeaconButton(
-            key: const Key('beaconButton'),
-            player: session,
-            onPressed: () => _togglePanel(_Panel.room),
-          ),
+      _toolbarButton(
+        BeaconButton(
+          key: const Key('beaconButton'),
+          player: session,
+          onPressed: () => _togglePanel(_Panel.room),
         ),
-      ],
+      ),
       if (!session.fullscreen) _toolbarButton(const PlayerPinButton()),
     ];
     final player = WindowChromeHost(

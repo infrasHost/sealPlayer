@@ -17,6 +17,7 @@ import '../../core/theme/tokens.dart';
 import '../../player/playback_logic.dart' show chooseSource;
 import '../../player/player_prefs.dart';
 import '../beacon/beacon.dart' show nativeServerId;
+import '../beacon/beacon_panel.dart' show showDownloadRoom;
 import '../offline/offline_controls.dart';
 import '../offline/offline_downloader.dart';
 import '../offline/offline_manager.dart';
@@ -154,6 +155,11 @@ class DetailDownloadButton extends ConsumerWidget {
             ),
           ),
           if (row.status == DownloadStatus.completed)
+            Button(
+              onPressed: () => Navigator.pop(dialog, 'room'),
+              child: Text(l.watchTogether),
+            ),
+          if (row.status == DownloadStatus.completed)
             FilledButton(
               onPressed: () => Navigator.pop(dialog, 'play'),
               child: Text(l.offlinePlay),
@@ -162,6 +168,7 @@ class DetailDownloadButton extends ConsumerWidget {
       ),
     );
     if (!context.mounted) return;
+    if (choice == 'room') return showDownloadRoom(context, row);
     if (choice == 'play') context.push(offlinePlayPath(row.id));
     if (choice == 'delete') await removeOffline(context, manager, row);
   }

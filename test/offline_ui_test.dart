@@ -16,6 +16,7 @@ import 'package:sealplayer2/core/servers/servers.dart';
 import 'package:sealplayer2/core/storage/app_storage.dart';
 import 'package:sealplayer2/core/theme/tokens.dart';
 import 'package:sealplayer2/core/widgets/glass_menu.dart';
+import 'package:sealplayer2/features/beacon/beacon_panel.dart';
 import 'package:sealplayer2/features/detail/detail_playback.dart';
 import 'package:sealplayer2/features/offline/offline_controls.dart';
 import 'package:sealplayer2/features/offline/offline_manager.dart';
@@ -142,6 +143,26 @@ void main() {
   final download = find.byKey(const Key('detailDownload'));
   final start = find.byKey(const Key('startDownload'));
   final version = find.byKey(const Key('offlineVersion'));
+  testWidgets('completed menu keeps the selected download through room login', (
+    tester,
+  ) async {
+    final row = await tester.runAsync(
+      () => seed(BaseItem(id: 'one', name: 'Sky')),
+    );
+    await openCenter(tester);
+    await tester.tap(find.widgetWithIcon(OfflineIconButton, FluentIcons.more));
+    await tester.pumpAndSettle();
+    expect(find.text('打开文件夹'), findsOneWidget);
+    expect(find.text('删除本地文件'), findsOneWidget);
+    await tester.tap(find.text('一起看'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<BeaconPanel>(find.byType(BeaconPanel)).download?.id,
+      row!.id,
+    );
+    expect(find.text('在浏览器中登录'), findsOneWidget);
+  });
+
   testWidgets('download settings apply immediately and preserve old paths', (
     tester,
   ) async {

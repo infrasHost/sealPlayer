@@ -255,7 +255,8 @@ extension _RoomView on _BeaconPanelState {
         if (room.media == null &&
             room.ready &&
             room.sourceOnline &&
-            widget.player == null)
+            widget.player == null &&
+            widget.download == null)
           Text(
             leader && room.can('media.update')
                 ? labels.roomShareHint
@@ -266,6 +267,7 @@ extension _RoomView on _BeaconPanelState {
             builder: (_, ref, _) => _matching(
               room,
               disabled,
+              ref.watch(roomDownloadsProvider),
               widget.player == null
                   ? ref.watch(visibleServersProvider)
                   : [
@@ -285,6 +287,14 @@ extension _RoomView on _BeaconPanelState {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
+          )
+        else if (widget.download != null ||
+            leader && room.can('media.update') &&
+            widget.player?.offline == true && !widget.player!.loading)
+          Text(
+            leader && room.can('media.update')
+                ? labels.roomDownloadHidden
+                : labels.roomErrorForbidden,
           ),
       ],
       if (player != null && player.canAlign)
@@ -379,7 +389,9 @@ extension _RoomView on _BeaconPanelState {
       );
     }
     if (player == null) return null;
-    final server = ref.watch(currentServerProvider);
+    final server = player.accountId == null
+        ? null
+        : ref.watch(savedAccountProvider(player.accountId!));
     final item = player.item;
     if (server == null || server.id != player.accountId || item == null) {
       return null;
@@ -392,7 +404,12 @@ extension _RoomView on _BeaconPanelState {
     );
   }
 
-  Widget _matching(BeaconRoom room, bool disabled, List<Server> servers) {
+  Widget _matching(
+    BeaconRoom room,
+    bool disabled,
+    List<OfflineRecord> downloads,
+    List<Server> servers,
+  ) {
     final media = room.media!;
     final accounts = servers
         .where((s) => s.nativeId == null || s.nativeId == media['serverId'])
@@ -400,20 +417,58 @@ extension _RoomView on _BeaconPanelState {
     if (accounts.isEmpty) {
       return InfoBar.warning(title: Text(labels.roomMissingAccount));
     }
+    final local = downloads.where((r) => r.sameRoomItem(media)).toList();
+    final exactAccounts = {
+      for (final r in local)
+        if (r.sameRoomVersion(media)) r.serverId,
+    };
     final selected =
         accounts.where((s) => s.id == _account).firstOrNull ??
+        accounts.where((s) => exactAccounts.contains(s.id)).firstOrNull ??
+        accounts
+            .where((s) => local.any((r) => r.serverId == s.id))
+            .firstOrNull ??
         accounts.where((s) => s.nativeId == media['serverId']).firstOrNull ??
         accounts.first;
+    final copies = local.where((r) => r.serverId == selected.id).toList();
+    final exact = copies.where((r) => r.sameRoomVersion(media)).firstOrNull;
+    final alternate = copies.where((r) => r != exact).toList();
     final route = selected.currentRoute.name;
+    final options = [
+      if (alternate.isNotEmpty)
+        VersionPicker(
+          missing: VersionMissing(media['mediaSourceId'] as String? ?? '', [
+            for (final r in alternate) r.source,
+          ], downloads: alternate),
+          onSelected: disabled
+              ? null
+              : (v) => _run(
+                  () => _open(
+                    room,
+                    selected,
+                    download: alternate.firstWhere((r) => r.source.id == v.id),
+                  ),
+                ),
+        ),
+      Button(
+        onPressed: disabled
+            ? null
+            : () => _run(() => _open(room, selected, online: true)),
+        child: Text(labels.roomOnlinePlay),
+      ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: SealSpace.sm,
       children: [
-        Text(
-          media['title'] ?? labels.roomChooseAccount,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
+        if (copies.isEmpty)
+          Text(
+            media['title'] ?? labels.roomChooseAccount,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          )
+        else
+          _downloadCard(exact ?? copies.first, selected: exact != null),
         Text(labels.roomAccount),
         GlassCombo<String>(
           value: selected.id,
@@ -441,6 +496,24 @@ extension _RoomView on _BeaconPanelState {
           Text(
             '${labels.roomRoute} · ${route.isEmpty ? selected.route + 1 : route}',
           ),
+        if (exact != null) ...[
+          FilledButton(
+            onPressed: disabled
+                ? null
+                : () => _run(() => _open(room, selected, download: exact)),
+            child: Text(labels.roomSyncPlay),
+          ),
+          Expander(
+            key: ValueKey((room.revision, selected.id)),
+            header: Text(labels.roomOtherVersions),
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: SealSpace.sm,
+              children: options,
+            ),
+          ),
+        ] else if (copies.isNotEmpty)
+          ...options,
         if (_missing case (final revision, final account, final missing)
             when revision == room.revision && account == selected.id)
           VersionPicker(
@@ -449,7 +522,7 @@ extension _RoomView on _BeaconPanelState {
                 ? null
                 : (v) => _run(() => _open(room, selected, alternative: v.id)),
           )
-        else
+        else if (copies.isEmpty)
           FilledButton(
             onPressed: disabled
                 ? null
@@ -459,6 +532,52 @@ extension _RoomView on _BeaconPanelState {
       ],
     );
   }
+
+  Widget _downloadCard(OfflineRecord copy, {required bool selected}) =>
+      Container(
+        padding: const EdgeInsets.all(SealSpace.md),
+        decoration: BoxDecoration(
+          color: SealColors.glassHover,
+          borderRadius: BorderRadius.circular(SealRadius.lg),
+          border: Border.all(color: SealColors.glassBorder),
+        ),
+        child: Row(
+          spacing: SealSpace.md,
+          children: [
+            OfflinePoster(copy, small: true),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: SealSpace.xs,
+                children: [
+                  Text(
+                    offlineTitle(copy),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: FluentTheme.of(context).typography.bodyStrong,
+                  ),
+                  Text(
+                    [
+                      labels.offlineDone,
+                      sourceTitle(context, copy.source, 0),
+                      if (copy.runTimeTicks > 0)
+                        formatPosition(copy.runTimeTicks / 10000000),
+                    ].join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: FluentTheme.of(context).typography.caption,
+                  ),
+                ],
+              ),
+            ),
+            if (selected)
+              const Icon(
+                FluentIcons.status_circle_checkmark,
+                color: SealColors.success,
+              ),
+          ],
+        ),
+      );
 
   Widget _device(BeaconRoom room, Json device, bool disabled) {
     final id = device['sessionId'] as String;

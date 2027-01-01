@@ -63,6 +63,8 @@ String beaconMessage(BuildContext context, String code) {
     'forbidden' => labels.roomErrorForbidden,
     'owner_required' => labels.roomErrorOwnerRequired,
     'missing_server' => labels.roomErrorMissingServer,
+    'offline_identity' => labels.roomDownloadIdentity,
+    'offline_missing' => labels.roomDownloadMissing,
     'wrong_server' => labels.roomErrorWrongServer,
     'bad_item' || 'no_media' => labels.roomErrorNoMedia,
     'unsupported_room' => labels.roomErrorUnsupportedRoom,
@@ -137,14 +139,22 @@ class VersionPicker extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: SealSpace.sm,
       children: [
-        Text(AppLocalizations.of(context).roomVersionMissing),
+        Text(
+          missing.downloads.isEmpty
+              ? AppLocalizations.of(context).roomVersionMissing
+              : AppLocalizations.of(context).roomDownloadDiffers,
+        ),
         for (final (index, option) in missing.versions.indexed)
           Button(
             onPressed: onSelected == null ? null : () => onSelected!(option),
             child: Text(
-              option.name?.isNotEmpty == true
-                  ? option.name!
-                  : AppLocalizations.of(context).versionNumber(index + 1),
+              [
+                if (missing.downloads.isNotEmpty)
+                  AppLocalizations.of(context).offlineDone,
+                sourceTitle(context, option, index),
+                if ((option.runTimeTicks ?? 0) > 0)
+                  formatPosition(option.runTimeTicks! / 10000000),
+              ].join(' · '),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),

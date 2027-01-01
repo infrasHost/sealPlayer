@@ -1823,6 +1823,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get roomMatch => '匹配并播放';
 
   @override
+  String get roomSyncPlay => '同步播放';
+
+  @override
+  String get roomOtherVersions => '其他版本';
+
+  @override
+  String get roomOnlinePlay => '在线播放';
+
+  @override
+  String get roomDownloadDiffers => '下载的版本或时长与房间不一致，画面可能不同步。请确认后选择。';
+
+  @override
+  String get roomDownloadMissing => '本地文件缺失或无法读取，请重新下载或选择在线播放。';
+
+  @override
+  String get roomDownloadIdentity => '暂时无法确认下载的版本，请连接原 Emby 服务器后重试。仍可单独离线播放。';
+
+  @override
+  String get roomDownloadHidden => '一起看无法访问这份下载。请确认原账号可见，再试一次。';
+
+  @override
   String get roomThisDevice => '本机';
 
   @override

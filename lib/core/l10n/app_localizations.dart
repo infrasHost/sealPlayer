@@ -3485,6 +3485,48 @@ abstract class AppLocalizations {
   /// **'匹配并播放'**
   String get roomMatch;
 
+  /// No description provided for @roomSyncPlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步播放'**
+  String get roomSyncPlay;
+
+  /// No description provided for @roomOtherVersions.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他版本'**
+  String get roomOtherVersions;
+
+  /// No description provided for @roomOnlinePlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线播放'**
+  String get roomOnlinePlay;
+
+  /// No description provided for @roomDownloadDiffers.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载的版本或时长与房间不一致，画面可能不同步。请确认后选择。'**
+  String get roomDownloadDiffers;
+
+  /// No description provided for @roomDownloadMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地文件缺失或无法读取，请重新下载或选择在线播放。'**
+  String get roomDownloadMissing;
+
+  /// No description provided for @roomDownloadIdentity.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法确认下载的版本，请连接原 Emby 服务器后重试。仍可单独离线播放。'**
+  String get roomDownloadIdentity;
+
+  /// No description provided for @roomDownloadHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'一起看无法访问这份下载。请确认原账号可见，再试一次。'**
+  String get roomDownloadHidden;
+
   /// No description provided for @roomThisDevice.
   ///
   /// In zh, this message translates to:

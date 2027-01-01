@@ -12,6 +12,7 @@ import '../../core/router/window_chrome.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/glass_menu.dart';
 import '../../core/widgets/media.dart' show BackButton;
+import '../beacon/beacon_panel.dart' show showDownloadRoom;
 import '../settings/settings_widgets.dart';
 import 'offline_controls.dart';
 import 'offline_manager.dart';
@@ -336,10 +337,7 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
             key: const Key('offlineSearch'),
             controller: _search,
             placeholder: l.offlineSearch,
-            style: const TextStyle(
-              fontSize: 14,
-              color: SealColors.textPrimary,
-            ),
+            style: const TextStyle(fontSize: 14, color: SealColors.textPrimary),
             placeholderStyle: const TextStyle(
               fontSize: 14,
               color: SealColors.textFaint,
@@ -686,9 +684,12 @@ String _episodeNumber(OfflineRecord row) {
   return n == null ? '' : 'E${n.toString().padLeft(2, '0')}';
 }
 
-String _position(OfflineRecord row) => Duration(
-  seconds: row.localPositionTicks ~/ 10000000,
-).toString().split('.').first.padLeft(8, '0');
+String _position(OfflineRecord row) =>
+    Duration(seconds: row.localPositionTicks ~/ 10000000)
+        .toString()
+        .split('.')
+        .first
+        .padLeft(8, '0');
 
 class _MediaCard extends StatelessWidget {
   const _MediaCard({
@@ -1023,35 +1024,64 @@ class _EpisodeRowState extends State<_EpisodeRow> {
   }
 }
 
-class _FileActions extends ConsumerWidget {
+class _FileActions extends ConsumerStatefulWidget {
   const _FileActions(this.row);
   final OfflineRecord row;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_FileActions> createState() => _FileActionsState();
+}
+
+class _FileActionsState extends ConsumerState<_FileActions> {
+  final _menu = FlyoutController();
+
+  @override
+  void dispose() {
+    _menu.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final missing = row.status == DownloadStatus.missing;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 6,
-      children: [
-        if (!missing)
-          OpenFolderButton(
-            row.dir,
-            builder: (open) => OfflineIconButton(
-              icon: FluentIcons.folder_open,
-              label: l.settingsOpenFolder,
+    final row = widget.row;
+    void remove() =>
+        removeOffline(context, ref.read(offlineProvider.notifier), row);
+    if (row.status == DownloadStatus.missing) {
+      return OfflineIconButton(
+        icon: FluentIcons.delete,
+        label: l.offlineRemove,
+        danger: true,
+        onPressed: remove,
+      );
+    }
+    return OpenFolderButton(
+      row.dir,
+      builder: (open) => FlyoutTarget(
+        controller: _menu,
+        child: OfflineIconButton(
+          icon: FluentIcons.more,
+          label: l.serverMore,
+          onPressed: () => _menu.showChoices([
+            MenuFlyoutItem(
+              leading: const Icon(FluentIcons.people),
+              text: Text(l.watchTogether),
+              onPressed: () => showDownloadRoom(context, row),
+            ),
+            MenuFlyoutItem(
+              leading: const Icon(FluentIcons.folder_open),
+              text: Text(l.settingsOpenFolder),
               onPressed: open,
             ),
-          ),
-        OfflineIconButton(
-          icon: FluentIcons.delete,
-          label: missing ? l.offlineRemove : l.offlineDelete,
-          danger: true,
-          onPressed: () =>
-              removeOffline(context, ref.read(offlineProvider.notifier), row),
+            const MenuFlyoutSeparator(),
+            MenuFlyoutItem(
+              leading: const Icon(FluentIcons.delete, color: offlineDanger),
+              text: Text(l.offlineDelete),
+              onPressed: remove,
+            ),
+          ], compact: true),
         ),
-      ],
+      ),
     );
   }
 }
