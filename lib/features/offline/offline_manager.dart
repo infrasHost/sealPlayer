@@ -225,6 +225,14 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
             .where((r) => r.serverId == accountId && !_removing.contains(r.id))
       : const [];
 
+  bool roomAccountAvailable(String accountId, String nativeId) {
+    final account = ref.mounted
+        ? ref.read(savedAccountProvider(accountId))
+        : null;
+    return account != null &&
+        (account.nativeId == null || account.nativeId == nativeId);
+  }
+
   /// Automatic matches stay within one explicitly selected account. A manual
   /// choice may differ in version, but still has to belong to the same item.
   Future<OfflineRecord?> roomDownload(
@@ -255,7 +263,14 @@ class OfflineManager extends Notifier<Map<String, OfflineRecord>> {
     if (media != null && !copy.sameRoomItem(media)) {
       throw const BeaconError('wrong_server');
     }
-    if (selected == null && !copy.sameRoomVersion(media!)) return null;
+    if (media != null && !copy.sameRoomVersion(media)) {
+      if (selected == null) return null;
+      // The primary action was rendered as an exact match. A refreshed
+      // manifest must not silently turn it into a different cut.
+      if (selected.sameRoomVersion(media)) {
+        throw const BeaconError('stale_media');
+      }
+    }
     if (!await copy.readable()) {
       if (selected == null) return null;
       throw const BeaconError('offline_missing');

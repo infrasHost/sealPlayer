@@ -88,7 +88,7 @@ extension WatchTogether on PlaybackSession {
     );
   }
 
-  void chooseAlternative(MediaSourceInfo version) {
+  void chooseAlternative(MediaSourceInfo? version) {
     final request = _pendingOpen;
     final party = _party;
     if (request == null ||
@@ -103,9 +103,11 @@ extension WatchTogether on PlaybackSession {
         _OpenRequest(
           id: request.id,
           startTicks: party.sharing ? request.startTicks : party.startTicks,
-          selection: PlaybackSelection(sourceId: version.id),
+          selection: version == null
+              ? request.selection
+              : PlaybackSelection(sourceId: version.id),
           copy: (error as VersionMissing).downloads
-              .where((copy) => copy.source.id == version.id)
+              .where((copy) => copy.source.id == version?.id)
               .firstOrNull,
         ),
       ),

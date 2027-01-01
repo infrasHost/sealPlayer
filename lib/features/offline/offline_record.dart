@@ -323,6 +323,7 @@ class OfflineRecord {
       final saved = await load();
       if (saved.createdAt != createdAt ||
           saved.isPrivate != isPrivate ||
+          saved.runTimeTicks != runTimeTicks ||
           saved.nativeId != null && saved.nativeId != nativeId) {
         return false;
       }

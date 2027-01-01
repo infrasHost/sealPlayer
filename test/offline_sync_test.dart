@@ -174,6 +174,25 @@ void main() {
       final manager = container.read(offlineProvider.notifier);
       final media = embyMedia('origin', 'episode', 'cut', duration: 60);
       expect((await manager.roomDownload('alice', media: media))?.id, exact.id);
+      expect(manager.roomAccountAvailable('alice', 'origin'), isTrue);
+      expect(manager.roomAccountAvailable('alice', 'different'), isFalse);
+      expect(manager.roomAccountAvailable('private', 'origin'), isFalse);
+      final stale = exact.copyWith(
+        source: MediaSourceInfo(id: 'cut', runTimeTicks: 650000000),
+      );
+      await expectLater(
+        manager.roomDownload(
+          'alice',
+          media: {...media, 'durationMs': 65000},
+          selected: stale,
+        ),
+        throwsA(
+          isA<BeaconError>().having((e) => e.code, 'code', 'stale_media'),
+        ),
+      );
+      await stale.save();
+      expect(await manager.roomDownload('alice', media: media), isNull);
+      await exact.save();
       for (final change in [
         {'serverId': 'different'},
         {'itemId': 'different'},
@@ -205,6 +224,7 @@ void main() {
         throwsA(isA<BeaconError>()),
       );
       container.read(showPrivateServersProvider.notifier).set(true);
+      expect(manager.roomAccountAvailable('private', 'origin'), isTrue);
       expect(
         (await manager.roomDownload('private', media: media))?.serverId,
         'private',

@@ -119,7 +119,16 @@ class PlaybackSession extends ChangeNotifier {
   final _copies = <String, OfflineRecord>{};
   OfflineRecord? _local;
   bool get offline => _local != null;
-  bool get canStream => _online?.credentials.isAuthenticated == true;
+  bool get canStream {
+    if (_online?.credentials.isAuthenticated != true) return false;
+    final party = _party;
+    // A local session can outlive the account's visibility and its client.
+    return party == null ||
+        downloads == null ||
+        accountId != null &&
+            downloads!.roomAccountAvailable(accountId!, party.serverId);
+  }
+
   bool playedDownload = false;
   String? get downloadId => _local?.id;
   bool _played = false;
@@ -650,6 +659,22 @@ class PlaybackSession extends ChangeNotifier {
                 ? 0
                 : ticksToSeconds(copy.localPositionTicks);
           }
+        } else if (roomMedia != null) {
+          final copies = downloads!
+              .roomCopies(accountId!)
+              .where((r) => r.sameRoomItem(roomMedia))
+              .toList();
+          final alternatives = copies
+              .where((r) => !r.sameRoomVersion(roomMedia))
+              .toList();
+          if (alternatives.isNotEmpty) {
+            throw VersionMissing(wanted ?? '', [
+              for (final r in alternatives) r.source,
+            ], downloads: alternatives);
+          }
+          if (copies.isNotEmpty && !canStream) {
+            throw const BeaconError('offline_missing');
+          }
         }
       }
       if (copy == null) {
@@ -811,20 +836,6 @@ class PlaybackSession extends ChangeNotifier {
       AppLog.error('could not start playback', e, stack);
       loading = false;
       error = e;
-      if (request.matchRoom &&
-          roomMedia != null &&
-          downloads != null &&
-          accountId != null) {
-        final copies = downloads!
-            .roomCopies(accountId!)
-            .where((r) => r.sameRoomItem(roomMedia))
-            .toList();
-        if (copies.isNotEmpty) {
-          error = VersionMissing(wanted ?? '', [
-            for (final r in copies) r.source,
-          ], downloads: copies);
-        }
-      }
       notifyListeners();
     }
   }

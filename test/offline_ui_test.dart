@@ -95,12 +95,14 @@ void main() {
     BaseItem item, {
     String server = 'A',
     String sourceId = 's',
+    bool isPrivate = false,
     DownloadStatus status = DownloadStatus.completed,
   }) async {
     final row = OfflineRecord.create(
       root: root.path,
       serverId: server,
       serverName: 'Server $server',
+      isPrivate: isPrivate,
       item: item,
       source: MediaSourceInfo(id: sourceId, container: 'mp4'),
     ).copyWith(status: status, bytes: 2);
@@ -143,6 +145,26 @@ void main() {
   final download = find.byKey(const Key('detailDownload'));
   final start = find.byKey(const Key('startDownload'));
   final version = find.byKey(const Key('offlineVersion'));
+  testWidgets('revealing private files in Downloads stays local to the page', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => seed(BaseItem(id: 'hidden', name: 'Secret'), isPrivate: true),
+    );
+    await openCenter(tester);
+    final toggle = find.byKey(const Key('offlineToggleHidden'));
+    expect(find.text('Secret'), findsNothing);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('Secret'), findsOneWidget);
+    expect(container.read(showPrivateServersProvider), isFalse);
+    expect(container.read(roomDownloadsProvider), isEmpty);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('Secret'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('completed menu keeps the selected download through room login', (
     tester,
   ) async {

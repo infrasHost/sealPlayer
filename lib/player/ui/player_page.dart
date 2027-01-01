@@ -630,6 +630,10 @@ class _PlayerPageState extends ConsumerState<_Player>
                           onSelected: room?.ready == true
                               ? session.chooseAlternative
                               : null,
+                          onOnline:
+                              missing.downloads.isNotEmpty && session.canStream
+                              ? () => session.chooseAlternative(null)
+                              : null,
                         ),
                       ),
                     )

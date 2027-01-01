@@ -128,9 +128,11 @@ class VersionPicker extends StatelessWidget {
     super.key,
     required this.missing,
     required this.onSelected,
+    this.onOnline,
   });
   final VersionMissing missing;
   final ValueChanged<MediaSourceInfo>? onSelected;
+  final VoidCallback? onOnline;
   @override
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 420),
@@ -158,6 +160,11 @@ class VersionPicker extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
+          ),
+        if (onOnline != null)
+          Button(
+            onPressed: onSelected == null ? null : onOnline,
+            child: Text(AppLocalizations.of(context).roomOnlinePlay),
           ),
       ],
     ),

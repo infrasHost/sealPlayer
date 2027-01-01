@@ -1864,6 +1864,120 @@ void main() {
     poll.complete({'events': []});
   });
 
+  const downloadServer = Server(
+    id: 'account',
+    nativeId: 'native',
+    name: 'Server',
+    username: 'Alice',
+    userId: 'alice',
+    routes: [ServerRoute(name: '', url: 'http://library.test')],
+  );
+  Future<OfflineRecord> seedDownload(
+    Directory root,
+    Box<Object?> box,
+    String version,
+  ) async {
+    await box.put('servers', jsonEncode([downloadServer.toJson()]));
+    final copy = OfflineRecord.create(
+      root: root.path,
+      serverId: downloadServer.id,
+      nativeId: downloadServer.nativeId,
+      serverName: downloadServer.name,
+      item: BaseItem(
+        id: 'e1',
+        name: 'One',
+        type: 'Episode',
+        seriesName: 'Rain',
+        indexNumber: 1,
+      ),
+      source: MediaSourceInfo(
+        id: version,
+        name: version,
+        runTimeTicks: 600000000,
+      ),
+    ).copyWith(status: DownloadStatus.completed);
+    await copy.save();
+    await copy.movie.writeAsBytes([1]);
+    await box.put(copy.key, jsonEncode(copy.toJson(index: true)));
+    return copy;
+  }
+
+  test(
+    'a room change offers other downloads before opening a new stream',
+    () async {
+      final root = await Directory.systemTemp.createTemp();
+      final box = await Hive.openBox<Object?>('room-change', path: root.path);
+      final copy = await seedDownload(root, box, 'alternate');
+      final container = ProviderContainer(
+        overrides: [stateBoxProvider.overrideWithValue(box)],
+      );
+      final previous = Completer<Object?>();
+      final started = Completer<void>();
+      final api = StubHttpAdapter((r) {
+        if (r.path.endsWith('/e0')) {
+          started.complete();
+          return previous.future;
+        }
+        return (403, {});
+      });
+      final room = BeaconRoom(
+        Dio()
+          ..httpClientAdapter = StubHttpAdapter(
+            (r) => r.path.endsWith('/snapshot') ? entry['snapshot'] : {},
+          ),
+        origin,
+        caps,
+        {
+          ...entry,
+          'snapshot': {
+            ...entry['snapshot'] as Json,
+            'media': {...media, 'itemId': 'e0'},
+            'mediaRevision': 1,
+          },
+        },
+      );
+      final player = PlaybackSession(
+        stubClient(api, userId: downloadServer.userId),
+        box,
+        accountId: downloadServer.id,
+        downloads: container.read(offlineProvider.notifier),
+      );
+      addTearDown(() async {
+        await player.close();
+        room.dispose();
+        container.dispose();
+        await box.close();
+        await root.delete(recursive: true);
+      });
+      final opening = player.openRoom(
+        (room: room, serverId: 'native', revision: 1, shareEpoch: null),
+        'e0',
+        const PlaybackSelection(sourceId: 'original'),
+        0,
+      );
+      await started.future;
+      final offered = Completer<void>();
+      final denied = Completer<void>();
+      player.addListener(() {
+        if (player.error is VersionMissing && !offered.isCompleted) {
+          offered.complete();
+        }
+        if (player.error is EmbyApiException && !denied.isCompleted) {
+          denied.complete();
+        }
+      });
+      await room.refresh();
+      await offered.future.timeout(const Duration(seconds: 3));
+      previous.complete({'Id': 'e0', 'Name': 'Zero'});
+      await opening;
+      expect((player.error as VersionMissing).downloads.single.id, copy.id);
+      expect(api.requests, hasLength(1));
+      player.chooseAlternative(null);
+      await denied.future.timeout(const Duration(seconds: 3));
+      expect(api.requests.last.path, '/Users/alice/Items/e1');
+    },
+  );
+
   testWidgets('download selection, keyboard focus and local match at 2x DPI', (
     tester,
   ) async {
@@ -1875,13 +1989,14 @@ void main() {
       saved(),
       dio: Dio()..httpClientAdapter = StubHttpAdapter((_) => caps),
     );
-    const server = Server(
-      id: 'account',
-      nativeId: 'native',
-      name: 'Server',
-      username: 'Alice',
-      userId: 'alice',
-      routes: [ServerRoute(name: '', url: 'http://library.test')],
+    final api = StubHttpAdapter(
+      (r) => r.path.endsWith('/PlaybackInfo')
+          ? {
+              'MediaSources': [
+                {'Id': 'original'},
+              ],
+            }
+          : {'Id': 'e1', 'Name': 'One'},
     );
     late OfflineRecord copy;
     late ProviderContainer container;
@@ -1891,36 +2006,15 @@ void main() {
         'room-downloads',
         path: root.path,
       );
-      await box.put('servers', jsonEncode([server.toJson()]));
       for (final version in ['other', 'original']) {
-        copy = OfflineRecord.create(
-          root: root.path,
-          serverId: server.id,
-          nativeId: server.nativeId,
-          serverName: server.name,
-          item: BaseItem(
-            id: 'e1',
-            name: 'One',
-            type: 'Episode',
-            seriesName: 'Rain',
-            indexNumber: 1,
-          ),
-          source: MediaSourceInfo(
-            id: version,
-            name: version,
-            runTimeTicks: 600000000,
-          ),
-        ).copyWith(status: DownloadStatus.completed);
-        await copy.save();
-        await copy.movie.writeAsBytes([1]);
-        await box.put(copy.key, jsonEncode(copy.toJson(index: true)));
+        copy = await seedDownload(root, box, version);
       }
       container = ProviderContainer(
         overrides: [
           stateBoxProvider.overrideWithValue(box),
           beaconProvider.overrideWithValue(beacon),
           accountClientProvider.overrideWith(
-            (_, _) => throw StateError('unexpected Emby access'),
+            (_, _) => stubClient(api, userId: downloadServer.userId),
           ),
         ],
       );
@@ -1933,6 +2027,7 @@ void main() {
       });
     });
     String? opened;
+    Uri? online;
     RoomLaunch? launch;
     late Completer<VoidCallback> navigate;
     final router = GoRouter(
@@ -1947,6 +2042,13 @@ void main() {
               ),
             ),
           ),
+        ),
+        GoRoute(
+          path: '/play/:id',
+          builder: (_, state) {
+            online = state.uri;
+            return const Text('Streaming');
+          },
         ),
         GoRoute(
           path: '/play/offline/:id',
@@ -1992,11 +2094,31 @@ void main() {
     await beacon.saveService(origin, 'native');
     await tester.pumpAndSettle();
     expect(find.text('Play in sync'), findsOneWidget);
+    expect(
+      find.text('Ask the host for permission to do this.'),
+      findsOneWidget,
+    );
     expect(find.textContaining('Downloaded · original'), findsOneWidget);
     await tester.tap(find.text('Other versions'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Downloaded · other'), findsOneWidget);
     expect(find.text('Stream online'), findsOneWidget);
+    expect(find.textContaining('Playback may drift'), findsOneWidget);
+    expect(api.requests, isEmpty);
+    navigate = Completer<VoidCallback>();
+    await tester.ensureVisible(find.text('Stream online'));
+    await tester.tap(find.text('Stream online'));
+    await tester.pumpAndSettle();
+    expect(navigate.isCompleted, isTrue);
+    (await navigate.future)();
+    await tester.pumpAndSettle();
+    expect(online?.path, '/play/e1');
+    expect(online?.queryParameters['source'], 'original');
+    expect(api.requests.first.path, '/Users/alice/Items/e1');
+    expect(api.requests.last.path, endsWith('/PlaybackInfo'));
+    final requests = api.requests.length;
+    router.pop();
+    await tester.pumpAndSettle();
     final sync = find.widgetWithText(FilledButton, 'Play in sync');
     await tester.ensureVisible(sync);
     final button = tester.widget<FilledButton>(sync);
@@ -2020,6 +2142,7 @@ void main() {
     expect(launch?.room, same(room));
     expect(launch?.serverId, 'native');
     expect(launch?.revision, 2);
+    expect(api.requests, hasLength(requests));
     await tester.pumpWidget(const SizedBox());
   });
 
